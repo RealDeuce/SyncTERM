@@ -864,10 +864,25 @@ def queries(t):
     # Interleave colours, valid queries, malformed requests and echoed replies.
     frame = t.check("XTWINOPS", b"\x1b[1;18;52;86t\x1b[016t\x1b[0;171;205;239t"
                     b"\x1b[15;2t\x1b[18;t\x1b[16:2t\x1b[18446744073709551631t"
-                    b"\x1b[19;0;0;0t\x1b[8;24;80tX",
+                    b"\x1b[19;0;0;0t\x1b[8;25;80tX",
                     (2, 1), ((1, 1, "X"),), expected=b"\x1b[6;16;8t")
     cell = cell_at(frame, 0, 0)
     assert (colour(frame, cell), colour(frame, cell, True)) == (0x123456, 0xabcdef)
+    # Retain a host-writable status row, text and a sixel inside the new grid.
+    frame = t.exchange(b"\x1b[2$~\x1b[1$}STATUS\x1b[0$}\x1b[3;4H"
+                       b"\x1bP0;1q#3;2;100;0;0#3!8~" + ST + cup(6, 5) + b"Here"
+                       + b"\x1b[8;29;53t" + sizes + b"\x1b[6n",
+                       b"\x1b[5;480;424t\x1b[6;16;8t\x1b[8;29;53t\x1b[9;30;53t\x1b[5;10R")
+    assert frame.lines[29].startswith("STATUS") and not frame.lines[24].strip()
+    assert frame.lines[4][5:9] == "Here"
+    for alternate in (False, True):
+        value = tile(frame, 4, 3, alternate)[0]
+        assert ((value if value & 0x80000000 else frame.palette[value]) & 0xffffff) == 0xff0000
+    # Missing axes keep their current extent. Invalid requests leave later bytes usable.
+    t.exchange(b"\x1b[1$}\x1b[8;;67t\x1b[0$}\x1b[18t", b"\x1b[8;29;67t")
+    t.exchange(b"\x1b[8;20t\x1b[8;0;0t\x1b[8;2:1;4t"
+               b"\x1b[8;20;53;1t\x1b[8;20;18446744073709551669t\x1b[18t", b"\x1b[8;20;67t")
+    t.exchange(b"\x1b[0$~\x1b[8;25;80t\x1b[18t", b"\x1b[8;25;80t")
     t.case("synchronized-output")
     begin, end, query = (ESC + b"[?2026" + suffix for suffix in (b"h", b"l", b"$p"))
     on, off = (ESC + b"[?2026;" + value + b"$y" for value in (b"1", b"2"))

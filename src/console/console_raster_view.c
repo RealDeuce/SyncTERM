@@ -120,6 +120,12 @@ st_console_place_raster_view(st_console_t *console, uint64_t x, uint64_t y, cons
 	return 0;
 }
 
+bool
+st_console_is_raster_view(const st_console_t *console)
+{
+	return console != NULL && console->raster_parent != NULL;
+}
+
 int
 st_console_raster_view_origin(st_console_t *console, uint32_t *x, uint32_t *y)
 {

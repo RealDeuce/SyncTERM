@@ -1983,8 +1983,34 @@ resize_view(st_console_t *console, uint32_t columns, uint32_t rows)
 	return 0;
 }
 
+/* Copy scanlines in display order. Right-hand raster padding is outside the
+ * scrolling text ring and follows the new right edge. */
+static void
+copy_resize_scanlines(st_console_t *console, struct st_pixel_buffer *pixels, uint32_t from_y, uint32_t to_y,
+    uint32_t height, uint32_t copy_width)
+{
+	uint32_t old_right = console->columns * console->cell_width;
+	uint32_t new_right = pixels->width - console->pixel_extra_width;
+	for (uint32_t i = 0; i < height; ++i) {
+		size_t to   = (size_t)(to_y + i) * pixels->width;
+		size_t from = st_console_pixel_position_locked(console, 0, from_y + i);
+		st_pixel_buffer_copy_span(pixels, to, console->pixels, from, copy_width);
+		if (console->pixel_extra_width) {
+			from = st_console_pixel_position_locked(console, old_right, from_y + i);
+			st_pixel_buffer_copy_span(pixels, to + new_right, console->pixels, from,
+			    console->pixel_extra_width);
+		}
+	}
+}
+
 int
 st_console_resize(st_console_t *console, uint32_t columns, uint32_t rows)
+{
+	return st_console_resize_with_reserved_rows(console, columns, rows, 0);
+}
+
+int
+st_console_resize_with_reserved_rows(st_console_t *console, uint32_t columns, uint32_t rows, uint32_t reserved)
 {
 	struct st_console_cell *cells;
 	struct st_console_cell *drawn_cells = NULL;
@@ -1997,11 +2023,11 @@ st_console_resize(st_console_t *console, uint32_t columns, uint32_t rows)
 	uint32_t                ignored_extra_width;
 	uint32_t                ignored_extra_height;
 	uint32_t                copy_columns;
-	uint32_t                copy_rows;
+	uint32_t                body_rows;
 	uint32_t                y;
 	int                     result;
 
-	if (console == NULL || !cell_count(columns, rows, &count)
+	if (console == NULL || reserved >= rows || !cell_count(columns, rows, &count)
 	    || (console->cell_width != 0
 	        && (columns > (UINT32_MAX - console->pixel_extra_width) / console->cell_width
 	            || rows > (UINT32_MAX - console->pixel_extra_height) / console->cell_height))
@@ -2040,14 +2066,19 @@ st_console_resize(st_console_t *console, uint32_t columns, uint32_t rows)
 		free(cells);
 		return IO_ERROR_IO;
 	}
-	if (console->raster_parent != NULL || console->raster_children != 0) {
-		(void)st_rwlock_unlock(st_console_state_lock(console));
-		st_pixel_buffer_destroy(pixels);
-		free(raster_rows);
-		free(drawn_cells);
-		free(cells);
-		return IO_ERROR_BUSY;
-	}
+	/* An explicit same-grid resize has historically rebuilt the raster from
+	 * cells. Keep that behavior for callers that request a rebuild. */
+	bool retain_pixels = pixels != NULL && (columns != console->columns || rows != console->rows);
+	if (console->raster_parent != NULL || console->raster_children != 0)
+		result = IO_ERROR_BUSY;
+	else if (reserved >= console->rows)
+		result = IO_ERROR_OUT_OF_RANGE;
+	else if (retain_pixels && console->pixels->fast_blink)
+		result = st_pixel_buffer_ensure_fast_blink(pixels);
+	else
+		result = 0;
+	if (result != 0)
+		goto discard;
 	if (atomic_load_explicit(&console->display->active, memory_order_acquire) == console
 	    && console->display->backend_ops != NULL && console->display->backend_ops->resize != NULL) {
 		(void)st_mutex_lock(&console->display->backend_mutex);
@@ -2057,24 +2088,32 @@ st_console_resize(st_console_t *console, uint32_t columns, uint32_t rows)
 		                       : console->display->backend_ops->resize(console, columns, rows))
 		             : 0;
 		(void)st_mutex_unlock(&console->display->backend_mutex);
-		if (result != 0) {
-			(void)st_rwlock_unlock(st_console_state_lock(console));
-			st_pixel_buffer_destroy(pixels);
-			free(raster_rows);
-			free(drawn_cells);
-			free(cells);
-			return result;
-		}
+		if (result != 0)
+			goto discard;
 	}
 	blank = st_console_blank_locked(console, ' ');
 	blank.flags |= ST_CONSOLE_CELL_DIRTY;
 	for (size_t i = 0; i < count; ++i)
 		cells[i] = blank;
 	copy_columns = columns < console->columns ? columns : console->columns;
-	copy_rows    = rows < console->rows ? rows : console->rows;
-	for (y = 0; y < copy_rows; ++y)
-		memcpy(&cells[(size_t)y * columns], st_console_cell_at(console, (size_t)y * console->columns),
-		    (size_t)copy_columns * sizeof(*cells));
+	body_rows    = (rows < console->rows ? rows : console->rows) - reserved;
+	for (y = 0; y < body_rows + reserved; ++y) {
+		uint32_t from_y = y < body_rows ? y : console->rows - reserved + (y - body_rows);
+		uint32_t to_y   = y < body_rows ? y : rows - reserved + (y - body_rows);
+		size_t   from   = (size_t)from_y * console->columns;
+		size_t   to     = (size_t)to_y * columns;
+		memcpy(cells + to, st_console_cell_at(console, from), copy_columns * sizeof(*cells));
+		if (retain_pixels) {
+			memcpy(drawn_cells + to, st_console_drawn_at(console, from),
+			    copy_columns * sizeof(*cells));
+			raster_rows[to_y] = console->raster_rows[st_console_row_index(console, from_y)];
+			copy_resize_scanlines(console, pixels, from_y * console->cell_height,
+			    to_y * console->cell_height, console->cell_height, copy_columns * console->cell_width);
+		}
+	}
+	if (retain_pixels && console->pixel_extra_height)
+		copy_resize_scanlines(console, pixels, console->rows * console->cell_height,
+		    rows * console->cell_height, console->pixel_extra_height, copy_columns * console->cell_width);
 	free(console->cells);
 	free(console->raster_rows);
 	free(console->drawn_cells);
@@ -2102,9 +2141,16 @@ st_console_resize(st_console_t *console, uint32_t columns, uint32_t rows)
 	console->cursor_x            = 0;
 	console->cursor_y            = 0;
 	console->pixel_surface_dirty = pixels != NULL;
-	st_console_mark_all_locked(console);
+	st_console_invalidate_text_locked(console);
 	result = st_console_finish_change_locked(console);
 	(void)st_rwlock_unlock(st_console_state_lock(console));
+	return result;
+discard:
+	(void)st_rwlock_unlock(st_console_state_lock(console));
+	st_pixel_buffer_destroy(pixels);
+	free(raster_rows);
+	free(drawn_cells);
+	free(cells);
 	return result;
 }
 

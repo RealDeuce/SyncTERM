@@ -1516,7 +1516,8 @@ st_cterm_resize(st_cterm_t *terminal, uint32_t columns, uint32_t rows)
 	if (history_changed)
 		status = cterm_history_prepare_boundary(terminal, &boundary);
 	if (status == 0)
-		status = st_console_resize(terminal->screen.console, columns, rows);
+		status = st_console_resize_with_reserved_rows(terminal->screen.console, columns, rows,
+		    terminal->api_reserved_rows + status_rows);
 	if (history_changed)
 		cterm_history_finish_boundary(terminal, &boundary, status == 0);
 	if (status != 0)

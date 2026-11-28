@@ -1324,8 +1324,11 @@ test_raster_margin_and_scroll(void)
 
 	/* Blitting normalizes circular text rows without moving raster margins. */
 	CHECK(st_console_scroll(console, 1, ' ') == 0);
-	CHECK(st_pixel_buffer_create(&blit_pixels, 1, 1, false) == 0);
+	CHECK(st_pixel_buffer_create(&blit_pixels, 1, 1, true) == 0);
 	blit_pixels->primary[0] = blit_colour;
+	blit_pixels->alternate[0] = overlay;
+	CHECK(st_pixel_buffer_ensure_fast_blink(blit_pixels) == 0);
+	st_pixel_set_bit(blit_pixels->fast_blink, 0, true);
 	CHECK(st_console_blit_pixels(console, blit_pixels, NULL, &blit) == 0);
 	st_pixel_buffer_destroy(blit_pixels);
 	CHECK(st_console_snapshot_create(&snapshot, console) == 0);
@@ -1341,6 +1344,11 @@ test_raster_margin_and_scroll(void)
 	CHECK(st_console_resize(console, 3, 2) == 0);
 	CHECK(st_console_pixel_size(console, &width, &height) == 0);
 	CHECK(width == 7 && height == 6);
+	CHECK(st_console_get_pixels(&pixels, console, &(struct st_console_rect){0, 0, 7, 6}, false) == 0);
+	CHECK(pixels->primary[1] == blit_colour && pixels->alternate[1] == overlay);
+	CHECK(pixels->fast_blink && st_pixel_bit(pixels->fast_blink, 1));
+	CHECK(pixels->primary[2 * 7 + 6] == right_margin && pixels->primary[4 * 7] == bottom_margin);
+	st_pixel_buffer_destroy(pixels);
 	st_console_destroy(console);
 
 	console            = NULL;

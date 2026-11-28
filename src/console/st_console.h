@@ -583,6 +583,8 @@ int st_console_size(st_console_t *console, uint32_t *columns, uint32_t *rows);
 int st_console_cell_pixel_size(st_console_t *console, uint32_t *width, uint32_t *height);
 int st_console_capabilities(st_console_t *console, uint32_t *capabilities);
 int st_console_resize(st_console_t *console, uint32_t columns, uint32_t rows);
+/* Retain the last reserved rows at the bottom, independently of the top-left body. */
+int st_console_resize_with_reserved_rows(st_console_t *console, uint32_t columns, uint32_t rows, uint32_t reserved);
 /*
  * Replace the text grid and cell dimensions without changing the pixel
  * surface, palette, or registered fonts. Pending text is rasterized first;
@@ -616,6 +618,7 @@ struct st_console_viewport {
 };
 
 int st_console_place_raster_view(st_console_t *, uint64_t x, uint64_t y, const struct st_console_viewport *);
+bool st_console_is_raster_view(const st_console_t *console);
 int st_console_raster_view_origin(st_console_t *, uint32_t *x, uint32_t *y);
 /* Mirror the pixels written by this view, in parent coordinates. Each rectangle
  * starts at the supplied offset, with a scanline stride of pixels->width. The pointers are

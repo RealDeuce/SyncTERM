@@ -22,7 +22,7 @@
  *   - Query sequences:      xterm_gfx_query, ext_state_query,
  *                           macro_query, decrqm_syncterm
  *   - Extended device-attr: syncterm_ext_da
- *   - CSI t (XTWINOPS size reports and CT24BC foreground/background colour)
+ *   - CSI t (XTWINOPS geometry and CT24BC foreground/background colour)
  *
  * Every handler uses the cterm_handle_* signature and is registered in
  * cterm_ansi_dispatch[] via keys from cterm_internal.h.
@@ -547,11 +547,47 @@ report_window_size(struct cterminal *cterm)
 		cterm_respond_printf(cterm, "\x1b[%lu;%u;%ut", op - 10, height, width);
 }
 
+static void
+resize_text_area(struct cterminal *target)
+{
+	struct cterminal *t = target->parent ? target->parent : target;
+	if (t->graphics_mode != ST_CTERM_GRAPHICS_OFF || t->fixed_geometry
+	    || st_console_is_raster_view(t->screen.console))
+		return;
+
+	/* Bound wire requests to the maximum custom-mode extent on each axis.
+	 * Parse the spelling so overflowing decimals and subparameters cannot
+	 * alias valid requests. Omitted axes retain the current text extent;
+	 * it also fills the available emulated display on a zero request. */
+	uint32_t extent[2] = {t->height, t->width};
+	for (int i = 1; i < target->seq_param_count; ++i) {
+		char         *end;
+		unsigned long value = strtoul(target->seq_param_strs[i], &end, 10);
+		if (*end != '\0' || value > 255)
+			return;
+		if (value)
+			extent[i - 1] = (uint32_t)value;
+	}
+	if (extent[0] == (uint32_t)t->height && extent[1] == (uint32_t)t->width)
+		return;
+	uint32_t reserved = t->api_reserved_rows + (t->status_display_type >= 1);
+	if (extent[0] > INT_MAX - reserved || st_cterm_resize(t, extent[1], extent[0] + reserved) != 0)
+		return;
+	if (t->size_change_cb)
+		t->size_change_cb(t, t->width, t->height, -1, -1, t->size_change_cbdata);
+}
+
 void
 cterm_handle_csi_t(struct cterminal *cterm, int *speed)
 {
 	if (cterm->seq_param_count == 1) {
 		report_window_size(cterm);
+		return;
+	}
+	if (cterm->seq_param_count == 2 || cterm->seq_param_count == 3) {
+		char *end;
+		if (strtoul(cterm->seq_param_strs[0], &end, 10) == 8 && *end == '\0')
+			resize_text_area(cterm);
 		return;
 	}
 	/* CTerm private: set FG or BG RGB palette entry. Pc=0 sets BG,

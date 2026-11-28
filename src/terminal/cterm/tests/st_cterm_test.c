@@ -902,6 +902,18 @@ test_lf_expand(void)
 	st_console_destroy(console);
 }
 
+struct resize_report {
+	unsigned count;
+	uint32_t columns, rows, width, height;
+};
+
+static void
+capture_resize(void *context, uint32_t columns, uint32_t rows, uint32_t width, uint32_t height)
+{
+	struct resize_report *report = context;
+	*report = (struct resize_report) {report->count + 1, columns, rows, width, height};
+}
+
 static void
 test_window_size_reports(void)
 {
@@ -914,12 +926,14 @@ test_window_size_reports(void)
 	st_font_catalog_t *fonts;
 	st_cterm_t *terminal;
 	struct output output = {0};
+	struct resize_report report = {0};
 	CHECK(st_console_create(&console, &display, &geometry) == 0);
 	CHECK(st_font_catalog_create(&fonts, console) == 0);
 	const struct st_cterm_config config = {
 	    .console = console, .fonts = fonts, .status_line = true, .emulation = ST_CTERM_ANSI_BBS,
 	    .encoding = ST_CTERM_ENCODING_CODEPAGE, .codepage = ST_CODEPAGE_CP437,
 	    .quiet = true, .output = capture, .output_context = &output,
+	    .size_changed = capture_resize, .size_context = &report,
 	};
 	CHECK(rip_test_create(&terminal, &config) == 0);
 	static const char sizes[] = "\x1b[15t\x1b[16t\x1b[18t\x1b[19t";
@@ -930,6 +944,32 @@ test_window_size_reports(void)
 		CHECK(output.size == sizeof(expected) - 1 && memcmp(output.bytes, expected, output.size) == 0);
 		output.size = 0;
 	}
+	static const char resize[] = "\x1b[8;30;53t";
+	static const char restore[] = "\x1b[8;42;80t";
+	static const char resized[] = "\x1b[5;254;424t\x1b[6;8;8t\x1b[8;30;53t\x1b[9;31;53t";
+	for (size_t split = 0; split < sizeof(resize); ++split) {
+		report.count = 0;
+		feed(terminal, resize, split);
+		feed(terminal, resize + split, sizeof(resize) - 1 - split);
+		feed(terminal, resize, sizeof(resize) - 1);
+		feed(terminal, sizes, sizeof(sizes) - 1);
+		CHECK(report.count == 1 && report.columns == 53 && report.rows == 30);
+		CHECK(report.width == 424 && report.height == 240);
+		CHECK(output.size == sizeof(resized) - 1 && memcmp(output.bytes, resized, output.size) == 0);
+		output.size = 0;
+		feed(terminal, restore, sizeof(restore) - 1);
+		CHECK(report.count == 2 && report.columns == 80 && report.rows == 42);
+	}
+	/* An attached graphics view owns the raster. Refusal keeps parsing and
+	 * leaves the previous geometry available to the very next query. */
+	st_console_t *view = NULL;
+	CHECK(st_console_create_raster_view(&view, console, 4, 2, 8, 8, 0, 0) == 0);
+	report.count = 0;
+	feed(terminal, resize, sizeof(resize) - 1);
+	feed(terminal, sizes, sizeof(sizes) - 1);
+	CHECK(report.count == 0 && output.size == sizeof(expected) - 1);
+	CHECK(memcmp(output.bytes, expected, output.size) == 0);
+	st_console_destroy(view);
 	rip_test_destroy(&terminal);
 	st_font_catalog_destroy(fonts);
 	st_console_destroy(console);

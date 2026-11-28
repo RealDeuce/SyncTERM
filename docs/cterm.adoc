@@ -2320,6 +2320,23 @@ Saves the current mode states as specified by `CSI ? l` and `CSI ? h`.  If
 included, saves only the specified states (arguments to `CSI ? l`/`h`).
 Saving modes preserves the cursor position.
 
+=== `CSI 8 ; rows ; columns t` Resize the text area (`XTWINOPS`)
+Changes the active ANSI text grid during a connection. For example,
+`CSI 8 ; 30 ; 53 t` requests 30 usable rows and 53 columns. A reserved status
+line occupies an additional row. The current font and cell size carry over.
+Text and graphics in the overlapping area are retained, and newly exposed
+cells are blank. Shrinking clips the right and bottom edges of the live page.
+
+An omitted dimension retains its current value. Zero uses the available
+extent of the emulated display on that axis, which the text area already fills
+after accounting for reserved rows. Each explicit dimension can be 1 through
+255, subject to the display backend's size limits. A refused request leaves
+the current grid in place. Graphics protocols and embedded graphics text
+windows manage their own grids. The resize itself sends no terminal reply.
+Use `CSI 18 t` to read back the active text size.
+
+SOURCE: <<XTerm>>
+
 === `CSI Ps t` Report window geometry (`XTWINOPS`)
 The single-parameter form reports dimensions of the emulated terminal.
 Each reply gives height before width.

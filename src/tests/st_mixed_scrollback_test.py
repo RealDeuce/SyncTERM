@@ -135,7 +135,7 @@ def odd_width(exe, reports):
                 # cells and the last cell has a distinct background marker.
                 tail = 'RSTé界' + '0123456789' * 2 + 'xyZ'
                 send(b'\x1b[1;52H' + tail[:-1].encode() + b'\x1b[48;2;17;34;51mZ\x1b[0m\x1b[2J')
-                client.grid_resize(53, 25)
+                send(b"\x1b[8;25;53t")
                 client.wait_for(lambda f: f.metadata['columns'] == 53)
                 send(b'\x1b[1;53HN\x1b[2J')
                 client.command_key(48)

@@ -1688,8 +1688,11 @@ blink planes and palette changes without assuming physical palette-bank numbers.
 
 The `queries` group checks all four XTWINOPS size reports in CP437 and UTF-8,
 including a reserved status row, scrolling margins, interleaved CT24BC colours
-and ignored malformed queries. The native `cterm` test splits the input at every
-byte and checks a 640×350 raster with 43 cell rows and 42 terminal text rows.
+and ignored malformed queries. An XTWINOPS 8 resize to 29×53 (rows×columns)
+checks live text, both sixel planes, cursor position, and the relocated
+host-writable status row. Single-axis resizes and malformed requests are
+followed by a size query. The native `cterm` test splits requests and queries
+at every byte and checks transport size notifications and raster padding.
 
 The `queries` group checks synchronized output (DEC private mode 2026) in
 CP437 and UTF-8. It verifies the frame boundary within a single write,
