@@ -3257,6 +3257,11 @@ compatible with the current display, in ascending order. A BBS can query
 again after changing the text area with XTWINOPS or changing the native
 graphics resolution. Pixel aspect ratio does not affect the result.
 
+For both graphics commands and their replies, use `ESC _` (hex `1B 5F`) in
+ANSI-BBS text and `ESC ;` (hex `1B 3B`) in Atari ST VT52 text. The terminator
+is `ESC \` (hex `1B 5C`) in both. A DDO F/X full-graphics text window uses
+ANSI framing, including its reply when disabling DDO F/X.
+
 [cols="1,2,5",options="header"]
 |===
 |ID |Engine |Compatible display
@@ -3280,7 +3285,7 @@ or a failed initialization can prevent a change. Malformed requests are ignored.
 
 For example, `APC SyncTERM:G;2;1 ST` enables RIP 3 on a compatible ANSI
 display and returns `APC SyncTERM:Graphics;Result;2;1 ST`. Send the controls
-in ordinary terminal text, with `ESC _` for APC and `ESC \` for ST.
+in ordinary terminal text using the framing for that text emulation.
 The change takes effect at ST, including when more bytes follow in the
 same packet. To switch from a RIP scene with text disabled, first enable
 its text stream.
@@ -4631,6 +4636,7 @@ foreground nibble with all 4 bits of the background nibble.
 
 === Differences from Standard VT52
 
+* `ESC ;` introduces SyncTERM graphics negotiation. See link:VT52.adoc[the VT52 manual] for the wire format.
 * Autowrap is off by default (standard VT52 has no autowrap control)
 * 16-color support via `ESC b` and `ESC c` (Atari ST extension)
 * Insert/delete line (`ESC L` / `ESC M`) are TOS extensions

@@ -111,6 +111,22 @@ These commands select existing colors; they do not load a palette. Reverse
 video exchanges displayed text colors. Native Atari blanking uses the raw
 background selection even while reverse video is enabled.
 
+=== SyncTERM graphics negotiation
+
+`ESC ;` (hex `1B 3B`) starts a SyncTERM application program command in
+Atari ST VT52 text, including native IGS text. Both the BBS and SyncTERM use
+this introducer and end the command with `ESC \`. For example, a BBS sends
+`ESC ; SyncTERM:Q;Graphics ESC \` to query the active and compatible graphics
+engines. Spaces in this notation separate fields on the page only.
+See link:cterm.adoc[the CTerm manual] for the engine IDs and enable/disable command.
+
+The semicolon is in the ECMA-35 two-byte private-use range (final bytes
+`0x30` through `0x3F`). The DEC VT52 and Atari TOS/TosWin2 command tables
+have no assignment for it. DEC uses `ESC _` to exit automatic printing.
+See https://ecma-international.org/wp-content/uploads/ECMA-35_6th_edition_december_1994.pdf[ECMA-35 §6.5.3],
+https://vt100.net/dec/ek-vt520-rm.pdf[DEC VT52-mode commands, table 4–5],
+and https://freemint.github.io/tos.hyp/en/VT_52_terminal.html[TOS and TosWin2 commands].
+
 === Consumed operations without an effect
 
 `ESC F` and `ESC G` do not install a DEC graphics character set. `ESC [` and

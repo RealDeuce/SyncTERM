@@ -670,6 +670,7 @@ const struct seq_dispatch cterm_st_vt52_dispatch[] = {
 	 * those keys land higher (0x108000+).  Fp/Fs entries therefore come
 	 * before C1 entries. */
     /* --- ESC + Fp (0x30-0x3F) --- */
+    {cterm_handle_apc_start,    SEQ_ESC | SEQ_FINAL(CTERM_VT52_APC_FINAL), 0},
     {cterm_vt52_alt_keypad_on,  SEQ_ESC | SEQ_FINAL('='), 0}, /* 0x0D8E00 */
     {cterm_vt52_alt_keypad_off, SEQ_ESC | SEQ_FINAL('>'), 0}, /* 0x0D8F00 */
     /* --- ESC + Fs (0x60-0x7E) --- */
@@ -703,6 +704,5 @@ const struct seq_dispatch cterm_st_vt52_dispatch[] = {
     {cterm_vt52_goto_xy,        SEQ_C1('Y'),              2},
     {cterm_vt52_noop,           SEQ_C1('['),              0}, /* hold screen */
     {cterm_handle_st,           SEQ_C1('\\'),             0}, /* hold screen off outside a string */
-    {cterm_handle_apc_start,    SEQ_C1('_'),              0},
 };
 const size_t cterm_st_vt52_dispatch_len = SEQ_ARRAY_SIZE(cterm_st_vt52_dispatch);

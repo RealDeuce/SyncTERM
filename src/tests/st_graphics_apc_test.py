@@ -10,8 +10,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "tools" / "testing"
 from syncterm_fixture import cell_at, fixture, listener
 
 
-def apc(body):
-    return b'\x1b_SyncTERM:' + body.encode('ascii') + b'\x1b\\'
+ANSI_APC = b'\x1b_'
+VT52_APC = b'\x1b;'
 
 
 def check(peer, wire, expected):
@@ -25,6 +25,12 @@ def check(peer, wire, expected):
 
 
 def run(exe, reports, mode, encoding, engines, initial=0):
+    vt52 = mode.startswith('AtariST')
+    start = VT52_APC if vt52 else ANSI_APC
+
+    def apc(body, intro=start):
+        return intro + b'SyncTERM:' + body.encode('ascii') + b'\x1b\\'
+
     query = apc('Q;Graphics')
 
     def report(active, supported):
@@ -37,7 +43,7 @@ def run(exe, reports, mode, encoding, engines, initial=0):
         return apc(f'Graphics;Result;{active};{ok}')
 
     reserved = mode == '80x25'
-    home = b'\x1bH' if mode.startswith('AtariST') else b'\x1b[H'
+    home = b'\x1bH' if vt52 else b'\x1b[H'
     script = '''
 import "syncterm" for CTerm, Hook, Key, Conn, Scrollback
 Hook.onKey(Key.f7) {|ev|
@@ -62,8 +68,14 @@ Hook.onKey(Key.f8) {|ev|
             with server.accept()[0] as peer:
                 peer.settimeout(6)
                 client.wait_for(lambda f: f.application.get('connected') == 1)
-                peer.sendall(query[:-1])
+                # Observing the marker ensures ESC and its final arrive in separate reads.
+                peer.sendall(home + b'SPLIT' + query[:1])
+                client.wait_text('SPLIT')
+                peer.sendall(query[1:-1])
                 check(peer, query[-1:], report(initial, engines))
+                other_start = ANSI_APC if vt52 else VT52_APC
+                check(peer, home + apc('G;7;1', other_start) + query, report(initial, engines))
+                client.wait_text('SyncTERM:G;7;1')
 
                 def inspect(engine):
                     client.key('f7')
@@ -105,7 +117,12 @@ Hook.onKey(Key.f8) {|ev|
                         # Disable from a full-graphics text page, which owns its own parser.
                         check(peer, b'\x1d{LIGMODE}\x1d{LIGMODE}' + query,
                               report(7, [1, 2, 3, 4, 6, 7]))
-                    check(peer, switch(engine, 0) + query, result(0) + report(0, engines))
+                    if engine == 7 and vt52:
+                        # The full-graphics text window is ANSI even on an Atari connection.
+                        check(peer, b'\x1d{LIGMODE}\x1d{LIGMODE}' + apc('G;7;0', ANSI_APC) + query,
+                              apc('Graphics;Result;0;1', ANSI_APC) + report(0, engines))
+                    else:
+                        check(peer, switch(engine, 0) + query, result(0) + report(0, engines))
                     peer.sendall(home + b'BACK')
                     restored = client.wait_text('BACK')
                     assert cell_at(restored, 0, 0).font == base_font
@@ -127,4 +144,5 @@ if __name__ == '__main__':
     args = parser.parse_args()
     run(args.exe, args.reports, 'EGA80x25', 'CP437', [1, 2, 3, 4, 6, 7])
     run(args.exe, args.reports, '80x25', 'UTF-8', [1, 2, 3, 4, 7])
+    run(args.exe, args.reports, 'AtariST80x25', 'CP437', [5, 7])
     run(args.exe, args.reports, 'AtariST80x25', 'UTF-8', [5, 7], 5)

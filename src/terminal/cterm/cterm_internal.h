@@ -94,6 +94,7 @@
 #define SEQ_SS2 SEQ_C1('N')
 #define SEQ_SS3 SEQ_C1('O')
 #define SEQ_APC SEQ_C1('_')
+#define CTERM_VT52_APC_FINAL ';' /* ECMA-35 private-use Fp */
 #define SEQ_PM  SEQ_C1('^')
 #define SEQ_SOS SEQ_C1('X')
 #define SEQ_ST  SEQ_C1('\\')
