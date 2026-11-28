@@ -493,7 +493,7 @@ The v2 API replaces File.sha1/md5 with File.digest without compatibility aliases
 FileError preserves pathname/flush/mapping failures. DigestError owns diagnostics
 and preserves every native digest failure code exactly; DigestErr.failed and
 DigestErr.disabled name the currently produced failures for valid calls. The
-none provider still computes SHA-256; the other algorithms return native disabled.
+none provider computes MD5 and SHA-256. SHA-1, SHA-384 and SHA-512 return native disabled.
 Digest.size reports output length, not availability. Invalid algorithms/types
 abort before effects; mappings are released on success and failure. No new
 availability preflight, retries, streaming ownership or general crypto service.

@@ -153,6 +153,13 @@ set_property(TARGET st_crypto PROPERTY ST_CRYPTO_PROVIDER
 set_property(TARGET st_crypto PROPERTY ST_CRYPTO_DEPENDENCY "${_st_crypto_library}")
 target_include_directories(st_crypto PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
 target_link_libraries(st_crypto PRIVATE ${_st_crypto_library})
+if(_st_crypto_provider STREQUAL "st_crypto_none.c")
+	if(NOT TARGET st_md5)
+		add_subdirectory("${CMAKE_CURRENT_SOURCE_DIR}/../md5"
+			"${CMAKE_CURRENT_BINARY_DIR}/md5")
+	endif()
+	target_link_libraries(st_crypto PRIVATE st_md5)
+endif()
 target_compile_definitions(st_crypto PRIVATE ${_st_crypto_definitions})
 set_target_properties(st_crypto PROPERTIES
 	C_STANDARD ${SYNCTERM_C_STANDARD} C_STANDARD_REQUIRED YES C_EXTENSIONS NO)

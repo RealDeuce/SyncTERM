@@ -472,9 +472,9 @@ test_digest(void)
 	CHECK(st_digest_size(ST_DIGEST_SHA256) == sizeof(digest));
 	CHECK(st_digest(ST_DIGEST_SHA256, "abc", 3, digest, sizeof(digest)) == ST_CRYPTO_OK);
 	CHECK(memcmp(digest, sha256_abc, sizeof(digest)) == 0);
+	CHECK(st_digest(ST_DIGEST_MD5, "abc", 3, digest, sizeof(md5_abc)) == ST_CRYPTO_OK);
+	CHECK(memcmp(digest, md5_abc, sizeof(md5_abc)) == 0);
 	if (strcmp(st_crypto_provider_name(), "none") != 0) {
-		CHECK(st_digest(ST_DIGEST_MD5, "abc", 3, digest, sizeof(md5_abc)) == ST_CRYPTO_OK);
-		CHECK(memcmp(digest, md5_abc, sizeof(md5_abc)) == 0);
 		CHECK(st_digest(ST_DIGEST_SHA1, "abc", 3, digest, sizeof(sha1_abc)) == ST_CRYPTO_OK);
 		CHECK(memcmp(digest, sha1_abc, sizeof(sha1_abc)) == 0);
 	}

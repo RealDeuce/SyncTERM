@@ -11,6 +11,7 @@
 #include "st_cipher.h"
 #include "st_crypto.h"
 #include "st_kdf.h"
+#include "st_md5.h"
 
 struct sha256_context {
 	uint32_t state[8];
@@ -266,12 +267,20 @@ st_cipher_crypt(enum st_cipher_algorithm algorithm, enum st_cipher_direction dir
 int
 st_digest(enum st_digest_algorithm digest, const void *input, size_t input_size, void *result, size_t result_size)
 {
-	struct sha256_context context;
-
 	if ((input == NULL && input_size != 0) || result == NULL || result_size != st_digest_size(digest))
 		return ST_CRYPTO_ERR_INVALID;
+	if (digest == ST_DIGEST_MD5) {
+		struct st_md5 context;
+
+		st_md5_init(&context);
+		st_md5_update(&context, input, input_size);
+		st_md5_finish(&context, result);
+		return ST_CRYPTO_OK;
+	}
 	if (digest != ST_DIGEST_SHA256)
 		return ST_CRYPTO_ERR_DISABLED;
+	struct sha256_context context;
+
 	sha256_init(&context);
 	sha256_update(&context, input, input_size);
 	sha256_final(&context, result);

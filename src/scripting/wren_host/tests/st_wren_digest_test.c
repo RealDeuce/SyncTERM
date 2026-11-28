@@ -135,12 +135,15 @@ sftp_status(st_wren_connected_t *connected)
 		"    return bytes\n"
 		"  }\n"
 		"  static chip(hash) { SftpFmt.statusChip(false, false, \"digest.bin\", \"/digest.bin\", 3, 0, hash) }\n"
-		"  static run(expected) {\n"
+		"  static run(expectedSha1, expectedMd5) {\n"
 		"    Download.delete(\"digest.bin\")\n"
 		"    var file = Download.create(\"digest.bin\")\n"
 		"    if (file.open() is Error || file.writeBytes(\"abc\") is Error || file.close() is Error) Fiber.abort(\"SFTP digest setup\")\n"
-		"    for (hex in [\"a9993e364706816aba3e25717850c26c9cd0d89d\", \"900150983cd24fb0d6963f7d28e17f72\"]) {\n"
-		"      var digest = hash(hex)\n"
+		"    var vectors = [[\"a9993e364706816aba3e25717850c26c9cd0d89d\", expectedSha1],\n"
+		"                   [\"900150983cd24fb0d6963f7d28e17f72\", expectedMd5]]\n"
+		"    for (vector in vectors) {\n"
+		"      var digest = hash(vector[0])\n"
+		"      var expected = vector[1]\n"
 		"      if (digest.count == digest.bytes.count) Fiber.abort(\"fixture must distinguish scalar and byte lengths\")\n"
 		"      if (chip(digest) != expected) Fiber.abort(\"SFTP digest match: %(chip(digest))\")\n"
 		"      if (chip(String.fromByte(0) * digest.bytes.count) != (expected == \"[==]\" ? \"[<>]\" : expected)) Fiber.abort(\"SFTP digest mismatch\")\n"
@@ -149,14 +152,14 @@ sftp_status(st_wren_connected_t *connected)
 		"}\n")
 	    == 0);
 	CHECK(st_wren_connected_interpret(connected, "digest_sftp",
-		  strcmp(st_crypto_provider_name(), "none") == 0 ? "DigestSftp.run(\"[er]\")\n"
-		                                                 : "DigestSftp.run(\"[==]\")\n")
+		  strcmp(st_crypto_provider_name(), "none") == 0 ? "DigestSftp.run(\"[er]\", \"[==]\")\n"
+		                                                 : "DigestSftp.run(\"[==]\", \"[==]\")\n")
 	      == 0);
 	st_wren_test_digest_status = ST_CRYPTO_ERR_DISABLED;
-	CHECK(st_wren_connected_interpret(connected, "digest_sftp", "DigestSftp.run(\"[er]\")\n") == 0);
+	CHECK(st_wren_connected_interpret(connected, "digest_sftp", "DigestSftp.run(\"[er]\", \"[er]\")\n") == 0);
 	st_wren_test_digest_status     = 0;
 	st_wren_test_digest_map_status = IO_ERROR_NOT_SUPPORTED;
-	CHECK(st_wren_connected_interpret(connected, "digest_sftp", "DigestSftp.run(\"[er]\")\n") == 0);
+	CHECK(st_wren_connected_interpret(connected, "digest_sftp", "DigestSftp.run(\"[er]\", \"[er]\")\n") == 0);
 	st_wren_test_digest_map_status = 0;
 }
 

@@ -12,7 +12,7 @@ class DigestChecks {
     if (!(e is String)) Fiber.abort("expected programmer error: %(e)")
   }
   static check(value, algorithm, expected) {
-    if (!__full && algorithm != Digest.sha256) {
+    if (!__full && algorithm != Digest.sha256 && algorithm != Digest.md5) {
       if (!(value is DigestError) || value.code != DigestErr.disabled) Fiber.abort("disabled algorithm")
     } else {
       if (!(value is String) || value.bytes.count != Digest.size(algorithm) || hex(value) != expected) Fiber.abort("digest vector: %(algorithm), %(value)")

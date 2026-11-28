@@ -7445,8 +7445,8 @@ abort the fiber before hashing or file effects. Byte-String input must also fit
 the Wren C byte API's signed-int length range; this limit does not constrain
 native mapped-file input. Known algorithms whose native
 operation fails return `DigestError`; no availability preflight or automatic
-retry is performed. Builds with provider `none` retain built-in SHA-256 support;
-MD5, SHA-1, SHA-384 and SHA-512 return the native disabled status. External
+retry is performed. Builds with provider `none` support MD5 and SHA-256. SHA-1,
+SHA-384 and SHA-512 return the native disabled status in those builds. External
 providers can also fail according to their native policy; those failures are
 not relabelled as disabled.
 
