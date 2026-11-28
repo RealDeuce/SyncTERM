@@ -44,6 +44,8 @@ struct cterm_skypix {
 	char                       warned[1024];
 };
 struct st_cterm_config;
+bool cterm_skypix_canvas(const struct st_console_config *, uint32_t columns, uint32_t rows,
+    uint32_t *width, uint32_t *height);
 int  cterm_skypix_open(struct cterm_skypix **, struct cterminal **, const struct st_cterm_config *,
     const struct st_skypix_config *);
 int  cterm_skypix_finish_display(struct cterm_skypix *);

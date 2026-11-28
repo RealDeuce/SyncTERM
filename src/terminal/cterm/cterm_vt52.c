@@ -702,6 +702,7 @@ const struct seq_dispatch cterm_st_vt52_dispatch[] = {
     {cterm_vt52_delete_line,    SEQ_C1('M'),              0},
     {cterm_vt52_goto_xy,        SEQ_C1('Y'),              2},
     {cterm_vt52_noop,           SEQ_C1('['),              0}, /* hold screen */
-    {cterm_vt52_noop,           SEQ_C1('\\'),             0}, /* hold screen off */
+    {cterm_handle_st,           SEQ_C1('\\'),             0}, /* hold screen off outside a string */
+    {cterm_handle_apc_start,    SEQ_C1('_'),              0},
 };
 const size_t cterm_st_vt52_dispatch_len = SEQ_ARRAY_SIZE(cterm_st_vt52_dispatch);

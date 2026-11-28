@@ -6155,7 +6155,9 @@ Selecting IGS presets Atari ST 40x25 (320x200), Atari ST encoding and font.
 The ST 80x25 colour and monochrome modes are also available. UTF-8 can be
 selected while retaining ST glyphs. IGS and RIP enter the same pre-ANSI
 receive stage; ordinary bytes continue to the selected base emulation.
-`Profile.graphics` stores this mode and `CTerm.graphicsMode` reports it.
+`Profile.graphics` stores the entry's initial engine. `CTerm.graphicsMode`
+reports the engine active on the connection, including changes negotiated
+with the graphics APCs in link:cterm.adoc[the terminal protocol reference].
 
 Selecting BIG presets `ScreenMode.ega80x25` (640x350), CP437 and the original
 IBM console font. `ScreenMode.cga80x25` (640x200) and `ScreenMode.c80x30`
@@ -6167,7 +6169,7 @@ the editor switches back to ordinary emulation. BIG shares the same pre-ANSI
 receive insertion as IGS/RIP. All45 BIG command entries have native integration;
 the coverage ledger records verification and the native protocol adaptations.
 
-SkyPix is selected before connecting, independently of RIP. Both variants use
+Both SkyPix variants use
 the practical protocol recorded in link:SKYPIX_CONFORMANCE.md[SkyPix conformance],
 Pearl 8 by default, measured native-glyph wrapping and 50 Hz delays including
 short delays. Command 17 selects eight/sixteen colours; brush palettes apply

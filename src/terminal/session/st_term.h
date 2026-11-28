@@ -151,10 +151,11 @@ enum st_graphics_mode st_term_profile_graphics_mode(const struct st_profile *pro
 enum st_screen_mode st_term_profile_screen_mode(const struct st_profile *);
 int                 st_term_session_create(st_term_session_t **result, const struct st_term_config *config);
 void                st_term_session_destroy(st_term_session_t **session);
-/* Borrowed active parser. Reacquire after remote output can select/redefine a
- * RIP3 text window; do not cache across pumps. Bracket local writes below. */
+enum st_graphics_mode st_term_session_graphics_mode(const st_term_session_t *session);
+/* Borrowed active parser. Remote output can replace the engine or its text
+ * window. Reacquire after each pump. Bracket local writes below. */
 st_cterm_t *st_term_session_cterm(st_term_session_t *session);
-/* History is recorded in the physical display grid. */
+/* Borrowed until the next pump. History is recorded in the physical display grid. */
 st_cterm_t *st_term_session_history_terminal(st_term_session_t *session);
 /* The RIPv3 indicator lives outside ANSI display state and screen contents. */
 struct st_rip154;

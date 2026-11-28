@@ -20,6 +20,8 @@ bool cterm_big_handle_key(struct cterm_big *, const struct cterm_key *);
 struct st_console_test_application;
 void cterm_big_inspect(const struct cterm_big *, struct st_console_test_application *);
 struct st_cterm_config;
+struct st_console_config;
+unsigned cterm_big_screen_resolution(const struct st_console_config *); /* 0 for a non-native mode */
 int  cterm_big_open(struct cterm_big **result, struct cterminal **text, const struct st_cterm_config *config);
 int  cterm_big_reset_terminal(struct cterm_big *);
 void cterm_big_destroy(struct cterm_big *);

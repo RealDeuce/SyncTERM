@@ -514,7 +514,8 @@ load_font(struct cterminal *terminal, const char *text)
 bool
 cterm_apc_dispatch(struct cterminal *terminal, char *text, size_t size)
 {
-	if (terminal->apc == NULL)
+	if (terminal->apc == NULL || terminal->emulation == CTERM_EMULATION_ATARIST_VT52
+	    || strcmp(text, "SyncTERM:Q;Graphics") == 0 || strncmp(text, "SyncTERM:G;", 11) == 0)
 		return false;
 	/* v1.10a ensures the BBS cache before dispatching any APC, including
 	 * blobs and queries. Cache failure silently consumes the command. */

@@ -1686,6 +1686,12 @@ optional capability replies have bounded format expectations; supported fixed
 replies are exact. Pixel assertions cover downloaded fonts, conceal, copy/paste,
 blink planes and palette changes without assuming physical palette-bank numbers.
 
+The `syncterm_graphics_apc` control-bitmap test negotiates every engine over a
+raw connection. CP437 and UTF-8 peers check exact replies, a split terminator,
+same-read switches, idempotence, conflicting requests, scrollback and the live
+Wren engine ID. The suite changes the ANSI grid to 53 columns and the Atari ST
+raster from 640×200 to 320×200. It also checks a DDO Lite version reply.
+
 The `queries` group checks all five XTWINOPS size reports in CP437 and UTF-8,
 including a reserved status row, scrolling margins, interleaved CT24BC colours
 and ignored malformed queries. An XTWINOPS 8 resize to 29×53 (rows×columns)

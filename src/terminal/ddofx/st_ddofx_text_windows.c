@@ -122,6 +122,7 @@ st_ddofx_create_text_page(struct st_ddofx_graphics *g, struct st_ddofx_text_page
 	config.size_changed                  = NULL;
 	config.emulation                     = ST_CTERM_ANSI_BBS;
 	config.palette_mapping               = pc_indices;
+	config.palette_override              = NULL;
 	/* Text and DDO share one hardware palette, including indices 0..15. */
 	config.disabled_capabilities |= ST_CONSOLE_CAP_EXTENDED_PALETTE;
 	if (st_cterm_create(&page->text, &config) || st_cterm_start_text(page->text)

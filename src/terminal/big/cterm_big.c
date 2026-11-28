@@ -1633,6 +1633,19 @@ cterm_big_destroy(struct cterm_big *big)
 	free(big);
 }
 
+unsigned
+cterm_big_screen_resolution(const struct st_console_config *screen)
+{
+	for (unsigned i = 1; i <= 3; ++i) {
+		const struct st_big_mode *mode = st_big_mode(i);
+		if (screen->pixel_width == mode->width && screen->pixel_height == mode->height
+		    && screen->columns == mode->columns && screen->rows == mode->rows
+		    && screen->cell_width == 8 && screen->cell_height == mode->cell_height)
+			return i;
+	}
+	return 0;
+}
+
 static int
 cterm_big_create(struct cterm_big **result, struct cterminal *t)
 {
@@ -1696,20 +1709,13 @@ cterm_big_create(struct cterm_big **result, struct cterminal *t)
 	status                                    = cterm_render_take_error(t);
 	const struct st_big_state_sink sink       = {big, install, palette, page};
 	unsigned                       resolution = 2;
-	uint32_t                       width, height, columns, rows, cw, ch;
+	struct st_console_config screen;
 	if (status == 0)
-		status = st_console_pixel_size(t->screen.console, &width, &height);
-	if (status == 0)
-		status = st_console_size(t->screen.console, &columns, &rows);
-	if (status == 0)
-		status = st_console_cell_pixel_size(t->screen.console, &cw, &ch);
+		status = st_console_get_config(t->screen.console, &screen);
 	if (status == 0) {
-		for (unsigned i = 1; i <= 3; ++i) {
-			const struct st_big_mode *mode = st_big_mode(i);
-			if (width == mode->width && height == mode->height && columns == mode->columns
-			    && rows == mode->rows && cw == 8 && ch == mode->cell_height)
-				resolution = i;
-		}
+		unsigned matched = cterm_big_screen_resolution(&screen);
+		if (matched)
+			resolution = matched;
 		status = st_big_state_install(&big->state, resolution, &sink);
 		if (status == 0)
 			big->numeric.context.resolution = (uint8_t)resolution;

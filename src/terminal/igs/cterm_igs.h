@@ -156,6 +156,8 @@ struct cterm_igs {
 	uint8_t warned[32];
 };
 
+struct st_console_config;
+int cterm_igs_screen_resolution(const struct st_console_config *); /* -1 for a non-native mode */
 int  cterm_igs_open(struct cterm_igs **, struct cterminal **, const struct st_cterm_config *, bool,
     bool (*)(void *), void *);
 void cterm_igs_destroy(struct cterm_igs *);

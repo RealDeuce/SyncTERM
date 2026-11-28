@@ -45,6 +45,7 @@ struct st_font_load_error {
 int st_font_catalog_create(st_font_catalog_t **result, st_console_t *console);
 /* Register a native Amiga strike for the console's cell geometry. Glyph
  * positions use the chosen byte encoding; native raster metrics stay separate. */
+int  st_font_catalog_register_amiga(st_console_t *, const st_amiga_font_t *, enum st_codepage, uint16_t *identifier);
 int  st_font_catalog_load_amiga(st_font_catalog_t *catalog, uint8_t selector, const st_amiga_font_t *font,
     enum st_codepage codepage);
 void st_font_catalog_destroy(st_font_catalog_t *catalog);

@@ -1112,16 +1112,14 @@ run_session(st_wren_host_t *host, st_console_display_t *display, st_console_t *c
 		status = st_bbs_cache_path_for_name(&cache_directory, paths->cache_directory, profile->name);
 		if (status == 0)
 			status = path_join_alloc(&rip_directory, cache_directory, "RIP");
-		if (status == 0 && profile->graphics_mode == ST_GRAPHICS_DDOFX_20)
+		if (status == 0)
 			status = path_join_alloc(&ddofx_directory, cache_directory, "DDOFX");
 		if (status != 0)
 			goto finished;
 	}
-	if (profile->graphics_mode == ST_GRAPHICS_SKYPIX_13 || profile->graphics_mode == ST_GRAPHICS_SKYPIX_31) {
-		status = st_amiga_fonts_directory(&amiga_font_directory, paths->settings_file);
-		if (status != 0)
-			goto finished;
-	}
+	status = st_amiga_fonts_directory(&amiga_font_directory, paths->settings_file);
+	if (status != 0)
+		goto finished;
 	const struct st_term_config config = {
 	    .console                 = console,
 	    .connection              = connection,
@@ -1219,9 +1217,7 @@ run_session(st_wren_host_t *host, st_console_display_t *display, st_console_t *c
 			status = st_term_session_run(session, disposition);
 			goto finished;
 		}
-		if (profile->graphics_mode == ST_GRAPHICS_RIP_3)
-			st_term_session_set_rip3_transfer_protocols(session,
-			    st_wren_host_rip_transfer_protocols(host, profile));
+		st_term_session_set_rip3_transfer_protocols(session, st_wren_host_rip_transfer_protocols(host, profile));
 	}
 	if (status == 0) {
 		bool     finished             = false;

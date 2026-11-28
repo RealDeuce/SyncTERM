@@ -138,12 +138,12 @@ st_font_catalog_create(st_font_catalog_t **result, st_console_t *console)
 }
 
 int
-st_font_catalog_load_amiga(st_font_catalog_t *catalog, uint8_t selector, const st_amiga_font_t *font,
-    enum st_codepage codepage)
+st_font_catalog_register_amiga(st_console_t *console, const st_amiga_font_t *font, enum st_codepage codepage,
+    uint16_t *identifier)
 {
 	uint32_t width, height;
-	if (catalog == NULL || font == NULL || codepage < ST_CODEPAGE_CP437 || codepage >= ST_CODEPAGE_COUNT
-	    || st_console_cell_pixel_size(catalog->console, &width, &height) != 0 || width == 0 || height == 0)
+	if (identifier == NULL || font == NULL || codepage < ST_CODEPAGE_CP437 || codepage >= ST_CODEPAGE_COUNT
+	    || st_console_cell_pixel_size(console, &width, &height) != 0 || width == 0 || height == 0)
 		return IO_ERROR_INVALID_ARGUMENT;
 	size_t stride = ((size_t)width + 7) / 8;
 	if (stride > SIZE_MAX / height / 256)
@@ -192,9 +192,19 @@ st_font_catalog_load_amiga(st_font_catalog_t *catalog, uint8_t selector, const s
 	    .mapping                                   = mapping,
 	    .mapping_count                             = mapping_count,
 	    .fallback_glyph                            = '?'};
-	uint16_t               identifier;
-	int status = st_console_register_font_copy(catalog->console, &console_font, &identifier);
+	int status = st_console_register_font_copy(console, &console_font, identifier);
 	free(bitmap);
+	return status;
+}
+
+int
+st_font_catalog_load_amiga(st_font_catalog_t *catalog, uint8_t selector, const st_amiga_font_t *font,
+    enum st_codepage codepage)
+{
+	uint16_t identifier;
+	if (catalog == NULL)
+		return IO_ERROR_INVALID_ARGUMENT;
+	int status = st_font_catalog_register_amiga(catalog->console, font, codepage, &identifier);
 	if (status != 0)
 		return status;
 	if (catalog->valid[selector])

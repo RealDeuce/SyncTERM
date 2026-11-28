@@ -101,7 +101,7 @@ class TransferFlow {
       upload(true, 0)
     } else if (pending == "download") {
       launch_(Fn.new {
-        var door = Session.current.profile.graphics == GraphicsMode.ddofx20
+        var door = CTerm.graphicsMode == GraphicsMode.ddofx20
         showDownload_("ZMODEM Download", door)
       })
     } else if (pending == "download-unavailable") {

@@ -362,25 +362,38 @@ cterm_history_finish_boundary(struct cterminal *t, struct cterm_history_boundary
 }
 
 int
+cterm_history_prepare_page(struct cterminal *t, struct cterm_history_page *page)
+{
+	/* Only the retained tail of the outgoing page can enter the ring. */
+	page->count = t->height < t->backlines ? (size_t)t->height : (size_t)t->backlines;
+	page->rows = page->count ? calloc(page->count, sizeof(*page->rows)) : NULL;
+	int status = page->count && !page->rows ? IO_ERROR_OUT_OF_MEMORY
+	                                       : cterm_history_prepare_boundary(t, &page->boundary);
+	for (size_t i = 0; status == 0 && i < page->count; ++i)
+		status = cterm_capture_row(t, t->y + t->height - (int)page->count + (int)i, &page->rows[i]);
+	return status;
+}
+
+void
+cterm_history_finish_page(struct cterminal *t, struct cterm_history_page *page, bool commit)
+{
+	cterm_history_finish_boundary(t, &page->boundary, commit);
+	if (commit)
+		for (size_t i = 0; i < page->count; ++i)
+			cterm_history_push(t, &page->rows[i]);
+	st_history_rows_free(page->rows, page->count);
+}
+
+int
 cterm_reconfigure_page(struct cterminal *t, const struct st_console_config *config)
 {
-	/* A successful destructive change retires the outgoing terminal page.
-	 * Staging just its retained tail is equivalent to appending every row. */
-	struct cterm_history_boundary boundary = {0};
-	size_t                        lines = t->height < t->backlines ? (size_t)t->height : (size_t)t->backlines;
-	struct st_history_row        *page  = lines ? calloc(lines, sizeof(*page)) : NULL;
-	int status = lines && !page ? IO_ERROR_OUT_OF_MEMORY : cterm_history_prepare_boundary(t, &boundary);
-	for (size_t i = 0; status == 0 && i < lines; ++i)
-		status = cterm_capture_row(t, t->y + t->height - (int)lines + (int)i, &page[i]);
+	struct cterm_history_page page = {0};
+	int status = cterm_history_prepare_page(t, &page);
 	if (status == 0)
 		status = st_console_reconfigure(t->screen.console, config);
-	cterm_history_finish_boundary(t, &boundary, status == 0);
-	if (status == 0) {
-		for (size_t i = 0; i < lines; ++i)
-			cterm_history_push(t, &page[i]);
+	cterm_history_finish_page(t, &page, status == 0);
+	if (status == 0)
 		t->backwidth = (int)config->columns;
-	}
-	st_history_rows_free(page, lines);
 	return status;
 }
 

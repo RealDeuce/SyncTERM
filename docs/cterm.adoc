@@ -3248,6 +3248,48 @@ negative.  Default = 0.
 source image and mask sampling.  If the destination area extends past
 the screen, the off-screen portion is clipped.
 
+=== `APC SyncTERM:Q;Graphics ST` Query compatible graphics engines
+
+In a connected ANSI-BBS or Atari ST VT52 text stream, this query returns
+`APC SyncTERM:Graphics;active;id;... ST`. The first number identifies the
+active engine (0 for plain text). Each following number identifies an engine
+compatible with the current display, in ascending order. A BBS can query
+again after changing the text area with XTWINOPS or changing the native
+graphics resolution. Pixel aspect ratio does not affect the result.
+
+[cols="1,2,5",options="header"]
+|===
+|ID |Engine |Compatible display
+|1 |RIP 1.54 |ANSI bitmap display with room for the 640×350 RIP canvas
+|2 |RIP 3 |ANSI bitmap display
+|3 |SkyPix, Kickstart 1.3 |ANSI bitmap display with room for the selected canvas
+|4 |SkyPix, Kickstart 3.1 |Same canvas requirements as ID 3
+|5 |IGS 2.21 |Atari ST VT52 in 320×200 or 640×200 with 8×8 cells, or 640×400 with 8×16 cells
+|6 |BIG 1.03 |ANSI bitmap display in native 640×200 (80×25), 640×350 (80×25), or 640×480 (80×30) geometry
+|7 |DDO F/X 2.0 |Lite text commands are available on text and bitmap displays. Full graphics requires a bitmap display.
+|===
+
+=== `APC SyncTERM:G;id;enabled ST` Enable or disable a graphics engine
+
+Send an engine ID from the table and a single digit, 1 to enable or 0 to
+disable. The reply is `APC SyncTERM:Graphics;Result;active;ok ST`, with
+the resulting active engine and 1 for success or 0 for rejection. Requesting
+the state an engine already has succeeds. Disable the active engine before
+enabling another. An incompatible engine, a transfer holding the connection,
+or a failed initialization can prevent a change. Malformed requests are ignored.
+
+For example, `APC SyncTERM:G;2;1 ST` enables RIP 3 on a compatible ANSI
+display and returns `APC SyncTERM:Graphics;Result;2;1 ST`. Send the controls
+in ordinary terminal text, with `ESC _` for APC and `ESC \` for ST.
+The change takes effect at ST, including when more bytes follow in the
+same packet. To switch from a RIP scene with text disabled, first enable
+its text stream.
+
+Each connection starts with the engine in its BBS entry. A switch affects
+only that connection. RIP, SkyPix, IGS and BIG start a fresh terminal page
+and retire the outgoing page to scrollback. DDO F/X uses the existing text
+terminal and restores its Lite display when leaving full graphics.
+
 === `APC SyncTERM:Q;JXL ST` Query JXL Support (`CTQJS`)
 Queries support for the JXL image format. +
 SyncTERM will respond with a CTerm APC State Report of the form

@@ -7,6 +7,7 @@
 
 struct st_rip154;
 
+bool st_rip154_canvas_fits(uint32_t width, uint32_t height);
 int  st_rip154_open(struct st_rip154 **, st_cterm_t **, const struct st_cterm_config *,
     const struct st_rip154_services *);
 void st_rip154_destroy(struct st_rip154 *);

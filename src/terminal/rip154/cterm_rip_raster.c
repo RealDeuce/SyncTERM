@@ -17,6 +17,7 @@
 #include "cterm_rip_icon_file.h"
 #include "cterm_rip_icons.h"
 #include "cterm_rip_raster.h"
+#include "st_rip154.h"
 #include "filesystem.h"
 #include "io_error.h"
 #include "st_bgi_bitmap.h"
@@ -415,6 +416,13 @@ draw_primitive(void *context)
 
 static void set_master_palette(struct cterm_rip_raster *rip);
 
+bool
+st_rip154_canvas_fits(uint32_t width, uint32_t height)
+{
+	/* The legacy canvas occupies the upper left of a larger display. */
+	return width >= 640 && height >= 350;
+}
+
 int
 cterm_rip_raster_init(struct cterm_rip_raster *rip, st_console_t *console)
 {
@@ -426,9 +434,7 @@ cterm_rip_raster_init(struct cterm_rip_raster *rip, st_console_t *console)
 	status = st_console_pixel_size(console, &width, &height);
 	if (status != 0)
 		return status;
-	/* The legacy renderer uses a 640x350 RIP canvas at the upper left of
-	 * a larger text screen too (notably 640x400 80x25). */
-	if (width < 640 || height < 350)
+	if (!st_rip154_canvas_fits(width, height))
 		return IO_ERROR_NOT_SUPPORTED;
 	memset(rip, 0, sizeof(*rip));
 	rip->console       = console;

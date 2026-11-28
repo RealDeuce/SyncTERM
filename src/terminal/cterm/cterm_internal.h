@@ -455,6 +455,13 @@ struct cterm_history_boundary {
 bool cterm_history_raster_changed(const struct cterminal *, uint32_t pixel_width, uint32_t cell_height);
 int  cterm_history_prepare_boundary(struct cterminal *, struct cterm_history_boundary *);
 void cterm_history_finish_boundary(struct cterminal *, struct cterm_history_boundary *, bool commit);
+struct cterm_history_page {
+	struct cterm_history_boundary boundary;
+	struct st_history_row *rows;
+	size_t count;
+};
+int  cterm_history_prepare_page(struct cterminal *, struct cterm_history_page *);
+void cterm_history_finish_page(struct cterminal *, struct cterm_history_page *, bool commit);
 int  cterm_reconfigure_page(struct cterminal *, const struct st_console_config *);
 void cterm_resize_parser_geometry(struct cterminal *, int columns, int rows, bool preserve_cursor);
 int cterm_reconfigure_console(struct cterminal *, const struct st_console_config *);

@@ -1057,9 +1057,16 @@ CTERM_NUMBER(emulation, emulation)
 CTERM_BOOL(has_palette_override, has_palette_override)
 CTERM_BOOL(started, started)
 CTERM_BOOL(skypix, skypix)
-CTERM_NUMBER(graphics_mode, graphics_mode)
 #undef CTERM_NUMBER
 #undef CTERM_BOOL
+
+static void
+fn_cterm_graphics_mode(WrenVM *vm)
+{
+	struct st_wren_context *context = st_wren_context_from_vm(vm);
+	wrenSetSlotDouble(vm, 0, context->session ? (double)st_term_session_graphics_mode(context->session)
+	                                          : (double)cterm_state(vm).graphics_mode);
+}
 
 static void
 cterm_number_list(WrenVM *vm, const double *values, size_t count)

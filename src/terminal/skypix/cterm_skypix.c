@@ -986,22 +986,32 @@ mouse_event(void *context, const struct st_console_event *event, uint32_t change
 	return true;
 }
 
+bool
+cterm_skypix_canvas(const struct st_console_config *screen, uint32_t columns, uint32_t rows,
+    uint32_t *width, uint32_t *height)
+{
+	uint32_t text_width = columns * screen->cell_width;
+	uint32_t text_height = rows * screen->cell_height;
+	if (!*width)
+		*width = text_width;
+	if (!*height)
+		*height = text_height;
+	return *width && *height && *width <= screen->pixel_width && *height <= screen->pixel_height
+	       && *width <= text_width && *height <= text_height && *width <= INT16_MAX && *height <= INT16_MAX
+	       && (uint64_t)*width * *height <= 4 * 1024 * 1024;
+}
+
 static int
 cterm_skypix_create(struct cterm_skypix **result, struct cterminal *t, const struct st_cterm_config *config,
     const struct st_skypix_config *sky)
 {
-	uint32_t width, height, cw, ch;
-	int      status = st_console_pixel_size(t->screen.console, &width, &height);
-	if (status == 0)
-		status = st_console_cell_pixel_size(t->screen.console, &cw, &ch);
+	struct st_console_config screen;
+	int status = st_console_get_config(t->screen.console, &screen);
 	if (status != 0)
 		return status;
-	uint32_t canvas_width  = sky->width == 0 ? (uint32_t)t->width * cw : sky->width;
-	uint32_t canvas_height = sky->height == 0 ? (uint32_t)t->height * ch : sky->height;
-	if (canvas_width == 0 || canvas_height == 0 || canvas_width > width || canvas_height > height
-	    || canvas_width > (uint32_t)t->width * cw || canvas_height > (uint32_t)t->height * ch
-	    || canvas_width > INT16_MAX || canvas_height > INT16_MAX
-	    || (uint64_t)canvas_width * canvas_height > 4 * 1024 * 1024)
+	uint32_t cw = screen.cell_width, ch = screen.cell_height;
+	uint32_t canvas_width = sky->width, canvas_height = sky->height;
+	if (!cterm_skypix_canvas(&screen, t->width, t->height, &canvas_width, &canvas_height))
 		return IO_ERROR_INVALID_ARGUMENT;
 	struct cterm_skypix *s = calloc(1, sizeof(*s));
 	if (s == NULL)
@@ -1029,9 +1039,23 @@ cterm_skypix_create(struct cterm_skypix **result, struct cterminal *t, const str
 	for (unsigned c = 0; c < 256; ++c)
 		if (st_amiga_font_glyph(s->default_data, (uint8_t)c)->advance != (int)cw)
 			s->native_default = true;
-	status = st_font_catalog_load_amiga(config->fonts, 0, s->default_data, s->font_codepage);
-	if (status == 0 && !st_font_catalog_identifier(config->fonts, 0, &s->default_font))
-		status = IO_ERROR_NOT_FOUND;
+	if (sky->registered_font != NULL) {
+		struct st_skypix_registered_font *cached = sky->registered_font;
+		if (cached->width != cw || cached->height != ch) {
+			status = st_font_catalog_register_amiga(config->console, s->default_data, s->font_codepage,
+			    &cached->identifier);
+			if (status == 0) {
+				cached->width = cw;
+				cached->height = ch;
+			}
+		}
+		s->default_font = cached->identifier;
+	}
+	else {
+		status = st_font_catalog_load_amiga(config->fonts, 0, s->default_data, s->font_codepage);
+		if (status == 0 && !st_font_catalog_identifier(config->fonts, 0, &s->default_font))
+			status = IO_ERROR_NOT_FOUND;
+	}
 	if (status == 0) {
 		t->screen.font_identifiers[0] = s->default_font;
 		t->screen.font_valid[0]       = true;

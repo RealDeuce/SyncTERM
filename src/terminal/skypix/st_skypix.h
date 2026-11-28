@@ -14,7 +14,15 @@
 typedef int (*st_skypix_transfer_callback_t)(void *context, unsigned mode, unsigned width, unsigned height,
     const uint8_t *filename, size_t size);
 
+/* One connected session keeps a strike per Kickstart version. Its font and
+ * wire encoding are fixed for that session, while the cell geometry may change. */
+struct st_skypix_registered_font {
+	uint32_t width, height;
+	uint16_t identifier;
+};
+
 struct st_skypix_config {
+	struct st_skypix_registered_font *registered_font;
 	bool kick13;
 	/* Zero uses the terminal grid extent, excluding the status row. */
 	uint32_t    width, height;

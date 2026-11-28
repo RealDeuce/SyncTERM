@@ -2074,27 +2074,31 @@ device_backspace(void *context)
 	return cterm_igs_echo_backspace(context);
 }
 
+int
+cterm_igs_screen_resolution(const struct st_console_config *screen)
+{
+	if (screen->cell_width != 8 || screen->columns != screen->pixel_width / 8)
+		return -1;
+	if (screen->pixel_height == 200 && screen->cell_height == 8) {
+		if (screen->pixel_width == 320)
+			return 0;
+		if (screen->pixel_width == 640)
+			return 1;
+	}
+	return screen->pixel_width == 640 && screen->pixel_height == 400 && screen->cell_height == 16 ? 2 : -1;
+}
+
 static int
 create(struct cterm_igs **result, struct cterminal *terminal, bool transport_owns_flow_control)
 {
-	uint32_t width, height, cw, ch;
-	unsigned resolution;
 	if ((terminal->screen.capabilities & ST_CONSOLE_CAP_PIXELS) == 0)
 		return IO_ERROR_NOT_SUPPORTED;
-	int status = st_console_pixel_size(terminal->screen.console, &width, &height);
-	if (status == 0)
-		status = st_console_cell_pixel_size(terminal->screen.console, &cw, &ch);
+	struct st_console_config screen;
+	int status = st_console_get_config(terminal->screen.console, &screen);
 	if (status != 0)
 		return status;
-	if (width == 320 && height == 200)
-		resolution = 0;
-	else if (width == 640 && height == 200)
-		resolution = 1;
-	else if (width == 640 && height == 400)
-		resolution = 2;
-	else
-		return IO_ERROR_INVALID_ARGUMENT;
-	if (cw != 8 || ch != (resolution == 2 ? 16u : 8u) || (uint32_t)terminal->width != width / cw)
+	int resolution = cterm_igs_screen_resolution(&screen);
+	if (resolution < 0 || (uint32_t)terminal->width != screen.columns)
 		return IO_ERROR_INVALID_ARGUMENT;
 	struct cterm_igs *igs = calloc(1, sizeof(*igs));
 	if (igs == NULL)
@@ -2102,8 +2106,8 @@ create(struct cterm_igs **result, struct cterminal *terminal, bool transport_own
 	igs->terminal                                 = terminal;
 	igs->transport_owns_flow_control              = transport_owns_flow_control;
 	igs->resolution                               = resolution;
-	igs->width                                    = width;
-	igs->height                                   = height;
+	igs->width                                    = screen.pixel_width;
+	igs->height                                   = screen.pixel_height;
 	igs->now_ms                                   = st_time_monotonic_ms;
 	igs->sync_wait_hz                             = 60;
 	igs->pending_resolution                       = -1;
