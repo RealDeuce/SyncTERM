@@ -2892,7 +2892,8 @@ an `APC` string of the form `APC SyncTERM:VER;version ST` where
 and `β` to `b`. All other bytes outside `0x08`–`0x0D` and `0x20`–`0x7E` are
 removed. For example, `SyncTERM 2.0α Debug (Nov  7 2026)` is reported as
 `SyncTERM 2.0a Debug (Nov  7 2026)`. This filtering applies only to the reply;
-the application's displayed version is unchanged.
+the application's displayed version is unchanged. Atari ST VT52 supports
+the same version query and reply, both introduced by `ESC ;`.
 
 === `APC SyncTERM:C;S;Ps1;Ps2 ST` Store file (`CTSFI`)
 Where `Ps1` is a filename and `Ps2` is the base64 encoded
@@ -3247,6 +3248,59 @@ negative.  Default = 0.
 `ZX` and `ZY` must be non-zero.  Zoom and flip are applied to the
 source image and mask sampling.  If the destination area extends past
 the screen, the off-screen portion is clipped.
+
+[[CTScreenMode]]
+=== `APC SyncTERM:ScreenMode;Type[;WidthPx;HeightPx;FontHeightPx;Aspect;AspectW;AspectH] ST`
+
+Select the screen mode and text emulation for this connection. Send the
+request with the current emulation's APC introducer: `ESC _` in ANSI-BBS
+(including Amiga), or `ESC ;` in Atari ST VT52. Both use `ESC \` for ST.
+The reply is `APC SyncTERM:ScreenMode;Result;activeEngine;ok ST`, always in
+the *request's* framing. Engine IDs are listed below. Success (`ok=1`)
+means the destination is active. On refusal (`ok=0`), the original mode,
+page, and engine remain active. The result precedes processing of any bytes
+after ST. A BBS can wait for this reply before changing its output encoding.
+
+[cols="1,5",options="header"]
+|===
+|Type |Destination
+|0 |ECMA-48 IBM palette, normal eight-pixel cells
+|1 |ECMA-48 IBM palette, VGA nine-pixel cells with line-graphics extension
+|10, 11 |ECMA-48 Amiga 640×200 and 640×400 respectively
+|20, 21, 22 |Atari ST VT52 320×200 (40×25), 640×200 (80×25), and 640×400 monochrome (80×25)
+|30, 31, 32 |PETSCII C64, C128 40-column, and C128 80-column, all in the lower/upper bank
+|40 |Atari 8-bit ATASCII, 40×24
+|50, 51 |BBC Micro Mode 7 and Prestel respectively, 40×25 with 12×20 cells
+|===
+
+Only types 0 and 1 read the optional fields. Each empty or omitted field
+retains its live value. Width and height describe the full pixel raster,
+including any local status row. Whole cells fill it from the upper left.
+Spare pixels on the right and bottom remain part of the graphics canvas.
+The grid must fit 1–255 columns and rows, font height 1–64, and the backend
+must support the requested display. Allow an extra row for a reserved status
+line. Fixed types install their preset and ignore all fields after the type.
+
+Aspect 0 selects a 4:3 display, 1 selects square pixels, and 2 selects a
+custom display width:height ratio. When first selecting 2, supply both
+positive ratio components. For example, `ScreenMode;1;720;400;16;0` selects
+classic VGA 80×25, and `ScreenMode;0;;;;1` selects normal IBM cells and
+square pixels while retaining the raster and font height.
+
+An effective change retires the page to scrollback, resets the terminal and
+restarts a compatible active engine. An incompatible engine is disabled
+and the result reports engine 0. Repeating an identical request preserves
+the page. A malformed setter or unknown type returns a refusal. Result
+messages may be echoed without triggering another reply.
+
+Atari ST, PETSCII, ATASCII and teletext select native bytes for input and
+output. Returning to ECMA-48 restores the connection's ANSI encoding
+(CP437 when the connection started in a native emulation). For example,
+an ANSI BBS can send `ESC _ SyncTERM:ScreenMode;21 ESC \`, receive the
+ANSI-framed result, then return with `ESC ; SyncTERM:ScreenMode;0 ESC \`
+and receive a VT52-framed result. Spaces in these examples only separate
+the fields for readability. PETSCII, ATASCII, BBC and Prestel receive
+the entry acknowledgment in the source framing and have no return command.
 
 === `APC SyncTERM:Q;Graphics ST` Query compatible graphics engines
 
@@ -4639,7 +4693,7 @@ foreground nibble with all 4 bits of the background nibble.
 
 === Differences from Standard VT52
 
-* `ESC ;` introduces SyncTERM graphics negotiation. See link:VT52.adoc[the VT52 manual] for the wire format.
+* `ESC ;` introduces SyncTERM version discovery, screen-mode selection and IGS negotiation. See link:VT52.adoc[the VT52 manual] for the wire format.
 * Autowrap is off by default (standard VT52 has no autowrap control)
 * 16-color support via `ESC b` and `ESC c` (Atari ST extension)
 * Insert/delete line (`ESC L` / `ESC M`) are TOS extensions

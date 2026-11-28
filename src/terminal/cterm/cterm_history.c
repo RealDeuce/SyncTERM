@@ -260,17 +260,17 @@ archive_view_row(struct cterminal *view, int row)
 }
 
 static int
-cterm_capture_row(struct cterminal *t, int y, struct st_history_row *result)
+cterm_capture_row(struct cterminal *t, int y, int width, struct st_history_row *result)
 {
 	struct st_history_row row     = {0};
-	uint32_t              columns = (uint32_t)t->width;
+	uint32_t              columns = (uint32_t)width;
 	row.geometry.columns          = columns;
 	row.cells                     = malloc((size_t)columns * sizeof(*row.cells));
 	if (row.cells == NULL)
 		return IO_ERROR_OUT_OF_MEMORY;
 	int status =
 	    st_console_cell_pixel_size(t->screen.console, &row.geometry.cell_width, &row.geometry.cell_height);
-	if (status == 0 && !cterm_render_read_cells(t, t->x, y, t->x + t->width - 1, y, row.cells))
+	if (status == 0 && !cterm_render_read_cells(t, t->x, y, t->x + width - 1, y, row.cells))
 		status = IO_ERROR_IO;
 	uint32_t capabilities = 0;
 	if (status == 0)
@@ -304,7 +304,7 @@ st_cterm_history_row(struct cterminal *t, size_t row, struct st_history_row *res
 		return status;
 	size_t history = cterm_history_rows(t);
 	if (row >= history)
-		return cterm_capture_row(t, t->y + (int)(row - history), result);
+		return cterm_capture_row(t, t->y + (int)(row - history), t->width, result);
 	size_t logical = logical_row(t, row);
 	if (!partial_row(t, logical))
 		return st_history_row_clone(result, &t->scrollback[physical_row(t, logical)]);
@@ -362,16 +362,22 @@ cterm_history_finish_boundary(struct cterminal *t, struct cterm_history_boundary
 }
 
 int
-cterm_history_prepare_page(struct cterminal *t, struct cterm_history_page *page)
+cterm_history_prepare_grid(struct cterminal *t, struct cterm_history_page *page, int width, int height)
 {
 	/* Only the retained tail of the outgoing page can enter the ring. */
-	page->count = t->height < t->backlines ? (size_t)t->height : (size_t)t->backlines;
+	page->count = height < t->backlines ? (size_t)height : (size_t)t->backlines;
 	page->rows = page->count ? calloc(page->count, sizeof(*page->rows)) : NULL;
 	int status = page->count && !page->rows ? IO_ERROR_OUT_OF_MEMORY
 	                                       : cterm_history_prepare_boundary(t, &page->boundary);
 	for (size_t i = 0; status == 0 && i < page->count; ++i)
-		status = cterm_capture_row(t, t->y + t->height - (int)page->count + (int)i, &page->rows[i]);
+		status = cterm_capture_row(t, t->y + height - (int)page->count + (int)i, width, &page->rows[i]);
 	return status;
+}
+
+int
+cterm_history_prepare_page(struct cterminal *t, struct cterm_history_page *page)
+{
+	return cterm_history_prepare_grid(t, page, t->width, t->height);
 }
 
 void
@@ -407,7 +413,7 @@ cterm_line_to_scrollback(struct cterminal *t, int y)
 	if (!t->scrollback)
 		return;
 	struct st_history_row row    = {0};
-	int                   status = cterm_capture_row(t, y, &row);
+	int                   status = cterm_capture_row(t, y, t->width, &row);
 	if (status == 0 && t->device.pixel_history && row.pixels)
 		status = cterm_history_append_pixels(t, row.pixels, row.cells, row.geometry.cell_height);
 	else if (status == 0) {

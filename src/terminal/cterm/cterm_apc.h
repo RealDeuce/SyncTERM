@@ -21,7 +21,6 @@ struct cterm_apc_patch {
 
 struct cterm_apc_state {
 	const char             *directory;
-	const char             *version;
 	struct st_pixel_buffer *images[2];
 	struct st_pixel_mask   *mask;
 	struct cterm_apc_patch  patches[256];

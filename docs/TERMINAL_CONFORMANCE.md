@@ -1686,6 +1686,14 @@ optional capability replies have bounded format expectations; supported fixed
 replies are exact. Pixel assertions cover downloaded fonts, conceal, copy/paste,
 blink planes and palette changes without assuming physical palette-bank numbers.
 
+The `syncterm_screen_mode_apc` control-bitmap test switches all thirteen
+wire types on raw connections. It checks source-framed results, native
+text and keyboard bytes, CP437 and UTF-8 round trips, 71 nine-pixel columns
+in a 641×350 raster, page retirement with a reserved status row, and
+live IGS geometry. It exercises engine restart and automatic disabling,
+including requests from RIP and DDO text windows. The native `screen_mode`
+and `cterm_apc` tests cover field parsing, aspect inheritance and split CTSV.
+
 The `syncterm_graphics_apc` control-bitmap test negotiates every engine over a
 raw connection. CP437 and UTF-8 peers check the ANSI `ESC _` and VT52 `ESC ;`
 introducers in both directions, text after the other introducer, split framing,

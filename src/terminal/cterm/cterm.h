@@ -151,6 +151,7 @@ struct cterminal {
 	/* An escape extension can yield input after consuming this final byte. */
 	uint8_t                     deferred_escape;
 
+	const char *application_version;
 	struct cterm_apc_state             *apc;
 	enum st_cterm_encoding     wire_encoding;
 	st_cterm_input_filter_t    api_input_filter;

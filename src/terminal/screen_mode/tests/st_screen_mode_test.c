@@ -138,5 +138,23 @@ main(void)
 	CHECK(custom.console.default_cursor.end == 13);
 	CHECK(strcmp(custom.name, "Custom") == 0);
 
+	struct st_console_config live = st_screen_mode_get(ST_SCREEN_MODE_80X25)->console;
+	unsigned                 aspect;
+	CHECK(st_screen_mode_resolve("1", 1, &live, 0, &custom, &aspect));
+	CHECK(custom.console.columns == 71 && custom.console.pixel_width == 640 && custom.console.cell_width == 9);
+	const char square[] = "0;425;350;8;1";
+	CHECK(st_screen_mode_resolve(square, sizeof(square) - 1, &live, 0, &custom, &aspect));
+	CHECK(aspect == 1 && custom.console.aspect_width == 0 && custom.console.aspect_height == 0);
+	CHECK(custom.console.columns == 53 && custom.console.rows == 43);
+	const char ratio[] = "0;;;;2;3077;2400";
+	CHECK(st_screen_mode_resolve(ratio, sizeof(ratio) - 1, &live, 0, &custom, &aspect));
+	CHECK(aspect == 2 && custom.console.aspect_width == 3077 && custom.console.aspect_height == 2400);
+	live = custom.console;
+	CHECK(st_screen_mode_resolve("0;;;;;;3", 8, &live, 2, &custom, &aspect));
+	CHECK(custom.console.aspect_width == 3077 && custom.console.aspect_height == 3);
+	const char *bad[] = {"", "20x", "0;;;;2;5", "1;0", "0;;2;16", "0;4294967296", "1;2304", "0;;;65",
+	    "0;;;;-1", "0;;;;2;2;0", "0;;;;;;;"};
+	for (size_t i = 0; i < sizeof(bad) / sizeof(*bad); ++i)
+		CHECK(!st_screen_mode_resolve(bad[i], strlen(bad[i]), &live, 0, &custom, &aspect));
 	return 0;
 }

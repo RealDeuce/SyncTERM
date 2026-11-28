@@ -599,6 +599,10 @@ int st_console_regrid_preserve_pixels(st_console_t *console, uint32_t columns, u
  * the existing console state intact.
  */
 int st_console_reconfigure(st_console_t *console, const struct st_console_config *config);
+/* Replace a terminal page while retiring its views. Their pixel planes
+ * follow the new root until the owner commits or restores the old page.
+ * installed reports whether the root was replaced even if presentation fails. */
+int st_console_replace_page(st_console_t *console, const struct st_console_config *config, bool *installed);
 /* A positioned text grid over an existing console's raster. Owns cells/font
  * registrations, but no pixel planes. Parent must outlive it; parent raster
  * replacement is busy while views exist. Initial text setup is hidden until

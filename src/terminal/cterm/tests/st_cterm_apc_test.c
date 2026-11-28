@@ -60,7 +60,8 @@ unknown(void *context, const char *text, size_t size)
 }
 
 static void
-open_fixture_with(struct fixture *fixture, const char *directory, enum st_cterm_graphics_mode rip)
+open_emulation(struct fixture *fixture, const char *directory, enum st_cterm_graphics_mode rip,
+    enum st_cterm_emulation emulation)
 {
 	const struct st_console_display_config display = {.backend = ST_CONSOLE_BACKEND_HEADLESS};
 	const struct st_console_config geometry = {.columns = 80, .rows = 25, .cell_width = 8, .cell_height = 16};
@@ -69,7 +70,7 @@ open_fixture_with(struct fixture *fixture, const char *directory, enum st_cterm_
 	const struct st_cterm_config config = {
 	    .console             = fixture->console,
 	    .fonts               = fixture->fonts,
-	    .emulation           = ST_CTERM_ANSI_BBS,
+	    .emulation           = emulation,
 	    .encoding            = ST_CTERM_ENCODING_UTF8,
 	    .codepage            = ST_CODEPAGE_CP437,
 	    .quiet               = true,
@@ -82,6 +83,12 @@ open_fixture_with(struct fixture *fixture, const char *directory, enum st_cterm_
 	    .apc_context         = &fixture->output,
 	};
 	CHECK(rip_test_create(&fixture->terminal, &config) == 0);
+}
+
+static void
+open_fixture_with(struct fixture *fixture, const char *directory, enum st_cterm_graphics_mode rip)
+{
+	open_emulation(fixture, directory, rip, ST_CTERM_ANSI_BBS);
 }
 
 static void
@@ -189,18 +196,18 @@ check_version(struct fixture *fixture)
 	    " !\"#$%&'()*+,-./0123456789:;<=>?"
 	    "@ABCDEFGHIJKLMNOPQRSTUVWXYZ[\\]^_"
 	    "`abcdefghijklmnopqrstuvwxyz{|}~";
-	const char *original = fixture->terminal->apc->version;
+	const char *original = fixture->terminal->application_version;
 	for (unsigned mode = 0; mode < 2; ++mode) {
 		CHECK(st_cterm_set_encoding(fixture->terminal,
 			  mode == 0 ? ST_CTERM_ENCODING_CODEPAGE : ST_CTERM_ENCODING_UTF8, ST_CODEPAGE_CP437)
 		      == 0);
 		for (size_t i = 0; i < sizeof(cases) / sizeof(cases[0]); ++i) {
 			char reply[256];
-			fixture->terminal->apc->version = cases[i].source;
+			fixture->terminal->application_version = cases[i].source;
 			(void)snprintf(reply, sizeof(reply), "\x1b_SyncTERM:VER;%s\x1b\\", cases[i].expected);
 			apc(fixture, "SyncTERM:VER");
 			expect(fixture, reply);
-			CHECK(strcmp(fixture->terminal->apc->version, cases[i].source) == 0);
+			CHECK(strcmp(fixture->terminal->application_version, cases[i].source) == 0);
 		}
 		/* application_version is a C string: NUL ends it; test every other byte. */
 		for (unsigned byte = 1; byte < 256; ++byte) {
@@ -212,7 +219,7 @@ check_version(struct fixture *fixture)
 			reply[length++]                 = '\x1b';
 			reply[length++]                 = '\\';
 			reply[length]                   = 0;
-			fixture->terminal->apc->version = version;
+			fixture->terminal->application_version = version;
 			apc(fixture, "SyncTERM:VER");
 			expect(fixture, reply);
 			CHECK((unsigned char)version[0] == byte);
@@ -226,15 +233,32 @@ check_version(struct fixture *fixture)
 		version[sizeof(version) - 1] = 0;
 		memcpy(reply, "\x1b_SyncTERM:VER;", 15);
 		memcpy(reply + sizeof(reply) - 3, "\x1b\\", 3);
-		fixture->terminal->apc->version = version;
+		fixture->terminal->application_version = version;
 		apc(fixture, "SyncTERM:VER");
 		expect(fixture, reply);
 		CHECK(strlen(version) == sizeof(version) - 1 && (unsigned char)version[1] == 0xce);
-		fixture->terminal->apc->version = NULL;
+		fixture->terminal->application_version = NULL;
 		apc(fixture, "SyncTERM:VER");
 		expect(fixture, "");
 	}
-	fixture->terminal->apc->version = original;
+	fixture->terminal->application_version = original;
+}
+
+static void
+check_st_version(void)
+{
+	struct fixture fixture = {0};
+	open_emulation(&fixture, NULL, ST_CTERM_GRAPHICS_OFF, ST_CTERM_ATARI_ST_VT52);
+	fixture.terminal->application_version = "2.0\xce\xb1\x01";
+	const char wire[] = "\x1b;SyncTERM:VER\x1b\\";
+	for (size_t split = 0; split < sizeof(wire) - 1; ++split) {
+		feed(&fixture, wire, split);
+		expect(&fixture, "");
+		feed(&fixture, wire + split, sizeof(wire) - 1 - split);
+		expect(&fixture, "\x1b;SyncTERM:VER;2.0a\x1b\\");
+	}
+	CHECK(fixture.output.unknown == 0);
+	close_fixture(&fixture);
 }
 
 static void
@@ -524,6 +548,7 @@ st_cterm_apc_test_main(void)
 	check_version(&fixture);
 	check_cache(&fixture);
 	check_configuration();
+	check_st_version();
 #if defined(ST_APC_TEST_POSIX)
 	check_cache_links();
 #endif

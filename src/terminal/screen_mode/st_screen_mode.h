@@ -8,6 +8,7 @@
 #ifndef ST_SCREEN_MODE_H_
 #define ST_SCREEN_MODE_H_
 
+#include <stdbool.h>
 #include <stddef.h>
 #include <stdint.h>
 
@@ -45,6 +46,9 @@ const struct st_screen_mode_descriptor *st_screen_mode_choice_at(size_t index);
 const struct st_screen_mode_descriptor *st_screen_mode_get(enum st_screen_mode mode);
 int st_screen_mode_custom(struct st_screen_mode_descriptor *result, uint32_t columns, uint32_t rows,
     uint32_t font_height, uint32_t aspect_width, uint32_t aspect_height);
+/* Resolve a connected ScreenMode payload against the actual display. */
+bool st_screen_mode_resolve(const char *text, size_t size, const struct st_console_config *live,
+    unsigned live_aspect, struct st_screen_mode_descriptor *result, unsigned *aspect);
 /* Convert the descriptor's DOS attribute order to console palette indexes. */
 void st_screen_mode_console_palette(const struct st_screen_mode_descriptor *mode, uint32_t result[16]);
 /* Map DOS attribute nibbles to canonical console palette entries. */

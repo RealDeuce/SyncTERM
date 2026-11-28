@@ -92,7 +92,13 @@ Hook.onKey(Key.f8) {|ev|
                 if vt52:
                     for engine in (1, 2, 3, 4, 6, 7):
                         check(peer, switch(engine, 1) + switch(engine, 0), result(initial, 0) * 2)
-                    check(peer, apc('VER') + query, report(initial, engines))
+                    peer.sendall(apc('VER'))
+                    version = bytearray()
+                    while not version.endswith(b'\x1b\\'):
+                        byte = peer.recv(1)
+                        assert byte
+                        version.extend(byte)
+                    assert version.startswith(VT52_APC + b'SyncTERM:VER;SyncTERM '), version
                 if initial == 7:
                     # A configured DDO engine still owns its Lite commands and ANSI text window.
                     check(peer, switch(5, 1) + b'\x1d{dLITERM}', result(7, 0) + b'LITERM Ver. 2.00\xff')

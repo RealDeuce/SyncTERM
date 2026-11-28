@@ -24,6 +24,7 @@ struct resize_state {
 	unsigned int                      resizes;
 	unsigned int                      presents;
 	bool                              fail;
+	bool                              fail_present;
 };
 
 static int
@@ -67,7 +68,7 @@ present_console(st_console_t *console)
 	CHECK(console->aspect_width == state->geometry.aspect_width);
 	CHECK(console->aspect_height == state->geometry.aspect_height);
 	++state->presents;
-	return 0;
+	return state->fail_present ? IO_ERROR_IO : 0;
 }
 
 static const struct st_console_backend_ops backend = {
@@ -156,6 +157,31 @@ main(void)
 	next.aspect_height = 5;
 	CHECK(st_console_display_activate(display, console) == 0);
 	st_console_destroy(inactive);
+
+	/* A retired parser can own multiple text windows until the new parser
+	 * has started. Failed replacement leaves their borrowed storage live. */
+	st_console_t *first, *second;
+	CHECK(st_console_create_raster_view(&first, console, 20, 10, 8, 8, 0, 0) == 0);
+	CHECK(st_console_create_raster_view(&second, console, 10, 5, 8, 8, 80, 40) == 0);
+	state.fail = true;
+	state.expected = &original;
+	old_pixels = console->pixels;
+	bool installed = true;
+	CHECK(st_console_replace_page(console, &original, &installed) == IO_ERROR_IO && !installed);
+	CHECK(console->pixels == old_pixels && first->pixels->primary == old_pixels->primary);
+	state.fail = false;
+	state.fail_present = true;
+	CHECK(st_console_replace_page(console, &original, &installed) == IO_ERROR_IO && installed);
+	CHECK(first->pixels->primary == console->pixels->primary);
+	state.fail_present = false;
+	CHECK(st_console_replace_page(console, &original, &installed) == 0 && installed);
+	CHECK(first->pixels->primary == console->pixels->primary);
+	CHECK(second->pixels->alternate == console->pixels->alternate);
+	CHECK(second->pixels->fast_blink && second->pixels->fast_blink == console->pixels->fast_blink);
+	st_console_destroy(first);
+	CHECK(st_console_reconfigure(console, &original) == IO_ERROR_BUSY);
+	st_console_destroy(second);
+	CHECK(st_console_reconfigure(console, &original) == 0);
 	display->backend_ops   = NULL;
 	display->backend_state = NULL;
 	st_console_destroy(console);

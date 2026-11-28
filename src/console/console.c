@@ -1301,7 +1301,10 @@ free_console(st_console_t *console)
 	if (console->raster_parent != NULL) {
 		st_console_t *parent = console->raster_parent;
 		(void)st_rwlock_write_lock(st_console_state_lock(parent));
-		--parent->raster_children;
+		st_console_t **link = &parent->raster_children;
+		while (*link != console)
+			link = &(*link)->next_raster_view;
+		*link = console->next_raster_view;
 		(void)st_rwlock_unlock(st_console_state_lock(parent));
 	}
 	st_condition_destroy(&console->event_ready);
@@ -2262,8 +2265,8 @@ discard:
 	return result;
 }
 
-int
-st_console_reconfigure(st_console_t *console, const struct st_console_config *config)
+static int
+reconfigure(st_console_t *console, const struct st_console_config *config, bool rebind_views, bool *installed)
 {
 	struct st_console_cell *cells;
 	struct st_console_cell *drawn_cells = NULL;
@@ -2286,6 +2289,8 @@ st_console_reconfigure(st_console_t *console, const struct st_console_config *co
 	bool                    configured_cursor;
 	int                     result;
 
+	if (installed)
+		*installed = false;
 	if (console == NULL || config == NULL || !cell_count(config->columns, config->rows, &count)
 	    || !pixel_dimensions(config->columns, config->rows, config->cell_width, config->cell_height,
 		config->pixel_width, config->pixel_height, &pixel_width, &pixel_height, &pixel_extra_width,
@@ -2328,13 +2333,21 @@ st_console_reconfigure(st_console_t *console, const struct st_console_config *co
 		free(cells);
 		return IO_ERROR_IO;
 	}
-	if (console->raster_parent != NULL || console->raster_children != 0) {
+	if (console->raster_parent != NULL || (console->raster_children && (!rebind_views || !pixels))) {
 		(void)st_rwlock_unlock(st_console_state_lock(console));
 		st_pixel_buffer_destroy(pixels);
 		free(raster_rows);
 		free(drawn_cells);
 		free(cells);
 		return IO_ERROR_BUSY;
+	}
+	if (console->raster_children && (result = st_pixel_buffer_ensure_fast_blink(pixels)) != 0) {
+		(void)st_rwlock_unlock(st_console_state_lock(console));
+		st_pixel_buffer_destroy(pixels);
+		free(raster_rows);
+		free(drawn_cells);
+		free(cells);
+		return result;
 	}
 	old_cell_width           = console->cell_width;
 	old_cell_height          = console->cell_height;
@@ -2381,6 +2394,13 @@ st_console_reconfigure(st_console_t *console, const struct st_console_config *co
 	free(console->cells);
 	free(console->raster_rows);
 	free(console->drawn_cells);
+	/* Each clipped view borrows the parent's three planes. Its extent and
+	 * stride are derived from the live parent under this same lock. */
+	for (st_console_t *view = console->raster_children; view; view = view->next_raster_view) {
+		view->pixels->primary = pixels->primary;
+		view->pixels->alternate = pixels->alternate;
+		view->pixels->fast_blink = pixels->fast_blink;
+	}
 	st_pixel_buffer_destroy(console->pixels);
 	console->cells         = cells;
 	console->cell_top      = 0;
@@ -2433,9 +2453,23 @@ st_console_reconfigure(st_console_t *console, const struct st_console_config *co
 	/* A fresh raster has no valid drawn cells, even when a new cell equals
 	 * the zero-initialized contents of the drawn-cell allocation. */
 	st_console_invalidate_text_locked(console);
+	if (installed)
+		*installed = true;
 	result = st_console_finish_change_locked(console);
 	(void)st_rwlock_unlock(st_console_state_lock(console));
 	return result;
+}
+
+int
+st_console_reconfigure(st_console_t *console, const struct st_console_config *config)
+{
+	return reconfigure(console, config, false, NULL);
+}
+
+int
+st_console_replace_page(st_console_t *console, const struct st_console_config *config, bool *installed)
+{
+	return reconfigure(console, config, true, installed);
 }
 
 static int

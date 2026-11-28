@@ -385,6 +385,14 @@ st_wren_host_begin_session_mode(st_wren_host_t *host, enum st_screen_mode select
 	return status;
 }
 
+void
+st_wren_host_connected_screen_mode(void *context, const struct st_screen_mode_descriptor *mode)
+{
+	st_wren_host_t *host = context;
+	host->current_screen_mode = mode->mode;
+	host->current_mode = *mode;
+}
+
 int
 st_wren_host_capture_history_mode(st_wren_host_t *host)
 {

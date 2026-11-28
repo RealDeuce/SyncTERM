@@ -49,7 +49,23 @@ struct deferred_event {
 	struct deferred_event *next;
 };
 
+struct graphics_engines {
+	struct cterm_big      *big;
+	struct cterm_skypix   *skypix;
+	struct cterm_igs      *igs;
+	struct st_rip154      *rip154;
+	struct st_term_rip3   *rip3;
+};
+
 struct st_term_session {
+	struct graphics_engines engines;
+	struct st_screen_mode_descriptor requested_mode;
+	unsigned live_aspect, requested_aspect;
+	bool mode_pending, mode_valid, switching_screen;
+	enum st_cterm_encoding ansi_encoding;
+	enum st_codepage ansi_codepage;
+	uint8_t ansi_font;
+	st_font_catalog_t *initial_fonts, *mode_fonts[2][65];
 	struct st_term_config  config;
 	struct st_ddofx        ddofx;
 	int                           ddofx_saved_status;
@@ -62,13 +78,8 @@ struct st_term_session {
 	enum st_graphics_mode  requested_engine;
 	bool                   enable_engine, previous_wire_escape;
 	st_cterm_t            *cterm;
-	struct cterm_big      *big;
-	struct cterm_skypix   *skypix;
-	struct cterm_igs      *igs;
-	struct st_rip154      *rip154;
 	st_ooii_t             *ooii;
 	struct st_utf8_decoder wire_decoder;
-	struct st_term_rip3   *rip3;
 	struct deferred_event *deferred_head, *deferred_tail;
 	struct local_input     modal_tail;
 	int                    output_error;
@@ -120,7 +131,7 @@ void
 st_term_session_observe_prompt_input(st_term_session_t *session, const struct st_console_event *event)
 {
 	if (session != NULL && event != NULL)
-		st_term_rip3_observe_prompt_input(session->rip3, event);
+		st_term_rip3_observe_prompt_input(session->engines.rip3, event);
 }
 
 static int ddofx_pass_key(void *, const struct st_console_event *);
@@ -131,9 +142,9 @@ bool
 st_term_session_device_paused(st_term_session_t *session)
 {
 	return session != NULL
-	       && (st_ddofx_busy(&session->ddofx) || cterm_big_paused(session->big)
-	           || (session->skypix != NULL && cterm_skypix_paused(session->skypix))
-	           || cterm_igs_paused(session->igs));
+	       && (st_ddofx_busy(&session->ddofx) || cterm_big_paused(session->engines.big)
+	           || (session->engines.skypix != NULL && cterm_skypix_paused(session->engines.skypix))
+	           || cterm_igs_paused(session->engines.igs));
 }
 
 bool
@@ -210,12 +221,12 @@ st_term_session_poll_display(st_term_session_t *session)
 			}
 		}
 	}
-	if (status == 0 && session->igs != NULL)
-		status = cterm_igs_poll(session->igs);
-	if (status == 0 && session->big != NULL)
-		status = cterm_big_poll(session->big);
-	if (status == 0 && session->skypix != NULL)
-		status = cterm_skypix_service(session->skypix);
+	if (status == 0 && session->engines.igs != NULL)
+		status = cterm_igs_poll(session->engines.igs);
+	if (status == 0 && session->engines.big != NULL)
+		status = cterm_big_poll(session->engines.big);
+	if (status == 0 && session->engines.skypix != NULL)
+		status = cterm_skypix_service(session->engines.skypix);
 	return status;
 }
 
@@ -300,15 +311,15 @@ st_term_session_finish_display(st_term_session_t *session)
 		return pending;
 	if (session->config.graphics_mode == ST_GRAPHICS_DDOFX_20)
 		st_ddofx_reset(&session->ddofx);
-	if (session->rip154 != NULL) {
-		int status = st_rip154_finish(session->rip154);
+	if (session->engines.rip154 != NULL) {
+		int status = st_rip154_finish(session->engines.rip154);
 		if (status != 0)
 			return status;
 	}
-	if (session->igs != NULL)
-		return cterm_igs_finish_display(session->igs);
+	if (session->engines.igs != NULL)
+		return cterm_igs_finish_display(session->engines.igs);
 	int status =
-	    session->skypix != NULL ? cterm_skypix_finish(session->skypix) : cterm_big_finish(session->big);
+	    session->engines.skypix != NULL ? cterm_skypix_finish(session->engines.skypix) : cterm_big_finish(session->engines.big);
 	return status != 0 ? status : st_cterm_finish(st_term_session_cterm(session));
 }
 
@@ -326,41 +337,41 @@ st_term_session_reset_display(st_term_session_t *session)
 		st_ddofx_reset(&session->ddofx);
 		ddofx_lite_layout(session, 0, false);
 	}
-	if (session->rip154 != NULL)
-		return st_rip154_reset(session->rip154);
-	if (session->igs != NULL)
-		return cterm_igs_reset_display(session->igs);
-	if (session->skypix != NULL) {
-		int status = cterm_skypix_finish(session->skypix);
+	if (session->engines.rip154 != NULL)
+		return st_rip154_reset(session->engines.rip154);
+	if (session->engines.igs != NULL)
+		return cterm_igs_reset_display(session->engines.igs);
+	if (session->engines.skypix != NULL) {
+		int status = cterm_skypix_finish(session->engines.skypix);
 		if (status != 0)
 			return status;
 	}
-	return session->big != NULL ? cterm_big_reset_terminal(session->big)
+	return session->engines.big != NULL ? cterm_big_reset_terminal(session->engines.big)
 	                            : st_cterm_reset_terminal(st_term_session_cterm(session));
 }
 
 struct cterm_big *
 st_term_session_big(st_term_session_t *session)
 {
-	return session == NULL ? NULL : session->big;
+	return session == NULL ? NULL : session->engines.big;
 }
 
 struct st_rip154 *
 st_term_session_rip154(st_term_session_t *session)
 {
-	return session == NULL ? NULL : session->rip154;
+	return session == NULL ? NULL : session->engines.rip154;
 }
 
 struct cterm_igs *
 st_term_session_igs(st_term_session_t *session)
 {
-	return session == NULL ? NULL : session->igs;
+	return session == NULL ? NULL : session->engines.igs;
 }
 
 struct cterm_skypix *
 st_term_session_skypix(st_term_session_t *session)
 {
-	return session == NULL ? NULL : session->skypix;
+	return session == NULL ? NULL : session->engines.skypix;
 }
 
 int
@@ -379,7 +390,7 @@ static bool
 input_paused(st_term_session_t *session)
 {
 	return session->musicomm == NULL
-	       && (st_term_rip3_paused(session->rip3) || st_term_session_device_paused(session));
+	       && (st_term_rip3_paused(session->engines.rip3) || st_term_session_device_paused(session));
 }
 
 static int
@@ -388,7 +399,7 @@ finish(st_term_session_t *session)
 	int status = finish_wire_character(session);
 	if (status != 0)
 		return status;
-	st_term_rip3_cancel(session->rip3);
+	st_term_rip3_cancel(session->engines.rip3);
 	return st_term_session_finish_display(session);
 }
 
@@ -413,8 +424,8 @@ st_term_session_set_rip3_transfer_protocols(st_term_session_t *session, uint32_t
 {
 	if (session != NULL) {
 		session->rip3_protocols = protocols;
-		if (session->rip3 != NULL)
-			st_term_rip3_set_transfer_protocols(session->rip3, protocols);
+		if (session->engines.rip3 != NULL)
+			st_term_rip3_set_transfer_protocols(session->engines.rip3, protocols);
 	}
 }
 
@@ -422,9 +433,9 @@ int
 st_term_session_rip3_receive_asset(st_term_session_t *session, const char *directory, const char *cache_root,
     const char *name, unsigned file_type)
 {
-	if (session == NULL || session->rip3 == NULL)
+	if (session == NULL || session->engines.rip3 == NULL)
 		return IO_ERROR_NOT_SUPPORTED;
-	return st_term_rip3_receive_asset(session->rip3, directory, cache_root, name, file_type);
+	return st_term_rip3_receive_asset(session->engines.rip3, directory, cache_root, name, file_type);
 }
 
 static int      ooii_render(void *context, const uint8_t *bytes, size_t size);
@@ -605,7 +616,7 @@ st_term_session_start_musicomm(st_term_session_t *session)
 	int status = finish_wire_character(session);
 	if (status != 0)
 		return status;
-	st_term_rip3_flush(session->rip3);
+	st_term_rip3_flush(session->engines.rip3);
 	st_cterm_t *display = st_term_session_cterm(session);
 	status = st_cterm_finish(display);
 	if (status != 0)
@@ -643,7 +654,7 @@ static bool
 rip3_escape(void *context, st_cterm_t *target, uint8_t byte)
 {
 	st_term_session_t *session = context;
-	return st_term_rip3_escape(session->rip3, target, byte);
+	return st_term_rip3_escape(session->engines.rip3, target, byte);
 }
 
 static uint32_t
@@ -669,7 +680,7 @@ cterm_size(void *context, uint32_t columns, uint32_t rows, uint32_t pixel_width,
 	    .pixel_height = pixel_height,
 	};
 
-	if (!session->history_finalized && session->output_error == 0
+	if (!session->switching_screen && !session->history_finalized && session->output_error == 0
 	    && st_connection_is_connected(session->config.connection)) {
 		session->output_error = st_connection_update_terminal_size(session->config.connection, &geometry);
 		if (!st_connection_is_connected(session->config.connection))
@@ -761,7 +772,7 @@ controller_available(void *context)
 static void sample_controllers(void *context);
 
 static int
-open_engine(st_term_session_t *session, enum st_graphics_mode mode, st_cterm_t **text)
+open_engine(st_term_session_t *session, enum st_graphics_mode mode, struct graphics_engines *engines, st_cterm_t **text)
 {
 	const struct st_term_config *config       = &session->config;
 	struct st_cterm_config       cterm_config = session->text_config;
@@ -799,9 +810,9 @@ open_engine(st_term_session_t *session, enum st_graphics_mode mode, st_cterm_t *
 	}
 	int status;
 	if (mode == ST_GRAPHICS_BIG_103)
-		status = cterm_big_open(&session->big, text, &cterm_config);
+		status = cterm_big_open(&engines->big, text, &cterm_config);
 	else if (mode == ST_GRAPHICS_RIP_1)
-		status = st_rip154_open(&session->rip154, text, &cterm_config,
+		status = st_rip154_open(&engines->rip154, text, &cterm_config,
 		    &(struct st_rip154_services) {.rip_directory = config->rip_directory,
 			.rip_prompt                              = config->rip_prompt,
 			.rip_prompt_context                      = config->rip_prompt_context,
@@ -811,9 +822,9 @@ open_engine(st_term_session_t *session, enum st_graphics_mode mode, st_cterm_t *
 			.rip_transfer_context                    = config->rip_transfer_context});
 	else if (mode == ST_GRAPHICS_IGS_221)
 		status =
-		    cterm_igs_open(&session->igs, text, &cterm_config, true, igs_loop_service_pending, session);
+		    cterm_igs_open(&engines->igs, text, &cterm_config, true, igs_loop_service_pending, session);
 	else if (mode == ST_GRAPHICS_SKYPIX_13 || mode == ST_GRAPHICS_SKYPIX_31)
-		status = cterm_skypix_open(&session->skypix, text, &cterm_config,
+		status = cterm_skypix_open(&engines->skypix, text, &cterm_config,
 		    &(struct st_skypix_config) {.kick13 = mode == ST_GRAPHICS_SKYPIX_13,
 			.registered_font                = &session->skypix_fonts[mode == ST_GRAPHICS_SKYPIX_13],
 			.width                          = config->skypix_width,
@@ -825,30 +836,30 @@ open_engine(st_term_session_t *session, enum st_graphics_mode mode, st_cterm_t *
 	else
 		status = st_cterm_create(text, &cterm_config);
 	if (status == 0 && mode == ST_GRAPHICS_RIP_3) {
-		status = st_term_rip3_create(&session->rip3, config, *text, &cterm_config, session);
+		status = st_term_rip3_create(&engines->rip3, config, *text, &cterm_config, session);
 		if (status != 0)
 			st_cterm_destroy(text);
 		else {
-			st_term_rip3_bind_prompt_input(session->rip3, retain_prompt_tail, session);
-			st_term_rip3_set_transfer_protocols(session->rip3, session->rip3_protocols);
+			st_term_rip3_bind_prompt_input(engines->rip3, retain_prompt_tail, session);
+			st_term_rip3_set_transfer_protocols(engines->rip3, session->rip3_protocols);
 		}
 	}
 	return status;
 }
 
 static void
-close_engine(st_term_session_t *session)
+close_engines(struct graphics_engines *engines)
 {
-	st_term_rip3_destroy(session->rip3);
-	st_rip154_destroy(session->rip154);
-	cterm_igs_destroy(session->igs);
-	cterm_skypix_destroy(session->skypix);
-	cterm_big_destroy(session->big);
-	session->rip3   = NULL;
-	session->rip154 = NULL;
-	session->igs    = NULL;
-	session->skypix = NULL;
-	session->big    = NULL;
+	st_term_rip3_destroy(engines->rip3);
+	st_rip154_destroy(engines->rip154);
+	cterm_igs_destroy(engines->igs);
+	cterm_skypix_destroy(engines->skypix);
+	cterm_big_destroy(engines->big);
+	engines->rip3   = NULL;
+	engines->rip154 = NULL;
+	engines->igs    = NULL;
+	engines->skypix = NULL;
+	engines->big    = NULL;
 }
 
 /* Wire IDs are the stable graphics IDs also stored in BBS entries. */
@@ -881,7 +892,7 @@ compatible_engines(const st_term_session_t *session)
 }
 
 static char
-graphics_apc_final(st_term_session_t *session)
+session_apc_final(st_term_session_t *session)
 {
 	return st_term_session_cterm(session)->emulation == CTERM_EMULATION_ATARIST_VT52 ? CTERM_VT52_APC_FINAL : '_';
 }
@@ -892,15 +903,43 @@ graphics_apc_allows(char final, enum st_graphics_mode engine)
 	return final != CTERM_VT52_APC_FINAL || engine == ST_GRAPHICS_IGS_221;
 }
 
+static unsigned
+aspect_policy(const struct st_console_config *screen, unsigned previous)
+{
+	if (!screen->aspect_width)
+		return 1;
+	if (previous != 2 && (uint64_t)screen->aspect_width * 3 == (uint64_t)screen->aspect_height * 4)
+		return 0;
+	return 2;
+}
+
 static void
-graphics_apc(void *context, const char *text, size_t size)
+session_apc(void *context, const char *text, size_t size)
 {
 	st_term_session_t *session = context;
 	if (!session->input_dispatching)
 		return;
+	static const char setter[] = "SyncTERM:ScreenMode";
+	if (size >= sizeof(setter) - 1 && !memcmp(text, setter, sizeof(setter) - 1)
+	    && (size == sizeof(setter) - 1 || text[sizeof(setter) - 1] == ';')) {
+		const char *args = text + sizeof(setter) - 1;
+		size_t length = size - (sizeof(setter) - 1);
+		if (length) {
+			++args;
+			--length;
+		}
+		if ((length == 6 || (length > 6 && args[6] == ';')) && !memcmp(args, "Result", 6))
+			return;
+		struct st_console_config live;
+		session->mode_pending = true;
+		session->mode_valid = !st_console_get_config(session->config.console, &live)
+		    && st_screen_mode_resolve(args, length, &live, aspect_policy(&live, session->live_aspect), &session->requested_mode,
+		           &session->requested_aspect);
+		return;
+	}
 	if (size == sizeof("SyncTERM:Q;Graphics") - 1 && !memcmp(text, "SyncTERM:Q;Graphics", size)) {
 		unsigned modes = compatible_engines(session);
-		char     final = graphics_apc_final(session);
+		char     final = session_apc_final(session);
 		char     reply[64];
 		size_t   used = (size_t)snprintf(reply, sizeof(reply), "\x1b%cSyncTERM:Graphics;%d",
 		      final, session->config.graphics_mode);
@@ -917,6 +956,233 @@ graphics_apc(void *context, const char *text, size_t size)
 		session->requested_engine = (enum st_graphics_mode)(text[11] - '0');
 		session->enable_engine    = text[13] == '1';
 	}
+}
+
+static void
+install_text(st_term_session_t *s, st_cterm_t *next)
+{
+	next->music_enable        = s->cterm->music_enable;
+	next->atari_st_key_clicks = s->cterm->atari_st_key_clicks;
+	next->backlines           = s->cterm->backlines;
+	next->scrollback          = s->cterm->scrollback;
+	next->backstart           = s->cterm->backstart;
+	next->backfilled          = s->cterm->backfilled;
+	next->backpos             = s->cterm->backpos;
+	s->cterm->scrollback      = NULL;
+	s->cterm->backlines       = 0;
+	st_cterm_destroy(&s->cterm);
+	s->cterm = next;
+}
+
+static bool
+pc_mode(enum st_screen_mode mode)
+{
+	return profile_emulation(mode) == ST_CTERM_ANSI_BBS && mode != ST_SCREEN_MODE_AMIGA_640X200
+	       && mode != ST_SCREEN_MODE_AMIGA_640X400;
+}
+
+static enum st_codepage
+mode_codepage(const st_term_session_t *s, enum st_cterm_emulation emulation)
+{
+	switch (emulation) {
+		case ST_CTERM_ATARI_ST_VT52:
+			return ST_CODEPAGE_ATARI_ST;
+		case ST_CTERM_ATASCII:
+			return ST_CODEPAGE_ATASCII;
+		case ST_CTERM_PETSCII:
+			return ST_CODEPAGE_PETSCII_LOWER;
+		case ST_CTERM_BBC:
+		case ST_CTERM_PRESTEL:
+			return ST_CODEPAGE_PRESTEL;
+		default:
+			return s->ansi_codepage;
+	}
+}
+
+static bool
+same_mode(const st_term_session_t *s, const struct st_console_config *live, const struct st_cterm_config *text)
+{
+	const struct st_screen_mode_descriptor *mode      = &s->requested_mode;
+	const struct st_console_config         *dst       = &mode->console;
+	bool                                    same_type = mode->mode == s->config.screen_mode;
+	if (mode->mode == ST_SCREEN_MODE_CUSTOM)
+		same_type = pc_mode(s->config.screen_mode);
+	else if (text->emulation == ST_CTERM_ATARI_ST_VT52 && s->text_config.emulation == text->emulation)
+		same_type = true; /* IGS can have selected another ST resolution. */
+	return same_type && text->encoding == s->text_config.encoding && text->codepage == s->text_config.codepage
+	       && text->font_selector == s->text_config.font_selector && dst->columns == live->columns
+	       && dst->rows == live->rows && dst->cell_width == live->cell_width
+	       && dst->cell_height == live->cell_height && dst->pixel_width == live->pixel_width
+	       && dst->pixel_height == live->pixel_height && dst->aspect_width == live->aspect_width
+	       && dst->aspect_height == live->aspect_height
+	       && ((dst->video_flags ^ live->video_flags)
+	               & (ST_CONSOLE_VIDEO_EXPAND | ST_CONSOLE_VIDEO_LINE_GRAPHICS_EXPAND)) == 0;
+}
+
+static int
+switch_screen(st_term_session_t *s)
+{
+	st_console_t                     *console  = s->config.console;
+	struct st_screen_mode_descriptor *mode     = &s->requested_mode;
+	struct st_console_config          dst      = mode->console, original;
+	struct st_cterm_config            old_text = s->text_config, text = old_text;
+	struct st_term_config             old_config = s->config;
+	int                               status     = st_console_get_config(console, &original);
+	if (status)
+		return status;
+
+	text.emulation       = profile_emulation(mode->mode);
+	text.encoding        = text.emulation == ST_CTERM_ANSI_BBS ? s->ansi_encoding : ST_CTERM_ENCODING_CODEPAGE;
+	text.codepage        = mode_codepage(s, text.emulation);
+	text.petscii_machine = profile_petscii_machine(mode->mode);
+	text.font_selector   = mode->font_selector;
+	if (text.emulation == ST_CTERM_ATARI_ST_VT52)
+		text.font_selector = 44;
+	else if (mode->mode == ST_SCREEN_MODE_C64)
+		text.font_selector = 33;
+	else if (mode->mode == ST_SCREEN_MODE_CUSTOM)
+		text.font_selector = s->ansi_font;
+	if (!s->config.hide_status && dst.rows < 2)
+		return IO_ERROR_OUT_OF_RANGE;
+	if (dst.cell_height == original.cell_height && dst.cell_width == original.cell_width
+	    && text.emulation == ST_CTERM_ANSI_BBS) {
+		uint16_t id;
+		if (!st_font_catalog_identifier(s->config.fonts, text.font_selector, &id))
+			text.font_selector = 0;
+	}
+	if (same_mode(s, &original, &text)) {
+		if (text.emulation == ST_CTERM_ATARI_ST_VT52 && s->config.screen_mode != mode->mode) {
+			s->config.screen_mode = mode->mode;
+			mode->font_selector   = text.font_selector;
+			if (s->config.screen_mode_changed)
+				s->config.screen_mode_changed(s->config.screen_mode_context, mode);
+		}
+		s->live_aspect = s->requested_aspect;
+		return 0;
+	}
+
+	struct graphics_engines   created = {0};
+	struct cterm_history_page page    = {0};
+	st_console_snapshot_t    *before = NULL, *after = NULL;
+	st_cterm_t               *next   = NULL;
+	enum st_graphics_mode     engine = old_config.graphics_mode;
+	uint16_t                  mapping[16];
+	uint32_t                  palette[16];
+	bool                      replaced = false;
+	dst.scaling_mode                   = original.scaling_mode;
+	dst.scaling_policy                 = original.scaling_policy;
+	dst.color_emoji                    = original.color_emoji;
+	dst.preserve_window_size           = original.preserve_window_size;
+	status                             = st_cterm_text_boundary(s->cterm);
+	if (!status) {
+		/* Full DDO pages replace the physical grid while retaining the Lite parser. */
+		if (s->ddofx.graphics)
+			status = cterm_history_prepare_grid(s->cterm, &page, (int)original.columns, (int)original.rows);
+		else
+			status = cterm_history_prepare_page(s->cterm, &page);
+	}
+	if (!status)
+		status = st_console_snapshot_create(&before, console);
+	if (!status)
+		status = st_console_replace_page(console, &dst, &replaced);
+	st_font_catalog_t **fonts = &s->mode_fonts[dst.cell_width == 12][dst.cell_height];
+	if (!status)
+		status = st_console_set_full_surface_scroll(console, false);
+	if (!status && !*fonts)
+		status = st_font_catalog_create(fonts, console);
+	if (!status) {
+		uint16_t id;
+		if (text.emulation == ST_CTERM_ANSI_BBS
+		    && !st_font_catalog_identifier(*fonts, text.font_selector, &id))
+			text.font_selector = 0;
+		st_screen_mode_console_palette(mode, palette);
+		status = st_console_set_palette(console, 0, palette, 16);
+	}
+	s->switching_screen = true;
+	if (!status) {
+		st_screen_mode_palette_mapping(mode, mapping);
+		text.palette_mapping    = mapping;
+		text.palette_override   = NULL;
+		text.fonts              = *fonts;
+		s->text_config          = text;
+		s->config.screen_mode   = mode->mode;
+		s->config.fonts         = *fonts;
+		s->config.font_selector = text.font_selector;
+		s->config.encoding      = text.encoding;
+		s->config.codepage      = text.codepage;
+		if (!(compatible_engines(s) & (1u << engine)))
+			engine = ST_GRAPHICS_NONE;
+		s->config.graphics_mode = engine;
+		status                  = open_engine(s, engine, &created, &next);
+	}
+	if (!status)
+		status = st_cterm_start_text(next);
+	if (!status && engine == ST_GRAPHICS_BIG_103)
+		status = st_console_set_aspect_ratio(console, dst.aspect_width, dst.aspect_height);
+	/* Old devices may redraw cursors or restore a saved palette on close. */
+	if (!status && old_config.graphics_mode != ST_GRAPHICS_NONE)
+		status = st_console_snapshot_create(&after, console);
+	cterm_history_finish_page(s->cterm, &page, status == 0);
+	if (status) {
+		close_engines(&created);
+		st_cterm_destroy(&next);
+		s->text_config = old_text;
+		s->config      = old_config;
+		if (replaced) {
+			int restore = st_console_replace_page(console, &original, NULL);
+			if (!restore)
+				restore = st_console_snapshot_restore(console, before, NULL);
+			if (restore)
+				s->output_error = restore;
+		}
+	}
+	else {
+		if (old_config.graphics_mode == ST_GRAPHICS_DDOFX_20) {
+			st_ddofx_discard_previous_page(&s->ddofx);
+			st_ddofx_reset(&s->ddofx);
+			s->ddofx_saved_status = -1;
+		}
+		close_engines(&s->engines);
+		s->engines = created;
+		install_text(s, next);
+		memcpy(s->palette_mapping, mapping, sizeof(mapping));
+		s->text_config.palette_mapping = s->palette_mapping;
+		s->live_aspect                 = s->requested_aspect;
+		s->prestel_frame_size          = 0;
+		if (after)
+			s->output_error = st_console_snapshot_restore(console, after, NULL);
+		if (!s->output_error) {
+			uint32_t columns, rows;
+			if (!st_cterm_size(next, &columns, &rows)) {
+				const struct st_screen_geometry geometry = {
+				    .columns = columns, .rows = rows,
+				    .pixel_width = dst.pixel_width, .pixel_height = dst.pixel_height,
+				};
+				s->output_error = st_connection_update_terminal_size(s->config.connection, &geometry);
+			}
+		}
+		mode->font_selector = text.font_selector;
+		if (s->config.screen_mode_changed)
+			s->config.screen_mode_changed(s->config.screen_mode_context, mode);
+	}
+	if (s->engines.rip3)
+		(void)st_console_show_status_row(console, st_term_rip3_status_visible(s->engines.rip3));
+	s->switching_screen = false;
+	st_console_snapshot_destroy(after);
+	st_console_snapshot_destroy(before);
+	return status;
+}
+
+static void
+apply_screen_request(st_term_session_t *session)
+{
+	char final            = session_apc_final(session);
+	session->mode_pending = false;
+	bool ok = session->mode_valid && !st_term_session_transfer_active(session) && !switch_screen(session);
+	char reply[48];
+	int  length = snprintf(reply, sizeof(reply), "\x1b%cSyncTERM:ScreenMode;Result;%d;%d\x1b\\", final,
+	     session->config.graphics_mode, ok);
+	protocol_reply(session, (const uint8_t *)reply, (size_t)length);
 }
 
 static int
@@ -942,7 +1208,7 @@ change_engine(st_term_session_t *s, enum st_graphics_mode mode)
 		if (status == 0)
 			status = st_console_snapshot_create(&snapshot, s->config.console);
 		if (status == 0)
-			status = open_engine(s, mode, &next);
+			status = open_engine(s, mode, &s->engines, &next);
 		cterm_history_finish_page(s->cterm, &page, status == 0);
 		if (status != 0 && snapshot != NULL) {
 			/* BIG installs native video settings even for the same grid. */
@@ -956,18 +1222,8 @@ change_engine(st_term_session_t *s, enum st_graphics_mode mode)
 		if (status != 0)
 			return status;
 		if (mode == ST_GRAPHICS_NONE)
-			close_engine(s);
-		next->music_enable        = s->cterm->music_enable;
-		next->atari_st_key_clicks = s->cterm->atari_st_key_clicks;
-		next->backlines           = s->cterm->backlines;
-		next->scrollback          = s->cterm->scrollback;
-		next->backstart           = s->cterm->backstart;
-		next->backfilled          = s->cterm->backfilled;
-		next->backpos             = s->cterm->backpos;
-		s->cterm->scrollback      = NULL;
-		s->cterm->backlines       = 0;
-		st_cterm_destroy(&s->cterm);
-		s->cterm = next;
+			close_engines(&s->engines);
+		install_text(s, next);
 		if (s->output_error == 0)
 			s->output_error = st_cterm_start_text(next);
 	}
@@ -982,7 +1238,7 @@ apply_graphics_request(st_term_session_t *session)
 {
 	enum st_graphics_mode engine = session->requested_engine;
 	enum st_graphics_mode active = session->config.graphics_mode;
-	char                  final  = graphics_apc_final(session);
+	char                  final  = session_apc_final(session);
 	bool                  ok     = true;
 	session->requested_engine    = ST_GRAPHICS_NONE;
 	if (!graphics_apc_allows(final, engine))
@@ -1049,7 +1305,7 @@ st_term_session_create(st_term_session_t **result, const struct st_term_config *
 	                            ? ST_CTERM_ANSI_BBS
 	                            : profile_emulation(config->screen_mode),
 	    .encoding         = config->encoding,
-	    .apc              = graphics_apc,
+	    .apc              = session_apc,
 	    .apc_context      = session,
 	    .escape_context   = session,
 
@@ -1083,14 +1339,33 @@ st_term_session_create(st_term_session_t **result, const struct st_term_config *
 	    .diagnostic_context   = config->cterm_diagnostic_context,
 	};
 	session->text_config = cterm_config;
-	status = open_engine(session, config->graphics_mode, &session->cterm);
+	struct st_console_config live;
+	if (st_console_get_config(config->console, &live) != 0) {
+		free(session);
+		return IO_ERROR_IO;
+	}
+	session->live_aspect = aspect_policy(&live, 0);
+	if (cterm_config.emulation == ST_CTERM_ANSI_BBS) {
+		session->ansi_encoding = config->encoding;
+		session->ansi_codepage = config->codepage;
+		session->ansi_font = config->font_selector;
+	}
+	else {
+		session->ansi_encoding = ST_CTERM_ENCODING_CODEPAGE;
+		session->ansi_codepage = ST_CODEPAGE_CP437;
+	}
+	session->initial_fonts = config->fonts;
+	bool vga_font = live.cell_width == 9 && (live.video_flags & ST_CONSOLE_VIDEO_EXPAND);
+	if ((live.cell_width == 8 || vga_font || live.cell_width == 12) && live.cell_height <= 64)
+		session->mode_fonts[live.cell_width == 12][live.cell_height] = config->fonts;
+	status = open_engine(session, config->graphics_mode, &session->engines, &session->cterm);
 	if (status != 0) {
 		free(session);
 		return status;
 	}
 	status = update_connection_geometry(session);
 	if (status != 0) {
-		close_engine(session);
+		close_engines(&session->engines);
 		st_cterm_destroy(&session->cterm);
 		free(session);
 		return status;
@@ -1104,7 +1379,7 @@ st_term_session_create(st_term_session_t **result, const struct st_term_config *
 	};
 	status = st_ooii_create(&session->ooii, &ooii_config);
 	if (status != 0) {
-		close_engine(session);
+		close_engines(&session->engines);
 		st_cterm_destroy(&session->cterm);
 		free(session);
 		return status;
@@ -1165,10 +1440,14 @@ st_term_session_destroy(st_term_session_t **session)
 	ddofx_lite_layout(*session, 0, false);
 	st_ddofx_reset(&(*session)->ddofx);
 	st_ooii_destroy((*session)->ooii);
-	close_engine(*session);
+	close_engines(&(*session)->engines);
 	st_cterm_destroy(&(*session)->cterm);
 	st_cterm_pads_clear(&(*session)->pads);
 	st_controllers_forget_listener((*session)->config.controllers);
+	for (size_t w = 0; w < 2; ++w)
+		for (size_t h = 0; h < 65; ++h)
+			if ((*session)->mode_fonts[w][h] != (*session)->initial_fonts)
+				st_font_catalog_destroy((*session)->mode_fonts[w][h]);
 	free((*session)->returned_wire);
 	while ((*session)->deferred_head != NULL) {
 		struct deferred_event *event = (*session)->deferred_head;
@@ -1190,7 +1469,7 @@ st_term_session_cterm(st_term_session_t *session)
 {
 	if (session != NULL && session->ddofx.graphics != NULL)
 		return st_ddofx_graphics_text(session->ddofx.graphics);
-	return session == NULL ? NULL : session->rip3 == NULL ? session->cterm : st_term_rip3_text(session->rip3);
+	return session == NULL ? NULL : session->engines.rip3 == NULL ? session->cterm : st_term_rip3_text(session->engines.rip3);
 }
 
 st_cterm_t *
@@ -1202,7 +1481,7 @@ st_term_session_history_terminal(st_term_session_t *session)
 bool
 st_term_session_has_status_overlay(const st_term_session_t *session)
 {
-	return session != NULL && session->rip3 != NULL;
+	return session != NULL && session->engines.rip3 != NULL;
 }
 
 bool
@@ -1210,7 +1489,7 @@ st_term_session_status_visible(const st_term_session_t *session)
 {
 	if (session == NULL || session->ddofx.graphics != NULL)
 		return false;
-	return session->rip3 != NULL ? st_term_rip3_status_visible(session->rip3)
+	return session->engines.rip3 != NULL ? st_term_rip3_status_visible(session->engines.rip3)
 	                             : st_cterm_status_display(session->cterm) == 1;
 }
 
@@ -1224,25 +1503,36 @@ st_term_session_text_view(st_term_session_t *session, st_console_t *display, str
 		return view->console != NULL;
 	}
 	return session != NULL && session->config.console == display
-	       && st_term_rip3_text_view(session->rip3, view);
+	       && st_term_rip3_text_view(session->engines.rip3, view);
 }
 
 int
 st_term_session_begin_local_text(st_term_session_t *session)
 {
-	return session == NULL ? IO_ERROR_INVALID_ARGUMENT : st_term_rip3_begin_local_text(session->rip3);
+	return session == NULL ? IO_ERROR_INVALID_ARGUMENT : st_term_rip3_begin_local_text(session->engines.rip3);
 }
 
 int
 st_term_session_end_local_text(st_term_session_t *session)
 {
-	return session == NULL ? IO_ERROR_INVALID_ARGUMENT : st_term_rip3_end_local_text(session->rip3);
+	return session == NULL ? IO_ERROR_INVALID_ARGUMENT : st_term_rip3_end_local_text(session->engines.rip3);
 }
 
 bool
 st_term_session_font_selector(const st_term_session_t *session, uint16_t identifier, uint8_t *selector)
 {
-	return session != NULL && st_font_catalog_selector(session->config.fonts, identifier, selector);
+	if (session == NULL)
+		return false;
+	if (st_font_catalog_selector(session->config.fonts, identifier, selector))
+		return true;
+	if (st_font_catalog_selector(session->initial_fonts, identifier, selector))
+		return true;
+	/* Archived rows keep the font identifiers of the outgoing cell size. */
+	for (size_t w = 0; w < 2; ++w)
+		for (size_t h = 0; h < 65; ++h)
+			if (session->mode_fonts[w][h] && st_font_catalog_selector(session->mode_fonts[w][h], identifier, selector))
+				return true;
+	return false;
 }
 
 void
@@ -1275,8 +1565,8 @@ st_term_session_prepare_disconnect(st_term_session_t *session)
 	ddofx_lite_layout(session, 0, false);
 	/* The disconnected viewer may reconfigure the display. Release all
 	 * borrowed RIP raster views once the last live frame is archived. */
-	st_term_rip3_destroy(session->rip3);
-	session->rip3 = NULL;
+	st_term_rip3_destroy(session->engines.rip3);
+	session->engines.rip3 = NULL;
 	return st_cterm_prepare_disconnect(session->cterm);
 }
 
@@ -1308,7 +1598,7 @@ st_term_session_set_suspended(st_term_session_t *session, bool suspended)
 			session->controller_refresh = true;
 			st_cterm_pad_pause(st_term_session_cterm(session), true);
 		}
-		st_term_rip3_suspend_status(session->rip3, suspended);
+		st_term_rip3_suspend_status(session->engines.rip3, suspended);
 	}
 }
 
@@ -1321,7 +1611,7 @@ st_term_session_set_mouse_disabled(st_term_session_t *session, bool disabled)
 		    session->suspended || session->unfocused || session->mouse_disabled);
 		if (disabled) {
 			st_ddofx_mouse_cancel(&session->ddofx, 0);
-			st_term_rip3_mouse_cancel(session->rip3, false);
+			st_term_rip3_mouse_cancel(session->engines.rip3, false);
 		}
 	}
 }
@@ -1331,7 +1621,7 @@ st_term_session_mouse_mode(st_term_session_t *session)
 {
 	if (session == NULL)
 		return 0;
-	if ((session->ddofx.graphics && ddofx_can_run(session)) || st_term_rip3_mouse_active(session->rip3))
+	if ((session->ddofx.graphics && ddofx_can_run(session)) || st_term_rip3_mouse_active(session->engines.rip3))
 		return 1;
 	return st_cterm_mouse_mode(st_term_session_cterm(session));
 }
@@ -1339,7 +1629,7 @@ st_term_session_mouse_mode(st_term_session_t *session)
 bool
 st_term_session_pointer_shape(const st_term_session_t *session, enum st_console_pointer_shape *result)
 {
-	return session != NULL && st_term_rip3_pointer_shape(session->rip3, result);
+	return session != NULL && st_term_rip3_pointer_shape(session->engines.rip3, result);
 }
 
 uint32_t
@@ -1712,19 +2002,19 @@ write_protocol(st_term_session_t *session, const void *bytes, size_t size, size_
 		const struct st_ddofx_sink sink = ddofx_sink(session);
 		return st_ddofx_feed(&session->ddofx, &sink, bytes, size, consumed);
 	}
-	if (session->rip3 != NULL) {
-		st_term_rip3_write(session->rip3, bytes, size);
+	if (session->engines.rip3 != NULL) {
+		st_term_rip3_write(session->engines.rip3, bytes, size);
 		*consumed = size;
 		return 0;
 	}
-	if (session->rip154 != NULL)
-		return st_rip154_feed(session->rip154, bytes, size, consumed);
-	if (session->igs != NULL)
-		return cterm_igs_feed(session->igs, bytes, size, consumed);
-	if (session->big != NULL)
-		return cterm_big_feed(session->big, bytes, size, consumed);
-	if (session->skypix != NULL)
-		return cterm_skypix_feed(session->skypix, bytes, size, consumed);
+	if (session->engines.rip154 != NULL)
+		return st_rip154_feed(session->engines.rip154, bytes, size, consumed);
+	if (session->engines.igs != NULL)
+		return cterm_igs_feed(session->engines.igs, bytes, size, consumed);
+	if (session->engines.big != NULL)
+		return cterm_big_feed(session->engines.big, bytes, size, consumed);
+	if (session->engines.skypix != NULL)
+		return cterm_skypix_feed(session->engines.skypix, bytes, size, consumed);
 	return st_cterm_write(session->cterm, bytes, size, consumed);
 }
 
@@ -1779,8 +2069,10 @@ write_terminal_wire(st_term_session_t *session, const uint8_t *bytes, size_t siz
 		int status = write_terminal_chunk(session, bytes, count);
 		if (status != 0)
 			return status;
-		if (end && session->rip3)
-			st_term_rip3_flush(session->rip3);
+		if (end && session->engines.rip3)
+			st_term_rip3_flush(session->engines.rip3);
+		if (session->mode_pending)
+			apply_screen_request(session);
 		if (session->requested_engine != ST_GRAPHICS_NONE)
 			apply_graphics_request(session);
 		bytes += count;
@@ -1890,7 +2182,7 @@ write_character(st_term_session_t *session, const struct st_utf8_decode_event *e
 	/* Byte-oriented graphic command grammars own the original spelling. */
 	status = write_terminal_wire(session, original, length);
 	if (status == 0 && malformed) {
-		st_term_rip3_flush(session->rip3);
+		st_term_rip3_flush(session->engines.rip3);
 		status = st_cterm_text_boundary(st_term_session_cterm(session));
 	}
 	return status;
@@ -1926,10 +2218,10 @@ write_graphics(st_term_session_t *session, const uint8_t *bytes, size_t size)
 		/* Once an octet grammar owns the input, even an apparent OO][
 		 * marker or an incomplete UTF-8 lead is part of its payload. */
 		if (!split
-		    && (session->ddofx.wire.phase != ST_DDO_TEXT || st_rip154_owns_bytes(session->rip154)
-		        || st_term_rip3_owns_bytes(session->rip3) || cterm_big_owns_bytes(session->big)
-		        || cterm_igs_owns_bytes(session->igs)
-		        || (session->skypix != NULL && cterm_skypix_parser_owns_bytes(&session->skypix->parser))
+		    && (session->ddofx.wire.phase != ST_DDO_TEXT || st_rip154_owns_bytes(session->engines.rip154)
+		        || st_term_rip3_owns_bytes(session->engines.rip3) || cterm_big_owns_bytes(session->engines.big)
+		        || cterm_igs_owns_bytes(session->engines.igs)
+		        || (session->engines.skypix != NULL && cterm_skypix_parser_owns_bytes(&session->engines.skypix->parser))
 		        || st_cterm_input_bytes_pending(st_term_session_cterm(session)))) {
 			int status = write_terminal_wire(session, bytes, 1);
 			if (status != 0)
@@ -2044,7 +2336,7 @@ st_term_rip_wire_to_utf8(char *result, size_t capacity, size_t *result_size, con
 bool
 st_term_session_keyboard_locked(const st_term_session_t *session)
 {
-	return session != NULL && (session->ddofx.keys_locked || st_term_rip3_keyboard_locked(session->rip3));
+	return session != NULL && (session->ddofx.keys_locked || st_term_rip3_keyboard_locked(session->engines.rip3));
 }
 
 static bool
@@ -2124,7 +2416,7 @@ deliver_key(st_term_session_t *session, const struct st_console_event *event, bo
 	if (session->wire_owner != NULL)
 		return 0;
 	if ((ddofx_can_run(session) && st_ddofx_key(&session->ddofx, event)) || session->ddofx.background_download
-	    || st_term_rip3_key(session->rip3, event)) {
+	    || st_term_rip3_key(session->engines.rip3, event)) {
 		*handled = true;
 		return session->output_error;
 	}
@@ -2135,7 +2427,7 @@ static void
 sync_buttons(st_term_session_t *session, uint32_t buttons)
 {
 	st_ddofx_mouse_cancel(&session->ddofx, buttons);
-	st_term_rip3_sync_mouse_buttons(session->rip3, buttons);
+	st_term_rip3_sync_mouse_buttons(session->engines.rip3, buttons);
 	st_graphics_sync_mouse_buttons(st_term_session_cterm(session), buttons);
 }
 
@@ -2156,7 +2448,7 @@ deliver_input(st_term_session_t *session, const struct local_input *input, bool 
 		return session->output_error;
 	}
 	if (input->capture_token != 0) {
-		st_term_rip3_captured_input(session->rip3, input->capture_token, event);
+		st_term_rip3_captured_input(session->engines.rip3, input->capture_token, event);
 		return session->output_error;
 	}
 	switch (event->type) {
@@ -2172,7 +2464,7 @@ deliver_input(st_term_session_t *session, const struct local_input *input, bool 
 					st_ddofx_mouse(&session->ddofx, event);
 					st_cterm_sync_mouse_buttons(st_term_session_cterm(session), event->data.mouse.buttons);
 				}
-				else if (!st_term_rip3_mouse(session->rip3, event))
+				else if (!st_term_rip3_mouse(session->engines.rip3, event))
 					(void)st_graphics_handle_mouse(st_term_session_cterm(session), event);
 				else
 					st_cterm_sync_mouse_buttons(st_term_session_cterm(session),
@@ -2193,7 +2485,7 @@ deliver_input(st_term_session_t *session, const struct local_input *input, bool 
 				session->controller_refresh = true;
 				st_ddofx_mouse_cancel(&session->ddofx, 0);
 				st_cterm_pad_pause(st_term_session_cterm(session), true);
-				st_term_rip3_mouse_cancel(session->rip3, true);
+				st_term_rip3_mouse_cancel(session->engines.rip3, true);
 			}
 			(void)st_cterm_handle_focus(st_term_session_cterm(session), event->data.focus.focused);
 			return session->output_error;
@@ -2247,7 +2539,7 @@ deliver_deferred(st_term_session_t *session)
 static bool
 graphics_input_pending(const st_term_session_t *session)
 {
-	return session->ddofx.in_key || session->ddofx.in_mouse || st_term_rip3_graphical_pending(session->rip3);
+	return session->ddofx.in_key || session->ddofx.in_mouse || st_term_rip3_graphical_pending(session->engines.rip3);
 }
 
 static int
@@ -2265,8 +2557,8 @@ forward_input(st_term_session_t *session, const struct local_input *input, bool 
 				*handled = true;
 				return 0;
 			}
-			if (st_term_rip3_graphical_pending(session->rip3))
-				st_term_rip3_graphical_failure(session->rip3);
+			if (st_term_rip3_graphical_pending(session->engines.rip3))
+				st_term_rip3_graphical_failure(session->engines.rip3);
 			if (!session->deferred_head)
 				break;
 			int status = deliver_deferred(session);
@@ -2278,7 +2570,7 @@ forward_input(st_term_session_t *session, const struct local_input *input, bool 
 	*saved = (struct deferred_event) {
 	    .input = *input, .during_background_download = session->ddofx.background_download
 	};
-	st_term_rip3_note_queued_input(session->rip3, &input->event);
+	st_term_rip3_note_queued_input(session->engines.rip3, &input->event);
 	if (session->deferred_tail != NULL)
 		session->deferred_tail->next = saved;
 	else
@@ -2480,7 +2772,7 @@ st_term_session_service(st_term_session_t *session, enum st_term_disposition *di
 	 * Still drain its received bytes and take the normal disconnect path. */
 	if (st_connection_is_connected(session->config.connection)) {
 		if (session->musicomm == NULL)
-			st_term_rip3_poll(session->rip3);
+			st_term_rip3_poll(session->engines.rip3);
 		status = st_term_session_poll_display(session);
 		if (status != 0 || session->output_error != 0)
 			return status != 0 ? status : session->output_error;
@@ -2621,7 +2913,7 @@ st_term_session_service(st_term_session_t *session, enum st_term_disposition *di
 			session->did_work = true;
 			continue;
 		}
-		if (session->rip3 != NULL && session->transfer_skip_lf) {
+		if (session->engines.rip3 != NULL && session->transfer_skip_lf) {
 			/* A declined upload leaves the bytes following its CR in
 			 * the ordinary wire queue. Preserve the CRLF boundary. */
 			session->transfer_skip_lf = false;
@@ -2699,7 +2991,7 @@ st_term_session_service(st_term_session_t *session, enum st_term_disposition *di
 	}
 
 	/* Publish the consumed text batch before local keys/scripts inspect it. */
-	st_term_rip3_flush(session->rip3);
+	st_term_rip3_flush(session->engines.rip3);
 	for (;;) {
 		if (session->modal_tail.capture_token != 0) {
 			struct local_input input          = session->modal_tail;
@@ -2787,7 +3079,7 @@ st_term_session_wait(st_term_session_t *session, uint32_t timeout_ms)
 	if (timeout_ms > 1
 	    && (session->transfer != NULL || session->transfer_reserved
 	        || (paused && !session->ddofx.sleeper.warning && !session->ddofx.slide.due)
-	        || cterm_big_needs_poll(session->big) || cterm_igs_needs_poll(session->igs)
+	        || cterm_big_needs_poll(session->engines.big) || cterm_igs_needs_poll(session->engines.igs)
 	        || session->musicomm != NULL || st_cterm_needs_poll(st_term_session_cterm(session))))
 		timeout_ms = 1;
 	if (ddofx_can_run(session)) {
@@ -2968,7 +3260,7 @@ st_term_session_cancel_rip_transfer(st_term_session_t *session)
 {
 	if (session != NULL) {
 		session->transfer_reserved = false;
-		if (session->rip3 == NULL)
+		if (session->engines.rip3 == NULL)
 			session->transfer_skip_lf = false;
 	}
 }

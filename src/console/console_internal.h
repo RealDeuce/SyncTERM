@@ -160,7 +160,7 @@ struct st_console {
 	uint64_t      raster_x, raster_y;
 	uint32_t      view_columns, view_rows, view_left, view_top;
 	uint32_t      view_capacity_columns;
-	size_t        raster_children;
+	st_console_t *raster_children, *next_raster_view;
 	bool          raster_enabled;
 	bool          view_hidden, view_follow_x, view_follow_y, view_repaint;
 	uint32_t      view_cursor_x, view_cursor_y;

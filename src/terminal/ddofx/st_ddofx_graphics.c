@@ -158,6 +158,15 @@ st_ddofx_shake_poll(struct st_ddofx *ddo)
 }
 
 void
+st_ddofx_discard_previous_page(struct st_ddofx *ddo)
+{
+	if (ddo->graphics) {
+		st_console_snapshot_destroy(ddo->graphics->previous_screen);
+		ddo->graphics->previous_screen = NULL;
+	}
+}
+
+void
 st_ddofx_graphics_exit(struct st_ddofx *ddo)
 {
 	struct st_ddofx_graphics *g = ddo->graphics;

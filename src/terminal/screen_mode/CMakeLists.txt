@@ -9,7 +9,7 @@ if(CMAKE_CURRENT_SOURCE_DIR STREQUAL CMAKE_SOURCE_DIR)
 	include(CTest)
 endif()
 
-add_library(st_screen_mode STATIC st_screen_mode.c)
+add_library(st_screen_mode STATIC st_screen_mode.c st_screen_mode_wire.c)
 target_include_directories(st_screen_mode PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
 target_link_libraries(st_screen_mode PUBLIC st_console st_profile)
 set_target_properties(st_screen_mode PROPERTIES

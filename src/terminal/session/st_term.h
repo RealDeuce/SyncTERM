@@ -22,6 +22,7 @@
 #include "st_skypix.h"
 #include "st_transfer.h"
 
+struct st_screen_mode_descriptor;
 typedef struct st_term_session st_term_session_t;
 /* Owner-thread keep-alive for side-band work after terminal EOF. */
 void st_term_session_set_auxiliary_active(st_term_session_t *session, bool active);
@@ -89,6 +90,8 @@ struct st_term_config {
 	const char                         *application_version;
 	enum st_codepage                    codepage;
 	uint8_t                             font_selector;
+	void (*screen_mode_changed)(void *, const struct st_screen_mode_descriptor *);
+	void *screen_mode_context;
 	bool                                hide_status;
 	/* Pass the entry's LF Expand setting through to CTerm. */
 	bool            expand_lf;

@@ -77,7 +77,8 @@ st_console_create_clipped_raster_view(st_console_t **result, st_console_t *paren
 				.blink                                = true};
 			console->custom_cursor = console->default_cursor;
 			memcpy(console->palette, parent->palette, sizeof(console->palette));
-			++parent->raster_children;
+			console->next_raster_view = parent->raster_children;
+			parent->raster_children = console;
 		}
 		(void)st_rwlock_unlock(st_console_state_lock(parent));
 	}

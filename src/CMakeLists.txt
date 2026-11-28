@@ -541,6 +541,10 @@ if(BUILD_TESTING)
 				COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/st_graphics_apc_test.py
 					$<TARGET_FILE:syncterm_app> --reports ${CMAKE_BINARY_DIR}/reports/test-control)
 			set_tests_properties(syncterm_graphics_apc PROPERTIES TIMEOUT 90 LABELS "terminal;conformance")
+			add_test(NAME syncterm_screen_mode_apc
+				COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/st_screen_mode_apc_test.py
+					$<TARGET_FILE:syncterm_app> --reports ${CMAKE_BINARY_DIR}/reports/test-control)
+			set_tests_properties(syncterm_screen_mode_apc PROPERTIES TIMEOUT 90 LABELS "terminal;conformance")
 			add_test(NAME syncterm_mixed_scrollback
 				COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/st_mixed_scrollback_test.py
 					$<TARGET_FILE:syncterm_app> --reports ${CMAKE_BINARY_DIR}/reports/test-control)

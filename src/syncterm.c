@@ -1147,6 +1147,8 @@ run_session(st_wren_host_t *host, st_console_display_t *display, st_console_t *c
 	    .rip_transfer_context    = &connected,
 	    .apc_directory           = cache_directory,
 	    .application_version     = application_title,
+	    .screen_mode_changed     = st_wren_host_connected_screen_mode,
+	    .screen_mode_context     = host,
 	    .codepage = profile->graphics_mode == ST_GRAPHICS_BIG_103   ? ST_CODEPAGE_CP437
 	                : profile->encoding == ST_PROFILE_ENCODING_UTF8 ? st_font_catalog_codepage(fonts, selector)
 	                                                                : (enum st_codepage)profile->encoding,

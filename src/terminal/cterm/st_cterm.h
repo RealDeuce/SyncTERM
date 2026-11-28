@@ -125,7 +125,7 @@ struct st_cterm_config {
 	void *escape_context;
 	/* Enables built-in SyncTERM APC commands independently of RIP. Both
 	 * strings are borrowed through destruction; version is NUL-terminated.
-	 * NULL directory retains callback-only handling. CTSV maps UTF-8 alpha/beta
+	 * Atari ST CTSV also works without a directory. CTSV maps UTF-8 alpha/beta
 	 * to a/b and filters other bytes; NULL version suppresses the reply. */
 	const char      *apc_directory;
 	const char      *application_version;

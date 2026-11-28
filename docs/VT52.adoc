@@ -111,7 +111,7 @@ These commands select existing colors; they do not load a palette. Reverse
 video exchanges displayed text colors. Native Atari blanking uses the raw
 background selection even while reverse video is enabled.
 
-=== SyncTERM graphics negotiation
+=== SyncTERM private commands
 
 `ESC ;` (hex `1B 3B`) starts a SyncTERM application program command in
 Atari ST VT52 text, including native IGS text. Both the BBS and SyncTERM use
@@ -122,6 +122,13 @@ display, ID 5 (IGS) follows as the only engine selectable through VT52.
 Send `ESC ; SyncTERM:G;5;1 ESC \` to enable IGS or
 `ESC ; SyncTERM:G;5;0 ESC \` to disable it. Spaces in these examples are
 for readability. See link:cterm.adoc[the CTerm manual] for the reply format.
+
+All three ST modes also accept `SyncTERM:VER` (CTSV) and `SyncTERM:ScreenMode`.
+Probe with `ESC ; SyncTERM:VER ESC \`; the reply payload is
+`SyncTERM:VER;version`. To return to IBM 80×25, send
+`ESC ; SyncTERM:ScreenMode;0;640;400;16 ESC \`. The result is still framed
+with `ESC ;`, so the BBS can read it before sending ANSI text. See
+link:cterm.adoc#CTScreenMode[ScreenMode] for the type table and result fields.
 
 The semicolon is in the ECMA-35 two-byte private-use range (final bytes
 `0x30` through `0x3F`). The DEC VT52 and Atari TOS/TosWin2 command tables

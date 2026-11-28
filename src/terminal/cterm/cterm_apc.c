@@ -7,6 +7,7 @@
 #include <string.h>
 
 #include "cterm.h"
+#include "cterm_internal.h"
 #include "cterm_apc.h"
 #include "cterm_apc_cache.h"
 #include "io_error.h"
@@ -63,13 +64,14 @@ cterm_apc_decode_base64(void **result, size_t *result_size, const char *text, si
 static void
 report_version(struct cterminal *terminal)
 {
-	const unsigned char *next = (const unsigned char *)terminal->apc->version;
+	const unsigned char *next = (const unsigned char *)terminal->application_version;
 	char                 bytes[128];
 	size_t               used = 0;
 
 	if (next == NULL)
 		return;
-	cterm_respond(terminal, "\x1b_SyncTERM:VER;", 15);
+	cterm_respond_printf(terminal, "\x1b%cSyncTERM:VER;",
+	    terminal->emulation == CTERM_EMULATION_ATARIST_VT52 ? CTERM_VT52_APC_FINAL : '_');
 	for (; *next != 0; ++next) {
 		unsigned char ch = *next;
 		/* Keep the borrowed UI version intact; sanitize only this wire reply. */
@@ -514,7 +516,13 @@ load_font(struct cterminal *terminal, const char *text)
 bool
 cterm_apc_dispatch(struct cterminal *terminal, char *text, size_t size)
 {
+	if (terminal->emulation == CTERM_EMULATION_ATARIST_VT52 && terminal->application_version != NULL
+	    && strcmp(text, "SyncTERM:VER") == 0) {
+		report_version(terminal);
+		return true;
+	}
 	if (terminal->apc == NULL || terminal->emulation == CTERM_EMULATION_ATARIST_VT52
+	    || (strncmp(text, "SyncTERM:ScreenMode", 19) == 0 && (text[19] == 0 || text[19] == ';'))
 	    || strcmp(text, "SyncTERM:Q;Graphics") == 0 || strncmp(text, "SyncTERM:G;", 11) == 0)
 		return false;
 	/* v1.10a ensures the BBS cache before dispatching any APC, including
