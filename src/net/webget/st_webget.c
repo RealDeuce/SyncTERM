@@ -16,22 +16,13 @@
 #include "path.h"
 #include "socket.h"
 #include "st_file_lock.h"
+#include "st_http.h"
 #include "st_webget.h"
 #include "string_compat.h"
 #include "string_util.h"
 #include "tcp_client.h"
 
-#define HEADER_LIMIT               (64U * 1024U)
-#define LINE_LIMIT                 8192U
 #define DEFAULT_FRESHNESS_LIFETIME UINT64_C(86400)
-
-struct parsed_url {
-	bool     tls;
-	char    *host;
-	char    *host_header;
-	char    *target;
-	uint16_t port;
-};
 
 struct cache_info {
 	char    *url;
@@ -54,13 +45,6 @@ struct transport {
 	socket_handle_t   socket;
 	st_tls_session_t *tls;
 	int64_t           timeout_ms;
-};
-
-struct reader {
-	struct transport *transport;
-	unsigned char     buffer[16384];
-	size_t            begin;
-	size_t            end;
 };
 
 struct response_info {
@@ -104,122 +88,6 @@ suffix_name(const char *name, const char *suffix)
 		memcpy(result + a, suffix, b + 1);
 	}
 	return result;
-}
-
-static int
-parse_port(const char *text, size_t size, uint16_t *result)
-{
-	unsigned value = 0;
-
-	if (size == 0)
-		return IO_ERROR_INVALID_FORMAT;
-	for (size_t i = 0; i < size; ++i) {
-		unsigned digit;
-		if (text[i] < '0' || text[i] > '9')
-			return IO_ERROR_INVALID_FORMAT;
-		digit = (unsigned)(text[i] - '0');
-		if (value > (UINT16_MAX - digit) / 10)
-			return IO_ERROR_INVALID_FORMAT;
-		value = value * 10 + digit;
-	}
-	if (value == 0)
-		return IO_ERROR_INVALID_FORMAT;
-	*result = (uint16_t)value;
-	return 0;
-}
-
-static int
-parse_url(struct parsed_url *result, const char *url)
-{
-	const char *authority;
-	const char *path;
-	const char *host_begin;
-	const char *host_end;
-	const char *port = NULL;
-	size_t      host_size;
-	size_t      authority_size;
-
-	memset(result, 0, sizeof(*result));
-	if (strlen(url) >= 7 && ascii_case_ncompare(url, "http://", 7) == 0) {
-		result->port = 80;
-		authority    = url + 7;
-	}
-	else if (strlen(url) >= 8 && ascii_case_ncompare(url, "https://", 8) == 0) {
-		result->tls  = true;
-		result->port = 443;
-		authority    = url + 8;
-	}
-	else
-		return IO_ERROR_INVALID_ARGUMENT;
-	path = authority + strcspn(authority, "/?#");
-	if (*path == '#')
-		return IO_ERROR_INVALID_FORMAT;
-	authority_size = (size_t)(path - authority);
-	if (authority_size == 0 || memchr(authority, '@', authority_size) != NULL
-	    || memchr(authority, '#', authority_size) != NULL)
-		return IO_ERROR_INVALID_FORMAT;
-	for (size_t i = 0; i < authority_size; ++i) {
-		unsigned char value = (unsigned char)authority[i];
-		if (value <= ' ' || value == 0x7f)
-			return IO_ERROR_INVALID_FORMAT;
-	}
-	host_begin = authority;
-	if (*host_begin == '[') {
-		host_begin++;
-		host_end = memchr(host_begin, ']', authority_size - 1);
-		if (host_end == NULL)
-			return IO_ERROR_INVALID_FORMAT;
-		if ((size_t)(host_end - authority + 1) < authority_size) {
-			if (host_end[1] != ':')
-				return IO_ERROR_INVALID_FORMAT;
-			port = host_end + 2;
-		}
-	}
-	else {
-		host_end = memchr(authority, ':', authority_size);
-		if (host_end == NULL)
-			host_end = authority + authority_size;
-		else
-			port = host_end + 1;
-	}
-	host_size = (size_t)(host_end - host_begin);
-	if (host_size == 0)
-		return IO_ERROR_INVALID_FORMAT;
-	if (port != NULL) {
-		int status = parse_port(port, authority_size - (size_t)(port - authority), &result->port);
-		if (status < 0)
-			return status;
-	}
-	result->host        = strndup(host_begin, host_size);
-	result->host_header = strndup(authority, authority_size);
-	if (strchr(path, '#') != NULL)
-		return IO_ERROR_INVALID_FORMAT;
-	for (const char *scan = path; *scan != '\0'; ++scan) {
-		unsigned char value = (unsigned char)*scan;
-		if (value <= ' ' || value == 0x7f)
-			return IO_ERROR_INVALID_FORMAT;
-	}
-	if (*path == '?') {
-		size_t length  = strlen(path);
-		result->target = malloc(length + 2);
-		if (result->target != NULL) {
-			result->target[0] = '/';
-			memcpy(result->target + 1, path, length + 1);
-		}
-	}
-	else
-		result->target = *path == '\0' ? strdup("/") : strdup(path);
-	if (result->host == NULL || result->host_header == NULL || result->target == NULL)
-		return IO_ERROR_OUT_OF_MEMORY;
-	return 0;
-}
-
-static void
-free_url(struct parsed_url *url)
-{
-	free(url->host);
-	free(url->host_header);
-	free(url->target);
 }
 
 static void
@@ -365,8 +233,9 @@ transport_send(struct transport *transport, const void *data, size_t size)
 }
 
 static int
-transport_receive(struct transport *transport, void *data, size_t size, size_t *received)
+transport_receive(void *context, void *data, size_t size, size_t *received)
 {
+	struct transport *transport = context;
 	if (transport->tls != NULL)
 		return st_tls_receive(transport->tls, data, size, transport->timeout_ms, received);
 	{
@@ -381,54 +250,6 @@ transport_receive(struct transport *transport, void *data, size_t size, size_t *
 		*received = (size_t)count;
 		return 0;
 	}
-}
-
-static int
-reader_fill(struct reader *reader)
-{
-	size_t received = 0;
-	int    status   = transport_receive(reader->transport, reader->buffer, sizeof(reader->buffer), &received);
-
-	if (status < 0)
-		return status;
-	reader->begin = 0;
-	reader->end   = received;
-	return received == 0 ? IO_ERROR_NOT_CONNECTED : 0;
-}
-
-static int
-reader_byte(struct reader *reader, unsigned char *value)
-{
-	int status;
-	if (reader->begin == reader->end) {
-		status = reader_fill(reader);
-		if (status < 0)
-			return status;
-	}
-	*value = reader->buffer[reader->begin++];
-	return 0;
-}
-
-static int
-reader_line(struct reader *reader, char *line, size_t capacity, size_t *header_bytes)
-{
-	size_t        length = 0;
-	unsigned char value;
-	int           status;
-
-	for (;;) {
-		status = reader_byte(reader, &value);
-		if (status < 0)
-			return status;
-		if (++*header_bytes > HEADER_LIMIT || length + 1 >= capacity)
-			return IO_ERROR_MESSAGE_TOO_LARGE;
-		if (value == '\n')
-			break;
-		if (value != '\r')
-			line[length++] = (char)value;
-	}
-	line[length] = '\0';
-	return 0;
 }
 
 static char *
@@ -560,70 +381,42 @@ parse_cache_control(struct response_info *response, char *value)
 }
 
 static int
-parse_headers(struct reader *reader, struct response_info *response)
+download_header(void *context, const char *name, char *value)
 {
-	char   line[LINE_LIMIT];
-	size_t bytes  = 0;
-	int    status = reader_line(reader, line, sizeof(line), &bytes);
-	char  *code;
+	struct response_info *response = context;
 
-	if (status < 0)
-		return status;
-	if (strlen(line) < 12
-	    || (ascii_case_ncompare(line, "HTTP/1.0 ", 9) != 0 && ascii_case_ncompare(line, "HTTP/1.1 ", 9) != 0))
-		return IO_ERROR_PROTOCOL;
-	code = line + 9;
-	if (code[0] < '0' || code[0] > '9' || code[1] < '0' || code[1] > '9' || code[2] < '0' || code[2] > '9')
-		return IO_ERROR_PROTOCOL;
-	response->status = (code[0] - '0') * 100 + (code[1] - '0') * 10 + (code[2] - '0');
-	for (;;) {
-		char *colon;
-		char *value;
-		status = reader_line(reader, line, sizeof(line), &bytes);
-		if (status < 0)
-			return status;
-		if (line[0] == '\0')
-			break;
-		colon = strchr(line, ':');
-		if (colon == NULL)
+	if (strlen(name) == 14 && ascii_case_ncompare(name, "Content-Length", 14) == 0) {
+		if (!parse_uint64(value, &response->length))
 			return IO_ERROR_PROTOCOL;
-		*colon = '\0';
-		value  = trim_value(colon + 1);
-		if (strlen(line) == 14 && ascii_case_ncompare(line, "Content-Length", 14) == 0) {
-			if (!parse_uint64(value, &response->length))
-				return IO_ERROR_PROTOCOL;
-			response->have_length = true;
-		}
-		else if (strlen(line) == 17 && ascii_case_ncompare(line, "Transfer-Encoding", 17) == 0) {
-			if (strlen(value) != 7 || ascii_case_ncompare(value, "chunked", 7) != 0)
-				return IO_ERROR_NOT_SUPPORTED;
-			response->chunked = true;
-		}
-		else if (strlen(line) == 4 && ascii_case_ncompare(line, "ETag", 4) == 0) {
-			free(response->etag);
-			response->etag = strdup(value);
-			if (response->etag == NULL)
-				return IO_ERROR_OUT_OF_MEMORY;
-		}
-		else if (strlen(line) == 13 && ascii_case_ncompare(line, "Last-Modified", 13) == 0) {
-			free(response->last_modified);
-			response->last_modified = strdup(value);
-			if (response->last_modified == NULL)
-				return IO_ERROR_OUT_OF_MEMORY;
-		}
-		else if (strlen(line) == 13 && ascii_case_ncompare(line, "Cache-Control", 13) == 0) {
-			response->have_cache_control = true;
-			parse_cache_control(response, value);
-		}
-		else if (strlen(line) == 4 && ascii_case_ncompare(line, "Date", 4) == 0)
-			response->have_date = parse_http_date(value, &response->date);
-		else if (strlen(line) == 7 && ascii_case_ncompare(line, "Expires", 7) == 0)
-			response->have_expires = parse_http_date(value, &response->expires);
-		else if (strlen(line) == 3 && ascii_case_ncompare(line, "Age", 3) == 0)
-			response->have_age = parse_uint64(value, &response->age);
+		response->have_length = true;
 	}
-	if (response->chunked)
-		response->have_length = false;
+	else if (strlen(name) == 17 && ascii_case_ncompare(name, "Transfer-Encoding", 17) == 0) {
+		if (strlen(value) != 7 || ascii_case_ncompare(value, "chunked", 7) != 0)
+			return IO_ERROR_NOT_SUPPORTED;
+		response->chunked = true;
+	}
+	else if (strlen(name) == 4 && ascii_case_ncompare(name, "ETag", 4) == 0) {
+		free(response->etag);
+		response->etag = strdup(value);
+		if (response->etag == NULL)
+			return IO_ERROR_OUT_OF_MEMORY;
+	}
+	else if (strlen(name) == 13 && ascii_case_ncompare(name, "Last-Modified", 13) == 0) {
+		free(response->last_modified);
+		response->last_modified = strdup(value);
+		if (response->last_modified == NULL)
+			return IO_ERROR_OUT_OF_MEMORY;
+	}
+	else if (strlen(name) == 13 && ascii_case_ncompare(name, "Cache-Control", 13) == 0) {
+		response->have_cache_control = true;
+		parse_cache_control(response, value);
+	}
+	else if (strlen(name) == 4 && ascii_case_ncompare(name, "Date", 4) == 0)
+		response->have_date = parse_http_date(value, &response->date);
+	else if (strlen(name) == 7 && ascii_case_ncompare(name, "Expires", 7) == 0)
+		response->have_expires = parse_http_date(value, &response->expires);
+	else if (strlen(name) == 3 && ascii_case_ncompare(name, "Age", 3) == 0)
+		response->have_age = parse_uint64(value, &response->age);
 	return 0;
 }
 
@@ -666,14 +459,14 @@ write_bytes(FILE *output, const unsigned char *data, size_t size, uint64_t *tota
 }
 
 static int
-read_fixed_body(struct reader *reader, FILE *output, uint64_t target, size_t maximum,
+read_fixed_body(struct st_http_reader *reader, FILE *output, uint64_t target, size_t maximum,
     const struct st_webget_request *request, uint64_t *total, uint64_t progress_total, bool progress_known)
 {
 	while (*total < target) {
 		size_t available;
 		int    status;
 		if (reader->begin == reader->end) {
-			status = reader_fill(reader);
+			status = st_http_reader_fill(reader);
 			if (status < 0)
 				return status;
 		}
@@ -690,16 +483,16 @@ read_fixed_body(struct reader *reader, FILE *output, uint64_t target, size_t max
 }
 
 static int
-read_chunked_body(struct reader *reader, FILE *output, size_t maximum, const struct st_webget_request *request,
-    uint64_t *total)
+read_chunked_body(struct st_http_reader *reader, FILE *output, size_t maximum,
+    const struct st_webget_request *request, uint64_t *total)
 {
-	char   line[LINE_LIMIT];
+	char   line[ST_HTTP_LINE_LIMIT];
 	size_t header_bytes = 0;
 
 	for (;;) {
 		uint64_t chunk = 0;
 		char    *extension;
-		int      status = reader_line(reader, line, sizeof(line), &header_bytes);
+		int      status = st_http_reader_line(reader, line, sizeof(line), &header_bytes, false);
 		if (status < 0)
 			return status;
 		extension = strchr(line, ';');
@@ -723,7 +516,7 @@ read_chunked_body(struct reader *reader, FILE *output, size_t maximum, const str
 		}
 		if (chunk == 0) {
 			do {
-				status = reader_line(reader, line, sizeof(line), &header_bytes);
+				status = st_http_reader_line(reader, line, sizeof(line), &header_bytes, false);
 				if (status < 0)
 					return status;
 			} while (line[0] != '\0');
@@ -737,21 +530,21 @@ read_chunked_body(struct reader *reader, FILE *output, size_t maximum, const str
 		{
 			unsigned char cr;
 			unsigned char lf;
-			if (reader_byte(reader, &cr) < 0 || reader_byte(reader, &lf) < 0 || cr != '\r'
-			    || lf != '\n')
+			if (st_http_reader_byte(reader, &cr) < 0 || st_http_reader_byte(reader, &lf) < 0
+			    || cr != '\r' || lf != '\n')
 				return IO_ERROR_PROTOCOL;
 		}
 	}
 }
 
 static int
-read_close_body(struct reader *reader, FILE *output, size_t maximum, const struct st_webget_request *request,
-    uint64_t *total)
+read_close_body(struct st_http_reader *reader, FILE *output, size_t maximum,
+    const struct st_webget_request *request, uint64_t *total)
 {
 	for (;;) {
 		int status;
 		if (reader->begin == reader->end) {
-			status = reader_fill(reader);
+			status = st_http_reader_fill(reader);
 			if (status == IO_ERROR_NOT_CONNECTED)
 				return 0;
 			if (status < 0)
@@ -773,7 +566,7 @@ tcp_cancel(void *context)
 }
 
 static int
-connect_transport(struct transport *transport, const struct parsed_url *url,
+connect_transport(struct transport *transport, const struct st_http_endpoint *url, bool encrypted,
     const struct st_webget_request *request)
 {
 	struct tcp_client_options options = {.family = TCP_CLIENT_ADDRESS_ANY,
@@ -789,7 +582,7 @@ connect_transport(struct transport *transport, const struct parsed_url *url,
 	if (status < 0)
 		return status;
 	transport->timeout_ms = request->io_timeout_ms;
-	if (url->tls) {
+	if (encrypted) {
 		struct st_tls_client_options tls = {.server_name = url->host,
 		    .server_auth                                 = ST_TLS_SERVER_AUTH_WEB_PKI,
 		    .handshake_timeout_ms                        = request->io_timeout_ms};
@@ -818,38 +611,27 @@ close_transport(struct transport *transport)
 }
 
 static int
-make_request(char **result, const struct parsed_url *url, const struct cache_info *cache)
+make_request(char **result, const struct st_http_endpoint *url, const struct cache_info *cache)
 {
-	const char *eh       = cache->etag == NULL ? "" : "If-None-Match: ";
-	const char *etag     = cache->etag == NULL ? "" : cache->etag;
-	const char *ee       = cache->etag == NULL ? "" : "\r\n";
-	const char *mh       = cache->last_modified == NULL ? "" : "If-Modified-Since: ";
-	const char *modified = cache->last_modified == NULL ? "" : cache->last_modified;
-	const char *me       = cache->last_modified == NULL ? "" : "\r\n";
-	const char *format =
-	    "GET %s HTTP/1.1\r\nHost: %s\r\n"
-	    "User-Agent: SyncTERM\r\nAccept: */*\r\nConnection: close\r\n"
-	    "%s%s%s%s%s%s\r\n";
-	int needed = snprintf(NULL, 0, format, url->target, url->host_header, eh, etag, ee, mh, modified, me);
-
-	if (needed < 0)
-		return IO_ERROR_IO;
-	*result = malloc((size_t)needed + 1);
-	if (*result == NULL)
-		return IO_ERROR_OUT_OF_MEMORY;
-	(void)snprintf(*result, (size_t)needed + 1, format, url->target, url->host_header, eh, etag, ee, mh,
-	    modified, me);
-	return 0;
+	const struct st_http_header headers[] = {
+	    {"User-Agent",        "SyncTERM"          },
+	    {"Accept",            "*/*"               },
+	    {"Connection",        "close"             },
+	    {"If-None-Match",     cache->etag         },
+	    {"If-Modified-Since", cache->last_modified},
+	};
+	return st_http_make_get(result, url->target, url->authority, headers,
+	    sizeof(headers) / sizeof(headers[0]));
 }
 
 int
 st_webget(struct st_webget_result *result, const struct st_webget_request *request)
 {
-	struct parsed_url    url       = {0};
+	struct st_http_endpoint url       = {0};
 	struct cache_info    cache     = {0};
 	struct response_info response  = {0};
 	struct transport     transport = {SOCKET_HANDLE_INVALID, NULL, 0};
-	struct reader        reader    = {0};
+	struct st_http_reader   reader    = {0};
 	struct fs_info       existing;
 	st_file_lock_t      *lock              = NULL;
 	char                *output_path       = NULL;
@@ -872,7 +654,10 @@ st_webget(struct st_webget_result *result, const struct st_webget_request *reque
 	    || !path_untrusted_component_valid(request->output_name))
 		return IO_ERROR_INVALID_ARGUMENT;
 	maximum = request->maximum_size == 0 ? ST_WEBGET_DEFAULT_MAX_SIZE : request->maximum_size;
-	status  = parse_url(&url, request->url);
+	bool encrypted = ascii_case_ncompare(request->url, "https://", 8) == 0;
+	if (!encrypted && ascii_case_ncompare(request->url, "http://", 7) != 0)
+		return IO_ERROR_INVALID_ARGUMENT;
+	status = st_http_parse_endpoint(&url, request->url + (encrypted ? 8 : 7), encrypted ? 443 : 80, false);
 	if (status < 0)
 		goto cleanup;
 	metadata_name     = suffix_name(request->cache_key, ".cacheinfo");
@@ -917,7 +702,7 @@ st_webget(struct st_webget_result *result, const struct st_webget_request *reque
 	if (status < 0)
 		goto cleanup;
 	runtime = true;
-	status  = connect_transport(&transport, &url, request);
+	status  = connect_transport(&transport, &url, encrypted, request);
 	if (status < 0)
 		goto cleanup;
 	conditional = cache.etag != NULL || cache.last_modified != NULL;
@@ -931,14 +716,17 @@ st_webget(struct st_webget_result *result, const struct st_webget_request *reque
 	status = transport_send(&transport, wire_request, strlen(wire_request));
 	if (status < 0)
 		goto cleanup;
-	reader.transport = &transport;
+	reader.receive = transport_receive;
+	reader.context = &transport;
 	if (!report_progress(request, ST_WEBGET_HEADERS, 0, 0, false)) {
 		status = IO_ERROR_CANCELLED;
 		goto cleanup;
 	}
-	status = parse_headers(&reader, &response);
+	status = st_http_read_response(&reader, false, &response.status, download_header, &response);
 	if (status < 0)
 		goto cleanup;
+	if (response.chunked)
+		response.have_length = false;
 	if (response.status == 304) {
 		if (!conditional) {
 			status = IO_ERROR_PROTOCOL;
@@ -1078,7 +866,7 @@ cleanup:
 	free(response.etag);
 	free(response.last_modified);
 	free_cache_info(&cache);
-	free_url(&url);
+	st_http_endpoint_dispose(&url);
 	free(output_path);
 	free(metadata_name);
 	free(metadata_path);

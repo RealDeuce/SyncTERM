@@ -57,7 +57,7 @@ add_library(st_bbs_list STATIC ${ST_BBS_LIST_SOURCES})
 target_include_directories(st_bbs_list PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
 target_link_libraries(st_bbs_list PUBLIC st_profile st_list_crypto st_app_paths
 	st_webget
-	syncterm_io_error PRIVATE st_fonts st_file_lock st_settings syncterm_array_list
+	syncterm_io_error PRIVATE st_http st_fonts st_file_lock st_settings syncterm_array_list
 	syncterm_file_map syncterm_filesystem syncterm_ini
 	syncterm_string_compat syncterm_path st_hex
 	syncterm_string_util st_consent_token st_crypto st_time

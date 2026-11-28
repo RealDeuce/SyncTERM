@@ -275,7 +275,17 @@ error.
 
 After the options, a full URI, hostname, or dialing directory entry may be
 specified.  Supported URI schemes are:
-rlogin://, ssh://, telnet://, raw://, and mqtts://.
+rlogin://, ssh://, telnet://, raw://, mqtts://, ws+telnet://, and
+wss+telnet://.
+
+The WebSocket schemes carry binary Telnet data. They default to port 80
+and 443 respectively. Include the server's port when it differs from the
+default. A path and query are passed to the HTTP server as entered,
+including percent escapes, for example
+`wss+telnet://bbs.example.org/wss?mode=ansi`. With no path, SyncTERM requests
+`/`. WSS uses the TelnetS TLS settings and requires a TLS provider. Plain
+WS also works in builds without a provider, where it uses the C library
+PRNG and does not meet the WebSocket requirement for unpredictable masks.
 
 `mqtts://` connects to a Synchronet BBS's internal MQTT broker as a
 sysop-spy client.  It always uses TLS-PSK on port 8883 (no plaintext
@@ -710,6 +720,11 @@ never combined.  After a certificate-authenticated connection, SyncTERM
 remembers the negotiated TLS version.  A later downgrade requires user
 approval before any Telnet data is exchanged.
 
+Telnet over WebSocket and Telnet over Secure WebSocket::
+Binary Telnet over WebSocket. Set the server's hostname and port, then
+set WebSocket Path and Query if the server uses a route other than `/`.
+The secure variant uses the TLS settings described for TelnetS.
+
 SBBS MQTT Spy::
 A sysop-spy connection to a Synchronet BBS's internal MQTT broker.
 Subscribes to a node's published terminal output, and (optionally)
@@ -809,19 +824,23 @@ System Password::
 An additional password that can be sent after the
 first kbd:[Alt+L] using successive kbd:[Alt+L]s.
 
-Binmode Broken (Telnet and TelnetS)::
+Binmode Broken (Telnet, TelnetS, and WebSocket Telnet)::
 Telnet binary mode is broken on the remote system, do not enable it when
 connecting.  This option is to work around a bug in CTRL-C checking in
 older Synchronet versions.
 
-Defer Negotiate (Telnet and TelnetS)::
+Defer Negotiate (Telnet, TelnetS, and WebSocket Telnet)::
 Some systems have a mailer or other program running on the initial
 connection, and will either disconnect or just ignore telnet negotiations
 at the start of the session.  When this option is enabled, SyncTERM will
 wait until it receives a telnet command from the remote before starting
 telnet negotiation.
 
-Trust Web PKI (TelnetS only)::
+WebSocket Path and Query (WS and WSS Telnet)::
+  Enter the absolute path, optionally followed by a query. An empty field
+  selects the server root. The port stays in the Port field.
+
+Trust Web PKI (TelnetS and WSS Telnet)::
 Verify the server name and certificate using the operating system's public
 CA roots.  This is enabled by default.  Enabling it clears the Trusted
 Certificate setting.  If certificate verification fails, SyncTERM allows the
@@ -830,19 +849,19 @@ beside the SyncTERM configuration file and trusted for that connection only.
 Installed filenames are derived from the dialing-directory entry name; a
 numeric parenthesized suffix is added rather than replacing an existing file.
 
-Trusted Certificate (TelnetS only)::
+Trusted Certificate (TelnetS and WSS Telnet)::
 Select a PEM certificate to trust only for this connection.  It may be a CA
 certificate or the specific server certificate.  The server name is also
 verified.  Setting this disables Web-PKI trust; the two trust sources are
 not additive.  Press Delete on this menu item to clear the path.
 
-TLS Client Certificate / TLS Client Key (TelnetS only)::
+TLS Client Certificate / TLS Client Key (TelnetS and WSS Telnet)::
 Select a PEM client certificate or chain and its matching unencrypted PEM
 private key.  Both fields must be set together.  A per-entry pair overrides
 the global pair; leave both empty to use the global client certificate.
 Press Delete on either menu item to clear that path.
 
-TLS PSK Identity / TLS PSK (Text) (TelnetS only)::
+TLS PSK Identity / TLS PSK (Text) (TelnetS and WSS Telnet)::
 The identity and literal text shared secret for PSK authentication.  SyncTERM
 does not decode the secret as hexadecimal or Base64; for example, `deadbeef`
 is sent as eight ASCII bytes.  Both fields must be set together.  PSK mode is
@@ -850,7 +869,7 @@ certificate-free, so the server trust and client-certificate settings do not
 apply to that connection.  The secret is protected at rest only when
 dialing-directory encryption is enabled.
 
-TLS PSK Version (TelnetS only)::
+TLS PSK Version (TelnetS and WSS Telnet)::
 The exact TLS version used for PSK authentication.  TLS 1.3 is the default.
 TLS 1.2 must be selected explicitly for a compatible server and should use a
 separately provisioned secret.  SyncTERM does not retry the PSK using another

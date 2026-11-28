@@ -6597,7 +6597,7 @@ exercise_build_options_contract(st_wren_host_t *public_host)
 	    "var rows = Menu.buildOptions\n"
 	    "var options = {}\n"
 	    "for (row in Menu.buildOptions) options[row[1]] = row[2]\n"
-	    "if (Menu.buildOptions.count != 50 "
+	    "if (Menu.buildOptions.count != 52 "
 	    "|| !options.containsKey(\"DeuceSSH (SSH)\") "
 	    "|| !options.containsKey(\"OpenSSL (TLS, symmetric ciphers)\") "
 	    "|| !options.containsKey(\"Operation Overkill ][ Terminal\") "
@@ -6632,6 +6632,8 @@ exercise_build_options_contract(st_wren_host_t *public_host)
 	    {"Crypto", "OpenSSL (TLS, symmetric ciphers)", strcmp(crypto, "OpenSSL") == 0},
 	    {"Crypto", "Botan 3 (TLS, symmetric ciphers)", strcmp(crypto, "Botan") == 0},
 	    {"Crypto", "Encrypted BBS lists", st_list_crypto_encryption_available()},
+	    {"Terminal", "Telnet over WebSocket", true},
+	    {"Terminal", "Telnet over Secure WebSocket", strcmp(crypto, "none") != 0},
 	    {"Terminal", "Operation Overkill ][ Terminal", true},
 	    {"Terminal", "Baseline JPEG support", st_pixel_image_jpeg_compiled()},
 	    {"Terminal", "JPEG XL support", st_pixel_image_jxl_compiled()},
@@ -8315,7 +8317,7 @@ exercise_default_port_contract(st_wren_host_t *public_host)
 	struct st_wren_host *host = public_host;
 	static const char    source[] =
 	    "import \"syncterm_menu\" for Menu\n"
-	    "var expected = [0, 513, 513, 23, 0, 22, 22, 0, 0, 0, 0, 65535, 992, 8883]\n"
+	    "var expected = [0, 513, 513, 23, 0, 22, 22, 0, 0, 0, 0, 65535, 992, 8883, 80, 443]\n"
 	    "for (i in 0...expected.count) {\n"
 	    "  if (Menu.defaultPort(i) != expected[i]) Fiber.abort(\"default port\")\n"
 	    "}\n";
@@ -8361,6 +8363,24 @@ exercise_url_selection(st_wren_host_t *host)
 	CHECK(st_wren_host_select_url(host, "raw://example.com:4242", ST_CONNECTION_RLOGIN, &profile) == 0);
 	CHECK(profile.connection_type == ST_CONNECTION_RAW);
 	CHECK(profile.port == 4242);
+	CHECK(st_wren_host_select_url(host, "wss+telnet://user:pass@[::1]:4444/wss%2F?x=a+b&x=@b",
+		  ST_CONNECTION_UNKNOWN, &profile)
+	      == 0);
+	CHECK(profile.connection_type == ST_CONNECTION_TELNET_WSS && profile.port == 4444);
+	CHECK(strcmp(profile.address, "::1") == 0 && strcmp(profile.username, "user") == 0
+	      && strcmp(profile.password, "pass") == 0);
+	CHECK(strcmp(profile.websocket_target, "/wss%2F?x=a+b&x=@b") == 0);
+	CHECK(st_wren_host_select_url(host, "ws+telnet://localhost?x=%23", ST_CONNECTION_UNKNOWN, &profile) == 0);
+	CHECK(profile.connection_type == ST_CONNECTION_TELNET_WS && profile.port == 80);
+	CHECK(strcmp(profile.websocket_target, "/?x=%23") == 0);
+	CHECK(st_wren_host_select_url(host, "ws+telnet://localhost/path?", ST_CONNECTION_UNKNOWN, &profile) == 0);
+	CHECK(strcmp(profile.websocket_target, "/path") == 0);
+	const char *invalid[] = {"ws+telnet://localhost/a#frag", "ws+telnet://localhost/a%2",
+	    "ws+telnet://localhost/a b", "ws+telnet://localhost:0/", "ws+telnet://[localhost]/",
+	    "ws+telnet:///path"};
+	for (size_t i = 0; i < sizeof(invalid) / sizeof(invalid[0]); ++i)
+		CHECK(st_wren_host_select_url(host, invalid[i], ST_CONNECTION_UNKNOWN, &profile)
+		      == IO_ERROR_INVALID_ARGUMENT);
 	st_profile_dispose(&profile);
 	return 0;
 }

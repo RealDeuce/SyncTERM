@@ -17,6 +17,7 @@ Six metadata/derived members below are not additional INI keys.
 | username | UserName | user | SSH, RLogin, MQTT and connected auto-login
 | password | Password | password / ghostProgram | Authentication, auto-login and GHost program
 | system_password | SystemPassword | syspass | Connected auto-login
+| websocket_target | WebSocketTarget | webSocketTarget | HTTP path and optional query for WebSocket Telnet
 | connection_type | ConnectionType | connType | Connection dispatch; MQTT response policy
 | flow_control | FlowControl | flowControl | Serial/modem configuration
 | screen_mode | ScreenMode | screenMode | Session geometry/emulation; picker mode restored afterward

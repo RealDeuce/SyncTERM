@@ -64,7 +64,12 @@ set(_st_wren_vm_sources
 	optional/wren_opt_meta.c
 	optional/wren_opt_random.c)
 
+if(NOT TARGET st_libc_random)
+	add_subdirectory("../../base/libc_random" "${CMAKE_CURRENT_BINARY_DIR}/libc_random")
+endif()
+
 add_library(st_wren_vm STATIC ${_st_wren_vm_sources})
+target_link_libraries(st_wren_vm PRIVATE st_libc_random)
 target_compile_definitions(st_wren_vm PRIVATE WREN_COMPUTED_GOTO=0)
 target_include_directories(st_wren_vm
 	PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/include

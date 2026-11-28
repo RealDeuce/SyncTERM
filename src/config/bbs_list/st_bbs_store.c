@@ -27,7 +27,7 @@ static const char *profile_keys[] = {"Address", "Port", "Added", "LastConnected"
     "TelnetBrokenTextmode", "TelnetDeferNegotiate", "TLSTrustWebPKI", "TLSTrustedCertificate",
     "TLSClientCertificate", "TLSClientKey", "TLSPSKIdentity", "TLSPSK", "TLSPSKVersion", "TLSVersionFloor",
     "SSHFingerprint", "SFTPPublicKey", "SSHAllowAES128CBC", "SSHAcceptEarlyData", "StopBits", "DataBits", "Parity",
-    "Palette", "SortOrder"};
+    "Palette", "SortOrder", "WebSocketTarget"};
 
 static bool
 section_name_equal(const ini_section_t *section, const char *name)

@@ -258,6 +258,28 @@ st_connection_stream_send_all(struct st_connection_stream *stream, const void *d
 	return 0;
 }
 
+int
+st_connection_stream_flush(struct st_connection_stream *stream, const struct st_deadline *deadline)
+{
+	if (stream->tls == NULL)
+		return 0;
+	for (;;) {
+		int64_t timeout;
+		int     status = st_deadline_remaining_ms(deadline, &timeout);
+		if (status != 0 || timeout == 0)
+			return status != 0 ? status : IO_ERROR_TIMED_OUT;
+		(void)st_mutex_lock(&stream->mutex);
+		status = st_tls_flush(stream->tls, 0);
+		(void)st_mutex_unlock(&stream->mutex);
+		if (status != IO_ERROR_WOULD_BLOCK && status != IO_ERROR_TIMED_OUT)
+			return status;
+		unsigned events;
+		status = socket_wait(stream->socket, SOCKET_WAIT_WRITABLE, timeout, &events);
+		if (status != 0)
+			return status;
+	}
+}
+
 void
 st_connection_stream_interrupt(struct st_connection_stream *stream)
 {

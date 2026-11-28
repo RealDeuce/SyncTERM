@@ -5,6 +5,7 @@
 #define ST_CONNECTION_STREAM_H_
 #include "connection_internal.h"
 #include "socket.h"
+#include "st_time.h"
 #include "st_tls.h"
 
 struct st_connection_stream {
@@ -29,6 +30,7 @@ ssize_t st_connection_stream_write(struct st_connection_stream *stream, const vo
     int64_t timeout_ms);
 int     st_connection_stream_send_all(struct st_connection_stream *stream, const void *data, size_t size,
     const struct st_connection_hooks *hooks);
+int     st_connection_stream_flush(struct st_connection_stream *stream, const struct st_deadline *deadline);
 void    st_connection_stream_interrupt(struct st_connection_stream *stream);
 void    st_connection_stream_close(struct st_connection_stream *stream);
 int     st_connection_stream_start_tls(struct st_connection_stream *stream, const struct st_profile *profile,

@@ -108,6 +108,10 @@ st_connection_default_port(enum st_connection_type type)
 			return 992;
 		case ST_CONNECTION_MQTT:
 			return 8883;
+		case ST_CONNECTION_TELNET_WS:
+			return 80;
+		case ST_CONNECTION_TELNET_WSS:
+			return 443;
 		case ST_CONNECTION_UNKNOWN:
 		case ST_CONNECTION_RAW:
 		case ST_CONNECTION_MODEM:

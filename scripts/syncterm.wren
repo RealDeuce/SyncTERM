@@ -1421,6 +1421,8 @@ foreign class Profile {
   foreign connTypeName
   foreign addr
   foreign addr=(value)
+  foreign webSocketTarget
+  foreign webSocketTarget=(value)
   foreign port
   foreign port=(value)
   foreign connType
@@ -1541,6 +1543,8 @@ class ConnType {
   static mbbsGhost      { 11 }
   static telnets        { 12 }
   static mqtt           { 13 }
+  static wsTelnet       { 14 }
+  static wssTelnet      { 15 }
 }
 class Emulation {
   static ansiBbs   { 0 }

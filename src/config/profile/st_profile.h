@@ -28,6 +28,7 @@
 #define ST_PROFILE_TLS_PSK_IDENTITY_MAX 128
 #define ST_PROFILE_TLS_PSK_MAX          256
 #define ST_PROFILE_TERMINAL_NAME_MAX    31
+#define ST_PROFILE_WEBSOCKET_TARGET_MAX 2048
 
 enum st_profile_source {
 	ST_PROFILE_SOURCE_USER,
@@ -49,6 +50,8 @@ enum st_connection_type {
 	ST_CONNECTION_MBBS_GHOST,
 	ST_CONNECTION_TELNET_TLS,
 	ST_CONNECTION_MQTT,
+	ST_CONNECTION_TELNET_WS,
+	ST_CONNECTION_TELNET_WSS,
 };
 
 enum st_screen_mode {
@@ -202,6 +205,7 @@ struct st_profile {
 	uint16_t data_bits;
 	char     name[ST_PROFILE_NAME_MAX + 1];
 	char     address[ST_PROFILE_ADDRESS_MAX + 1];
+	char                         websocket_target[ST_PROFILE_WEBSOCKET_TARGET_MAX + 1];
 	char     username[ST_PROFILE_USER_MAX + 1];
 	char     password[ST_PROFILE_PASSWORD_MAX + 1];
 	char     system_password[ST_PROFILE_SYSTEM_PASSWORD_MAX + 1];

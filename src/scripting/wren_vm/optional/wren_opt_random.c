@@ -5,6 +5,7 @@
  #include <string.h>
  #include <time.h>
 
+ #include "st_libc_random.h"
  #include "wren.h"
  #include "wren_vm.h"
 
@@ -45,25 +46,30 @@ randomAllocate(WrenVM *vm)
 }
 
 static void
-randomSeed0(WrenVM *vm)
+randomSeed(WrenVM *vm, unsigned int seed)
 {
 	Well512 *well = (Well512 *)wrenGetSlotForeign(vm, 0);
+	unsigned int values[16];
 
-	srand((uint32_t)time(NULL));
-	for (int i = 0; i < 16; i++) {
-		well->state[i] = rand();
+	if (!st_libc_random_values(values, 16, &seed)) {
+		wrenSetSlotString(vm, 0, "Unable to seed Random");
+		wrenAbortFiber(vm, 0);
+		return;
 	}
+	for (int i = 0; i < 16; i++)
+		well->state[i] = values[i];
+}
+
+static void
+randomSeed0(WrenVM *vm)
+{
+	randomSeed(vm, (uint32_t)time(NULL));
 }
 
 static void
 randomSeed1(WrenVM *vm)
 {
-	Well512 *well = (Well512 *)wrenGetSlotForeign(vm, 0);
-
-	srand((uint32_t)wrenGetSlotDouble(vm, 1));
-	for (int i = 0; i < 16; i++) {
-		well->state[i] = rand();
-	}
+	randomSeed(vm, (uint32_t)wrenGetSlotDouble(vm, 1));
 }
 
 static void

@@ -388,6 +388,7 @@ usage(FILE *stream, const char *program)
 	    "URL format: [scheme://][user[:password]@]host[:port]\n"
 	    "Schemes: rlogin, telnet, telnets (TLS), ssh, sshna (no authentication),\n"
 	    "         raw, ghost (MajorBBS Ghost), mqtts (Synchronet MQTT sysop spy).\n"
+	    "         ws+telnet, wss+telnet (Telnet over WebSocket).\n"
 	    "raw:// URLs must include a port. shell:command runs a local command\n"
 	    "on POSIX systems. MQTT node selection follows authentication.\n"
 	    "A matching BBS list entry supplies connection settings; its name may\n"
@@ -397,6 +398,7 @@ usage(FILE *stream, const char *program)
 	    "  syncterm -l43 telnet://bbs.example.org\n"
 	    "  syncterm rlogin://user:password@bbs.example.org:513\n"
 	    "  syncterm raw://bbs.example.org:23\n"
+	    "  syncterm wss+telnet://bbs.example.org/wss\n"
 	    "  syncterm mqtts://user:password@bbs.example.org\n"
 	    "  syncterm shell:/bin/sh\n",
 	    stream);

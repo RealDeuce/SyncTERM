@@ -365,6 +365,8 @@ check_profile_default_ports(void)
 	    {"MBBSGhost",      ST_CONNECTION_MBBS_GHOST     },
 	    {"TelnetS",        ST_CONNECTION_TELNET_TLS     },
 	    {"MQTT",           ST_CONNECTION_MQTT           },
+	    {"WSTelnet",       ST_CONNECTION_TELNET_WS      },
+	    {"WSSTelnet",      ST_CONNECTION_TELNET_WSS     },
 	};
 
 	char text[128];

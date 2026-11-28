@@ -4765,7 +4765,7 @@ updating another entry's statistics.
 
 | Address
 | `addr`, `port`, `connType` (`ConnType`),
-  `connTypeName` (display string for `connType`), `comment`
+  `connTypeName` (display string for `connType`), `webSocketTarget`, `comment`
 
 | Network
 | `addressFamily` (`AddressFamily`)
@@ -4847,6 +4847,10 @@ available in a connected VM.
   Profile, or null for an unusable address. It remains valid across further
   quick connections and reloads. It can be returned from MainMenu.run; use
   Menu.copy(profile, name) to create a directory entry.
+  The `ws+telnet://` and `wss+telnet://` schemes populate
+  `Profile.webSocketTarget` with the absolute HTTP path and optional query,
+  preserving percent escapes. Set it to an empty String to select `/`.
+  The target contains neither the scheme nor the host.
 
 | Menu.offlineScrollback
 | Return a detached `Surface` copy of the most recently completed
@@ -6020,6 +6024,8 @@ user-facing choice list.
                               interface.
 | `telnets`         | 12   | Telnet over TLS (TCP/992).
 | `mqtt`            | 13   | Synchronet node terminal stream over MQTT 5/TLS.
+| `wsTelnet`        | 14   | Binary Telnet over WebSocket (TCP/80).
+| `wssTelnet`       | 15   | Binary Telnet over WebSocket with TLS (TCP/443).
 |===
 
 ==== Emulation

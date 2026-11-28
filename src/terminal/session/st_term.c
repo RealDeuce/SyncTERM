@@ -734,6 +734,8 @@ st_term_connect_profile(st_connection_t **result, const struct st_profile *profi
 			return st_connection_connect_raw(result, profile, hooks, error);
 		case ST_CONNECTION_TELNET:
 		case ST_CONNECTION_TELNET_TLS:
+		case ST_CONNECTION_TELNET_WS:
+		case ST_CONNECTION_TELNET_WSS:
 			return st_connection_connect_telnet(result, profile, &geometry, hooks, error);
 		case ST_CONNECTION_SSH:
 		case ST_CONNECTION_SSH_NO_AUTH:

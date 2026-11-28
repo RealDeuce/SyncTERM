@@ -1151,10 +1151,10 @@ class MainMenuApp {
   quick_() {
     if (!mutable_("quick")) return
     var url = MenuUi.prompt(_app, "Quick Connect", "Address or URL", "",
-        64, false,
+        2304, false,
         "# SyncTERM Quick Connect\n\n" +
-        "Enter a URL in this form:\n\n" +
-        "`[(rlogin|telnet|ssh)://][user[:password]@]host[:port]`")
+        "Enter a host name or a URL. For Telnet over WebSocket, use " +
+        "`ws+telnet://host[:port]/path?query` or `wss+telnet://host[:port]/path?query`.")
     if (url == null || url.count == 0) return
     var bbs = Menu.quickConnect(url)
     if (bbs == null) {

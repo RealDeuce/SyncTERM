@@ -212,7 +212,9 @@ main(void)
 	    "Cache-Control: max-age=3600\r\n\r\n";
 	static const char        no_freshness[] = "HTTP/1.1 200 OK\r\nContent-Length: 6\r\n\r\nAlpha\n";
 	static const char        unsolicited[]  = "HTTP/1.1 304 Not Modified\r\n\r\n";
-	static const char        replacement[]  = "HTTP/1.1 200 OK\r\nContent-Length: 6\r\n\r\nBravo\n";
+	static const char        replacement[] =
+	    "HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n"
+	    "2\r\nBr\r\n4\r\navo\n\r\n0\r\nX-Trailer: ignored\r\n\r\n";
 	struct st_webget_request request        = {0};
 	struct st_webget_result  result;
 	struct validation        validation = {"Alpha\n", 0};

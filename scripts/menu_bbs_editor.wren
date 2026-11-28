@@ -441,6 +441,7 @@ class BbsEditor {
     return {
       "name": b is DirectoryEntry ? b.name : "",
       "addr": p.addr,
+      "webSocketTarget": p.webSocketTarget,
       "port": p.port,
       "connType": p.connType,
       "user": p.user,
@@ -601,12 +602,14 @@ class BbsEditor {
 
   static network_(type) {
     return type == 1 || type == 2 || type == 3 || type == 4 ||
-        type == 5 || type == 6 || type == 11 || type == 12 || type == 13
+        type == 5 || type == 6 || type == 11 || type == 12 || type == 13 || websocket_(type)
   }
 
   static serial_(type) { type == 7 || type == 8 || type == 9 }
   static ssh_(type) { type == 5 || type == 6 }
-  static telnet_(type) { type == 3 || type == 12 }
+  static websocket_(type) { type == ConnType.wsTelnet || type == ConnType.wssTelnet }
+  static tlsTelnet_(type) { type == ConnType.telnets || type == ConnType.wssTelnet }
+  static telnet_(type) { type == ConnType.telnet || tlsTelnet_(type) || websocket_(type) }
 
   static ansi_(mode) {
     return !(mode == 17 || mode == 18 || mode == 19 || mode == 20 ||
@@ -635,6 +638,10 @@ class BbsEditor {
       text = text + helpItem_("Address", address)
     }
     text = text + helpItem_("Connection Type", "The connection protocol")
+    if (websocket_(d["connType"])) {
+      text = text + helpItem_("WebSocket Path and Query",
+          "The HTTP path, optionally followed by a query, for example /wss?mode=ansi. Blank requests /.")
+    }
     if (network_(d["connType"])) {
       text = text + helpItem_("Address Family",
           "Use DNS, IPv4, IPv6, or Happy Eyeballs")
@@ -684,7 +691,7 @@ class BbsEditor {
           "Wait for a remote Telnet command before negotiating, for systems " +
           "whose initial mailer ignores or rejects Telnet commands")
     }
-    if (d["connType"] == ConnType.telnets) {
+    if (tlsTelnet_(d["connType"])) {
       text = text + helpItem_("Trust Web PKI",
           "Verify the server name and certificate using public CA roots") +
           helpItem_("Trusted Certificate",
@@ -870,6 +877,8 @@ class BbsEditor {
         "Shell\n:  Run a local command in a PTY\n" +
         "MBBS GHost\n:  Use the Major BBS GHost protocol\n" +
         "TelnetS\n:  Run Telnet over TLS\n" +
+        "Telnet over WebSocket\n:  Run Telnet over plain WebSocket\n" +
+        "Telnet over Secure WebSocket\n:  Run Telnet over WebSocket with TLS\n" +
         "SBBS MQTT Spy\n:  Observe a Synchronet node through MQTT"
   }
 
@@ -1433,6 +1442,9 @@ class BbsEditor {
       var value = chooseConnectionType(app, d["connType"])
       if (value != null) changeConnection_(d, value)
     }))
+    if (websocket_(d["connType"])) {
+      rows.add(textRow_(app, d, "webSocketTarget", "WebSocket Path and Query", 2048, false))
+    }
     if (network_(d["connType"])) {
       rows.add(choiceRow_(app, d, "addressFamily", "Address Family",
           Menu.addressFamilies))
@@ -1498,7 +1510,7 @@ class BbsEditor {
       rows.add(boolRow_(d, "telnetNoBinary", "Binmode Broken"))
       rows.add(boolRow_(d, "deferTelnetNegotiation", "Defer Negotiate"))
     }
-    if (d["connType"] == ConnType.telnets) {
+    if (tlsTelnet_(d["connType"])) {
       rows.add(row_("Trust Web PKI", yesNo_(d["tlsTrustWebPki"]), Fn.new {
         d["tlsTrustWebPki"] = !d["tlsTrustWebPki"]
         if (d["tlsTrustWebPki"]) d["tlsTrustedCert"] = ""
@@ -1632,7 +1644,7 @@ class BbsEditor {
   }
 
   static validate_(app, d) {
-    if (d["connType"] == ConnType.telnets) {
+    if (tlsTelnet_(d["connType"])) {
       if ((d["tlsPskIdentity"].count == 0) !=
           (d["tlsPsk"].count == 0)) {
         Alert.show(app, "TLS Configuration",
@@ -1662,6 +1674,17 @@ class BbsEditor {
   static update_(app, b, d, defaults) {
     var p = defaults || b is Profile ? b : b.profile
     if (sameDraft_(draft_(b), d)) return true
+    if (d["webSocketTarget"] != p.webSocketTarget) {
+      var edit = Fiber.new { p.webSocketTarget = d["webSocketTarget"] }
+      edit.try()
+      if (edit.error != null) {
+        Alert.show(app, "WebSocket Path and Query",
+            "Enter a path beginning with / and an optional query.")
+        d["webSocketTarget"] = p.webSocketTarget
+        return false
+      }
+      d["webSocketTarget"] = p.webSocketTarget
+    }
     var tlsIdentityChanged = d["addr"] != p.addr || d["port"] != p.port ||
         d["connType"] != p.connType ||
         d["tlsTrustWebPki"] != p.tlsTrustWebPki ||

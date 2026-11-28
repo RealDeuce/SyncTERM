@@ -14,10 +14,11 @@
 #include "st_bbs_list_internal.h"
 #include "st_builtin_fonts.h"
 #include "st_hex.h"
+#include "st_http.h"
 #include "string_compat.h"
 
 static const char *connection_types[] = {"Unknown", "RLogin", "RLoginReversed", "Telnet", "Raw", "SSH", "SSHNA",
-    "Modem", "Serial", "NoRTS", "Shell", "MBBSGhost", "TelnetS", "MQTT", NULL};
+    "Modem", "Serial", "NoRTS", "Shell", "MBBSGhost", "TelnetS", "MQTT", "WSTelnet", "WSSTelnet", NULL};
 
 static const char *screen_modes[] = {"Current", "80x25", "LCD80x25", "80x28", "80x30", "80x43", "80x50", "80x60",
     "132x37", "132x52", "132x25", "132x28", "132x30", "132x34", "132x43", "132x50", "132x60", "C64", "C128-40col",
@@ -129,11 +130,14 @@ st_bbs_decode_profile(struct st_profile *profile, const ini_section_t *section, 
 	copy_fixed(profile->address, sizeof(profile->address), section, "Address", "");
 	connection = (int)ini_section_get_enum_names(section, "ConnectionType", ENUM_NAMES(connection_types),
 	    ST_CONNECTION_SSH);
-	if (connection < ST_CONNECTION_UNKNOWN || connection > ST_CONNECTION_MQTT)
+	if (connection < ST_CONNECTION_UNKNOWN || connection > ST_CONNECTION_TELNET_WSS)
 		connection = ST_CONNECTION_SSH;
 	if (ini_section_get_bool(section, "BeDumb", false))
 		connection = ST_CONNECTION_RAW;
 	profile->connection_type = connection;
+	if (!st_http_copy_websocket_target(profile->websocket_target, sizeof(profile->websocket_target),
+		ini_section_get_string(section, "WebSocketTarget", "")))
+		return IO_ERROR_INVALID_FORMAT;
 	profile->port            = (uint16_t)bounded_int(section, "Port",
 	    st_connection_default_port((enum st_connection_type)connection), 0, UINT16_MAX);
 	profile->flow_control = (int)ini_section_get_enum_names(section, "FlowControl", ENUM_NAMES(flow_controls),
@@ -279,6 +283,14 @@ st_bbs_encode_profile(ini_section_t *section, const struct st_profile *profile, 
 		return IO_ERROR_INVALID_ARGUMENT;
 	if (!defaults)
 		ENCODE(ini_section_set_string(section, "Address", profile->address, &ini_default_style));
+	if (profile->websocket_target[0] != '\0') {
+		char target[sizeof(profile->websocket_target)];
+		if (!st_http_copy_websocket_target(target, sizeof(target), profile->websocket_target))
+			return IO_ERROR_INVALID_FORMAT;
+		ENCODE(ini_section_set_string(section, "WebSocketTarget", target, &ini_default_style));
+	}
+	else
+		(void)ini_section_remove_key(section, "WebSocketTarget");
 	ENCODE(ini_section_set_uint64(section, "Port", profile->port, &ini_default_style));
 	ENCODE(ini_section_set_enum_names(section, "ConnectionType", ENUM_NAMES(connection_types),
 	    (size_t)profile->connection_type, &ini_default_style));

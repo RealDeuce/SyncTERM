@@ -36,6 +36,8 @@ main(void)
 	    [ST_CONNECTION_MBBS_GHOST]      = UINT16_MAX,
 	    [ST_CONNECTION_TELNET_TLS]      = 992,
 	    [ST_CONNECTION_MQTT]            = 8883,
+	    [ST_CONNECTION_TELNET_WS]       = 80,
+	    [ST_CONNECTION_TELNET_WSS]      = 443,
 	};
 	struct st_profile source;
 	struct st_profile copy;
@@ -55,7 +57,7 @@ main(void)
 	for (size_t i = 0; i < sizeof(ports) / sizeof(ports[0]); ++i)
 		CHECK(st_connection_default_port((enum st_connection_type)i) == ports[i]);
 	CHECK(st_connection_default_port((enum st_connection_type) - 1) == 0);
-	CHECK(st_connection_default_port((enum st_connection_type)(ST_CONNECTION_MQTT + 1)) == 0);
+	CHECK(st_connection_default_port((enum st_connection_type)(ST_CONNECTION_TELNET_WSS + 1)) == 0);
 	st_profile_init(&source);
 	st_profile_init(&copy);
 	CHECK(source.identifier == -1);

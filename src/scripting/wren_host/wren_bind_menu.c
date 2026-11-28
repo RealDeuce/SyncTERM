@@ -27,6 +27,7 @@
 #include "st_console.h"
 #include "st_controller.h"
 #include "st_crypto.h"
+#include "st_http.h"
 #include "st_kdf.h"
 #include "st_music.h"
 #include "st_pixel_image.h"
@@ -812,15 +813,17 @@ parse_quick_connect(struct st_profile *profile, const char *value, size_t length
 		const char *prefix;
 		int         type;
 	} schemes[] = {
-	    {"rlogin://",  ST_CONNECTION_RLOGIN     },
-	    {"ssh://",     ST_CONNECTION_SSH        },
-	    {"sshna://",   ST_CONNECTION_SSH_NO_AUTH},
-	    {"telnet://",  ST_CONNECTION_TELNET     },
-	    {"telnets://", ST_CONNECTION_TELNET_TLS },
-	    {"raw://",     ST_CONNECTION_RAW        },
-	    {"ghost://",   ST_CONNECTION_MBBS_GHOST },
-	    {"mqtts://",   ST_CONNECTION_MQTT       },
-	    {"shell:",     ST_CONNECTION_SHELL      },
+	    {"rlogin://",     ST_CONNECTION_RLOGIN     },
+	    {"ssh://",        ST_CONNECTION_SSH        },
+	    {"sshna://",      ST_CONNECTION_SSH_NO_AUTH},
+	    {"telnet://",     ST_CONNECTION_TELNET     },
+	    {"telnets://",    ST_CONNECTION_TELNET_TLS },
+	    {"raw://",        ST_CONNECTION_RAW        },
+	    {"ghost://",      ST_CONNECTION_MBBS_GHOST },
+	    {"mqtts://",      ST_CONNECTION_MQTT       },
+	    {"ws+telnet://",  ST_CONNECTION_TELNET_WS  },
+	    {"wss+telnet://", ST_CONNECTION_TELNET_WSS },
+	    {"shell:",        ST_CONNECTION_SHELL      },
 	};
 
 	if (length == 0 || memchr(value, '\0', length) != NULL)
@@ -834,6 +837,14 @@ parse_quick_connect(struct st_profile *profile, const char *value, size_t length
 		}
 	}
 	cursor += prefix;
+	bool websocket = profile->connection_type == ST_CONNECTION_TELNET_WS
+	                 || profile->connection_type == ST_CONNECTION_TELNET_WSS;
+	if (websocket) {
+		authority_end = cursor;
+		while (
+		    authority_end < end && *authority_end != '/' && *authority_end != '?' && *authority_end != '#')
+			authority_end++;
+	}
 	if (profile->connection_type == ST_CONNECTION_SHELL) {
 		if (cursor >= end
 		    || !copy_span(profile->address, sizeof(profile->address), cursor, (size_t)(end - cursor)))
@@ -865,6 +876,27 @@ parse_quick_connect(struct st_profile *profile, const char *value, size_t length
 	}
 	if (cursor >= authority_end)
 		return false;
+	if (websocket) {
+		struct st_http_endpoint endpoint;
+		uint16_t                default_port =
+		    st_connection_default_port((enum st_connection_type)profile->connection_type);
+		char *url = strndup(cursor, (size_t)(end - cursor));
+		if (url == NULL)
+			return false;
+		int status = st_http_parse_endpoint(&endpoint, url, default_port, true);
+		free(url);
+		bool valid =
+		    status == 0
+		    && copy_span(profile->address, sizeof(profile->address), endpoint.host, strlen(endpoint.host))
+		    && st_http_copy_websocket_target(profile->websocket_target, sizeof(profile->websocket_target),
+			endpoint.target);
+		if (valid) {
+			profile->port = endpoint.port;
+			(void)strlcpy(profile->name, endpoint.host, sizeof(profile->name));
+		}
+		st_http_endpoint_dispose(&endpoint);
+		return valid;
+	}
 	host = cursor;
 	if (*host == '[') {
 		const char *close = memchr(host + 1, ']', (size_t)(authority_end - host - 1));
@@ -1641,6 +1673,8 @@ fn_menu_connection_types(WrenVM *vm)
 	    "MBBS GHOST",
 	    "Telnet TLS",
 	    "MQTT",
+	    "Telnet over WebSocket",
+	    "Telnet over Secure WebSocket",
 	};
 
 	wrenEnsureSlots(vm, 3);
@@ -1655,7 +1689,7 @@ fn_menu_default_port(WrenVM *vm)
 {
 	int64_t type;
 
-	if (!slot_integer(vm, 1, 0, ST_CONNECTION_MQTT, &type))
+	if (!slot_integer(vm, 1, 0, ST_CONNECTION_TELNET_WSS, &type))
 		return;
 	wrenSetSlotDouble(vm, 0, st_connection_default_port((enum st_connection_type)type));
 }
@@ -4795,6 +4829,38 @@ fn_settings_reload(WrenVM *vm)
 	}
 
 BBS_FIXED_PROPERTY(addr, address)
+
+static void
+fn_bbs_websocket_target(WrenVM *vm)
+{
+	struct foreign_bbs *bbs = bbs_value(vm, 0);
+
+	if (bbs != NULL)
+		wrenSetSlotString(vm, 0, bbs->record->profile.websocket_target);
+}
+
+static void
+fn_bbs_websocket_target_set(WrenVM *vm)
+{
+	struct foreign_bbs *bbs     = bbs_value(vm, 0);
+	struct st_profile  *profile = bbs_mutable_profile(vm, bbs);
+	int                 length;
+
+	if (profile == NULL)
+		return;
+	if (wrenGetSlotType(vm, 1) != WREN_TYPE_STRING) {
+		st_wren_abort(vm, "expected a WebSocket path and query String");
+		return;
+	}
+	const char *target = wrenGetSlotBytes(vm, 1, &length);
+	if (length < 0 || memchr(target, '\0', (size_t)length) != NULL
+	    || !st_http_copy_websocket_target(profile->websocket_target, sizeof(profile->websocket_target),
+		target)) {
+		st_wren_abort(vm, "invalid WebSocket path or query");
+		return;
+	}
+	bbs_changed(bbs);
+}
 BBS_FIXED_PROPERTY(user, username)
 
 static void
@@ -4876,7 +4942,7 @@ BBS_OWNED_PROPERTY(tls_client_cert, tls_client_certificate)
 BBS_OWNED_PROPERTY(tls_client_key, tls_client_key)
 
 BBS_NUM_PROPERTY(port, port, uint16_t, 0, UINT16_MAX)
-BBS_NUM_PROPERTY(conn_type, connection_type, int, ST_CONNECTION_UNKNOWN, ST_CONNECTION_MQTT)
+BBS_NUM_PROPERTY(conn_type, connection_type, int, ST_CONNECTION_UNKNOWN, ST_CONNECTION_TELNET_WSS)
 BBS_NUM_PROPERTY(music, music, int, ST_PROFILE_MUSIC_SYNCTERM, ST_PROFILE_MUSIC_ALL)
 BBS_NUM_PROPERTY(graphics, graphics_mode, int, ST_GRAPHICS_NONE, ST_GRAPHICS_DDOFX_20)
 BBS_NUM_PROPERTY(amigaFontSize, amiga_font_size, uint16_t, 1, UINT16_MAX)
@@ -5009,6 +5075,8 @@ fn_bbs_conn_type_name(WrenVM *vm)
 	    "MBBS GHOST",
 	    "Telnet TLS",
 	    "MQTT",
+	    "Telnet over WebSocket",
+	    "Telnet over Secure WebSocket",
 	};
 	struct foreign_bbs *bbs = bbs_value(vm, 0);
 	int                 type;
@@ -5804,6 +5872,7 @@ static const struct binding bindings[] = {
     {"DirectoryEntry",     false, "toString",                   fn_bbs_to_string                      },
     BIND_GETSET("Profile", "customScreenMode", bbs_custom_mode),
     BIND_GETSET("Profile", "addr", bbs_addr),
+    BIND_GETSET("Profile", "webSocketTarget", bbs_websocket_target),
     BIND_GETSET("Profile", "port", bbs_port),
     BIND_GETSET("Profile", "connType", bbs_conn_type),
     BIND_GETSET("Profile", "user", bbs_user),

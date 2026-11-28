@@ -238,14 +238,27 @@ set(CMAKE_REQUIRED_LIBRARIES ${_st_connection_saved_required_libraries})
 set(CMAKE_REQUIRED_DEFINITIONS ${_st_connection_saved_required_definitions})
 configure_file(st_connection_config.h.in st_connection_config.h @ONLY)
 
+if(NOT TARGET st_http)
+	add_subdirectory("../http" "${CMAKE_CURRENT_BINARY_DIR}/http")
+endif()
+if(NOT TARGET st_base64)
+	add_subdirectory("../../base/base64" "${CMAKE_CURRENT_BINARY_DIR}/base64")
+endif()
+
 add_library(st_connection STATIC
 	connection.c connection_network.c connection_serial.c
-	connection_stream.c connection_tls.c connection_telnet.c connection_ghost.c connection_mqtt.c
+	connection_stream.c connection_tls.c connection_telnet.c connection_websocket.c connection_ghost.c connection_mqtt.c
 	${ST_CONNECTION_SSH_SOURCE}
 	${ST_CONNECTION_SHELL_SOURCE})
+if(NOT ST_CONNECTION_HAVE_TLS)
+	if(NOT TARGET st_libc_random)
+		add_subdirectory("../../base/libc_random" "${CMAKE_CURRENT_BINARY_DIR}/libc_random")
+	endif()
+	target_sources(st_connection PRIVATE connection_websocket_sha1.c)
+	target_link_libraries(st_connection PRIVATE st_libc_random)
+endif()
 if(ST_CONNECTION_HAVE_CONPTY)
 	target_sources(st_connection PRIVATE connection_shell_codec.c)
-	target_link_libraries(st_connection PRIVATE st_utf8)
 endif()
 if(CMAKE_C_COMPILER_ID STREQUAL "GNU" AND ST_CONNECTION_HAVE_CONPTY)
 	set_source_files_properties(connection_shell_windows.c PROPERTIES
@@ -262,7 +275,7 @@ target_link_libraries(st_connection
 	PUBLIC syncterm_io_error st_profile st_sftp_client syncterm_event
 	PRIVATE syncterm_socket syncterm_tcp_client st_serial
 		syncterm_threads st_settings st_time
-		st_tls st_crypto syncterm_string_compat
+		st_tls st_crypto st_http st_base64 st_utf8 syncterm_string_compat syncterm_string_util
 	PRIVATE ${ST_CONNECTION_PLATFORM_LIBRARIES})
 if(ST_DEUCESSH_TARGET)
 	target_link_libraries(st_connection PRIVATE ${ST_DEUCESSH_TARGET})
@@ -294,6 +307,14 @@ if(MSVC)
 endif()
 
 if(BUILD_TESTING)
+	add_executable(st_connection_websocket_test tests/st_connection_websocket_test.c)
+	target_link_libraries(st_connection_websocket_test PRIVATE st_connection
+		st_profile st_time st_tls syncterm_socket syncterm_threads)
+	set_target_properties(st_connection_websocket_test PROPERTIES
+		C_STANDARD ${SYNCTERM_C_STANDARD} C_STANDARD_REQUIRED YES C_EXTENSIONS NO)
+	st_connection_warnings(st_connection_websocket_test)
+	add_test(NAME connection_websocket COMMAND st_connection_websocket_test)
+	set_tests_properties(connection_websocket PROPERTIES TIMEOUT 10)
 	add_executable(st_shell_codec_test tests/st_shell_codec_test.c connection_shell_codec.c)
 	target_link_libraries(st_shell_codec_test PRIVATE st_connection st_utf8 st_time)
 	set_target_properties(st_shell_codec_test PROPERTIES
@@ -312,9 +333,6 @@ if(BUILD_TESTING)
 	endif()
 	if(NOT WIN32)
 		if(ST_DEUCESSH_TARGET)
-			if(NOT TARGET st_base64)
-				add_subdirectory("${CMAKE_CURRENT_LIST_DIR}/../../base/base64" "${CMAKE_CURRENT_BINARY_DIR}/base64")
-			endif()
 			add_executable(st_connection_ssh_fixture tests/st_connection_ssh_fixture.c
 				tests/st_connection_sftp_fixture.c)
 			target_link_libraries(st_connection_ssh_fixture PRIVATE

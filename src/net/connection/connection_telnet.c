@@ -6,6 +6,8 @@
 #include <string.h>
 
 #include "connection_stream.h"
+#include "connection_websocket.h"
+#include "st_http.h"
 
 enum {
 	TN_SE   = 240,
@@ -45,6 +47,7 @@ enabled(const struct q_option *option)
 
 struct telnet_transport {
 	struct st_connection_stream stream;
+	struct st_websocket        *websocket;
 	st_connection_t            *connection;
 	st_mutex_t                  mutex; /* options, geometry, and outgoing NVT CR state */
 	struct q_option             local[256], remote[256];
@@ -272,7 +275,9 @@ telnet_read(void *state, void *data, size_t size, int64_t timeout_ms)
 
 	if (t->error != 0)
 		return t->error;
-	count = st_connection_stream_read(&t->stream, raw, size < sizeof(raw) ? size : sizeof(raw), timeout_ms);
+	size_t capacity = size < sizeof(raw) ? size : sizeof(raw);
+	count           = t->websocket != NULL ? st_websocket_read(t->websocket, raw, capacity, timeout_ms)
+	                                       : st_connection_stream_read(&t->stream, raw, capacity, timeout_ms);
 	if (count <= 0)
 		return count;
 	(void)st_mutex_lock(&t->mutex);
@@ -393,20 +398,25 @@ static ssize_t
 telnet_write(void *state, const void *data, size_t size, int64_t timeout_ms)
 {
 	struct telnet_transport *t = state;
-	return st_connection_stream_write(&t->stream, data, size, timeout_ms);
+	return t->websocket != NULL ? st_websocket_write(t->websocket, data, size, timeout_ms)
+	                            : st_connection_stream_write(&t->stream, data, size, timeout_ms);
 }
 
 static void
 telnet_interrupt(void *state)
 {
 	struct telnet_transport *t = state;
-	st_connection_stream_interrupt(&t->stream);
+	if (t->websocket != NULL)
+		st_websocket_interrupt(t->websocket);
+	else
+		st_connection_stream_interrupt(&t->stream);
 }
 
 static void
 telnet_destroy(void *state)
 {
 	struct telnet_transport *t = state;
+	st_websocket_destroy(t->websocket);
 	st_connection_stream_close(&t->stream);
 	st_mutex_destroy(&t->mutex);
 	free(t);
@@ -466,9 +476,19 @@ st_connection_connect_telnet(st_connection_t **result, const struct st_profile *
 	int                      status;
 	if (result == NULL || profile == NULL || profile->address[0] == '\0'
 	    || (profile->connection_type != ST_CONNECTION_TELNET
-	        && profile->connection_type != ST_CONNECTION_TELNET_TLS))
+		&& profile->connection_type != ST_CONNECTION_TELNET_TLS
+		&& profile->connection_type != ST_CONNECTION_TELNET_WS
+		&& profile->connection_type != ST_CONNECTION_TELNET_WSS))
 		return st_connection_fail(error, IO_ERROR_INVALID_ARGUMENT, ST_CONNECTION_SETUP_NONE,
 		    "invalid Telnet profile");
+	bool websocket = profile->connection_type == ST_CONNECTION_TELNET_WS
+	                 || profile->connection_type == ST_CONNECTION_TELNET_WSS;
+	bool encrypted = profile->connection_type == ST_CONNECTION_TELNET_TLS
+	                 || profile->connection_type == ST_CONNECTION_TELNET_WSS;
+	if (websocket && (!st_http_websocket_host_valid(profile->address)
+	                  || !st_http_websocket_target_valid(profile->websocket_target)))
+		return st_connection_fail(error, IO_ERROR_INVALID_FORMAT, ST_CONNECTION_SETUP_NONE,
+		    "invalid WebSocket host or target");
 	t = calloc(1, sizeof(*t));
 	if (t == NULL)
 		return IO_ERROR_OUT_OF_MEMORY;
@@ -481,13 +501,14 @@ st_connection_connect_telnet(st_connection_t **result, const struct st_profile *
 	strcpy(t->terminal, st_connection_terminal_name(profile));
 	status = st_connection_profile_geometry(profile, current, &t->geometry);
 	if (status == 0)
-		status = st_connection_stream_open(&t->stream, profile,
-		    profile->connection_type == ST_CONNECTION_TELNET_TLS, NULL, hooks, error);
+		status = st_connection_stream_open(&t->stream, profile, encrypted, NULL, hooks, error);
+	if (status == 0 && websocket)
+		status = st_websocket_open(&t->websocket, &t->stream, profile, error);
 	if (status != 0) {
 		telnet_destroy(t);
 		return status;
 	}
-	return st_connection_start(result, t, &operations,
-	    profile->connection_type == ST_CONNECTION_TELNET_TLS ? "Telnet/TLS" : "Telnet", hooks, telnet_send,
-	    error);
+	const char *source =
+	    websocket ? (encrypted ? "Telnet/WSS" : "Telnet/WS") : (encrypted ? "Telnet/TLS" : "Telnet");
+	return st_connection_start(result, t, &operations, source, hooks, telnet_send, error);
 }

@@ -30,10 +30,14 @@ foreach(_st_component_path IN ITEMS io/filesystem config/ini base/io_error io/pa
 	endif()
 endforeach()
 
+if(NOT TARGET st_http)
+	add_subdirectory("../http" "${CMAKE_CURRENT_BINARY_DIR}/http")
+endif()
+
 add_library(st_webget STATIC st_webget.c)
 target_include_directories(st_webget PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
 target_link_libraries(st_webget PUBLIC syncterm_io_error st_tls PRIVATE
-	st_file_lock syncterm_filesystem syncterm_ini syncterm_socket
+	st_http st_file_lock syncterm_filesystem syncterm_ini syncterm_socket
 	syncterm_string_compat syncterm_string_util syncterm_path
 	syncterm_tcp_client)
 set_target_properties(st_webget PROPERTIES C_STANDARD ${SYNCTERM_C_STANDARD}

@@ -440,7 +440,7 @@ class ModernDirectory {
       return
     }
     if (!mutable_()) return
-    var url = MenuUi.prompt(_app, "Quick connect", "Address or URL", "", 1024, false)
+    var url = MenuUi.prompt(_app, "Quick connect", "Address or URL", "", 2304, false)
     if (url == null || url.count == 0) return
     var entry = Menu.quickConnect(url)
     if (entry == null) {
