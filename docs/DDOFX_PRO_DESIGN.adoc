@@ -1,0 +1,330 @@
+= Running DDO F/X Professional clients in SyncTERM
+:toc:
+:sectnums:
+
+Design proposal, 2026-11-28. SyncTERM currently handles Professional
+directory and file queries. It consumes `8EXEC` without launching a client.
+This proposal extends the existing ZMODEM installer and terminal session so
+a BBS can install a DOS client, run it locally, and resume the same connection
+when it exits. link:DDOFX_CONFORMANCE.md[Current DDO F/X coverage]
+
+== Architecture
+
+Run a custom DOSBox-X core *in the SyncTERM process*. SyncTERM owns the
+window, bitmap, Wren session, input devices, connection, audio mixer and MIDI
+destination. The core owns the DOS machine, including its CPU, video adapter,
+UART, input hardware and sound devices. The program inside that machine sees a
+DOS working directory, a text screen and an already connected COM port.
+An SSH connection stays authenticated in SyncTERM throughout the launch.
+
+Maintain the core as an optional library in a *separate repository*, based
+on upstream DOSBox-X releases. Give it a versioned C interface suitable for
+a C17 caller. Keep the BBS protocol, LI-TERM package format and SyncTERM
+policy in SyncTERM. The following are responsibilities of the proposed
+interface. Symbol names and the execution scheduling API remain open.
+
+[cols="1,2,2",options="header"]
+|===
+|Interface |SyncTERM supplies |Emulator supplies
+|Lifetime |Guest configuration, program and DOS command tail, stop request
+|Launch result, guest termination and a way to quiesce all callbacks
+|Storage |One confined writable client directory and named read-only DOS files
+|DOS drive semantics and program loading
+|Display and input |Initial text geometry and accepted keyboard, pointer and joystick events
+|Mode changes, frames with dimensions, pitch, format and display aspect
+|Serial |Incoming payload bytes, transmit capacity and carrier state
+|UART register/interrupt behavior and outgoing payload bytes
+|Sound |PCM format and the active session's MIDI output destination
+|Mixed PCM blocks and timed guest MIDI output
+|===
+
+The guest filesystem and device policy form the sandbox. This design trusts
+the native emulator to enforce them. A memory-safety fault in the library
+can affect SyncTERM and its SSH state. A helper process with OS-enforced
+isolation would be a different security contract.
+
+== From ZMODEM receipt to execution
+
+. The BBS can use `8CDIR` and `8CFILE` to check the per-entry
+  `DDOFX/TERMS/<client>` cache. Retain DOS filename matching and DOS timestamp
+  precision so the BBS can decide whether its installed client needs updating.
+. At the end of a ZMODEM batch, recognize a Professional control archive
+  named `$LI$X???.ZIP`. Parse its `DDOFXPRO.INI` before publishing the
+  install. The SDK defines ordered, uppercase tags beginning in column one:
+  `[DDOFXPRO]`, `[AUTHOR]`, `[CONTACT]`, `[NAME]`, `[TRIGGER STRING]`,
+  `[DIR NAME]`, `[PROG NAME]` and `[COMMAND LINE]`. The `Y` form is a
+  Professional client. The `N` form describes an older trigger-string external
+  terminal with a different launch protocol.
+. Stage and validate the members against the selected client root before
+  installing them. Preserve member timestamps and any client-created files
+  outside the update. Readers must see a complete install even after a failed
+  or retried transfer. A failed update leaves a previously working client
+  usable. Apply the existing package handling rules for downloaded archives.
+. On `8EXEC,<client>`, look up the manifest in that directory. Launch its
+  `.EXE`, `.COM` or `.BAT` with that directory as the guest working directory.
+  Expand `%1` to the guest COM number, `%2` to baud rate, `%3` to IRQ and
+  `%4` to the hexadecimal I/O base address. An empty command line stays empty.
+  Batch commands execute inside DOS. The SDK specifies no reply to `8EXEC`.
+. Hand the terminal-channel payload to the client for the duration of its run.
+  Return to the saved BBS display and session on exit. If support is unavailable
+  or preparation fails, report the reason locally and release any acquired
+  resources. Preserve the existing Lite and Normal paths.
+
+The SDK expects a BBS to verify installation after the transfer and before
+issuing `8EXEC`. Package installation by itself never starts a program.
+The primary protocol reference is the DDO F/X 2.00 SDK, `docs/DDOFX.DOC`,
+lines 15614–15666 and 15730–15896 in the copy identified in the
+link:DDOFX_CONFORMANCE.md[conformance inventory].
+
+== Guest filesystem and host access
+
+Expose only this BBS's selected client directory for writes. Apply the same
+confinement to installation, guest opens, creates, renames and deletes.
+Validate DOS names and resolve them under the authorized root, including
+case aliases and attempts to follow host symlinks or Windows reparse points.
+Protect against a path changing between validation and use. Keep other clients,
+SyncTERM configuration, credentials and the rest of the user's files outside
+the guest namespace.
+
+Start the core with a host-supplied configuration. Exclude or disable
+host command execution, host and image mounting, clipboard bridges, independent
+networking, physical-device passthrough, and guest-accessible reconfiguration
+that could enable them. Restrict built-in DOS utilities and accelerator keys
+to the same policy. The only external data connection is the session serial
+bridge. DOSBox-X secure mode already restricts facilities including mounting
+and shared clipboard access. Review all enabled host interfaces on each
+upstream resync. https://dosbox-x.com/wiki/DOSBox%E2%80%90X%E2%80%99s-Command%E2%80%90Line-Options[DOSBox-X command-line options]
+
+=== LI-TERM protected-mode runtime
+
+Grid Lock identifies three runtime files to provision for the first real
+client trial: `RTM.EXE`, `DPMI16BI.OVL` and `LTERM.DLL`. Supply their
+bytes as read-only guest files at launch. DOSBox-X already registers
+memory-backed files on its internal drive. Expose that mechanism through the
+library and define buffer ownership through guest teardown. SyncTERM can read
+the three files from an existing LI-TERM installation or an installed runtime
+data package. This avoids writing binaries into every BBS cache and keeps
+LI-TERM assets out of the emulator fork.
+https://github.com/joncampbell123/dosbox-x/blob/master/src/dos/drive_virtual.cpp[DOSBox-X virtual drive]
+
+Try `Z:\LITERM` on the guest `PATH` with the game directory current. The SDK
+font editor documentation (`docs/FONT.DOC`, lines 52–55) explicitly allows
+the two Borland runtime files in the current directory or on `PATH`. Verify
+the DLL search separately with Grid Lock. If a file must appear beside the
+EXE, present a protected read-only entry there, including protection against
+replacement through a package update, rename or case alias. The DLL also
+contains references to `LITERM.CFG`. Determine which fields and guest paths
+it reads before specifying how SyncTERM supplies session and COM settings.
+Use only the necessary guest settings. Establish redistribution terms and
+provenance before choosing to ship the original binaries as project data.
+
+== Session ownership, serial I/O and shutdown
+
+Use the existing session wire ownership on the terminal thread. The DDO F/X
+parser must stop at the closing brace of `8EXEC` and defer the claim to a safe
+dispatch boundary. The current API rejects a claim during input dispatch or
+while a transfer or another owner holds the wire. The first guest byte may
+already follow the brace in the same transport read. Preserve that suffix and
+the ordering of returned transfer bytes, session read-ahead and connection
+input. While DOS owns the stream, the terminal parser and automatic transfer
+detectors yield it, including when the guest runs its own ZMODEM protocol.
+link:../src/terminal/session/st_term.h[Session wire interface]
+
+Expose an ordinary emulated UART with guest-visible baud, IRQ, base address
+and carrier. A client can poll its registers or use interrupts. SyncTERM
+passes transport-decoded octets without character conversion. For transmit,
+use the connection's payload-byte semantics so SSH and other transports retain
+their framing. Carry CR, LF, NUL and high bytes intact. Keep bounded queues,
+handle partial writes and backpressure, and propagate disconnect to the guest.
+Keep unread session input available on return. Account for bytes prefetched
+into the adapter so a following BBS prompt cannot disappear into a discarded
+queue. link:../src/net/connection/st_connection.h[Connection send/receive contracts]
+
+The session owns the guest from preparation through destruction. Keep Wren,
+the session pump and transport UI responsive during emulation. If execution
+uses a worker, the session requests stop, wakes blocked producers and joins
+the worker. Callbacks hand data to their owning threads and have a defined
+end of life. Guest exit, local abort, remote hangup and failed startup all
+need the same ordered cleanup: stop guest production, quiesce callbacks,
+reconcile serial queues, detach audio sources, release held input and restore
+the display and wire ownership. An emulator error must return to the caller
+without invoking process-wide exit. A second launch in the same session must
+start with fresh guest state.
+
+== Video and local input
+
+At each launch, start in a genuine DOS text mode. Match SyncTERM's columns
+and rows where the adapter can represent them, with an appropriate character
+height and a consistent BIOS data area, cursor, page layout and video-memory
+stride. A client using BIOS calls and one writing directly to color text
+memory at `B800:` should address the same cells. Use conventional 80×25 as
+the fallback. The initial geometry applies once. An explicit subsequent
+mode set, including BIOS mode `03h`, receives the adapter's ordinary behavior.
+link:Console.adoc[SyncTERM screen modes] and
+https://github.com/joncampbell123/dosbox-x/blob/master/src/ints/int10_modes.cpp[DOSBox-X BIOS mode setup]
+
+The client selects its own graphics mode. Present its raster through the
+existing SyncTERM bitmap in the existing window, including guest mode changes,
+palette changes and direct video-memory writes. Account for pitch, scaling,
+pixel aspect and letterboxing. Use the same viewport transform for pointer
+input. A host resize can change the viewport independently of the guest mode.
+This launch contract requires no private VESA mode number. Existing clients
+can select their usual VGA mode or query the adapter's VBE mode list. The
+DOSBox-X Game Link backend provides a reference for frame and input delivery.
+https://github.com/joncampbell123/dosbox-x/blob/master/src/output/output_gamelink.cpp[Game Link implementation]
+
+Text scrollback is desirable and optional. Capture character cells and their
+attributes when rows actually scroll off a text page. A screen repaint,
+page flip or switch to graphics alone provides insufficient evidence that a
+line scrolled. Bitmap presentation is the first compatibility target.
+
+SyncTERM receives all host input. Keep Wren modal claims and the applicable
+hooks ahead of delivery to DOS. Only passed input reaches the guest. Preserve
+local shortcuts and the user's ability to abort the client.
+link:Wren.adoc#modal-input[Modal input] and link:Wren.adoc[connected input hooks]
+
+* *Keyboard.* Use physical press/release edges where the backend supplies
+  them. Account for backends that emit a translated key or committed text
+  after a physical edge. A Wren logical shortcut must consume the associated
+  gesture before DOS acts on it. An ordinary keystroke must reach DOS once.
+  Define and test the fallback for backends with logical events only.
+* *Mouse.* Forward unclaimed motion and button transitions in guest viewport
+  coordinates, with the relative motion needed by DOS mouse input. A click
+  consumed by a Wren dialog belongs to that dialog.
+* *Joystick.* Request controller polling while the guest needs it. Offer
+  SyncTERM's mapped axis, button and hat changes to `Hook.onController`
+  first, then update the emulated joystick. Honor neutral transitions for
+  previously delivered values. Track guest-held state across focus loss,
+  modal claims and device removal so keys, buttons and axes can be released.
+
+== PCM and MIDI
+
+Keep PC speaker, direct AdLib/OPL register writes, Sound Blaster digital
+audio and other emulated PCM on a dedicated SyncTERM mixer stream. The
+DOSBox-X mixer produces signed 16-bit stereo. Select 44,100 Hz to match
+SyncTERM, with a bounded queue between emulation and the mixer. The audio
+consumer must return promptly. Handle temporary underrun without permanently
+deactivating the source. SyncTERM retains its output selection, gain and
+quiet/headless policy.
+https://github.com/joncampbell123/dosbox-x/blob/master/src/hardware/mixer.cpp[DOSBox-X mixer] and
+link:../src/audio/mixer/audio_mixer.h[SyncTERM mixer]
+
+Route MPU-401 MIDI output to the session's `st_music_queue_midi()` with the
+timing established by the guest. Preserve message order, running status and
+SysEx, and handle a full queue. SyncTERM chooses its software synthesizer or
+external destination according to its existing MIDI policy, including
+libretro restrictions. Its session music player can own live MIDI or an
+attached PCM source at a given time. The dedicated emulator PCM stream lets
+a guest play MIDI music and digital effects simultaneously. Stop guest MIDI
+production before resetting a used MIDI destination on exit or abort so
+held notes and controller state cannot leak into the BBS session.
+https://github.com/joncampbell123/dosbox-x/blob/master/src/gui/midi.cpp[DOSBox-X MIDI dispatch] and
+link:../src/audio/music/st_music.h[SyncTERM live MIDI contract]
+
+== Packaging and upstream maintenance
+
+The fork builds independently and installs headers, a library and a CMake
+package with an imported target. Version the embedding ABI so a distribution
+can provide a compatible package. An ordinary SyncTERM checkout builds with
+the installed development package or builds with the optional feature
+disabled when it is absent. Report compiled support in Build Options and
+check runtime availability before launching. An explicit feature request
+with unsatisfied dependencies produces an actionable diagnostic.
+
+Follow SyncTERM's existing optional-library linkage and source policies.
+Support static archives on Windows and macOS and on-demand loading on other
+targets by default, with an explicit static choice. Record the exact tested
+fork release, source archive and SHA-256 for a pinned source build. Packagers
+can install the library into a staging prefix or supply the pinned archive
+locally and disable downloads. Building the DOS feature from either source
+must work without network access or a DOSBox-X Git checkout during CMake
+configuration. link:Dependencies.adoc[Source, linkage and offline dependency options]
+
+In the fork, keep one published maintenance branch per adopted upstream
+release. Each patch is a coherent commit whose description records *what it
+changes, why, how SyncTERM uses it*, and the observable behavior to check
+after a rebase. Keep released branches and tags available so old SyncTERM
+versions can fetch and build their tested emulator. Append backports to
+shipped branches and tag the new revisions. Preserve earlier pins.
+
+For a resync, replay the series on a fresh branch based on the new upstream
+release. Adapt each patch and its explanation in place while the new stack
+is under review. Drop patches whose behavior upstream now supplies. Compare
+the two series with `git range-diff old-base..old-tip new-base..new-tip`,
+review newly available host interfaces, and run the integration tests before
+updating SyncTERM's pin. This keeps the history of each patch in the fork
+and makes the tested release reproducible from SyncTERM.
+https://git-scm.com/docs/git-range-diff[Git range-diff]
+
+For example, a UART patch would describe the byte callbacks added to
+DOSBox-X, explain why the host must retain an already authenticated channel,
+and identify the SyncTERM session wire owner as the caller. Its acceptance
+case would send the first guest byte in the same read as the closing brace
+of `8EXEC`. If a new DOSBox-X release changes the serial backend interface,
+revise that UART patch when replaying it. A backport needed by an older
+SyncTERM release belongs on the older fork branch.
+
+== Grid Lock F/X 1.2 compatibility case
+
+The original distribution identifies `HOSTSERV.EXE` as the BBS-side server.
+Its `DDOFXPRO.INI` selects directory `GLOCK`, program `GLOCK.EXE` and an
+empty command line. `HOSTSERV.CFG` lists the client executable, `GLOCK.DAT`
+and `GS1.SNG` through `GS3.SNG`. `FILE_ID.DIZ` advertises 320×200,
+256-color VGA. These identify the expected division between host and guest
+without having to ship the game in the SyncTERM repository.
+
+Static inspection of `GLOCK.EXE` found a DOS protected-mode loader naming
+`RTM.EXE` and `DPMI16BI.OVL`. Its NE module table imports `LTERM`,
+`KERNEL` and `RTM`. Matching the 61 imported LTERM ordinals against the
+LI-TERM DLL identifies `STARTGRAPH`, `STOPGRAPH`, page and palette
+operations, `STARTCOM`, `USEFOSSIL`, background ZMODEM, `KBINIT`, `KBTEST`,
+module and sample playback, and user/session queries. A game using the
+last group may need additional launch context beyond its UART and files.
+In particular, `GETUSERNAME` and `GETUSERSECSREMAINING` are concrete
+entry points to observe during the first connected run. The FOSSIL settings
+in the game's sysop manual describe host setup. Confirm the client's actual
+serial path independently.
+The actual DLL search, configuration fields, graphics mode transition and
+serial initialization remain to be observed in a running client. Use a
+separate MPU-401 fixture to validate live MIDI.
+
+.SHA-256 of the inspected files (identification of the reference copies)
+[cols="1,3",options="header"]
+|===
+|File |SHA-256
+|GLOCK.EXE | `9e4c8aabcbe3824a0874a2a394d1d7309739e94223bcc49dfd86d13d07896ea0`
+|LTERM.DLL | `f15bfe98eca96e9cbbf362ac4b0baae1478dec38290793ad020778e8086ee0fa`
+|RTM.EXE | `10acd85af3767634450a793f2af1e057de888621cbfc578d35d3fa91abc09661`
+|DPMI16BI.OVL | `afea669e007ff79c8c02b2ae8b3fc908c51b6a86c49f9cef1a9cd3f5ce9635ba`
+|===
+
+== Implementation and acceptance
+
+. *Prove the library lifecycle first.* Launch a small DOS fixture twice in
+  one process, exercising ordinary exit, abort during a wait and failure
+  after partial initialization. Verify callback quiescence and prompt return
+  of host control. Resolve the worker versus bounded-step scheduling choice
+  against the connected-session event pump.
+. *Exercise the connection boundary.* Transfer and install a Professional
+  package over ZMODEM, query its DOS timestamp, and issue `8EXEC` immediately
+  followed by binary data in one read. Check both directions over an existing
+  SSH shell channel, partial sends, disconnect and return to BBS text without
+  a reconnect. Test a failed upgrade and a busy wire owner.
+. *Exercise confinement and runtime discovery.* Test guest and archive access
+  to sibling directories, host path aliases, protected runtime names and
+  disabled host devices. Verify runtime lookup and controlled failure when a
+  required file is missing. Use supplied LI-TERM files for a Grid Lock trial.
+. *Verify display and input together.* Start in a custom text grid, check BIOS
+  cursor and direct-memory writes, and switch to standard text and graphics
+  modes. Use coherent bitmap captures and independent expected cells/pixels.
+  Check Wren-consumed shortcuts and clicks, passed key releases, mouse mapping
+  at viewport edges, neutral joystick events and loss of focus. Repeat launch
+  and return to a BBS in both CP437 and UTF-8 sessions.
+. *Verify both sound paths.* Capture synthesized PCM and MIDI messages with
+  physical outputs disabled. Check simultaneous effects and MIDI, empty
+  audio queues, sustained-note cleanup, and the second launch. Inspect real
+  Grid Lock for graphics, input, soundtrack, serial exchange and exit using
+  its original manifest.
+. *Exercise distribution builds.* Check installed and local pinned-source
+  builds with downloads disabled, feature absence and late library-load
+  failure. Update the conformance inventory as each behavior is demonstrated.
