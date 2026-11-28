@@ -889,6 +889,15 @@ These modes use the Atari ST VT52 emulation and do not support ANSI-BBS.
 Protocol syntax, control characters, keyboard bytes and compatibility limits
 are described in link:Emulations.adoc[the emulation manuals].
 
+For *Custom*, open *Custom Screen Mode* in the entry editor to set the
+columns, rows, font height and display aspect ratio for this BBS. The editor
+starts with the values from Program Settings. *Save Mode* stores all five
+values together. *Use Program Settings* makes the entry follow the program
+values again. Selecting another screen mode retains the saved geometry.
+New Connection Defaults can supply a saved mode for new entries.
+For RIPv3, this editor is available even when Custom is absent from the
+screen-mode choices. A saved mode with square pixels makes Custom available.
+
 See <<_current_screen_mode,Current Screen Mode>> and
 <<custom_screen_mode,Custom Screen Mode>> for additional information.
 
@@ -1339,7 +1348,8 @@ Classic Theme is selected. File themes do not inherit these colour settings.
 [[custom_screen_mode]]
 Custom Screen Mode::
 Allows defining the Rows, Columns, Font Size, and
-Aspect Ratio of the "Custom" screen mode.
+Aspect Ratio of the "Custom" screen mode for the directory display and
+for BBS entries that use Program Settings.
 
 
 == Connected State

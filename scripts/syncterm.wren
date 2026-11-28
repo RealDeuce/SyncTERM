@@ -1435,6 +1435,8 @@ foreign class Profile {
   foreign termName=(value)
   foreign screenMode
   foreign screenMode=(value)
+  foreign customScreenMode
+  foreign customScreenMode=(value)
   foreign bpsRate
   foreign bpsRate=(value)
   foreign amigaFont

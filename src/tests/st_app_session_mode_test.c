@@ -258,7 +258,7 @@ st_app_session_mode_test_main(void)
 	};
 	CHECK(st_wren_host_create(&host, &host_config) == 0);
 	CHECK(check_mode(host, console, picker, ST_SCREEN_MODE_AMIGA_640X400, 80, 50, 8) == 0);
-	CHECK(st_wren_host_begin_session_mode(NULL, ST_SCREEN_MODE_80X25) == IO_ERROR_INVALID_ARGUMENT);
+	CHECK(st_wren_host_begin_session_mode(NULL, ST_SCREEN_MODE_80X25, NULL) == IO_ERROR_INVALID_ARGUMENT);
 	CHECK(st_wren_host_end_session_mode(NULL) == IO_ERROR_INVALID_ARGUMENT);
 	st_profile_init(&profile);
 	profile.hide_popups     = true;
@@ -267,14 +267,14 @@ st_app_session_mode_test_main(void)
 	profile.connection_type = ST_CONNECTION_UNKNOWN;
 	/* A menu-selected mode is deliberately different from startup mode. */
 	CHECK(st_wren_host_set_screen_mode(host, ST_SCREEN_MODE_80X28) == 0);
-	CHECK(st_wren_host_begin_session_mode(host, (enum st_screen_mode) - 1) == IO_ERROR_INVALID_ARGUMENT);
+	CHECK(st_wren_host_begin_session_mode(host, (enum st_screen_mode) - 1, NULL) == IO_ERROR_INVALID_ARGUMENT);
 	CHECK(check_mode(host, console, picker, ST_SCREEN_MODE_80X28, 80, 28, 14) == 0);
 	CHECK(run_selected(host, display, console, &profile, &paths, NULL, hyperlinks, NULL, &disposition, NULL)
 	      != 0);
 	CHECK(check_mode(host, console, picker, ST_SCREEN_MODE_80X28, 80, 28, 14) == 0);
 	/* Component contract: restoring a non-ANSI mode restores its palette. */
 	CHECK(st_wren_host_set_screen_mode(host, ST_SCREEN_MODE_PRESTEL) == 0);
-	CHECK(st_wren_host_begin_session_mode(host, ST_SCREEN_MODE_80X25) == 0);
+	CHECK(st_wren_host_begin_session_mode(host, ST_SCREEN_MODE_80X25, NULL) == 0);
 	CHECK(st_wren_host_end_session_mode(host) == 0);
 	CHECK(check_mode(host, console, picker, ST_SCREEN_MODE_PRESTEL, 40, 25, 20) == 0);
 	uint32_t                   palette[16];
@@ -286,7 +286,7 @@ st_app_session_mode_test_main(void)
 
 	/* CURRENT after an external resize has no named-mode equivalent. */
 	CHECK(st_wren_host_set_screen_mode(host, ST_SCREEN_MODE_80X28) == 0);
-	CHECK(st_wren_host_begin_session_mode(host, ST_SCREEN_MODE_CURRENT) == 0);
+	CHECK(st_wren_host_begin_session_mode(host, ST_SCREEN_MODE_CURRENT, NULL) == 0);
 	/* A remote mode change need not update the menu host's mode enum. */
 	mode = st_screen_mode_get(ST_SCREEN_MODE_80X50);
 	CHECK(st_console_reconfigure(console, &mode->console) == 0);
@@ -300,8 +300,8 @@ st_app_session_mode_test_main(void)
 	    .data.resize = {.columns = 93, .rows = 31},
 	};
 	CHECK(st_console_post_event(console, &resize) == 0);
-	CHECK(st_wren_host_begin_session_mode(host, ST_SCREEN_MODE_CURRENT) == 0);
-	CHECK(st_wren_host_begin_session_mode(host, ST_SCREEN_MODE_80X25) == IO_ERROR_INVALID_ARGUMENT);
+	CHECK(st_wren_host_begin_session_mode(host, ST_SCREEN_MODE_CURRENT, NULL) == 0);
+	CHECK(st_wren_host_begin_session_mode(host, ST_SCREEN_MODE_80X25, NULL) == IO_ERROR_INVALID_ARGUMENT);
 	CHECK(st_wren_host_end_session_mode(host) == 0);
 	/* The persistent menu consumes the resize, then selects its only row. */
 	const struct st_console_event enter = {
@@ -315,7 +315,7 @@ st_app_session_mode_test_main(void)
 	CHECK(st_wren_host_run_menu(host, &selected, &has_selection) == 0);
 	CHECK(has_selection && strcmp(selected.name, "Test") == 0);
 	st_profile_dispose(&selected);
-	CHECK(st_wren_host_begin_session_mode(host, profile.screen_mode) == 0);
+	CHECK(st_wren_host_begin_session_mode(host, profile.screen_mode, &profile.custom_screen_mode) == 0);
 	CHECK(st_wren_host_end_session_mode(host) == 0);
 	CHECK(check_mode(host, console, picker, ST_SCREEN_MODE_CURRENT, 93, 31, 14) == 0);
 	st_settings.custom_columns       = 91;
@@ -324,10 +324,18 @@ st_app_session_mode_test_main(void)
 	st_settings.custom_aspect_width  = 5;
 	st_settings.custom_aspect_height = 4;
 	CHECK(st_wren_host_set_screen_mode(host, ST_SCREEN_MODE_CUSTOM) == 0);
-	CHECK(st_wren_host_begin_session_mode(host, profile.screen_mode) == 0);
+	profile.screen_mode = ST_SCREEN_MODE_CUSTOM;
+	profile.custom_screen_mode = (struct st_custom_screen_mode) {92, 37, 14, 7, 4};
+	CHECK(st_wren_host_begin_session_mode(host, profile.screen_mode, &profile.custom_screen_mode) == 0);
+	CHECK(check_mode(host, console, picker, ST_SCREEN_MODE_CUSTOM, 92, 37, 14) == 0);
+	uint32_t aspect_width, aspect_height;
+	CHECK(st_console_get_aspect_ratio(console, &aspect_width, &aspect_height) == 0);
+	CHECK(aspect_width == 7 && aspect_height == 4);
 	CHECK(st_wren_host_end_session_mode(host) == 0);
 	CHECK(check_mode(host, console, picker, ST_SCREEN_MODE_CUSTOM, 91, 27, 8) == 0);
-	uint32_t aspect_width, aspect_height;
+	/* Failed connection setup must also restore the directory's Custom mode. */
+	CHECK(run_selected(host, display, console, &profile, &paths, NULL, hyperlinks, NULL, &disposition, NULL) != 0);
+	CHECK(check_mode(host, console, picker, ST_SCREEN_MODE_CUSTOM, 91, 27, 8) == 0);
 	CHECK(st_console_get_aspect_ratio(console, &aspect_width, &aspect_height) == 0);
 	CHECK(aspect_width == 5 && aspect_height == 4);
 	CHECK(st_wren_host_end_session_mode(host) == 0);
@@ -349,7 +357,7 @@ st_app_session_mode_test_main(void)
 	host_config.console        = console;
 	host_config.picker_console = NULL;
 	CHECK(st_wren_host_create(&host, &host_config) == 0);
-	CHECK(st_wren_host_begin_session_mode(host, ST_SCREEN_MODE_80X50) == 0);
+	CHECK(st_wren_host_begin_session_mode(host, ST_SCREEN_MODE_80X50, NULL) == 0);
 	CHECK(st_wren_host_end_session_mode(host) == 0);
 	uint32_t width, height;
 	CHECK(st_console_size(console, &width, &height) == 0);

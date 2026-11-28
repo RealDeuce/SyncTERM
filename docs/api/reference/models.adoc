@@ -212,6 +212,8 @@ the rest of the document.
 [source,c]
 ----
 uint16_t st_connection_default_port(enum st_connection_type type);
+bool st_profile_custom_screen_mode(struct st_custom_screen_mode *result,
+    const int64_t values[5]);
 void st_profile_init(struct st_profile *profile);
 void st_profile_dispose(struct st_profile *profile);
 bool st_profile_copy(struct st_profile *result,
@@ -238,6 +240,11 @@ so changing transport or font does not silently change the encoding on reload.
 `st_profile_dispose(profile)` frees its owned optional paths.  Call
 `st_profile_copy(result, source)` only with an initialized destination; it
 deep-copies owned fields and preserves the old destination on failure.
+A profile inherits the Custom screen mode from Program Settings when
+`custom_screen_mode.columns` is zero. `st_profile_custom_screen_mode()`
+validates and copies a complete tuple of columns, rows, font height, aspect
+width and aspect height. An invalid tuple leaves the destination intact.
+
 Identifiers default to -1; the menu assigns distinct saved-entry identifiers.
 `st_profile_ghost_program()` returns a borrowed transient URL override or the
 Password value for GHost (otherwise an empty string).
@@ -257,6 +264,8 @@ type and screen mode—are compatibility values and must not be renumbered.
 
 [source,c]
 ----
+struct st_custom_screen_mode st_settings_custom_screen_mode(
+    const struct st_custom_screen_mode *override);
 void st_settings_init(struct st_settings *settings);
 void st_settings_dispose(struct st_settings *settings);
 bool st_settings_copy(struct st_settings *result,
@@ -316,6 +325,10 @@ the documented end position); status functions return zero/negative
 [cols="3m,7"]
 |===
 | Function group | Parameters, result, and effect
+
+| st_settings_custom_screen_mode(override)
+| Returns the complete override by value. A null pointer or zero columns selects
+the geometry from the installed Program Settings.
 
 | st_settings_init(settings), st_settings_dispose(settings), st_settings_copy(result, source)
 | Initialize defaults, free owned members, or transactionally deep-copy into

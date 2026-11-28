@@ -152,6 +152,18 @@ enum st_tls_version {
 	ST_TLS_VERSION_1_3,
 };
 
+/* Zero columns denotes an inherited Custom mode in a BBS profile. */
+struct st_custom_screen_mode {
+	int columns;
+	int rows;
+	int font_height;
+	int aspect_width;
+	int aspect_height;
+};
+
+/* Decode a directory/Wren tuple. Leave result unchanged on invalid input. */
+bool st_profile_custom_screen_mode(struct st_custom_screen_mode *result, const int64_t values[5]);
+
 struct st_profile {
 	/* These path fields are owned; NULL represents an absent path. */
 	char    *download_directory;
@@ -170,6 +182,7 @@ struct st_profile {
 	int      source;
 	int      identifier;
 	int      screen_mode;
+	struct st_custom_screen_mode custom_screen_mode;
 	int      encoding;
 	int      transfer_log_level;
 	int      protocol_log_level;

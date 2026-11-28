@@ -20,6 +20,7 @@ class ProvenanceTest {
         Fn.new { entry.sourceName = "changed" },
         Fn.new { entry.shadowed = null },
         Fn.new { entry.sortOrder = 123 },
+        Fn.new { entry.profile.customScreenMode = [91, 35, 8, 4, 3] },
         Fn.new { entry.profile.addr = "changed" }]) stale_(action)
     for (error in [entry.rename("Changed"), entry.save(), entry.delete()]) {
       check_(error is MenuError && error.code == IOErr.readOnly,

@@ -145,7 +145,8 @@ int st_wren_host_offer_save_profile(st_wren_host_t *host, const struct st_profil
 
 bool st_wren_host_exit_requested(const st_wren_host_t *host);
 int  st_wren_host_set_screen_mode(st_wren_host_t *host, enum st_screen_mode selected);
-bool st_wren_host_mode_has_square_pixels(st_wren_host_t *host, enum st_screen_mode mode);
+bool st_wren_host_mode_has_square_pixels(st_wren_host_t *host, enum st_screen_mode mode,
+    const struct st_custom_screen_mode *custom_mode);
 int  st_wren_host_get_screen_mode(const st_wren_host_t *host, enum st_screen_mode *result);
 /* Capture the actual session grid for detached history presentation. */
 int st_wren_host_capture_history_mode(st_wren_host_t *host);
@@ -155,7 +156,8 @@ int st_wren_host_capture_history_mode(st_wren_host_t *host);
  * session surface and restores the menu mode, fonts, palette and cursor.
  * End is harmless without a successful begin. Both return an IO_ERROR on
  * failure; a failed begin also attempts to restore the saved menu mode. */
-int         st_wren_host_begin_session_mode(st_wren_host_t *host, enum st_screen_mode selected);
+int         st_wren_host_begin_session_mode(st_wren_host_t *host, enum st_screen_mode selected,
+    const struct st_custom_screen_mode *custom_mode);
 int         st_wren_host_end_session_mode(st_wren_host_t *host);
 const char *st_wren_host_last_error(const st_wren_host_t *host);
 

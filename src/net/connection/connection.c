@@ -832,10 +832,11 @@ st_connection_profile_geometry(const struct st_profile *profile, const struct st
 		return 0;
 	}
 	if (mode == ST_SCREEN_MODE_CUSTOM) {
-		if (st_settings.custom_columns <= 0 || st_settings.custom_rows <= 0)
+		const struct st_custom_screen_mode custom = st_settings_custom_screen_mode(&profile->custom_screen_mode);
+		if (custom.columns <= 0 || custom.rows <= 0)
 			return IO_ERROR_INVALID_ARGUMENT;
-		result->columns = (uint32_t)st_settings.custom_columns;
-		result->rows    = (uint32_t)st_settings.custom_rows;
+		result->columns = (uint32_t)custom.columns;
+		result->rows    = (uint32_t)custom.rows;
 		if (reserve_status && result->rows > 1)
 			--result->rows;
 		return 0;

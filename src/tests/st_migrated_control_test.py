@@ -449,6 +449,44 @@ Hook.onKey(Key.f10) {|event|
 
 
 def session_modes(executable, reports):
+    # All four entries use Custom in the same process. The directory has
+    # its own geometry, also used by the entry that inherits Program Settings.
+    menu_shape = (86, 31, 16, 4, 3)
+    # RIP3 advertises its active default 80x24 text window after startup.
+    modes = (
+        ("Alpha", "CustomScreenMode=96,32,8,3,1", (96, 32, 8, 3, 1), 31),
+        ("Beta", "CustomScreenMode=80,50,14,32,35\nGraphics=RIPv3", (80, 50, 14, 32, 35), 24),
+        ("Gamma", "CustomScreenMode=80,50,14,4,3\nGraphics=RIPv3", (80, 30, 16, 4, 3), 24),
+        ("Omega", "", menu_shape, 30),
+    )
+
+    def check_shape(frame, shape):
+        columns, rows, height, aspect_w, aspect_h = shape
+        m = frame.metadata
+        assert (m["columns"], m["rows"], m["cell_height"]) == (columns, rows, height)
+        assert (m["plane_width"], m["plane_height"]) == (columns * 8, rows * height)
+        assert abs(m["destination_width"] * aspect_h - m["destination_height"] * aspect_w) <= max(aspect_w, aspect_h)
+
+    with listener() as server:
+        entries = "".join(f"[{name}]\nConnectionType=Telnet\nAddress=127.0.0.1\n"
+                          f"Port={server.getsockname()[1]}\nScreenMode=Custom\n"
+                          f"HidePopups=true\nNoStatus=false\n{options}\n"
+                          for name, options, _, _ in modes)
+        settings = "ScreenMode=Custom\nCustomColumns=86\nCustomRows=31\nCustomFontHeight=16\n"
+        with fixture(executable, entries=entries, settings=settings, reports=reports) as (client, root):
+            check_shape(client.wait_text("Directory: Name"), menu_shape)
+            for i, (name, _, shape, advertised_rows) in enumerate(modes):
+                if i:
+                    client.key("down")
+                client.key("enter")
+                with server.accept()[0] as peer:
+                    client.wait_for(lambda s: s.application.get("connected") == 1)
+                    peer.sendall(b"\xff\xfd\x1f")  # IAC DO NAWS
+                    receive(peer, b"\xff\xfa\x1f" + struct.pack("!HH", shape[0], advertised_rows) + b"\xff\xf0")
+                    check_shape(client.capture(), shape)
+                restored = client.wait_for(lambda s: s.application.get("session_active") == 0
+                                           and "Directory: Name" in s.text)
+                check_shape(restored, menu_shape)
     for graphics, mode, encoding, wire in (
         ("IGS (2.21)", "AtariST40x25", "ATARI-ST",
          b"G#X>5,0:G#P>10000,1:\x1bHOKG#X>10,17,23:"),

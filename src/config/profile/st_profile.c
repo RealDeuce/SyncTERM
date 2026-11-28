@@ -3,11 +3,28 @@
  * SPDX-License-Identifier: BSD-2-Clause
  */
 
+#include <limits.h>
 #include <stdlib.h>
 #include <string.h>
 
 #include "st_profile.h"
 #include "string_compat.h"
+
+bool
+st_profile_custom_screen_mode(struct st_custom_screen_mode *result, const int64_t values[5])
+{
+	/* Directory profiles may come from a downloaded list. Bound the raster
+	 * to the largest grid and cell height offered in the settings editors. */
+	if (result == NULL || values == NULL || values[0] < 1 || values[0] > 255
+	    || values[1] < 1 || values[1] > 255 || values[2] < 1 || values[2] > 64
+	    || values[3] < 1 || values[3] > INT_MAX || values[4] < 1 || values[4] > INT_MAX)
+		return false;
+	*result = (struct st_custom_screen_mode) {
+	    .columns = (int)values[0], .rows = (int)values[1], .font_height = (int)values[2],
+	    .aspect_width = (int)values[3], .aspect_height = (int)values[4],
+	};
+	return true;
+}
 
 int
 st_profile_encoding_canonical(int encoding)

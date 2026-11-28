@@ -63,6 +63,27 @@ bounded_int(const ini_section_t *section, const char *key, int fallback, int min
 	return (int)ini_section_get_bounded_int64(section, key, fallback, minimum, maximum);
 }
 
+static int
+decode_custom_screen_mode(struct st_custom_screen_mode *mode, const ini_section_t *section)
+{
+	const char *text = ini_section_find(section, "CustomScreenMode");
+	if (text == NULL)
+		return 0;
+	/* The generic list reader skips empty elements. Require exactly four separators. */
+	size_t commas = 0;
+	for (const char *p = text; *p != '\0'; ++p)
+		commas += *p == ',';
+	if (commas != 4)
+		return 0;
+	int64_t *values = NULL;
+	size_t count = 0;
+	int status = ini_section_get_int64_list(section, "CustomScreenMode", ",", &values, &count);
+	if (status == 0 && count == 5)
+		(void)st_profile_custom_screen_mode(mode, values);
+	ini_free_int64_list(values);
+	return status == IO_ERROR_INVALID_ARGUMENT ? 0 : status;
+}
+
 static void
 decode_fingerprint(struct st_profile *profile, const ini_section_t *section)
 {
@@ -119,7 +140,10 @@ st_bbs_decode_profile(struct st_profile *profile, const ini_section_t *section, 
 	    ST_PROFILE_FLOW_RTS_CTS);
 	profile->screen_mode  = (int)ini_section_get_enum_names(section, "ScreenMode", ENUM_NAMES(screen_modes),
 	    ST_SCREEN_MODE_CURRENT);
-	profile->hide_status  = ini_section_get_bool(section, "NoStatus", false);
+	status = decode_custom_screen_mode(&profile->custom_screen_mode, section);
+	if (status < 0)
+		return status;
+	profile->hide_status = ini_section_get_bool(section, "NoStatus", false);
 	profile->hide_popups  = ini_section_get_bool(section, "HidePopups", false);
 	profile->graphics_mode =
 	    (int)ini_section_get_enum_names(section, ini_section_has_key(section, "Graphics") ? "Graphics" : "RIP",
@@ -262,6 +286,17 @@ st_bbs_encode_profile(ini_section_t *section, const struct st_profile *profile, 
 	    (size_t)profile->flow_control, &ini_default_style));
 	ENCODE(ini_section_set_enum_names(section, "ScreenMode", ENUM_NAMES(screen_modes),
 	    (size_t)profile->screen_mode, &ini_default_style));
+	const struct st_custom_screen_mode *mode = &profile->custom_screen_mode;
+	if (mode->columns != 0) {
+		const int64_t values[] = {mode->columns, mode->rows, mode->font_height, mode->aspect_width,
+		    mode->aspect_height};
+		struct st_custom_screen_mode checked;
+		if (!st_profile_custom_screen_mode(&checked, values))
+			return IO_ERROR_INVALID_ARGUMENT;
+		ENCODE(ini_section_set_int64_list(section, "CustomScreenMode", values, 5, ",", &ini_default_style));
+	}
+	else
+		(void)ini_section_remove_key(section, "CustomScreenMode");
 	ENCODE(ini_section_set_bool(section, "NoStatus", profile->hide_status, &ini_default_style));
 	ENCODE(ini_section_set_bool(section, "HidePopups", profile->hide_popups, &ini_default_style));
 	st_bbs_remove_legacy_graphics_keys(section);

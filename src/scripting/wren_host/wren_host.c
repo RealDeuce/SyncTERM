@@ -285,14 +285,16 @@ install_mode_state(struct st_wren_context *context, const struct st_screen_mode_
 }
 
 static int
-configured_custom_mode(struct st_screen_mode_descriptor *mode)
+configured_custom_mode(struct st_screen_mode_descriptor *mode, const struct st_custom_screen_mode *override)
 {
-	return st_screen_mode_custom(mode, st_settings.custom_columns, st_settings.custom_rows,
-	    st_settings.custom_font_height, st_settings.custom_aspect_width, st_settings.custom_aspect_height);
+	const struct st_custom_screen_mode custom = st_settings_custom_screen_mode(override);
+	return st_screen_mode_custom(mode, custom.columns, custom.rows, custom.font_height,
+	    custom.aspect_width, custom.aspect_height);
 }
 
 bool
-st_wren_host_mode_has_square_pixels(st_wren_host_t *host, enum st_screen_mode selected)
+st_wren_host_mode_has_square_pixels(st_wren_host_t *host, enum st_screen_mode selected,
+    const struct st_custom_screen_mode *custom_mode)
 {
 	uint32_t width, height, aspect_width, aspect_height;
 	if (selected == ST_SCREEN_MODE_CURRENT) {
@@ -304,7 +306,7 @@ st_wren_host_mode_has_square_pixels(st_wren_host_t *host, enum st_screen_mode se
 		struct st_screen_mode_descriptor        custom;
 		const struct st_screen_mode_descriptor *mode = st_screen_mode_get(selected);
 		if (selected == ST_SCREEN_MODE_CUSTOM) {
-			if (configured_custom_mode(&custom) != 0)
+			if (configured_custom_mode(&custom, custom_mode) != 0)
 				return false;
 			mode = &custom;
 		}
@@ -336,7 +338,7 @@ st_wren_host_set_screen_mode(struct st_wren_host *host, enum st_screen_mode sele
 	if (host == NULL)
 		return IO_ERROR_INVALID_ARGUMENT;
 	if (selected == ST_SCREEN_MODE_CUSTOM) {
-		status = configured_custom_mode(&custom);
+		status = configured_custom_mode(&custom, &host->session_custom_mode);
 		if (status != 0)
 			return status;
 		mode = &custom;
@@ -359,7 +361,8 @@ st_wren_host_set_screen_mode(struct st_wren_host *host, enum st_screen_mode sele
 }
 
 int
-st_wren_host_begin_session_mode(st_wren_host_t *host, enum st_screen_mode selected)
+st_wren_host_begin_session_mode(st_wren_host_t *host, enum st_screen_mode selected,
+    const struct st_custom_screen_mode *custom_mode)
 {
 	struct st_console_config *config;
 	int                       status;
@@ -386,6 +389,8 @@ st_wren_host_begin_session_mode(st_wren_host_t *host, enum st_screen_mode select
 	if (status != 0)
 		return status;
 	host->session_mode_active = true;
+	if (selected == ST_SCREEN_MODE_CUSTOM && custom_mode != NULL)
+		host->session_custom_mode = *custom_mode;
 	if (selected == ST_SCREEN_MODE_CURRENT)
 		return 0;
 	status = st_wren_host_set_screen_mode(host, selected);
@@ -447,6 +452,7 @@ st_wren_host_end_session_mode(st_wren_host_t *host)
 		host->current_mode        = host->menu_mode;
 		host->current_screen_mode = host->menu_mode_identity;
 		host->session_mode_active = false;
+		host->session_custom_mode = (struct st_custom_screen_mode) {0};
 	}
 	return status;
 }
@@ -2063,7 +2069,7 @@ st_wren_host_create(st_wren_host_t **result, const struct st_wren_host_config *c
 		const struct st_screen_mode_descriptor *mode = st_screen_mode_get(host->current_screen_mode);
 
 		if (mode != NULL && mode->mode == ST_SCREEN_MODE_CUSTOM) {
-			status = configured_custom_mode(&custom);
+			status = configured_custom_mode(&custom, NULL);
 			if (status == 0)
 				mode = &custom;
 		}

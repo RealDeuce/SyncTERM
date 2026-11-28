@@ -21,7 +21,7 @@ foreach(_st_component_path IN ITEMS base/string_compat base/name_value_list)
 	endif()
 endforeach()
 
-foreach(_st_component_path IN ITEMS config/app_paths io/file_lock)
+foreach(_st_component_path IN ITEMS config/app_paths config/profile io/file_lock)
 	get_filename_component(_dependency "${_st_component_path}" NAME)
 	if(NOT TARGET st_${_dependency})
 		add_subdirectory("${CMAKE_CURRENT_SOURCE_DIR}/../../${_st_component_path}"
@@ -47,7 +47,7 @@ endif()
 add_library(st_settings STATIC st_settings.c st_settings_store.c)
 target_include_directories(st_settings PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
 target_link_libraries(st_settings PUBLIC
-	syncterm_name_value_list st_app_paths syncterm_io_error PRIVATE
+	syncterm_name_value_list st_app_paths st_profile syncterm_io_error PRIVATE
 	st_file_lock syncterm_filesystem syncterm_ini syncterm_string_compat
 	syncterm_string_util st_unicode_compare st_emoji_catalog)
 set_target_properties(st_settings PROPERTIES
@@ -92,7 +92,7 @@ if(BUILD_TESTING)
 	target_compile_definitions(st_settings_faultable PRIVATE
 		ST_SETTINGS_STORE_TEST_COPY=1)
 	target_link_libraries(st_settings_faultable PUBLIC
-		syncterm_name_value_list st_app_paths syncterm_io_error PRIVATE
+		syncterm_name_value_list st_app_paths st_profile syncterm_io_error PRIVATE
 		st_file_lock syncterm_filesystem syncterm_ini
 		syncterm_string_compat syncterm_string_util st_unicode_compare st_emoji_catalog)
 	set_target_properties(st_settings_faultable PROPERTIES

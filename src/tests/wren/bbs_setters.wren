@@ -156,10 +156,48 @@ if (true) {
   settings.customFontHeight = 8
   settings.apply()
   if (Menu.rip3ScreenModeChoices.any {|row| row[0] == 22 }) Fiber.abort("Non-square Custom offered")
+  var custom = [80, 50, 14, 32, 35]
+  if (!Menu.rip3ScreenModeChoices(custom).any {|row| row[0] == 22 }) Fiber.abort("Square profile mode missing")
   var draft = {"graphics": 0, "encoding": 255, "screenMode": 6, "font": "Codepage 437 English"}
   BbsEditor.changeGraphics_(draft, 2)
   if (draft["screenMode"] != 4 || draft["encoding"] != 255) Fiber.abort("RIPv3 fallback")
+  draft["customScreenMode"] = custom
+  BbsEditor.changeScreen_(draft, 22)
+  if (draft["screenMode"] != 22) Fiber.abort("RIP3 profile mode")
   BbsEditor.changeScreen_(draft, 2)
   BbsEditor.changeGraphics_(draft, 2)
   if (draft["screenMode"] != 2 || draft["graphics"] != 2) Fiber.abort("RIPv3 LCD mode")
+}
+
+if (true) {
+  import "syncterm_menu" for Menu
+  var entry = Menu.entries[0]
+  if (entry.profile.customScreenMode != null) Fiber.abort("legacy custom mode")
+  var geometry = [92, 37, 14, 7, 4]
+  entry.profile.customScreenMode = geometry
+  geometry[1] = 41
+  entry.profile.customScreenMode[0] = 87
+  if (entry.save() != null || Menu.load(null) != null) Fiber.abort("save custom mode")
+  entry = Menu.entries[0]
+  var copy = entry.profile.copy()
+  for (invalid in [[92, 37], [256, 37, 14, 4, 3], [92, 37, 65, 4, 3], [92, 37, 14, 0, 4], [92, 37, 14, 7, 4.5], "Custom"]) {
+    var bad = Fiber.new { entry.profile.customScreenMode = invalid }
+    bad.try()
+    if (bad.error == null || entry.dirty) Fiber.abort("invalid custom mode")
+  }
+  if (copy.customScreenMode.toString != "[92, 37, 14, 7, 4]" ||
+      entry.profile.customScreenMode.toString != copy.customScreenMode.toString) Fiber.abort("copy custom mode")
+  var s = Menu.settings
+  s.customRows = 39
+  if (s.apply() != null) Fiber.abort("change inherited geometry")
+  if (entry.profile.customScreenMode[1] != 37) Fiber.abort("pinned mode followed program changes")
+  entry.profile.customScreenMode = null
+  if (entry.save() != null || Menu.load(null) != null ||
+      Menu.entries[0].profile.customScreenMode != null) Fiber.abort("reset custom mode")
+  import "menu_bbs_editor" for BbsEditor
+  if (BbsEditor.customGeometry_(Menu.entries[0].profile.customScreenMode)[1] != 39) Fiber.abort("reset should follow program changes")
+  Menu.defaults.customScreenMode = copy.customScreenMode
+  if (Menu.saveDefaults() != null || Menu.load(null) != null ||
+      Menu.quickConnect("telnet://example.invalid").customScreenMode.toString != copy.customScreenMode.toString ||
+      Menu.entries[0].profile.customScreenMode != null) Fiber.abort("custom mode defaults")
 }

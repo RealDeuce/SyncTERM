@@ -4,6 +4,7 @@ import "syncterm_menu" for Menu
 import "menu_settings_ui" for SettingsMenu
 import "menu_theme_editor" for ThemeEditor
 import "menu_bbs_editor" for BbsEditor
+import "menu_dos_forms" for DosForms
 import "menu_sort_profiles" for SortProfiles
 import "menu_ui" for MenuUi
 import "ui_app" for App
@@ -55,6 +56,7 @@ class SettingsMenuTest {
   static cancel_ { Fn.new {|pane| null } }
   static run() {
     testProgram_()
+    testCustomProfile_()
     testConnectedMenu_()
     testAddressFamily_()
     testDefaults_()
@@ -196,6 +198,48 @@ class SettingsMenuTest {
         s.customFontHeight == 8 && s.customAspectWidth == 16 &&
         s.customAspectHeight == 9 && s.tlsClientCert == "" &&
         s.tlsClientKey == "", "custom geometry and clearing TLS files")
+  }
+  static testCustomProfile_() {
+    var entry = Menu.create("Custom Geometry")
+    entry.profile.screenMode = 22
+    check_(entry.save() == null, "create custom entry")
+    for (dos in [false, true]) {
+      for (op in ["cancel", "save", "reopen", "reset"]) {
+        var actions = []
+        if (op == "cancel" || op == "save") {
+          actions.add(row_("Columns"))
+          actions.add(answer_("96"))
+        }
+        if (op == "save") {
+          actions.add(row_("Save Mode"))
+        } else if (op == "reset") {
+          actions.add(row_("Use Program Settings"))
+        } else {
+          actions.add(cancel_)
+        }
+        var app = SettingsTestApp.new(actions)
+        var d = BbsEditor.draft_(entry)
+        var before = BbsEditor.draft_(entry)
+        var action = null
+        if (dos) {
+          var fields = DosForms.entryFields_(app, entry.profile, d, false, 1)
+          action = fields.where {|f| f[0] == "Custom Screen Mode" }.toList[0][6]
+        } else {
+          var rows = BbsEditor.rows_(app, entry, d, false)
+          action = rows.where {|r| r[3][0] == "Custom Screen Mode" }.toList[0][1]
+        }
+        action.call()
+        check_(app.remaining == 0, "custom mode editor actions")
+        check_(BbsEditor.sameDraft_(before, d) == (op == "cancel" || op == "reopen"), "draft equality")
+        check_(BbsEditor.update_(app, entry, d, false) && entry.save() == null, "save custom entry")
+        check_(Menu.load(null) == null, "reload custom entry")
+        entry = Menu.entries.where {|e| e.name == "Custom Geometry" }.toList[0]
+        var expected = op == "save" || op == "reopen" ? "[96, 30, 8, 16, 9]" : "null"
+        check_(entry.profile.customScreenMode.toString == expected, "persist complete override or inherit")
+        check_(Menu.settings.customColumns == 100, "entry edits preserve Program Settings")
+      }
+    }
+    check_(entry.delete() == null, "remove custom entry")
   }
   static testDefaults_() {
     var b = Menu.defaults

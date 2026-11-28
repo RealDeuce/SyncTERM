@@ -1869,6 +1869,16 @@ main(int argc, char **argv)
 	profile.hide_status = true;
 	CHECK(st_connection_profile_geometry(&profile, NULL, &geometry) == 0);
 	CHECK(geometry.columns == 80 && geometry.rows == 25);
+	profile.screen_mode = ST_SCREEN_MODE_CUSTOM;
+	profile.custom_screen_mode = (struct st_custom_screen_mode) {91, 35, 14, 5, 4};
+	CHECK(st_connection_profile_geometry(&profile, NULL, &geometry) == 0);
+	CHECK(geometry.columns == 91 && geometry.rows == 35);
+	profile.hide_status = false;
+	CHECK(st_connection_profile_geometry(&profile, NULL, &geometry) == 0);
+	CHECK(geometry.columns == 91 && geometry.rows == 34);
+	profile.graphics_mode = ST_GRAPHICS_RIP_3;
+	CHECK(st_connection_profile_geometry(&profile, NULL, &geometry) == 0);
+	CHECK(geometry.columns == 91 && geometry.rows == 35);
 	st_profile_dispose(&profile);
 	if (argc == 2 && strcmp(argv[1], "--atomic-output") == 0)
 		return test_atomic_output();

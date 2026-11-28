@@ -1536,7 +1536,7 @@ fn_menu_prepare_offline_scrollback(WrenVM *vm)
 	if (success) {
 		int status = 0;
 		if (!host->session_mode_active) {
-			status = st_wren_host_begin_session_mode(host, ST_SCREEN_MODE_CURRENT);
+			status = st_wren_host_begin_session_mode(host, ST_SCREEN_MODE_CURRENT, NULL);
 			if (status == 0)
 				host->offline_history_mode_active = true;
 		}
@@ -1821,13 +1821,13 @@ fn_menu_screen_modes(WrenVM *vm)
 }
 
 static void
-menu_screen_mode_choices(WrenVM *vm, bool square_only)
+menu_screen_mode_choices(WrenVM *vm, bool square_only, const struct st_custom_screen_mode *custom_mode)
 {
 	wrenEnsureSlots(vm, 3);
 	wrenSetSlotNewList(vm, 0);
 	for (size_t i = 0; i < st_screen_mode_count(); ++i) {
 		const struct st_screen_mode_descriptor *mode = st_screen_mode_choice_at(i);
-		if (square_only && !st_wren_host_mode_has_square_pixels(st_wren_host_from_vm(vm), mode->mode))
+		if (square_only && !st_wren_host_mode_has_square_pixels(st_wren_host_from_vm(vm), mode->mode, custom_mode))
 			continue;
 		push_row(vm, 0, 1, 2, (double)mode->mode, mode->name);
 	}
@@ -1836,13 +1836,48 @@ menu_screen_mode_choices(WrenVM *vm, bool square_only)
 static void
 fn_menu_screen_mode_choices(WrenVM *vm)
 {
-	menu_screen_mode_choices(vm, false);
+	menu_screen_mode_choices(vm, false, NULL);
 }
 
 static void
 fn_menu_rip3_screen_mode_choices(WrenVM *vm)
 {
-	menu_screen_mode_choices(vm, true);
+	menu_screen_mode_choices(vm, true, NULL);
+}
+
+/* A Wren list represents one complete override. Parse into a temporary so
+ * an invalid element cannot partially change the caller's profile. */
+static bool
+custom_screen_mode_value(WrenVM *vm, int slot, struct st_custom_screen_mode *mode)
+{
+	if (wrenGetSlotType(vm, slot) == WREN_TYPE_NULL) {
+		*mode = (struct st_custom_screen_mode) {0};
+		return true;
+	}
+	if (wrenGetSlotType(vm, slot) != WREN_TYPE_LIST || wrenGetListCount(vm, slot) != 5) {
+		st_wren_abort(vm, "Custom screen mode expects null or a List of five integers");
+		return false;
+	}
+	int64_t values[5];
+	wrenEnsureSlots(vm, 3);
+	for (int i = 0; i < 5; ++i) {
+		wrenGetListElement(vm, slot, i, 2);
+		if (!slot_integer(vm, 2, 1, INT_MAX, &values[i]))
+			return false;
+	}
+	if (!st_profile_custom_screen_mode(mode, values)) {
+		st_wren_abort(vm, "Custom screen mode allows up to 255 columns, 255 rows and a 64-pixel font height");
+		return false;
+	}
+	return true;
+}
+
+static void
+fn_menu_rip3_screen_mode_choices_for(WrenVM *vm)
+{
+	struct st_custom_screen_mode custom;
+	if (custom_screen_mode_value(vm, 1, &custom))
+		menu_screen_mode_choices(vm, true, &custom);
 }
 
 static void
@@ -4469,7 +4504,7 @@ prepare_settings_change(WrenVM *vm, struct foreign_settings *settings, struct pr
 	    || !resolve_settings_list_path(&prepared->installed, host->config.paths))
 		goto failed;
 	prepared->reconfigure_custom =
-	    host->current_screen_mode == ST_SCREEN_MODE_CUSTOM
+	    host->current_screen_mode == ST_SCREEN_MODE_CUSTOM && host->session_custom_mode.columns == 0
 	    && (prepared->installed.custom_columns != st_settings.custom_columns
 	        || prepared->installed.custom_rows != st_settings.custom_rows
 	        || prepared->installed.custom_font_height != st_settings.custom_font_height
@@ -4959,6 +4994,35 @@ fn_bbs_conn_type_name(WrenVM *vm)
 	type = bbs->record->profile.connection_type;
 	wrenSetSlotString(vm, 0,
 	    type >= 0 && (size_t)type < sizeof(names) / sizeof(names[0]) ? names[type] : names[0]);
+}
+
+static void
+fn_bbs_custom_mode(WrenVM *vm)
+{
+	struct foreign_bbs *bbs = bbs_value(vm, 0);
+	if (bbs == NULL)
+		return;
+	const struct st_custom_screen_mode mode = bbs->record->profile.custom_screen_mode;
+	if (mode.columns == 0) {
+		wrenSetSlotNull(vm, 0);
+		return;
+	}
+	const int values[] = {mode.columns, mode.rows, mode.font_height, mode.aspect_width, mode.aspect_height};
+	wrenEnsureSlots(vm, 2);
+	wrenSetSlotNewList(vm, 0);
+	for (size_t i = 0; i < sizeof(values) / sizeof(values[0]); ++i) {
+		wrenSetSlotDouble(vm, 1, values[i]);
+		wrenInsertInList(vm, 0, -1, 1);
+	}
+}
+
+static void
+fn_bbs_custom_mode_set(WrenVM *vm)
+{
+	struct foreign_bbs *bbs = bbs_value(vm, 0);
+	struct st_profile *profile = bbs_mutable_profile(vm, bbs);
+	if (profile != NULL && custom_screen_mode_value(vm, 1, &profile->custom_screen_mode))
+		bbs_changed(bbs);
 }
 
 static void
@@ -5542,6 +5606,7 @@ static const struct binding bindings[] = {
     {"Menu",               true,  "logLevels",                  fn_menu_log_levels                    },
     {"Menu",               true,  "screenModes",                fn_menu_screen_modes                  },
     {"Menu",               true,  "screenModeChoices",          fn_menu_screen_mode_choices           },
+    {"Menu",               true,  "rip3ScreenModeChoices(_)",   fn_menu_rip3_screen_mode_choices_for  },
     {"Menu",               true,  "rip3ScreenModeChoices",      fn_menu_rip3_screen_mode_choices      },
     {"Menu",               true,  "canvasModes",                fn_menu_canvas_modes                  },
     {"Menu",               true,  "outputModes",                fn_menu_output_modes                  },
@@ -5710,6 +5775,7 @@ static const struct binding bindings[] = {
     {"Profile",            false, "wrenScripts",                fn_bbs_wren_scripts                   },
     {"Profile",            false, "wrenScripts=(_)",            fn_bbs_wren_scripts_set               },
     {"DirectoryEntry",     false, "toString",                   fn_bbs_to_string                      },
+    BIND_GETSET("Profile", "customScreenMode", bbs_custom_mode),
     BIND_GETSET("Profile", "addr", bbs_addr),
     BIND_GETSET("Profile", "port", bbs_port),
     BIND_GETSET("Profile", "connType", bbs_conn_type),

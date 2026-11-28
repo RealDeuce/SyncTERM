@@ -13,6 +13,7 @@
 #include <stdint.h>
 
 #include "name_value_list.h"
+#include "st_profile.h"
 
 #define ST_SETTINGS_VALUE_MAX       1023
 #define ST_SETTINGS_KDF_MAX         31
@@ -112,6 +113,7 @@ struct st_settings {
 };
 
 extern struct st_settings st_settings;
+struct st_custom_screen_mode st_settings_custom_screen_mode(const struct st_custom_screen_mode *override);
 
 struct st_app_paths;
 

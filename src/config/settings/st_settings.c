@@ -15,6 +15,20 @@
 
 struct st_settings st_settings;
 
+struct st_custom_screen_mode
+st_settings_custom_screen_mode(const struct st_custom_screen_mode *override)
+{
+	if (override != NULL && override->columns != 0)
+		return *override;
+	return (struct st_custom_screen_mode) {
+	    .columns = st_settings.custom_columns,
+	    .rows = st_settings.custom_rows,
+	    .font_height = st_settings.custom_font_height,
+	    .aspect_width = st_settings.custom_aspect_width,
+	    .aspect_height = st_settings.custom_aspect_height,
+	};
+}
+
 ARRAY_LIST_DEFINE(st_settings_font_list, struct st_settings_font)
 
 static const struct name_value default_sort_profiles[] = {

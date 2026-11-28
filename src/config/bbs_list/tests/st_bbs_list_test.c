@@ -232,6 +232,49 @@ check_graphics_codec(void)
 }
 
 static int
+check_custom_modes(const struct st_app_paths *base)
+{
+	const char *path = ST_BBS_TEST_DIRECTORY "/custom-modes.lst";
+	struct st_app_paths paths = *base;
+	paths.personal_list = (char *)path;
+	st_bbs_list_t *first = NULL, *second = NULL;
+	struct st_profile local, stale;
+	st_profile_init(&local);
+	st_profile_init(&stale);
+	CHECK(write_text(path, "CustomScreenMode=92,32,14,7,4\n[Legacy]\nScreenMode=Custom\n"
+		    "[Invalid]\nCustomScreenMode=80,25,8,broken,4\n"
+		    "[Empty Field]\nCustomScreenMode=80,,25,8,4,3\n"
+		    "[Out of range]\nCustomScreenMode=80,25,8,4,2147483648\n") == 0);
+	CHECK(st_bbs_list_open(&first, &paths, NULL, 0) == 0);
+	CHECK(st_bbs_list_open(&second, &paths, NULL, 0) == 0);
+	CHECK(st_bbs_list_defaults(first)->custom_screen_mode.columns == 92);
+	CHECK(st_bbs_list_find(first, "Invalid")->profile->custom_screen_mode.columns == 0);
+	CHECK(st_bbs_list_find(first, "Empty Field")->profile->custom_screen_mode.columns == 0);
+	CHECK(st_bbs_list_find(first, "Out of range")->profile->custom_screen_mode.columns == 0);
+	CHECK(copy_named(&local, first, "Legacy") == 0 && local.custom_screen_mode.columns == 0);
+	CHECK(copy_named(&stale, second, "Legacy") == 0);
+	local.custom_screen_mode = (struct st_custom_screen_mode) {80, 25, 16, 4, 3};
+	CHECK(st_bbs_list_update(first, "Legacy", &local, NULL) == 0);
+	strcpy(stale.comment, "concurrent edit");
+	CHECK(st_bbs_list_update(second, "Legacy", &stale, NULL) == 0);
+	CHECK(copy_named(&stale, second, "Legacy") == 0 && stale.custom_screen_mode.font_height == 16);
+	local.custom_screen_mode.rows = 35;
+	stale.custom_screen_mode.columns = 90;
+	CHECK(st_bbs_list_update(first, "Legacy", &local, NULL) == 0);
+	CHECK(st_bbs_list_update(second, "Legacy", &stale, NULL) == IO_ERROR_CONFLICT);
+	local.custom_screen_mode = (struct st_custom_screen_mode) {0};
+	CHECK(st_bbs_list_update(first, "Legacy", &local, NULL) == 0);
+	CHECK(st_bbs_list_reload(second) == 0);
+	CHECK(st_bbs_list_find(second, "Legacy")->profile->custom_screen_mode.columns == 0);
+	CHECK(!ini_section_has_key(ini_document_find_section(second->personal_document, "Legacy"), "CustomScreenMode"));
+	st_bbs_list_close(first);
+	st_bbs_list_close(second);
+	st_profile_dispose(&local);
+	st_profile_dispose(&stale);
+	return 0;
+}
+
+static int
 check_graphics_transactions(const struct st_app_paths *base)
 {
 	const char         *path  = ST_BBS_TEST_DIRECTORY "/graphics.lst";
@@ -878,6 +921,7 @@ main(void)
 	CHECK(check_loaded_names(&paths) == 0);
 	CHECK(check_encoding_persistence(&paths) == 0);
 	CHECK(check_graphics_transactions(&paths) == 0);
+	CHECK(check_custom_modes(&paths) == 0);
 	CHECK(check_connection_stats(&paths) == 0);
 	CHECK(check_scripts_are_per_entry(&paths) == 0);
 

@@ -447,7 +447,8 @@ class BbsEditor {
       "password": p.password,
       "syspass": p.syspass,
       "addressFamily": p.addressFamily,
-      "screenMode": p.graphics == 2 ? rip3Mode_(p.screenMode) : p.screenMode,
+      "screenMode": p.graphics == 2 ? rip3Mode_(p.screenMode, p.customScreenMode) : p.screenMode,
+      "customScreenMode": p.customScreenMode,
       "encoding": p.encoding,
       "termName": p.termName,
       "font": p.font,
@@ -700,6 +701,9 @@ class BbsEditor {
           "Exact TLS version used for PSK authentication")
     }
     text = text + helpItem_("Screen Mode", "The display mode to use")
+    if (d["screenMode"] == ScreenMode.custom || d["graphics"] == 2) {
+      text = text + helpItem_("Custom Screen Mode", "Edit this profile's geometry or use Program Settings")
+    }
     if (ssh_(d["connType"]) || telnet_(d["connType"]) ||
         d["connType"] == 1 || d["connType"] == 2 ||
         d["connType"] == 10) {
@@ -1111,12 +1115,57 @@ class BbsEditor {
     }
   }
 
-  static rip3Mode_(mode) {
-    return Menu.rip3ScreenModeChoices.any {|row| row[0] == mode } ? mode : 4
+  static customGeometry_(saved) {
+    if (saved != null) return saved.toList
+    var s = Menu.settings
+    return [s.customColumns, s.customRows, s.customFontHeight, s.customAspectWidth, s.customAspectHeight]
+  }
+
+  static customModeRow_(app, d) {
+    var saved = d["customScreenMode"]
+    var g = customGeometry_(saved)
+    var source = saved == null ? "Program Settings" : "Profile"
+    var summary = "%(g[0])x%(g[1]), 8x%(g[2]), %(g[3]):%(g[4]) (%(source))"
+    return row_("Custom Screen Mode", summary, Fn.new { editCustomMode_(app, d) })
+  }
+
+  static editCustomMode_(app, d) {
+    var g = customGeometry_(d["customScreenMode"])
+    var labels = ["Columns", "Rows", "Font Height", "Aspect Ratio Width", "Aspect Ratio Height"]
+    var source = d["customScreenMode"] == null ? "Program Settings" : "this profile"
+    var help = "The current mode comes from %(source). Save Mode stores all five values in the profile. " +
+        "Use Program Settings restores inheritance. Escape discards this edit."
+    var selected = 0
+    while (true) {
+      var rows = (0...5).map {|i| [i, line_(labels[i], g[i])] }.toList
+      rows.add([5, "Save Mode"])
+      rows.add([6, "Use Program Settings"])
+      selected = MenuUi.choice(app, "Custom Screen Mode", rows, selected, help)
+      if (selected == null) return
+      if (selected >= 5) {
+        if (selected == 5 && (g[0] > 255 || g[1] > 255 || g[2] > 64)) {
+          Alert.show(app, "Custom Screen Mode",
+              "A saved BBS mode supports up to 255 columns, 255 rows and a 64-pixel font height. Adjust the inherited values before saving.")
+          continue
+        }
+        d["customScreenMode"] = selected == 5 ? g : null
+        if (d["graphics"] == 2) d["screenMode"] = rip3Mode_(d["screenMode"], d["customScreenMode"])
+        return
+      }
+      var minimum = [40, 14, 8, 1, 1]
+      var maximum = [255, 255, 64, 2147483647, 2147483647]
+      var value = MenuUi.integer(app, labels[selected], labels[selected], g[selected],
+          minimum[selected], maximum[selected], help)
+      if (value != null) g[selected] = value
+    }
+  }
+
+  static rip3Mode_(mode, custom) {
+    return Menu.rip3ScreenModeChoices(custom).any {|row| row[0] == mode } ? mode : 4
   }
 
   static changeScreen_(d, mode) {
-    if (d["graphics"] == 2) mode = rip3Mode_(mode)
+    if (d["graphics"] == 2) mode = rip3Mode_(mode, d["customScreenMode"])
     if (skyPix_(d["graphics"])) {
       d["screenMode"] = mode
       return
@@ -1210,7 +1259,7 @@ class BbsEditor {
         d["encoding"] = 0
         selectFont_(d, 0)
       }
-      d["screenMode"] = rip3Mode_(d["screenMode"])
+      d["screenMode"] = rip3Mode_(d["screenMode"], d["customScreenMode"])
     }
   }
 
@@ -1470,7 +1519,7 @@ class BbsEditor {
     }
 
     var screenChoices = skyPix_(d["graphics"]) ? Menu.canvasModes : Menu.screenModeChoices
-    if (d["graphics"] == 2) screenChoices = Menu.rip3ScreenModeChoices
+    if (d["graphics"] == 2) screenChoices = Menu.rip3ScreenModeChoices(d["customScreenMode"])
     if (d["graphics"] == 6) screenChoices = [32, 23, 4].map {|m| [m, Menu.screenModes[m]] }.toList
     if (d["graphics"] == 5) screenChoices = (27..29).map {|m| [m, Menu.screenModes[m]] }.toList
     var screenName = MenuUi.rowName(screenChoices, d["screenMode"])
@@ -1480,6 +1529,7 @@ class BbsEditor {
           d["screenMode"], skyPix_(d["graphics"]) ? "# SkyPix Canvas\n\nChoose the screen mode, including its resolution, aspect ratio and system cell grid. The Amiga font supplies text metrics independently. Status uses the last row inside the mode." : screenModeHelp_())
       if (value != null) changeScreen_(d, value)
     }))
+    if (d["screenMode"] == ScreenMode.custom || d["graphics"] == 2) rows.add(customModeRow_(app, d))
     rows.add(row_("Encoding", MenuUi.rowName(Menu.encodings, d["encoding"]), Menu.encodings,
         Fn.new {
       var value = MenuUi.choice(app, "Encoding", Menu.encodings,
@@ -1569,7 +1619,7 @@ class BbsEditor {
 
   static sameDraft_(left, right) {
     for (key in left.keys) {
-      if (key == "palette" || key == "wrenScripts") {
+      if (left[key] is List && right[key] is List) {
         if (left[key].count != right[key].count) return false
         for (i in 0...left[key].count) {
           if (left[key][i] != right[key][i]) return false
@@ -1633,6 +1683,7 @@ class BbsEditor {
     p.syspass = d["syspass"]
     p.addressFamily = d["addressFamily"]
     p.screenMode = d["screenMode"]
+    p.customScreenMode = d["customScreenMode"]
     p.termName = d["termName"]
     p.font = d["font"]
     p.amigaFont = d["amigaFont"]

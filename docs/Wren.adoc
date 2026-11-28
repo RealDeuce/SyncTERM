@@ -4763,7 +4763,7 @@ updating another entry's statistics.
   `tlsPsk`, `tlsPskVersion`, `tlsVersionFloor`, `ghostProgram`
 
 | Presentation
-| `music`, `graphics`, `termName`, `screenMode`, `font`, `amigaFont`, `amigaFontSize`, `encoding`,
+| `music`, `graphics`, `termName`, `screenMode`, `customScreenMode`, `font`, `amigaFont`, `amigaFontSize`, `encoding`,
   `palette`, `noStatus`, `hidePopups`, `yellowIsYellow`, `forceLcf`, `lfExpand`
 
 | Files and logging
@@ -4786,6 +4786,15 @@ hexadecimal or Base64 decoding. `sshFingerprint` is an exact byte String of
 length 0, 20 or 32; use `.bytes.count` for its length. `palette` and
 `wrenScripts` return fresh Lists; their lengths replace the old redundant
 size getters. Invalid assignments leave existing values intact.
+
+`profile.customScreenMode` returns `null` when Custom follows Program Settings,
+or a fresh List in the order `[columns, rows, fontHeight, aspectWidth, aspectHeight]`.
+Assign a complete List to store an override, or `null` to clear it. Columns and
+rows accept integers from 1 through 255, font height from 1 through 64, and
+each aspect component from 1 through `INT_MAX`. The matching optional BBS-list
+key uses comma-separated integers, for example `CustomScreenMode=96,32,8,3,1`.
+An incomplete or malformed tuple inherits the program mode. A saved profile
+retains its override when another screen mode is selected.
 
 Configured `profile.encoding` uses the profile encoding catalog and remains
 unchanged when terminal decoding changes. `CTerm.encoding` reports the live
@@ -5425,9 +5434,10 @@ duplicate platform-dependent enum tables:
   for the SkyPix editor; text columns/rows derive from the selected Amiga
   strike. Use each row's value rather than its position as the mode ID.
 
-| `rip3ScreenModeChoices`
+| `rip3ScreenModeChoices`, `rip3ScreenModeChoices(customScreenMode)`
 | Screen-mode picker rows with square pixels. Current uses the live console
-  geometry and Custom uses the configured cell grid, font height and aspect.
+  geometry. Pass a profile or draft's five-value Custom geometry to filter
+Custom for that entry. The getter and a `null` argument use Program Settings.
 
 | `screenModeChoices`
 | Ordered `[ScreenMode, displayName]` rows for screen-mode pickers. CGA 80x25

@@ -122,7 +122,8 @@ struct st_connection_error {
  * For RLogin and shell, current_screen is the complete current screen when
  * the profile selects CURRENT; the initial terminal height excludes the
  * status row for profiles that reserve one. Other modes obtain their complete
- * screen dimensions from the profile and global custom-mode settings.
+ * screen dimensions from the profile. Custom inherits Program Settings when
+ * the profile has no geometry override.
  * On POSIX, a nonempty shell profile address is interpreted by /bin/sh -c;
  * an empty address directly executes the nonempty SHELL path, or /bin/sh when
  * SHELL is absent or empty.
