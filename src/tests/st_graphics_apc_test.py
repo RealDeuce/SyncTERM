@@ -58,10 +58,11 @@ Hook.onKey(Key.f8) {|ev|
   return true
 }
 ''' % (24 if reserved else 25)
+    graphics = {0: '', 5: 'Graphics=IGS (2.21)\n', 7: 'Graphics=DDO F/X 2.0\n'}[initial]
     with listener() as server:
         entry = ('[Graphics negotiation]\nConnectionType=Raw\nAddress=127.0.0.1\n'
                  f'Port={server.getsockname()[1]}\nScreenMode={mode}\nEncoding={encoding}\n'
-                 f'NoStatus={"false" if reserved else "true"}\n' + ('Graphics=IGS (2.21)\n' if initial == 5 else ''))
+                 f'NoStatus={"false" if reserved else "true"}\n' + graphics)
         with fixture(exe, entries=entry, reports=reports, script=script, settings='ScrollBackLines=64\n') as (client, _):
             client.wait_text('Graphics negotiation')
             client.key('enter')
@@ -88,7 +89,16 @@ Hook.onKey(Key.f8) {|ev|
                     assert active == engine, line
                     return height
 
-                if initial:
+                if vt52:
+                    for engine in (1, 2, 3, 4, 6, 7):
+                        check(peer, switch(engine, 1) + switch(engine, 0), result(initial, 0) * 2)
+                    check(peer, apc('VER') + query, report(initial, engines))
+                if initial == 7:
+                    # A configured DDO engine still owns its Lite commands and ANSI text window.
+                    check(peer, switch(5, 1) + b'\x1d{dLITERM}', result(7, 0) + b'LITERM Ver. 2.00\xff')
+                    check(peer, b'\x1d{LIGMODE}\x1d{LIGMODE}' + apc('G;7;0', ANSI_APC) + query,
+                          apc('Graphics;Result;0;1', ANSI_APC) + report(0, engines))
+                elif initial:
                     check(peer, switch(initial, 0), result(0))
                 # Malformed controls and echoed reports produce no reply.
                 check(peer, apc('G;2;10') + apc('G;2;') + report(0, engines) + query,
@@ -99,7 +109,6 @@ Hook.onKey(Key.f8) {|ev|
                 base_font = cell_at(client.wait_text('BASE'), 0, 0).font
                 for engine in engines:
                     prefix = home + b'RETIRED' if engine != 7 else b''
-                    other = next(i for i in engines if i != engine)
                     check(peer, prefix + switch(engine, 1) + query, result(engine) + report(engine, engines))
                     height = inspect(engine)
                     if engine != 7:
@@ -111,18 +120,15 @@ Hook.onKey(Key.f8) {|ev|
                     elif engine == 5:
                         check(peer, b'G#R 0,2:' + query, report(5, engines))
                         assert client.wait_for(lambda f: f.metadata['columns'] == 40).application['cterm.graphics_mode'] == 5
-                    check(peer, switch(engine, 1) + switch(other, 1) + switch(other, 0),
-                          result(engine) + result(engine, 0) + result(engine))
+                    check(peer, switch(engine, 1), result(engine))
+                    if not vt52:
+                        other = next(i for i in engines if i != engine)
+                        check(peer, switch(other, 1) + switch(other, 0), result(engine, 0) + result(engine))
                     if engine == 7 and mode == 'EGA80x25':
                         # Disable from a full-graphics text page, which owns its own parser.
                         check(peer, b'\x1d{LIGMODE}\x1d{LIGMODE}' + query,
                               report(7, [1, 2, 3, 4, 6, 7]))
-                    if engine == 7 and vt52:
-                        # The full-graphics text window is ANSI even on an Atari connection.
-                        check(peer, b'\x1d{LIGMODE}\x1d{LIGMODE}' + apc('G;7;0', ANSI_APC) + query,
-                              apc('Graphics;Result;0;1', ANSI_APC) + report(0, engines))
-                    else:
-                        check(peer, switch(engine, 0) + query, result(0) + report(0, engines))
+                    check(peer, switch(engine, 0) + query, result(0) + report(0, engines))
                     peer.sendall(home + b'BACK')
                     restored = client.wait_text('BACK')
                     assert cell_at(restored, 0, 0).font == base_font
@@ -144,5 +150,6 @@ if __name__ == '__main__':
     args = parser.parse_args()
     run(args.exe, args.reports, 'EGA80x25', 'CP437', [1, 2, 3, 4, 6, 7])
     run(args.exe, args.reports, '80x25', 'UTF-8', [1, 2, 3, 4, 7])
-    run(args.exe, args.reports, 'AtariST80x25', 'CP437', [5, 7])
-    run(args.exe, args.reports, 'AtariST80x25', 'UTF-8', [5, 7], 5)
+    run(args.exe, args.reports, 'AtariST80x25', 'CP437', [5])
+    run(args.exe, args.reports, 'AtariST80x25', 'UTF-8', [5], 5)
+    run(args.exe, args.reports, 'AtariST80x25', 'CP437', [5], 7)

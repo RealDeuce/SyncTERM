@@ -1691,8 +1691,10 @@ raw connection. CP437 and UTF-8 peers check the ANSI `ESC _` and VT52 `ESC ;`
 introducers in both directions, text after the other introducer, split framing,
 same-read switches, idempotence, conflicting requests, scrollback and the live
 Wren engine ID. The suite changes the ANSI grid to 53 columns and the Atari ST
-raster from 640×200 to 320×200. It also checks a DDO Lite version reply and
-the transition from an ANSI DDO text window back to the Atari ST parser.
+raster from 640×200 to 320×200. VT52 lists IGS and rejects enable and disable
+requests for the six other engines, including a profile-selected DDO engine.
+The test also checks a DDO Lite version reply and the transition from an ANSI
+DDO text window back to the Atari ST parser.
 
 The `queries` group checks all five XTWINOPS size reports in CP437 and UTF-8,
 including a reserved status row, scrolling margins, interleaved CT24BC colours

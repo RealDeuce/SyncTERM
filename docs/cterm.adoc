@@ -3253,7 +3253,7 @@ the screen, the off-screen portion is clipped.
 In a connected ANSI-BBS or Atari ST VT52 text stream, this query returns
 `APC SyncTERM:Graphics;active;id;... ST`. The first number identifies the
 active engine (0 for plain text). Each following number identifies an engine
-compatible with the current display, in ascending order. A BBS can query
+selectable through this text emulation on the current display, in ascending order. A BBS can query
 again after changing the text area with XTWINOPS or changing the native
 graphics resolution. Pixel aspect ratio does not affect the result.
 
@@ -3278,7 +3278,10 @@ ANSI framing, including its reply when disabling DDO F/X.
 
 Send an engine ID from the table and a single digit, 1 to enable or 0 to
 disable. The reply is `APC SyncTERM:Graphics;Result;active;ok ST`, with
-the resulting active engine and 1 for success or 0 for rejection. Requesting
+the resulting active engine and 1 for success or 0 for rejection. In VT52 text,
+only ID 5 (IGS) can be switched. Requests for other engine IDs in the table
+return a rejection for either operation, even if the BBS entry selected that
+engine. For permitted IDs, requesting
 the state an engine already has succeeds. Disable the active engine before
 enabling another. An incompatible engine, a transfer holding the connection,
 or a failed initialization can prevent a change. Malformed requests are ignored.

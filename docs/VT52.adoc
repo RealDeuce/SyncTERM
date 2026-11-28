@@ -117,8 +117,11 @@ background selection even while reverse video is enabled.
 Atari ST VT52 text, including native IGS text. Both the BBS and SyncTERM use
 this introducer and end the command with `ESC \`. For example, a BBS sends
 `ESC ; SyncTERM:Q;Graphics ESC \` to query the active and compatible graphics
-engines. Spaces in this notation separate fields on the page only.
-See link:cterm.adoc[the CTerm manual] for the engine IDs and enable/disable command.
+engines. The first ID in the reply is the active engine. On a compatible
+display, ID 5 (IGS) follows as the only engine selectable through VT52.
+Send `ESC ; SyncTERM:G;5;1 ESC \` to enable IGS or
+`ESC ; SyncTERM:G;5;0 ESC \` to disable it. Spaces in these examples are
+for readability. See link:cterm.adoc[the CTerm manual] for the reply format.
 
 The semicolon is in the ECMA-35 two-byte private-use range (final bytes
 `0x30` through `0x3F`). The DEC VT52 and Atari TOS/TosWin2 command tables

@@ -886,6 +886,12 @@ graphics_apc_final(st_term_session_t *session)
 	return st_term_session_cterm(session)->emulation == CTERM_EMULATION_ATARIST_VT52 ? CTERM_VT52_APC_FINAL : '_';
 }
 
+static bool
+graphics_apc_allows(char final, enum st_graphics_mode engine)
+{
+	return final != CTERM_VT52_APC_FINAL || engine == ST_GRAPHICS_IGS_221;
+}
+
 static void
 graphics_apc(void *context, const char *text, size_t size)
 {
@@ -894,11 +900,12 @@ graphics_apc(void *context, const char *text, size_t size)
 		return;
 	if (size == sizeof("SyncTERM:Q;Graphics") - 1 && !memcmp(text, "SyncTERM:Q;Graphics", size)) {
 		unsigned modes = compatible_engines(session);
+		char     final = graphics_apc_final(session);
 		char     reply[64];
 		size_t   used = (size_t)snprintf(reply, sizeof(reply), "\x1b%cSyncTERM:Graphics;%d",
-		      graphics_apc_final(session), session->config.graphics_mode);
+		      final, session->config.graphics_mode);
 		for (unsigned i = 1; i <= ST_GRAPHICS_DDOFX_20; ++i)
-			if (modes & (1u << i)) {
+			if ((modes & (1u << i)) && graphics_apc_allows(final, i)) {
 				reply[used++] = ';';
 				reply[used++] = (char)('0' + i);
 			}
@@ -978,7 +985,9 @@ apply_graphics_request(st_term_session_t *session)
 	char                  final  = graphics_apc_final(session);
 	bool                  ok     = true;
 	session->requested_engine    = ST_GRAPHICS_NONE;
-	if (session->enable_engine && active != engine)
+	if (!graphics_apc_allows(final, engine))
+		ok = false;
+	else if (session->enable_engine && active != engine)
 		ok = active == ST_GRAPHICS_NONE && !st_term_session_transfer_active(session)
 		     && (compatible_engines(session) & (1u << engine)) && change_engine(session, engine) == 0;
 	else if (!session->enable_engine && active == engine)
