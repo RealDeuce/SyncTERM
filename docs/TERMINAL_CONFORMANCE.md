@@ -1686,13 +1686,14 @@ optional capability replies have bounded format expectations; supported fixed
 replies are exact. Pixel assertions cover downloaded fonts, conceal, copy/paste,
 blink planes and palette changes without assuming physical palette-bank numbers.
 
-The `queries` group checks all four XTWINOPS size reports in CP437 and UTF-8,
+The `queries` group checks all five XTWINOPS size reports in CP437 and UTF-8,
 including a reserved status row, scrolling margins, interleaved CT24BC colours
 and ignored malformed queries. An XTWINOPS 8 resize to 29×53 (rows×columns)
 checks live text, both sixel planes, cursor position, and the relocated
 host-writable status row. Single-axis resizes and malformed requests are
 followed by a size query. The native `cterm` test splits requests and queries
-at every byte and checks transport size notifications and raster padding.
+at every byte and checks transport size notifications and the full 640×350
+raster in 80×43 EGA mode.
 
 The `queries` group checks synchronized output (DEC private mode 2026) in
 CP437 and UTF-8. It verifies the frame boundary within a single write,

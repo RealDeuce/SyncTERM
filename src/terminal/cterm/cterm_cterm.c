@@ -528,6 +528,7 @@ report_window_size(struct cterminal *cterm)
 	uint32_t width, height;
 	int status;
 	switch (op) {
+		case 14:
 		case 15:
 			status = st_console_pixel_size(cterm->screen.console, &width, &height);
 			break;
@@ -535,10 +536,8 @@ report_window_size(struct cterminal *cterm)
 			status = st_console_cell_pixel_size(cterm->screen.console, &width, &height);
 			break;
 		case 18:
-			status = st_cterm_size(cterm, &width, &height);
-			break;
 		case 19:
-			status = st_console_size(cterm->screen.console, &width, &height);
+			status = st_cterm_size(cterm, &width, &height);
 			break;
 		default:
 			return;

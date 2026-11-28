@@ -855,15 +855,15 @@ def attributes(t):
 
 
 def queries(t):
-    sizes = b"\x1b[15t\x1b[16t\x1b[18t\x1b[19t"
-    screen = b"\x1b[5;400;640t\x1b[6;16;8t"
+    sizes = b"\x1b[14t\x1b[15t\x1b[16t\x1b[18t\x1b[19t"
+    screen = b"\x1b[4;400;640t\x1b[5;400;640t\x1b[6;16;8t"
     t.check("XTWINOPS", sizes, expected=screen + b"\x1b[8;25;80t\x1b[9;25;80t")
     # Reserve the host status line, then set smaller scrolling margins.
     t.exchange(b"\x1b[2$~\x1b[4;9r\x1b[?6h" + sizes,
-               screen + b"\x1b[8;24;80t\x1b[9;25;80t")
+               screen + b"\x1b[8;24;80t\x1b[9;24;80t")
     # Interleave colours, valid queries, malformed requests and echoed replies.
     frame = t.check("XTWINOPS", b"\x1b[1;18;52;86t\x1b[016t\x1b[0;171;205;239t"
-                    b"\x1b[15;2t\x1b[18;t\x1b[16:2t\x1b[18446744073709551631t"
+                    b"\x1b[14:2t\x1b[15;2t\x1b[18;t\x1b[16:2t\x1b[18446744073709551631t"
                     b"\x1b[19;0;0;0t\x1b[8;25;80tX",
                     (2, 1), ((1, 1, "X"),), expected=b"\x1b[6;16;8t")
     cell = cell_at(frame, 0, 0)
@@ -872,7 +872,7 @@ def queries(t):
     frame = t.exchange(b"\x1b[2$~\x1b[1$}STATUS\x1b[0$}\x1b[3;4H"
                        b"\x1bP0;1q#3;2;100;0;0#3!8~" + ST + cup(6, 5) + b"Here"
                        + b"\x1b[8;29;53t" + sizes + b"\x1b[6n",
-                       b"\x1b[5;480;424t\x1b[6;16;8t\x1b[8;29;53t\x1b[9;30;53t\x1b[5;10R")
+                       b"\x1b[4;480;424t\x1b[5;480;424t\x1b[6;16;8t\x1b[8;29;53t\x1b[9;29;53t\x1b[5;10R")
     assert frame.lines[29].startswith("STATUS") and not frame.lines[24].strip()
     assert frame.lines[4][5:9] == "Here"
     for alternate in (False, True):

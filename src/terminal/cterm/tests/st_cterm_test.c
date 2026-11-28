@@ -936,8 +936,8 @@ test_window_size_reports(void)
 	    .size_changed = capture_resize, .size_context = &report,
 	};
 	CHECK(rip_test_create(&terminal, &config) == 0);
-	static const char sizes[] = "\x1b[15t\x1b[16t\x1b[18t\x1b[19t";
-	static const char expected[] = "\x1b[5;350;640t\x1b[6;8;8t\x1b[8;42;80t\x1b[9;43;80t";
+	static const char sizes[] = "\x1b[14t\x1b[15t\x1b[16t\x1b[18t\x1b[19t";
+	static const char expected[] = "\x1b[4;350;640t\x1b[5;350;640t\x1b[6;8;8t\x1b[8;42;80t\x1b[9;42;80t";
 	for (size_t split = 0; split < sizeof(sizes); ++split) {
 		feed(terminal, sizes, split);
 		feed(terminal, sizes + split, sizeof(sizes) - 1 - split);
@@ -946,7 +946,7 @@ test_window_size_reports(void)
 	}
 	static const char resize[] = "\x1b[8;30;53t";
 	static const char restore[] = "\x1b[8;42;80t";
-	static const char resized[] = "\x1b[5;254;424t\x1b[6;8;8t\x1b[8;30;53t\x1b[9;31;53t";
+	static const char resized[] = "\x1b[4;254;424t\x1b[5;254;424t\x1b[6;8;8t\x1b[8;30;53t\x1b[9;30;53t";
 	for (size_t split = 0; split < sizeof(resize); ++split) {
 		report.count = 0;
 		feed(terminal, resize, split);

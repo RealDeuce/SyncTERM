@@ -2338,22 +2338,25 @@ Use `CSI 18 t` to read back the active text size.
 SOURCE: <<XTerm>>
 
 === `CSI Ps t` Report window geometry (`XTWINOPS`)
-The single-parameter form reports dimensions of the emulated terminal.
+The single-parameter form reports dimensions of SyncTERM's virtual screen.
 Each reply gives height before width.
 
 [cols="1,3,3"]
 |===
 | Ps | Measurement | Reply
 
-| 15 | Full screen raster in pixels | `CSI 5 ; height ; width t`
+| 14 | Full virtual screen raster in pixels | `CSI 4 ; height ; width t`
+| 15 | Full virtual screen raster in pixels | `CSI 5 ; height ; width t`
 | 16 | One character cell in pixels | `CSI 6 ; height ; width t`
 | 18 | Active text area in character cells | `CSI 8 ; rows ; columns t`
-| 19 | Full screen grid in character cells | `CSI 9 ; rows ; columns t`
+| 19 | Active text area in character cells | `CSI 9 ; rows ; columns t`
 |===
 
-The full raster includes any pixels beyond the cell grid. Reserving a status
-row reduces the main text area's height. Scrolling margins leave these sizes
-unchanged. Pixel queries receive a reply when their dimensions are available.
+The full raster includes any pixels beyond the cell grid. For example, an
+80×43 EGA screen reports 640×350 pixels for both 14 and 15. Reserving a status
+row reduces the text height reported by both 18 and 19. Scrolling margins
+leave these sizes unchanged. Pixel queries receive a reply when their
+dimensions are available.
 
 SOURCE: <<XTerm>>
 
