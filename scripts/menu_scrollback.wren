@@ -3,6 +3,8 @@ import "syncterm" for Cleanup_, Cell, Clipboard, Hyperlinks, Input, KeyEvent, Mo
     Key, Mouse, Screen, Surface
 import "syncterm_menu" for Menu
 import "ui_widget" for Widget, Rect
+import "history_viewport" for HistoryViewport
+import "ui_help" for Help
 import "ui_draw" for Painter
 import "ui_popup" for Alert
 import "ui_style" for Style, Theme
@@ -194,6 +196,7 @@ class OfflineScrollbackView {
         "H / Page Up\n:  Scroll up one screen\n" +
         "L / Page Down\n:  Scroll down one screen\n" +
         "Mouse Wheel\n:  Scroll up or down one line\n" +
+        "Left / Right\n:  Pan across wider history\n" +
         "Click\n:  Open a hyperlink or detected URL\n" +
         "Drag\n:  Copy selected text\n" +
         "Escape\n:  Close scrollback"
@@ -208,8 +211,8 @@ class OfflineScrollbackView {
   }
 
   static show_(app, standalone) {
-    var source = Screen.checked_(Menu.offlineScrollback)
-    if (source == null) return
+    var count = Menu.offlineScrollbackHeight
+    if (count == 0) return
     var savedScreen = Screen.checked_(Screen.save())
     var savedMouse = Input.mouseEvents
     Cleanup_.run(Fn.new {
@@ -232,6 +235,25 @@ class OfflineScrollbackView {
             Theme.current.style("disconnected"))
         Screen.checked_(Screen.putRect(row, 1, size[1]))
       }
+      var mixed = HistoryViewport.new(count, count,
+          Fn.new {|i| Screen.checked_(Menu.offlineScrollbackGeometry(i)) },
+          Fn.new {|i| Menu.offlineScrollbackRow(i) }, 1, 1, size[0], size[1] - (reserveRow ? 1 : 0))
+      if (mixed.mixed) {
+        mixed.run(Fn.new {
+          var helpApp = App.new()
+          var help = Help.new("Scrollback Help", help_())
+          help.bounds = Help.centeredBounds_()
+          help.onDismiss = Fn.new {|value| helpApp.quit() }
+          helpApp.pushModal(help)
+          helpApp.runSync()
+        },
+            Fn.new {|id, url|
+              var result = id == 0 ? Menu.openUrl(url) : Menu.openHyperlink(id)
+              if (result is Error || !result) Screen.checked_(Clipboard.setText(url))
+            }, Fn.new {|id, url| Screen.optional_(Menu.setHyperlinkHover(id)) })
+        return
+      }
+      var source = Screen.checked_(Menu.offlineScrollback)
       var background = Screen.checked_(Screen.readRect(1, 1, size[0], size[1]))
       var dismiss = Fn.new {
         if (standalone) {

@@ -1480,6 +1480,30 @@ fn_menu_save_sort_profiles(WrenVM *vm)
 }
 
 static void
+fn_menu_history_row(WrenVM *vm)
+{
+	st_wren_read_history_row(vm, NULL, st_wren_host_from_vm(vm)->config.session_history, false);
+}
+
+static void
+fn_menu_history_geometry(WrenVM *vm)
+{
+	st_wren_read_history_row(vm, NULL, st_wren_host_from_vm(vm)->config.session_history, true);
+}
+
+static void
+fn_menu_history_height(WrenVM *vm)
+{
+	size_t              lines = 0;
+	uint32_t            width;
+	enum st_screen_mode mode;
+	bool                status;
+	(void)st_session_history_info(st_wren_host_from_vm(vm)->config.session_history, &width, &lines, &mode,
+	    &status);
+	wrenSetSlotDouble(vm, 0, (double)lines);
+}
+
+static void
 fn_menu_offline_scrollback(WrenVM *vm)
 {
 	struct st_wren_host    *host  = st_wren_host_from_vm(vm);
@@ -5538,6 +5562,9 @@ static const struct binding bindings[] = {
     {"BBSLoadDiagnostic",  false, "sectionName",                fn_load_diagnostic_section_name       },
     {"BBSLoadDiagnostic",  false, "error",                      fn_load_diagnostic_error              },
     {"Menu",               true,  "quickConnect(_)",            fn_menu_quick_connect                 },
+    {"Menu",	       true,  "offlineScrollbackRow(_)",      fn_menu_history_row                   },
+    {"Menu",	       true,  "offlineScrollbackGeometry(_)", fn_menu_history_geometry              },
+    {"Menu",	       true,  "offlineScrollbackHeight",      fn_menu_history_height                },
     {"Menu",               true,  "offlineScrollback",          fn_menu_offline_scrollback            },
     {"Menu",               true,  "finishOfflineScrollback()",  fn_menu_finish_offline_scrollback     },
     {"Menu",               true,  "prepareOfflineScrollback()", fn_menu_prepare_offline_scrollback    },

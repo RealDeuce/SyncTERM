@@ -800,6 +800,29 @@ scrollback_terminal(WrenVM *vm)
 }
 
 static void
+fn_scrollback_activate_link(WrenVM *vm)
+{
+	const char *uri;
+	if (!st_wren_text_slot(vm, 1, &uri, NULL))
+		return;
+	struct st_wren_context *context = st_wren_context_from_vm(vm);
+	st_wren_host_follow_link(context->host, context->console, context->profile, uri, false);
+	wrenSetSlotNull(vm, 0);
+}
+
+static void
+fn_scrollback_row(WrenVM *vm)
+{
+	st_wren_read_history_row(vm, scrollback_terminal(vm), NULL, false);
+}
+
+static void
+fn_scrollback_geometry(WrenVM *vm)
+{
+	st_wren_read_history_row(vm, scrollback_terminal(vm), NULL, true);
+}
+
+static void
 fn_scrollback_width(WrenVM *vm)
 {
 	uint32_t columns = 0;
@@ -1632,6 +1655,9 @@ fn_cterm_codepage(WrenVM *vm)
 }
 
 static const struct session_binding bindings[] = {
+    {"Scrollback", "activateLink_(_)",    fn_scrollback_activate_link  },
+    {"Scrollback", "row(_)",              fn_scrollback_row            },
+    {"Scrollback", "rowGeometry(_)",      fn_scrollback_geometry       },
     {"Scrollback", "width",               fn_scrollback_width          },
     {"Scrollback", "height",              fn_scrollback_height         },
     {"Scrollback", "copyRowsTo(_,_,_,_)", fn_scrollback_copy_rows      },

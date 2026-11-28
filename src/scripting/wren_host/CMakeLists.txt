@@ -26,6 +26,7 @@ set(_st_wren_scripts
 	${CMAKE_CURRENT_SOURCE_DIR}/../../../scripts/pixel_vm_test.wren
 	${CMAKE_CURRENT_SOURCE_DIR}/../../../scripts/menu_bbs_editor.wren
 	${CMAKE_CURRENT_SOURCE_DIR}/../../../scripts/menu_palette_picker.wren
+	${CMAKE_CURRENT_SOURCE_DIR}/../../../scripts/history_viewport.wren
 	${CMAKE_CURRENT_SOURCE_DIR}/../../../scripts/menu_scrollback.wren
 	${CMAKE_CURRENT_SOURCE_DIR}/../../../scripts/menu_settings_ui.wren
 	${CMAKE_CURRENT_SOURCE_DIR}/../../../scripts/menu_sort_profiles.wren

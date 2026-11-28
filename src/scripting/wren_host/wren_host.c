@@ -71,11 +71,6 @@ static int
 mark_host_hyperlinks(void *context, st_hyperlink_mark_fn mark, void *mark_context)
 {
 	struct st_wren_host    *host    = context;
-	struct st_console_cell *history = NULL;
-	uint32_t                width;
-	size_t                  lines;
-	enum st_screen_mode     mode;
-	bool                    has_status;
 	int                     status;
 
 	status = mark_console_hyperlinks(host->menu.console, mark, mark_context);
@@ -85,16 +80,7 @@ mark_host_hyperlinks(void *context, st_hyperlink_mark_fn mark, void *mark_contex
 		status = st_wren_mark_surface_hyperlinks(host, mark, mark_context);
 	if (status != 0 || host->config.session_history == NULL)
 		return status;
-	status =
-	    st_session_history_copy(host->config.session_history, &history, &width, &lines, &mode, &has_status);
-	if (status == IO_ERROR_NOT_FOUND)
-		return 0;
-	if (status != 0)
-		return status;
-	for (size_t i = 0; status == 0 && i < (size_t)width * lines; ++i)
-		status = mark(mark_context, history[i].hyperlink);
-	free(history);
-	return status;
+	return st_session_history_mark(host->config.session_history, mark, mark_context);
 }
 
 bool

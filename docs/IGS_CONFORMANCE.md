@@ -281,6 +281,12 @@ following wire bytes resume. Partial/invalid arguments have no command effects;
 timeout, EOF, reset and disconnect discard pending input/work. Palette and clip
 completion do not run after a failed mode preparation.
 
+A successful clearing transition archives the outgoing terminal page once at
+its native cell and pixel dimensions, including blank terminal lines and
+excluding reserved status rows. A failed switch preserves the existing ring.
+`syncterm_mixed_scrollback` checks the page counts and retrieves text and
+two-phase graphics beyond column 40 while connected and after disconnect.
+
 The common I5/R mode helper prepares both off-screen images before changing
 the console. At a changed plane layout, it replaces their indexed representation
 while preserving every native byte, including padding and retained capacity.

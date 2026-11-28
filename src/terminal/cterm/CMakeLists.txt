@@ -57,6 +57,7 @@ add_library(st_cterm STATIC
 	cterm_apc_cache.c
 	${ST_CTERM_APC_CACHE_SOURCE}
 	cterm_atascii.c
+	cterm_history.c
 	cterm_cterm.c
 	cterm_dec.c
 	cterm_ecma48.c

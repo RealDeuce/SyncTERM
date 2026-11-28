@@ -57,6 +57,9 @@ class Menu {
   foreign static quickConnect(url)
   // A detached Surface snapshot, or null when no completed session exists.
   foreign static offlineScrollback
+  foreign static offlineScrollbackHeight
+  foreign static offlineScrollbackRow(index)
+  foreign static offlineScrollbackGeometry(index)
   foreign static prepareOfflineScrollback()
   foreign static finishOfflineScrollback()
   foreign static offlineScrollbackHasStatus

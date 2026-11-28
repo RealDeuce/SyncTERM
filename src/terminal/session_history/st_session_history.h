@@ -17,6 +17,29 @@
 
 typedef struct st_session_history st_session_history_t;
 
+/* One owning row in its capture geometry. Bitmap text with a small palette
+ * packs its raster separately from the semantic cells. */
+struct st_history_geometry {
+	uint32_t columns, cell_width, cell_height;
+};
+
+struct st_history_row {
+	struct st_history_geometry geometry;
+	struct st_console_cell    *cells;
+	struct st_pixel_buffer    *pixels;
+	unsigned char             *packed;
+	uint32_t                   colours[16];
+	unsigned                   bits;
+	bool                       graphics;
+	bool                       packed_alternate, packed_fast;
+};
+
+void st_history_row_clear(struct st_history_row *);
+void st_history_rows_free(struct st_history_row *, size_t);
+int  st_history_row_clone(struct st_history_row *, const struct st_history_row *);
+void st_history_pack_text(struct st_history_row *);
+int  st_history_row_pixels(const struct st_history_row *, struct st_pixel_buffer **);
+
 /* Capture a row only when its cells contain pixel graphics. Pixel colours
  * are frozen as RGB in both phases; equal phases share the primary plane.
  * A text-only row returns NULL. All outputs are unchanged on failure. */
@@ -39,6 +62,11 @@ size_t st_session_history_capacity(st_session_history_t *history);
  * discarded prefix). On failure all inputs remain owned by the caller. */
 int  st_session_history_publish(st_session_history_t *history, const struct st_console_cell *cells, uint32_t width,
     size_t lines, enum st_screen_mode mode, bool has_status, struct st_pixel_buffer **pixels);
+/* On success takes ownership of the row array and its contents. */
+int  st_session_history_publish_rows(st_session_history_t *, struct st_history_row *, size_t,
+     struct st_history_geometry display, enum st_screen_mode, bool has_status);
+int  st_session_history_row(st_session_history_t *, size_t, struct st_history_geometry *, struct st_history_row *);
+int  st_session_history_mark(st_session_history_t *, int (*mark)(void *, uint16_t), void *);
 void st_session_history_clear(st_session_history_t *history);
 
 /* The caller owns *cells and frees it with free(). */

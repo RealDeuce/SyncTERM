@@ -3779,7 +3779,7 @@ in its native wrapped representation: these methods do not append rows,
 rotate storage, or change `CTerm.scrollbackStart` / `scrollbackPos`.
 SkyPix pixel scrolling can leave an unfinished strip between complete rows
 and the live screen. Reads compose it into rows aligned at the live boundary,
-within the configured capacity; any padding belongs only at the oldest end.
+within the configured capacity. A change of geometry finishes the strip in its original grid. Any padding precedes that run of rows.
 Pixel colours and both phases were captured when they left the screen, so a
 later palette change does not recolour the pending strip. Row copies do not
 flush it. Aligned cell text is preserved; a fractional row view carries pixels
@@ -3790,16 +3790,30 @@ with blank cell metadata rather than stale text at the wrong position.
 | Member | Description
 
 | `width`
-| Number of cells in each history row, or zero when no ring exists.
+| Current projection width in cells, or zero when no ring exists.
 
 | `height`
 | Number of retained logical history rows, or zero when no ring exists.
+
+| `rowGeometry(index)`
+| Return `[columns, cellWidth, cellHeight]` in the original geometry. Index zero
+  is the oldest row. The live terminal page follows the retained rows at
+  `height`. An index past the live page returns null.
+
+| `row(index)`
+| Return an owned, one-row Surface at its original width, with font, glyph,
+  hyperlink and available bitmap data. The indexes match `rowGeometry`.
+  Call `surface.drawHistoryRow(left, x, y, width, height)` to draw a clipped
+  portion from horizontal offset `left` at the zero-based destination.
+  Bitmap consoles use native pixels on both axes. Text consoles use columns
+  and rows. Read errors return ScreenError.
 
 | `copyRowsTo(destination, sourceRow, rowCount, destRow)`
 | Copy whole logical history rows, oldest-first, into an owned
   <<surface,`Surface`>>.  Source and destination row ranges are clipped;
   the return value is the number of rows copied.  Physical ring wrap is
-  translated per row without changing the ring. Optional captured pixel strips
+  translated per row without changing the ring. The copy projects older rows
+  to the current width, clipping wider rows and padding narrower ones. Optional captured pixel strips
   are copied only for requested rows and survive subsequent ring overwrite.
   Native cell/pixel-copy failures return ScreenError; check the result before use. Work and image memory depend
   on the requested viewport, rather than the configured scrollback capacity.
@@ -4198,7 +4212,7 @@ Connection-level send and receive.
   the live terminal and exact previous mouse-event mask on exit.  The
   history ring is never appended, rotated, or copied in full.  While
   active, the viewer replaces remote tracking subscriptions with only
-  its drag and wheel events.  This is the default Alt+B path.
+  the mouse events used by the viewer.  This is the default Alt+B path.
 
 | `Conn.connected`
 | Bool — is the link up?
@@ -4842,6 +4856,15 @@ available in a connected VM.
   row strips retain their captured colours and both blink planes. A pixel-copy
   failure returns ScreenError.
 
+| Menu.offlineScrollbackHeight
+| Number of rows in the most recently completed session, including its saved
+  terminal page, subject to the configured capacity.
+
+| Menu.offlineScrollbackRow(index), Menu.offlineScrollbackGeometry(index)
+| Read one detached row or its original geometry, using the same coordinates
+  and return types as `Scrollback.row` and `Scrollback.rowGeometry`.
+  `Menu.offlineScrollback` supplies the rectangular projection at the final width.
+
 | Menu.prepareOfflineScrollback()
 | Select the completed session's text mode, restore its mode-specific fonts
   and palette, and draw the terminal background.  Returns `false` when no
@@ -5011,8 +5034,10 @@ one line, Page Up/Page Down move by the physical screen height, H/L move by
 the terminal content height, the mouse wheel moves one line, F1 opens the
 Markdown help, and Escape returns to the directory.  Clicking opens OSC 8 or
 detected plain-text URLs, hovering shows an OSC 8 URL in the status row, and
-button-one drag invokes SyncTERM's line-mode text selection; Alt at button
-press switches that drag to rectangular selection.
+button-one drag copies text in reading order. Alt at button press selects a
+rectangle. In mixed geometry the viewer shows the hovered URL in its title row.
+Horizontal arrows pan, and holding a dragged pointer at the viewport edge
+continues scrolling. Both selection modes use each row's original columns.
 
 In v2, MenuReadStatus and Menu.statusMessage are removed without aliases,
 including obsolete migration status values. Successful loads can still contain

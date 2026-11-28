@@ -330,6 +330,9 @@ void  st_wren_log_dispose(WrenVM *vm);
 void  st_wren_push_surface_take(WrenVM *vm, struct st_console_cell *cells, uint32_t width, uint32_t height);
 /* Always consumes pixels, including on failure. source_columns describes
  * the captured strip before clipping/padding to the destination Surface. */
+void st_wren_read_history_row(WrenVM *, st_cterm_t *, struct st_session_history *, bool geometry_only);
+int  st_wren_cell_span_text(struct st_wren_context *, const struct st_console_cell *, size_t, bool, char **,
+     size_t *);
 int  st_wren_surface_take_row_pixels(WrenVM *vm, int slot, uint32_t row, uint32_t source_columns,
     struct st_pixel_buffer *pixels);
 bool st_wren_surface_reset(WrenVM *vm, int slot, const struct st_console_cell *blank, uint32_t width,

@@ -1638,8 +1638,18 @@ three 19-pixel MicroANSI rows and checks the original scanlines in the
 g/p/y text after remote font selection. Clipped/overlapping Surface copies and
 text overlays retain their expected pixels. Input replies fence one coherent
 capture; source expectations are fixture colours and pinned glyph rows.
-Native CTerm/history tests cover optional text-only storage, ring wrap, resize,
+Native CTerm/history tests cover compact text storage, ring wrap, resize,
 capacity trimming, terminal reset, invalid requests and destruction.
+
+`syncterm_mixed_scrollback` exercises IGS 80/40-column transitions with a
+reserved status row, both blink planes, panning, source-text selection and
+directory restoration. Its UTF-8 case resizes from 80 to 53 to 132 columns and
+holds a drag at the right edge until column 80 enters view. The Wren host
+fixture captures the built-in Prestel font and a G1 mosaic at 12×20, then
+draws them beside 8×16 history in a 424-pixel viewport. At the 56-pixel pan
+limit, adjacent viewport pixels 3 and 4 intersect different Prestel cells.
+The fixture checks the glyph and mosaic scanlines and the selection bounds
+against both connected and detached row readers.
 
 `syncterm_skypix_scrolling` checks exact Diamond/20 bitmap scrolling and a stable
 bottom cursor using literal colour stripes in both variants/encodings/status

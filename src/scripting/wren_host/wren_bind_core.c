@@ -3923,6 +3923,169 @@ fn_surface_fill(WrenVM *vm)
 	}
 }
 
+void
+st_wren_read_history_row(WrenVM *vm, st_cterm_t *terminal, st_session_history_t *history, bool geometry_only)
+{
+	int64_t index;
+	if (!slot_integer(vm, 1, 0, UINT32_MAX, &index))
+		return;
+	struct st_history_row      row = {0};
+	struct st_history_geometry g   = {0};
+	int                        status;
+	if (terminal)
+		status = geometry_only ? st_cterm_history_geometry(terminal, index, &g)
+		                       : st_cterm_history_row(terminal, index, &row);
+	else
+		status = history ? st_session_history_row(history, index, &g, geometry_only ? NULL : &row)
+		                 : IO_ERROR_OUT_OF_RANGE;
+	if (status == IO_ERROR_OUT_OF_RANGE) {
+		wrenSetSlotNull(vm, 0);
+		return;
+	}
+	if (!st_wren_screen_status(vm, status, "read history row"))
+		return;
+	if (geometry_only) {
+		wrenEnsureSlots(vm, 2);
+		wrenSetSlotNewList(vm, 0);
+		uint32_t values[] = {g.columns, g.cell_width, g.cell_height};
+		for (size_t i = 0; i < 3; ++i) {
+			wrenSetSlotDouble(vm, 1, values[i]);
+			wrenInsertInList(vm, 0, -1, 1);
+		}
+		return;
+	}
+	struct st_pixel_buffer *pixels = row.pixels;
+	row.pixels                     = NULL;
+	if (!pixels)
+		status = st_history_row_pixels(&row, &pixels);
+	if (status == 0) {
+		st_wren_push_surface_take(vm, row.cells, row.geometry.columns, 1);
+		row.cells = NULL;
+		if (wrenGetSlotType(vm, 0) == WREN_TYPE_FOREIGN) {
+			status = st_wren_surface_take_row_pixels(vm, 0, 0, row.geometry.columns, pixels);
+			pixels = NULL;
+		}
+	}
+	st_pixel_buffer_destroy(pixels);
+	st_history_row_clear(&row);
+	(void)st_wren_screen_status(vm, status, "read history pixels");
+}
+
+static void
+fn_surface_history_text(WrenVM *vm)
+{
+	struct foreign_surface *surface = surface_value(vm, 0);
+	int64_t                 first, end;
+	if (!surface || !slot_integer(vm, 1, 0, surface->storage->width, &first)
+	    || !slot_integer(vm, 2, first, surface->storage->width, &end)
+	    || wrenGetSlotType(vm, 3) != WREN_TYPE_BOOL)
+		return;
+	char  *text = NULL;
+	size_t length;
+	int    status = st_wren_cell_span_text(st_wren_context_from_vm(vm), surface->storage->cells + first,
+	       (size_t)(end - first), wrenGetSlotBool(vm, 3), &text, &length);
+	if (st_wren_screen_status(vm, status, "history selection"))
+		wrenSetSlotBytes(vm, 0, text ? text : "", length);
+	free(text);
+}
+
+/* All coordinates are zero-based. Bitmap rows use native pixels, text consoles
+ * use columns and rows. Selection bounds are source columns, end exclusive. */
+static void
+fn_surface_paint_history(WrenVM *vm)
+{
+	struct foreign_surface *surface = surface_value(vm, 0);
+	if (!surface)
+		return;
+	int64_t v[7];
+	for (int i = 0; i < 7; ++i)
+		if (!slot_integer(vm, i + 1, 0, INT32_MAX, &v[i]))
+			return;
+	uint32_t                left = v[0], x = v[1], y = v[2], width = v[3], height = v[4];
+	uint32_t                first = v[5], end = v[6];
+	struct surface_storage *storage = surface->storage;
+	st_console_t           *console = st_wren_context_from_vm(vm)->console;
+	struct st_pixel_buffer *pixels  = storage->pixels ? storage->pixels[0] : NULL;
+	if (!width || !height || first > end || end > storage->width) {
+		st_wren_abort(vm, "invalid history viewport");
+		return;
+	}
+	uint32_t capabilities;
+	int      status = st_console_capabilities(console, &capabilities);
+	if (status != 0) {
+		st_wren_screen_result(vm, status, "history viewport");
+		return;
+	}
+	if (pixels && (capabilities & ST_CONSOLE_CAP_PIXELS)) {
+		if (left < pixels->width) {
+			if (width > pixels->width - left)
+				width = pixels->width - left;
+			if (height > pixels->height)
+				height = pixels->height;
+			struct st_pixel_blit    blit      = {.source_x = left,
+				    .destination_x                     = x,
+				    .destination_y                     = y,
+				    .width                             = width,
+				    .height                            = height,
+				    .scale_x                           = 1,
+				    .scale_y                           = 1};
+			struct st_pixel_buffer *highlight = NULL;
+			if (end > first) {
+				status = st_pixel_buffer_clone(&highlight, pixels);
+				if (status == 0) {
+					for (uint32_t sy = 0; sy < height; ++sy) {
+						size_t offset = (size_t)sy * pixels->width;
+						for (uint32_t sx = first * storage->pixel_cell_width;
+						    sx < end * storage->pixel_cell_width; ++sx) {
+							highlight->primary[offset + sx] ^= 0xffffff;
+							if (highlight->alternate)
+								highlight->alternate[offset + sx] ^= 0xffffff;
+						}
+					}
+				}
+			}
+			if (status == 0)
+				status =
+				    st_console_blit_pixels(console, highlight ? highlight : pixels, NULL, &blit);
+			st_pixel_buffer_destroy(highlight);
+		}
+	}
+	else {
+		/* Older detached cell-only surfaces can also be drawn on a bitmap display. */
+		if (capabilities & ST_CONSOLE_CAP_PIXELS) {
+			uint32_t cw, ch;
+			status = st_console_cell_pixel_size(console, &cw, &ch);
+			if (status != 0) {
+				st_wren_screen_result(vm, status, "history text geometry");
+				return;
+			}
+			left /= cw;
+			x /= cw;
+			y /= ch;
+			width /= cw;
+		}
+		if (left >= storage->width || width == 0) {
+			wrenSetSlotNull(vm, 0);
+			return;
+		}
+		if (width > storage->width - left)
+			width = storage->width - left;
+		struct st_console_rect  rect  = {x, y, width, 1};
+		struct st_console_cell *cells = malloc((size_t)width * sizeof(*cells));
+		if (!cells)
+			status = IO_ERROR_OUT_OF_MEMORY;
+		else {
+			memcpy(cells, storage->cells + left, (size_t)width * sizeof(*cells));
+			for (uint32_t i = 0; i < width; ++i)
+				if (left + i >= first && left + i < end)
+					cells[i].flags ^= ST_CONSOLE_CELL_REVERSE;
+			status = st_console_write_cells(console, &rect, cells, width);
+			free(cells);
+		}
+	}
+	st_wren_screen_result(vm, status, "history viewport");
+}
+
 static void
 fn_surface_url_at(WrenVM *vm)
 {
@@ -5511,6 +5674,8 @@ static const struct binding bindings[] = {
     {"FontError",        false, "toString",                                      fn_font_error_to_string                 },
     {"Palette",          true,  "[_]",                                           fn_palette_get                          },
     {"Palette",          true,  "set(_,_)",                                      fn_palette_set                          },
+    {"Surface",          false, "paintHistory_(_,_,_,_,_,_,_)",                  fn_surface_paint_history                },
+    {"Surface",          false, "historyText_(_,_,_)",                           fn_surface_history_text                 },
     {"Surface",          false, "count",                                         fn_surface_count                        },
     {"Surface",          false, "[_]",                                           fn_surface_get                          },
     {"Surface",          false, "iterate(_)",                                    fn_surface_iterate                      },

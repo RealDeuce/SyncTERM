@@ -11,6 +11,7 @@
 #include "st_cterm.h"
 #include "st_graphics_parser.h"
 #include "st_igs_image.h"
+#include "st_session_history.h"
 
 #define CHECK(x)                                                                \
 	do {                                                                    \
@@ -320,7 +321,7 @@ memory_and_failures(void)
 		char line[] = {(char)('a' + i), '\r', '\n', 0};
 		feed(&f, line);
 	}
-	CHECK(f.terminal->backfilled == 2 && f.terminal->backpixels != NULL);
+	CHECK(f.terminal->backfilled == 2);
 	uint8_t       native[ST_IGS_IMAGE_BYTES] = {0}, output[ST_IGS_IMAGE_BYTES];
 	const uint8_t first[]                    = {0x80, 1, 0x40, 2, 0x20, 4, 0x10, 8};
 	memcpy(native, first, sizeof(first));
@@ -334,10 +335,12 @@ memory_and_failures(void)
 		CHECK(igs->memory[0]->planes == (target == 1 ? 4u : 2u));
 		local_ms += 17;
 		CHECK(cterm_igs_poll(f.igs) == 0);
-		CHECK(f.terminal->backfilled == 2 && f.terminal->backstart == 0);
-		CHECK(f.terminal->scrollback[0].glyph == 'b'
-		      && f.terminal->scrollback[f.terminal->backwidth].glyph == 'c');
-		CHECK(f.terminal->backpixels[0]->width == (target == 1 ? 640u : 320u));
+		CHECK(f.terminal->backfilled == 2);
+		struct st_history_row saved = {0};
+		CHECK(st_cterm_history_row(f.terminal, 0, &saved) == 0);
+		CHECK(saved.geometry.columns == (target == 1 ? 40u : 80u));
+		CHECK(saved.cells[0].glyph == (target == 1 ? '{' : ' '));
+		st_history_row_clear(&saved);
 		for (unsigned i = 0; i < 2; ++i) {
 			CHECK(igs->memory[i]->planes == (target == 1 ? 2u : 4u));
 			CHECK(st_igs_image_export(igs->memory[i], 0, output, sizeof(output)) == 0);
@@ -354,6 +357,8 @@ memory_and_failures(void)
 	}
 	/* Invalid decoded image values must fail before console/palette commit,
 	 * including when preparing the second image after the first succeeded. */
+	int                     old_start = f.terminal->backstart, old_pos = f.terminal->backpos;
+	struct st_console_cell *old_cells  = f.terminal->scrollback[old_start].cells;
 	igs->memory[1]->pixels->primary[0] = ST_PIXEL_COLOR_RGB_TAG;
 	struct st_pixel_buffer *old        = igs->memory[0]->pixels;
 	uint32_t                palette[16];
@@ -364,6 +369,8 @@ memory_and_failures(void)
 	local_ms += 17;
 	CHECK(cterm_igs_poll(f.igs) == IO_ERROR_INVALID_FORMAT);
 	CHECK(!cterm_igs_paused(f.igs) && igs->resolution == 0);
+	CHECK(f.terminal->backstart == old_start && f.terminal->backpos == old_pos);
+	CHECK(f.terminal->scrollback[old_start].cells == old_cells);
 	CHECK(igs->memory[0]->pixels == old && igs->memory[0]->planes == 4 && igs->memory[1]->planes == 4);
 	CHECK(!igs->clipping && igs->clip_x1 == 17 && memcmp(palette, igs->palette, sizeof(palette)) == 0);
 	igs->memory[1]->pixels->primary[0] = 1;

@@ -13,7 +13,6 @@
 #include "st_graphics_parser.h"
 #include "st_igs_image.h"
 #include "st_screen_mode.h"
-#include "st_session_history.h"
 #include "st_time.h"
 
 static const uint8_t                    attention[] = {'G', '#'};
@@ -2849,22 +2848,15 @@ cterm_igs_set_resolution(struct cterm_igs *igs, unsigned resolution)
 	    st_screen_mode_get(resolution == 0 ? ST_SCREEN_MODE_ATARIST_40X25 : ST_SCREEN_MODE_ATARIST_80X25);
 	struct st_console_config config         = mode->console;
 	config.preserve_window_size             = true;
-	struct st_console_cell  *history        = NULL;
-	struct st_pixel_buffer **history_pixels = NULL;
 	struct st_igs_image     *next_images[2] = {NULL, NULL};
 	int                      status = st_console_get_scaling_mode(t->screen.console, &config.scaling_mode);
 	if (status == 0)
 		status = st_console_get_color_emoji(t->screen.console, &config.color_emoji);
-	if (status == 0 && t->backlines != 0)
-		status = cterm_resize_scrollback(t, config.columns, config.cell_width, config.cell_height,
-		    &history, &history_pixels);
 	if (status == 0)
 		status = prepare_igs_images(igs, resolution == 0 ? 4 : 2, next_images);
 	if (status == 0)
-		status = st_console_reconfigure(t->screen.console, &config);
+		status = cterm_reconfigure_page(t, &config);
 	if (status != 0) {
-		free(history);
-		st_history_free_pixels(history_pixels, (size_t)t->backlines);
 		for (unsigned i = 0; i < 2; ++i)
 			st_igs_image_destroy(next_images[i]);
 		return status;
@@ -2877,13 +2869,6 @@ cterm_igs_set_resolution(struct cterm_igs *igs, unsigned resolution)
 		*next_images[i]         = old;
 		st_igs_image_destroy(next_images[i]);
 	}
-	free(t->scrollback);
-	st_history_free_pixels(t->backpixels, (size_t)t->backlines);
-	t->scrollback      = history;
-	t->backpixels      = history_pixels;
-	t->backwidth       = (int)config.columns;
-	t->backstart       = 0;
-	t->backpos         = t->backfilled == t->backlines ? 0 : t->backfilled;
 	igs->resolution    = resolution;
 	t->vt52_plane_mask = cterm_igs_plane_mask(resolution);
 	igs->width         = config.pixel_width;

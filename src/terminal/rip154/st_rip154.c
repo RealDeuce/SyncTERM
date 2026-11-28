@@ -31,7 +31,6 @@
 #include "st_cterm.h"
 #include "st_rip154_internal.h"
 #include "st_screen_mode.h"
-#include "st_session_history.h"
 #include "st_threads.h"
 #include "st_time.h"
 #include "st_unicode_text.h"
@@ -130,9 +129,6 @@ rip_text_font(st_cterm_t *terminal, int style)
 	struct st_console_font          font;
 	struct st_console_custom_cursor cursor;
 	struct st_console_config        mode       = {0};
-	struct st_console_cell         *scrollback = NULL;
-	struct st_console_cell         *old_scrollback;
-	struct st_pixel_buffer        **history_pixels = NULL;
 	const uint8_t                  *bitmap;
 	size_t                          bitmap_size;
 	uint32_t                        cell_width, cell_height, columns, rows, old_width, old_height;
@@ -217,32 +213,21 @@ rip_text_font(st_cterm_t *terminal, int style)
 	}
 	if (columns != old_width || rows != old_height || cell_width != old_cell_width
 	    || cell_height != old_cell_height) {
-		if (terminal->backlines != 0) {
-			status = cterm_resize_scrollback(terminal, columns, cell_width, cell_height, &scrollback,
-			    &history_pixels);
-			if (status != 0)
-				return status;
-		}
+		struct cterm_history_boundary boundary = {0};
+		status                                 = cterm_history_prepare_boundary(terminal, &boundary);
+		if (status != 0)
+			return status;
 		mode.columns     = columns;
 		mode.rows        = rows;
 		mode.cell_width  = cell_width;
 		mode.cell_height = cell_height;
-		status = change_mode ? rip_text_mode(terminal, &mode)
-		                     : st_console_regrid_preserve_pixels(terminal->screen.console, columns, rows,
-					   cell_width, cell_height);
-		if (status != 0) {
-			free(scrollback);
-			st_history_free_pixels(history_pixels, (size_t)terminal->backlines);
+		status           = change_mode ? rip_text_mode(terminal, &mode)
+		                               : st_console_regrid_preserve_pixels(terminal->screen.console, columns, rows,
+						     cell_width, cell_height);
+		cterm_history_finish_boundary(terminal, &boundary, status == 0);
+		if (status != 0)
 			return status;
-		}
-		old_scrollback       = terminal->scrollback;
-		terminal->scrollback = scrollback;
-		st_history_free_pixels(terminal->backpixels, (size_t)terminal->backlines);
-		terminal->backpixels = history_pixels;
-		terminal->backwidth  = (int)columns;
-		terminal->backstart  = 0;
-		terminal->backpos    = terminal->backfilled == terminal->backlines ? 0 : terminal->backfilled;
-		free(old_scrollback);
+		terminal->backwidth = (int)columns;
 		cterm_resize_parser_geometry(terminal, (int)columns,
 		    (int)(rows - status_rows - terminal->api_reserved_rows), false);
 		if (terminal->status_sub != NULL) {

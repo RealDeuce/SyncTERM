@@ -9487,6 +9487,109 @@ struct ignored_input_poster {
 };
 
 static int
+exercise_prestel_history(struct st_wren_host *host)
+{
+	st_console_t            *console  = host->config.console;
+	st_console_snapshot_t   *snapshot = NULL;
+	struct st_console_config original;
+	CHECK(st_console_get_config(console, &original) == 0);
+	CHECK(st_console_snapshot_create(&snapshot, console) == 0);
+	const struct st_screen_mode_descriptor *mode = st_screen_mode_get(ST_SCREEN_MODE_PRESTEL);
+	CHECK(st_console_reconfigure(console, &mode->console) == 0);
+	st_font_catalog_t *fonts = NULL;
+	CHECK(st_font_catalog_create(&fonts, console) == 0);
+	st_cterm_t                  *terminal = NULL;
+	const struct st_cterm_config config   = {.console = console,
+	      .fonts                                      = fonts,
+	      .font_selector                              = 43,
+	      .emulation                                  = ST_CTERM_PRESTEL,
+	      .encoding                                   = ST_CTERM_ENCODING_CODEPAGE,
+	      .codepage                                   = ST_CODEPAGE_PRESTEL,
+	      .scrollback_lines                           = 1,
+	      .quiet                                      = true};
+	CHECK(st_cterm_create(&terminal, &config) == 0);
+	size_t used;
+	/* The one-slot ring retains the bottom row, directly above the new page. */
+	for (int i = 0; i < 24; ++i)
+		CHECK(st_cterm_write(terminal, "\n", 1, &used) == 0);
+	static const char seed[] = "    AB\033Q!\f";
+	CHECK(st_cterm_write(terminal, seed, sizeof(seed) - 1, &used) == 0);
+	struct st_console_config odd = {.columns = 53, .rows = 25, .cell_width = 8, .cell_height = 16};
+	CHECK(st_console_reconfigure(console, &odd) == 0);
+	CHECK(st_cterm_resize(terminal, 53, 25) == 0);
+	CHECK(st_cterm_write(terminal, "0123456789", 10, &used) == 0);
+	CHECK(st_cterm_finish(terminal) == 0);
+	struct st_profile profile;
+	st_profile_init(&profile);
+	st_wren_connected_t                  *connected = NULL;
+	const struct st_wren_connected_config wren      = {.host = host,
+		 .console                                        = console,
+		 .cterm                                          = terminal,
+		 .profile                                        = &profile};
+	CHECK(st_wren_connected_create(&connected, &wren) == 0);
+	static const char checks[] =
+	    "import \"history_viewport\" for HistoryViewport\n"
+	    "import \"syncterm\" for Screen, PixelColor\n"
+	    "var view = HistoryViewport.new(2, 2, geometry, read, 1, 1, 53, 5)\n"
+	    "view.prepare_()\nview.pan_(1000)\nview.paint_()\n"
+	    "var g = geometry.call(0)\n"
+	    "if (g[0] != 40 || g[1] != 12 || g[2] != 20) Fiber.abort(\"Prestel geometry\")\n"
+	    "var source = read.call(0)\n"
+	    "if (source.historyText_(4,6,false) != \"AB\") Fiber.abort(\"Prestel text\")\n"
+	    "view.select_([3,2], [4,2], false)\n"
+	    "var span = view.span_(0,g)\n"
+	    "if (span[0] != 4 || span[1] != 6) Fiber.abort(\"Prestel edge\")\n"
+	    "view.select_([3,2], [4,20], true)\n"
+	    "var lower = view.span_(1,geometry.call(1))\n"
+	    "if (lower[0] != 7 || lower[1] != 8 || read.call(1).historyText_(7,8,false) != \"7\") Fiber.abort(\"rectangle\")\n"
+	    "var p = Screen.readPixels(0,16,424,36)\n"
+	    "// The B glyph starts at x=4. Its third scanline is 0x3fc.\n"
+	    "for (x in 0...12) {\n"
+	    "  var lit = (0x3fc & (0x800 >> x)) != 0\n"
+	    "  if ((PixelColor.toRgb(p.pixelAt(4+x,2)) != 0) != lit) Fiber.abort(\"Prestel B raster\")\n"
+	    "}\n"
+	    "// G1 0x21 is a six-pixel-wide top-left block, six scanlines high.\n"
+	    "for (y in 0...20) {\n"
+	    "  for (x in 0...12) {\n"
+	    "    if ((PixelColor.toRgb(p.pixelAt(28+x,y)) != 0) != (x < 6 && y < 6)) Fiber.abort(\"mosaic\")\n"
+	    "  }\n}\n";
+	CHECK(st_wren_connected_interpret(connected, "native_history",
+		  "import \"syncterm\" for Scrollback\nvar geometry = Fn.new {|i| Scrollback.rowGeometry(i) }\n"
+		  "var read = Fn.new {|i| Scrollback.row(i) }\n")
+	      == 0);
+	/* Freeze both source rows before the first viewer overwrites the live screen. */
+	struct st_history_row *rows = calloc(2, sizeof(*rows));
+	CHECK(rows != NULL && st_cterm_history_row(terminal, 0, &rows[0]) == 0
+	      && st_cterm_history_row(terminal, 1, &rows[1]) == 0);
+	CHECK(st_wren_connected_interpret(connected, "native_history",
+		  "var live = read.call(1)\nread = Fn.new {|i| i == 1 ? live : Scrollback.row(i) }\n")
+	      == 0);
+	CHECK(st_wren_connected_interpret(connected, "native_history", checks) == 0);
+	st_wren_connected_destroy(connected);
+	st_cterm_destroy(&terminal);
+	st_session_history_t *detached;
+	CHECK(st_session_history_create(&detached, 2) == 0);
+	CHECK(st_session_history_publish_rows(detached, rows, 2, rows[1].geometry, ST_SCREEN_MODE_CUSTOM, false)
+	      == 0);
+	st_session_history_t *saved  = host->config.session_history;
+	host->config.session_history = detached;
+	CHECK(
+	    wrenInterpret(host->vm, "native_history",
+		"import \"syncterm_menu\" for Menu\nvar geometry = Fn.new {|i| Menu.offlineScrollbackGeometry(i) }\n"
+		"var read = Fn.new {|i| Menu.offlineScrollbackRow(i) }\n")
+	    == WREN_RESULT_SUCCESS);
+	CHECK(wrenInterpret(host->vm, "native_history", checks) == WREN_RESULT_SUCCESS);
+	host->config.session_history = saved;
+	st_session_history_destroy(detached);
+	st_profile_dispose(&profile);
+	st_font_catalog_destroy(fonts);
+	CHECK(st_console_reconfigure(console, &original) == 0);
+	CHECK(st_console_snapshot_restore(console, snapshot, NULL) == 0);
+	st_console_snapshot_destroy(snapshot);
+	return 0;
+}
+
+static int
 exercise_key_click_setting(struct st_wren_host *host)
 {
 	st_console_t                          *console   = NULL;
@@ -10086,6 +10189,7 @@ main(int argc, char **argv)
 	CHECK(exercise_numeric_encoding_contract(host, console) == 0);
 	CHECK(exercise_claim_wake_contract(host) == 0);
 	CHECK(exercise_input_deadline_contract(host, console) == 0);
+	CHECK(exercise_prestel_history(host) == 0);
 	CHECK(exercise_key_click_setting(host) == 0);
 	CHECK(exercise_skypix_menu_audio(host) == 0);
 	CHECK(exercise_repl_contract(host) == 0);

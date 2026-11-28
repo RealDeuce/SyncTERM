@@ -374,6 +374,14 @@ int st_cterm_copy_history(st_cterm_t *terminal, struct st_console_cell **cells, 
  * A text-only row returns NULL; output is unchanged on failure. */
 int st_cterm_copy_history_pixels(st_cterm_t *terminal, size_t row, struct st_pixel_buffer **result);
 
+struct st_history_row;
+struct st_history_geometry;
+/* Native geometry and owned row, oldest first, followed by the live page.
+ * st_session_history.h defines both types. Release a successful row read with
+ * st_history_row_clear(). */
+int st_cterm_history_geometry(const st_cterm_t *, size_t row, struct st_history_geometry *);
+int st_cterm_history_row(st_cterm_t *, size_t row, struct st_history_row *);
+
 /* Logical, oldest-first access to the retained scrollback ring only. */
 int st_cterm_scrollback_size(const st_cterm_t *terminal, uint32_t *columns, size_t *rows);
 int st_cterm_copy_scrollback_rows(const st_cterm_t *terminal, struct st_console_cell *destination,

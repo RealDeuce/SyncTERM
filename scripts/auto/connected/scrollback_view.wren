@@ -3,6 +3,7 @@
 
 import "syncterm" for Cleanup_, Scrollback, Surface, Screen, Input, Key, Mouse, KeyEvent, MouseEvent, CTerm, GraphicsMode, Hook
 import "ui_app" for App
+import "history_viewport" for HistoryViewport
 import "ui_help" for Help
 
 class ScrollbackView {
@@ -30,6 +31,14 @@ class ScrollbackView {
           width = width.min(size[0] - x + 1)
           height = height.min(size[1] - y + 1)
           if (width <= 0 || height <= 0) return
+          var archived = Scrollback.height
+          var mixed = HistoryViewport.new(archived + height, archived,
+              Fn.new {|i| Screen.checked_(Scrollback.rowGeometry(i)) },
+              Fn.new {|i| Scrollback.row(i) }, x, y, width, height)
+          if (mixed.mixed) {
+            mixed.run(Fn.new { showHelp_() }, Fn.new {|id, url| Scrollback.activateLink_(url) }, null)
+            return
+          }
           var live = Screen.checked_(Screen.readRect(x, y, x + width - 1, y + height - 1))
           if (live == null) return
           var viewport = Surface.new(width, height)
@@ -119,6 +128,7 @@ class ScrollbackView {
         "Down / j\n:  Scrolls down one line\n" +
         "PgUp / h\n:  Scrolls up one screen\n" +
         "PgDn / l\n:  Scrolls down one screen\n" +
+        "Left / Right\n:  Pan across wider history\n" +
         "Home\n:  Jumps to the oldest row\n" +
         "End\n:  Jumps to the newest row\n" +
         "Mouse wheel\n:  Scrolls one line\n" +

@@ -268,6 +268,28 @@ append_cell(st_console_t *console, char **text, size_t *capacity, size_t *length
 	return 0;
 }
 
+int
+st_wren_cell_span_text(struct st_wren_context *context, const struct st_console_cell *cells, size_t count,
+    bool trim, char **result, size_t *size)
+{
+	size_t length = 0, capacity = 0, last_text = 0;
+	char  *text = NULL;
+	for (size_t i = 0; i < count; ++i) {
+		bool nonspace;
+		int  status =
+		    append_cell(context->console, &text, &capacity, &length, &cells[i], &nonspace, context);
+		if (status != 0) {
+			free(text);
+			return status;
+		}
+		if (nonspace)
+			last_text = length;
+	}
+	*result = text;
+	*size   = trim ? last_text : length;
+	return 0;
+}
+
 static int
 copy_selection(struct text_selection *selection)
 {

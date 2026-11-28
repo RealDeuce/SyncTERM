@@ -991,6 +991,11 @@ foreign class Surface is Sequence {
   foreign height
   foreign cellAt(x, y)
   foreign cellAt(x, y, cell)
+  foreign historyText_(first, end, trim)
+  drawHistoryRow(left, x, y, width, height) {
+    return paintHistory_(left, x, y, width, height, 0, 0)
+  }
+  foreign paintHistory_(left, x, y, width, height, first, end)
   foreign urlAt(x, y)
   foreign putRect(src, dstX, dstY)
   foreign putRect_(src, srcX, srcY, srcW, srcH, dstX, dstY)
@@ -1078,6 +1083,9 @@ class SurfaceCols is Sequence {
 // into an ordinary owned Surface, translating across the physical ring
 // wrap without rotating or otherwise changing the ring.
 class Scrollback {
+  foreign static activateLink_(url)
+  foreign static row(index)
+  foreign static rowGeometry(index)
   foreign static width
   foreign static height
   foreign static copyRowsTo(destination, sourceRow, rowCount, destRow)

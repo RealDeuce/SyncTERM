@@ -233,7 +233,7 @@ status_display_changed(struct cterminal *terminal, int old_type, int new_type, v
 	    .palette_override = terminal->has_palette_override ? terminal->palette_override : NULL,
 	};
 	terminal->status_sub = cterm_init(1, terminal->width, terminal->x, terminal->y + terminal->height, 0,
-	    terminal->width, NULL, terminal->emulation, &screen, &initial);
+	    terminal->emulation, &screen, &initial);
 	if (terminal->status_sub == NULL) {
 		terminal->status_display_type = old_type;
 		cterm_resize_rows(terminal, available - (old_type >= 1 ? 1 : 0));
@@ -277,10 +277,11 @@ mark_hyperlinks(void *context, st_hyperlink_mark_fn mark, void *mark_context)
 		if (status != 0)
 			return status;
 	}
-	if (terminal->backlines > 0 && terminal->scrollback != NULL) {
-		count = (size_t)terminal->backlines * (size_t)terminal->backwidth;
-		for (size_t i = 0; i < count; ++i) {
-			status = mark(mark_context, terminal->scrollback[i].hyperlink);
+	for (int line = 0; line < terminal->backfilled; ++line) {
+		const struct st_history_row *row =
+		    &terminal->scrollback[(terminal->backstart + (size_t)line) % terminal->backlines];
+		for (size_t i = 0; i < row->geometry.columns; ++i) {
+			status = mark(mark_context, row->cells[i].hyperlink);
 			if (status != 0)
 				return status;
 		}
@@ -471,7 +472,6 @@ int
 st_cterm_create(st_cterm_t **result, const struct st_cterm_config *config)
 {
 	struct cterm_render_state screen     = {0};
-	struct st_console_cell   *scrollback = NULL;
 	st_cterm_t               *terminal;
 	uint16_t                  normal;
 	uint32_t                  columns;
@@ -503,14 +503,6 @@ st_cterm_create(st_cterm_t **result, const struct st_cterm_config *config)
 	terminal_rows = config->terminal_rows == 0 ? rows - status_rows : config->terminal_rows;
 	if (terminal_rows + status_rows > rows)
 		return IO_ERROR_INVALID_ARGUMENT;
-	if (config->scrollback_lines != 0) {
-		if ((size_t)columns > SIZE_MAX / config->scrollback_lines
-		    || (size_t)columns * config->scrollback_lines > SIZE_MAX / sizeof(*scrollback))
-			return IO_ERROR_OUT_OF_RANGE;
-		scrollback = calloc((size_t)columns * config->scrollback_lines, sizeof(*scrollback));
-		if (scrollback == NULL)
-			return IO_ERROR_OUT_OF_MEMORY;
-	}
 	screen.console    = config->console;
 	screen.audio      = config->audio;
 	screen.hyperlinks = config->hyperlinks;
@@ -533,16 +525,13 @@ st_cterm_create(st_cterm_t **result, const struct st_cterm_config *config)
 	}
 	for (size_t slot = 0; slot <= ST_CTERM_FONT_COUNT; ++slot)
 		screen.selectors[slot] = config->font_selector;
-	terminal = cterm_init((int)terminal_rows, (int)columns, 1, 1, (int)config->scrollback_lines, (int)columns,
-	    scrollback, config->emulation, &screen, config);
-	if (terminal == NULL) {
-		free(scrollback);
+	terminal = cterm_init((int)terminal_rows, (int)columns, 1, 1, (int)config->scrollback_lines,
+	    config->emulation, &screen, config);
+	if (terminal == NULL)
 		return IO_ERROR_OUT_OF_MEMORY;
-	}
 	status = cterm_render_take_error(terminal);
 	if (status != 0) {
 		cterm_end(terminal, false);
-		free(scrollback);
 		return status;
 	}
 	terminal->graphics_mode = config->graphics_mode;
@@ -627,11 +616,8 @@ st_cterm_create(st_cterm_t **result, const struct st_cterm_config *config)
 void
 st_cterm_destroy(st_cterm_t **terminal)
 {
-	struct st_console_cell *scrollback;
-
 	if (terminal == NULL || *terminal == NULL)
 		return;
-	scrollback = (*terminal)->scrollback;
 	(void)st_cterm_finish(*terminal);
 	st_unicode_presentation_destroy(&(*terminal)->screen.unicode);
 	destroy_status_sub(*terminal);
@@ -642,7 +628,6 @@ st_cterm_destroy(st_cterm_t **terminal)
 		(*terminal)->screen.hyperlink_root_registered = false;
 	}
 	cterm_end(*terminal, false);
-	free(scrollback);
 	*terminal = NULL;
 }
 
@@ -1430,43 +1415,6 @@ st_cterm_reset_terminal(st_cterm_t *terminal)
 	return cterm_render_take_error(terminal);
 }
 
-int
-cterm_resize_scrollback(st_cterm_t *terminal, uint32_t columns, uint32_t cell_width, uint32_t cell_height,
-    struct st_console_cell **result, struct st_pixel_buffer ***pixel_result)
-{
-	if (terminal->backlines == 0)
-		return 0;
-	if ((size_t)columns > SIZE_MAX / (size_t)terminal->backlines
-	    || (size_t)columns * (size_t)terminal->backlines > SIZE_MAX / sizeof(**result))
-		return IO_ERROR_OUT_OF_RANGE;
-	struct st_console_cell  *resized = calloc((size_t)columns * terminal->backlines, sizeof(*resized));
-	struct st_pixel_buffer **pixels =
-	    terminal->backpixels == NULL ? NULL : calloc((size_t)terminal->backlines, sizeof(*pixels));
-	if (resized == NULL || (terminal->backpixels != NULL && pixels == NULL)) {
-		free(resized);
-		free(pixels);
-		return IO_ERROR_OUT_OF_MEMORY;
-	}
-	size_t copy_columns = columns < (uint32_t)terminal->backwidth ? columns : (size_t)terminal->backwidth;
-	for (int line = 0; line < terminal->backfilled; ++line) {
-		int source = (terminal->backstart + line) % terminal->backlines;
-		memcpy(resized + (size_t)line * columns,
-		    terminal->scrollback + (size_t)source * terminal->backwidth, copy_columns * sizeof(*resized));
-		if (pixels != NULL && terminal->backpixels[source] != NULL) {
-			int status = st_history_resize_pixels(&pixels[line], terminal->backpixels[source],
-			    (uint32_t)terminal->backwidth, columns, cell_width, cell_height);
-			if (status != 0) {
-				free(resized);
-				st_history_free_pixels(pixels, (size_t)terminal->backlines);
-				return status;
-			}
-		}
-	}
-	*result       = resized;
-	*pixel_result = pixels;
-	return 0;
-}
-
 void
 cterm_resize_parser_geometry(st_cterm_t *terminal, int columns, int rows, bool preserve_cursor)
 {
@@ -1509,25 +1457,9 @@ cterm_reconfigure_console(struct cterminal *t, const struct st_console_config *c
 	    || config->rows > INT_MAX
 	    || config->rows <= t->api_reserved_rows + (t->status_display_type >= 1 ? 1u : 0u))
 		return IO_ERROR_INVALID_ARGUMENT;
-	struct st_console_cell  *history        = NULL;
-	struct st_pixel_buffer **history_pixels = NULL;
-	int status = t->backlines == 0 ? 0
-	                               : cterm_resize_scrollback(t, config->columns, config->cell_width,
-					     config->cell_height, &history, &history_pixels);
-	if (status == 0)
-		status = st_console_reconfigure(t->screen.console, config);
-	if (status != 0) {
-		free(history);
-		st_history_free_pixels(history_pixels, (size_t)t->backlines);
+	int status = cterm_reconfigure_page(t, config);
+	if (status != 0)
 		return status;
-	}
-	free(t->scrollback);
-	st_history_free_pixels(t->backpixels, (size_t)t->backlines);
-	t->scrollback = history;
-	t->backpixels = history_pixels;
-	t->backwidth  = (int)config->columns;
-	t->backstart  = 0;
-	t->backpos    = t->backfilled == t->backlines ? 0 : t->backfilled;
 	cterm_resize_parser_geometry(t, (int)config->columns,
 	    (int)(config->rows - t->api_reserved_rows - (t->status_display_type >= 1 ? 1u : 0u)), false);
 	if (t->status_sub != NULL) {
@@ -1547,10 +1479,6 @@ cterm_reconfigure_console(struct cterminal *t, const struct st_console_config *c
 int
 st_cterm_resize(st_cterm_t *terminal, uint32_t columns, uint32_t rows)
 {
-	struct st_console_cell  *scrollback = NULL;
-	struct st_console_cell  *old_scrollback;
-	struct st_pixel_buffer **history_pixels = NULL;
-	uint32_t                 cell_width, cell_height;
 	uint32_t                 status_rows;
 	uint32_t                 terminal_rows;
 	int                      status;
@@ -1576,34 +1504,29 @@ st_cterm_resize(st_cterm_t *terminal, uint32_t columns, uint32_t rows)
 		status = cterm_render_take_error(terminal->status_sub);
 	if (status != 0)
 		return status;
-	status = st_console_cell_pixel_size(terminal->screen.console, &cell_width, &cell_height);
-	if (status != 0)
-		return status;
-	if (terminal->backlines != 0) {
-		status = cterm_resize_scrollback(terminal, columns, cell_width, cell_height, &scrollback,
-		    &history_pixels);
+	struct cterm_history_boundary boundary        = {0};
+	bool                          history_changed = columns != (uint32_t)terminal->width;
+	if (!history_changed && (terminal->backpartial || terminal->raster_suffix)) {
+		uint32_t cw, ch;
+		status = st_console_cell_pixel_size(terminal->screen.console, &cw, &ch);
 		if (status != 0)
 			return status;
+		history_changed = cterm_history_raster_changed(terminal, columns * cw, ch);
 	}
-	status = st_console_resize(terminal->screen.console, columns, rows);
-	if (status != 0) {
-		free(scrollback);
-		st_history_free_pixels(history_pixels, (size_t)terminal->backlines);
+	if (history_changed)
+		status = cterm_history_prepare_boundary(terminal, &boundary);
+	if (status == 0)
+		status = st_console_resize(terminal->screen.console, columns, rows);
+	if (history_changed)
+		cterm_history_finish_boundary(terminal, &boundary, status == 0);
+	if (status != 0)
 		return status;
-	}
 	if (columns != (uint32_t)terminal->width || terminal_rows != (uint32_t)terminal->height) {
 		cterm_dec_sixel_cancel(terminal);
 		if (terminal->status_sub != NULL)
 			cterm_dec_sixel_cancel(terminal->status_sub);
 	}
-	old_scrollback       = terminal->scrollback;
-	terminal->scrollback = scrollback;
-	st_history_free_pixels(terminal->backpixels, (size_t)terminal->backlines);
-	terminal->backpixels = history_pixels;
-	terminal->backwidth  = (int)columns;
-	terminal->backstart  = 0;
-	terminal->backpos    = terminal->backfilled == terminal->backlines ? 0 : terminal->backfilled;
-	free(old_scrollback);
+	terminal->backwidth = (int)columns;
 	/* The active parser must leave its window and cursor on the shared console. */
 	struct cterminal *sub = terminal->status_sub;
 	if (sub != NULL) {
@@ -2043,8 +1966,27 @@ st_cterm_copy_history_pixels(st_cterm_t *terminal, size_t row, struct st_pixel_b
 	size_t history_rows = cterm_history_rows(terminal);
 	if (row >= history_rows + (size_t)terminal->height)
 		return IO_ERROR_OUT_OF_RANGE;
-	if (row < history_rows)
-		return cterm_history_copy_pixels(terminal, row, result);
+	if (row < history_rows) {
+		struct st_pixel_buffer    *native = NULL;
+		struct st_history_geometry g;
+		uint32_t                   cw, ch;
+		int                        status = cterm_history_copy_pixels(terminal, row, &native);
+		if (status == 0 && native != NULL)
+			status = st_cterm_history_geometry(terminal, row, &g);
+		if (status == 0 && native != NULL)
+			status = st_console_cell_pixel_size(terminal->screen.console, &cw, &ch);
+		if (status == 0 && native != NULL
+		    && (g.columns != (uint32_t)terminal->width || g.cell_width != cw || g.cell_height != ch)) {
+			status = st_history_resize_pixels(result, native, g.columns, terminal->width, cw, ch);
+			st_pixel_buffer_destroy(native);
+			return status;
+		}
+		if (status == 0)
+			*result = native;
+		else
+			st_pixel_buffer_destroy(native);
+		return status;
+	}
 	struct st_console_cell *cells = malloc((size_t)terminal->width * sizeof(*cells));
 	if (cells == NULL)
 		return IO_ERROR_OUT_OF_MEMORY;

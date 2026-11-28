@@ -299,6 +299,7 @@ void cterm_adjust_currpos(struct cterminal *cterm, int xadj, int yadj, int scrol
 void cterm_apply_window(struct cterminal *cterm);
 void cterm_set_position(struct cterminal *cterm, int x, int y);
 void cterm_scrollup(struct cterminal *cterm);
+void   cterm_line_to_scrollback(struct cterminal *, int y);
 int cterm_history_append_pixels(struct cterminal *, const struct st_pixel_buffer *, const struct st_console_cell *,
     uint32_t cell_height);
 size_t cterm_history_rows(const struct cterminal *);
@@ -446,8 +447,15 @@ cterm_seq_defaults_apply(const struct cterminal *cterm)
 }
 
 /* Console/history/status plumbing; protocol defaults remain with the owner. */
-int  cterm_resize_scrollback(struct cterminal *, uint32_t, uint32_t, uint32_t, struct st_console_cell **,
-    struct st_pixel_buffer ***);
+struct cterm_history_boundary {
+	struct st_history_row *rows;
+	size_t                 first, count;
+};
+
+bool cterm_history_raster_changed(const struct cterminal *, uint32_t pixel_width, uint32_t cell_height);
+int  cterm_history_prepare_boundary(struct cterminal *, struct cterm_history_boundary *);
+void cterm_history_finish_boundary(struct cterminal *, struct cterm_history_boundary *, bool commit);
+int  cterm_reconfigure_page(struct cterminal *, const struct st_console_config *);
 void cterm_resize_parser_geometry(struct cterminal *, int columns, int rows, bool preserve_cursor);
 int cterm_reconfigure_console(struct cterminal *, const struct st_console_config *);
 

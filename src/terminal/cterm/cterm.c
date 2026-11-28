@@ -1171,254 +1171,6 @@ cterm_scrolldown(struct cterminal *cterm)
 	cterm_render_move_cells_clear(cterm, minx, miny, maxx, maxy - 1, minx, miny + 1, &fill);
 }
 
-static int
-history_store_row(struct cterminal *cterm, const struct st_console_cell *cells, struct st_pixel_buffer *pixels,
-    size_t width)
-{
-	if (pixels != NULL && cterm->backpixels == NULL) {
-		cterm->backpixels = calloc((size_t)cterm->backlines, sizeof(*cterm->backpixels));
-		if (cterm->backpixels == NULL)
-			return IO_ERROR_OUT_OF_MEMORY;
-	}
-	struct st_console_cell *destination = cterm->scrollback + (size_t)cterm->backpos * cterm->backwidth;
-	memcpy(destination, cells, width * sizeof(*cells));
-	if (width < (size_t)cterm->backwidth)
-		memset(destination + width, 0, ((size_t)cterm->backwidth - width) * sizeof(*cells));
-	if (cterm->backpixels != NULL) {
-		st_pixel_buffer_destroy(cterm->backpixels[cterm->backpos]);
-		cterm->backpixels[cterm->backpos] = pixels;
-	}
-	if (cterm->backfilled == cterm->backlines)
-		cterm->backstart = (cterm->backstart + 1) % cterm->backlines;
-	else
-		++cterm->backfilled;
-	cterm->backpos = (cterm->backpos + 1) % cterm->backlines;
-	return 0;
-}
-
-int
-cterm_history_append_pixels(struct cterminal *cterm, const struct st_pixel_buffer *strip,
-    const struct st_console_cell *cells, uint32_t cell_height)
-{
-	if (cterm->scrollback == NULL)
-		return 0;
-	uint32_t                 old_rows  = cterm->backpartial_rows;
-	size_t                   total     = (size_t)old_rows + strip->height;
-	size_t                   full      = total / cell_height;
-	uint32_t                 remainder = (uint32_t)(total % cell_height);
-	size_t                   count     = full + (remainder != 0);
-	struct st_pixel_buffer **prepared  = calloc(count, sizeof(*prepared));
-	struct st_pixel_buffer **table     = NULL;
-	struct st_console_cell  *blank     = NULL;
-	struct st_console_cell   fill      = {0};
-	int                      status =
-	    prepared == NULL ? IO_ERROR_OUT_OF_MEMORY : cterm_render_make_current_cell(cterm, &fill, ' ', 0);
-	fill.flags |= ST_CONSOLE_CELL_PIXEL_GRAPHICS;
-	fill.hyperlink = 0;
-	if (status == 0 && (cells == NULL || old_rows != 0)) {
-		blank = malloc((size_t)cterm->backwidth * sizeof(*blank));
-		if (blank == NULL)
-			status = IO_ERROR_OUT_OF_MEMORY;
-		else
-			for (int x = 0; x < cterm->backwidth; ++x)
-				blank[x] = fill;
-	}
-	bool alternate =
-	    strip->alternate != NULL || (cterm->backpartial != NULL && cterm->backpartial->alternate != NULL);
-	for (size_t row = 0; row < count && status == 0; ++row) {
-		status = st_pixel_buffer_create(&prepared[row], strip->width, cell_height, alternate);
-		if (status == 0 && (strip->fast_blink || (old_rows && cterm->backpartial->fast_blink)))
-			status = st_pixel_buffer_ensure_fast_blink(prepared[row]);
-		if (status == 0)
-			status =
-			    st_pixel_buffer_fill(prepared[row], ST_PIXEL_COLOR_RGB_TAG, ST_PIXEL_COLOR_RGB_TAG);
-	}
-	if (status == 0 && full != 0 && cterm->backpixels == NULL) {
-		table = calloc((size_t)cterm->backlines, sizeof(*table));
-		if (table == NULL)
-			status = IO_ERROR_OUT_OF_MEMORY;
-	}
-	/* Prepare every row before publishing anything: allocation failure must
-	 * leave both the ring and its pending RGB prefix intact. */
-	if (status == 0) {
-		for (size_t y = 0; y < total; ++y) {
-			const struct st_pixel_buffer *source = y < old_rows ? cterm->backpartial : strip;
-			size_t                        from   = (y < old_rows ? y : y - old_rows) * strip->width;
-			struct st_pixel_buffer       *target = prepared[y / cell_height];
-			size_t                        to     = y % cell_height * strip->width;
-			st_pixel_buffer_copy_span(target, to, source, from, strip->width);
-		}
-		if (table != NULL) {
-			cterm->backpixels = table;
-			table             = NULL;
-		}
-		for (size_t row = 0; row < full; ++row) {
-			(void)history_store_row(cterm, blank == NULL ? cells + row * cterm->backwidth : blank,
-			    prepared[row], (size_t)cterm->backwidth);
-			prepared[row] = NULL;
-		}
-		st_pixel_buffer_destroy(cterm->backpartial);
-		cterm->backpartial = remainder == 0 ? NULL : prepared[full];
-		if (remainder != 0)
-			prepared[full] = NULL;
-		cterm->backpartial_rows = remainder;
-		cterm->backpartial_cell = fill;
-	}
-	st_history_free_pixels(prepared, count);
-	free(table);
-	free(blank);
-	return status;
-}
-
-size_t
-cterm_history_rows(const struct cterminal *cterm)
-{
-	size_t rows = (size_t)cterm->backfilled + (cterm->backpartial_rows != 0);
-	return rows > (size_t)cterm->backlines ? (size_t)cterm->backlines : rows;
-}
-
-void
-cterm_history_copy_cells(const struct cterminal *cterm, size_t row, struct st_console_cell *destination,
-    size_t columns)
-{
-	if (cterm->backpartial_rows != 0) {
-		for (size_t x = 0; x < columns; ++x)
-			destination[x] = cterm->backpartial_cell;
-	}
-	else {
-		size_t physical = ((size_t)cterm->backstart + row) % (size_t)cterm->backlines;
-		memcpy(destination, cterm->scrollback + physical * cterm->backwidth,
-		    columns * sizeof(*destination));
-	}
-}
-
-int
-cterm_history_copy_pixels(const struct cterminal *cterm, size_t row, struct st_pixel_buffer **result)
-{
-	if (cterm->backpartial_rows == 0) {
-		size_t physical = ((size_t)cterm->backstart + row) % (size_t)cterm->backlines;
-		if (cterm->backpixels == NULL || cterm->backpixels[physical] == NULL) {
-			*result = NULL;
-			return 0;
-		}
-		return st_pixel_buffer_clone(result, cterm->backpixels[physical]);
-	}
-	const struct st_pixel_buffer *partial = cterm->backpartial;
-	struct st_pixel_buffer       *copy    = NULL;
-	int status = st_pixel_buffer_create(&copy, partial->width, partial->height, true);
-	if (status != 0)
-		return status;
-	st_pixel_buffer_fill(copy, ST_PIXEL_COLOR_RGB_TAG, ST_PIXEL_COLOR_RGB_TAG);
-	size_t skipped  = (size_t)cterm->backfilled + 1 - cterm_history_rows(cterm);
-	size_t first    = (row + skipped) * partial->height;
-	size_t pad      = partial->height - cterm->backpartial_rows;
-	size_t complete = (size_t)cterm->backfilled * partial->height;
-	/* Align at the live boundary. Any padding belongs at the oldest end,
-	 * never between a pending strip and the current screen. */
-	for (size_t y = 0; y < partial->height; ++y) {
-		if (first + y < pad)
-			continue;
-		size_t                        at     = first + y - pad;
-		const struct st_pixel_buffer *source = partial;
-		size_t                        sy;
-		if (at < complete) {
-			size_t physical =
-			    ((size_t)cterm->backstart + at / partial->height) % (size_t)cterm->backlines;
-			source = cterm->backpixels[physical];
-			sy     = at % partial->height;
-		}
-		else
-			sy = at - complete;
-		if (source->fast_blink && !copy->fast_blink) {
-			status = st_pixel_buffer_ensure_fast_blink(copy);
-			if (status != 0) {
-				st_pixel_buffer_destroy(copy);
-				return status;
-			}
-		}
-		st_pixel_buffer_copy_span(copy, y * copy->width, source, sy * source->width, copy->width);
-	}
-	st_history_compact_pixels(copy);
-	*result = copy;
-	return 0;
-}
-
-static int
-archive_view_row(struct cterminal *view, int row)
-{
-	struct cterminal *display = view->history_display;
-	if (display->scrollback == NULL)
-		return 0;
-	uint32_t cw, ch, view_cw, view_ch, width, height;
-	int      status = st_console_cell_pixel_size(view->screen.console, &view_cw, &view_ch);
-	if (status == 0)
-		status = st_console_cell_pixel_size(display->screen.console, &cw, &ch);
-	if (status == 0)
-		status = st_console_pixel_size(display->screen.console, &width, &height);
-	if (status != 0)
-		return status;
-	uint64_t y = (uint64_t)(row - 1) * view_ch;
-	if (y >= height)
-		return 0;
-	/* History surfaces use the physical console's cell grid. Pack the
-	 * departing scanlines at native size even when the two fonts differ. */
-	const struct st_console_rect strip    = {0, (uint32_t)y, (uint32_t)display->backwidth * cw,
-	    view_ch < height - y ? view_ch : (uint32_t)(height - y)};
-	const struct st_console_cell graphics = {.flags = ST_CONSOLE_CELL_PIXEL_GRAPHICS};
-	struct st_pixel_buffer      *pixels   = NULL;
-	status                                = st_console_present(view->screen.console);
-	if (status == 0)
-		status = st_history_capture_pixels(&pixels, display->screen.console, &graphics, 1, &strip);
-	if (status == 0)
-		status = cterm_history_append_pixels(display, pixels, NULL, ch);
-	st_pixel_buffer_destroy(pixels);
-	return status;
-}
-
-static void
-cterm_line_to_scrollback(struct cterminal *cterm, int row)
-{
-	if (cterm->history_display != NULL) {
-		cterm_render_record_error(cterm, archive_view_row(cterm, row));
-		return;
-	}
-	if (cterm->scrollback == NULL)
-		return;
-	int                     width = cterm->backwidth < cterm->width ? cterm->backwidth : cterm->width;
-	struct st_console_cell  local[256];
-	struct st_console_cell *cells  = width <= 256 ? local : malloc((size_t)width * sizeof(*cells));
-	struct st_pixel_buffer *pixels = NULL;
-	int                     status = cells == NULL ? IO_ERROR_OUT_OF_MEMORY : 0;
-	uint32_t                cw, ch;
-	if (status == 0 && !cterm_render_read_cells(cterm, cterm->x, row, cterm->x + width - 1, row, cells))
-		status = IO_ERROR_IO;
-	if (status == 0)
-		status = st_console_cell_pixel_size(cterm->screen.console, &cw, &ch);
-	if (status == 0) {
-		const struct st_console_rect region = {(uint32_t)(cterm->x - 1) * cw, (uint32_t)(row - 1) * ch,
-		    (uint32_t)width * cw, ch};
-		uint32_t                     flags  = cells[0].flags;
-		if (cterm->device.pixel_history)
-			cells[0].flags |= ST_CONSOLE_CELL_PIXEL_GRAPHICS;
-		status =
-		    st_history_capture_pixels(&pixels, cterm->screen.console, cells, (uint32_t)width, &region);
-		cells[0].flags = flags;
-	}
-	if (status == 0) {
-		if (cterm->device.pixel_history)
-			status = cterm_history_append_pixels(cterm, pixels, cells, ch);
-		else {
-			status = history_store_row(cterm, cells, pixels, (size_t)width);
-			if (status == 0)
-				pixels = NULL;
-		}
-	}
-	cterm_render_record_error(cterm, status);
-	st_pixel_buffer_destroy(pixels);
-	if (cells != local)
-		free(cells);
-}
-
 void
 cterm_scrollup(struct cterminal *cterm)
 {
@@ -2208,9 +1960,8 @@ cterm_reset(struct cterminal *cterm)
 }
 
 struct cterminal *
-cterm_init(int height, int width, int xpos, int ypos, int backlines, int backcols,
-    struct st_console_cell *scrollback, int emulation, const struct cterm_render_state *screen,
-    const struct st_cterm_config *initial)
+cterm_init(int height, int width, int xpos, int ypos, int backlines, int emulation,
+    const struct cterm_render_state *screen, const struct st_cterm_config *initial)
 {
 	static bool       key_tables_verified = false;
 	char             *revision            = "$Revision: 1.333 $";
@@ -2234,8 +1985,14 @@ cterm_init(int height, int width, int xpos, int ypos, int backlines, int backcol
 	cterm->height     = height;
 	cterm->width      = width;
 	cterm->backlines  = backlines;
-	cterm->backwidth  = backcols;
-	cterm->scrollback = scrollback;
+	cterm->backwidth  = width;
+	if (backlines) {
+		cterm->scrollback = calloc((size_t)backlines, sizeof(*cterm->scrollback));
+		if (!cterm->scrollback) {
+			free(cterm);
+			return NULL;
+		}
+	}
 	cterm->log        = CTERM_LOG_NONE;
 	cterm->logfile    = NULL;
 	cterm->emulation  = emulation;
@@ -2305,9 +2062,6 @@ cterm_init(int height, int width, int xpos, int ypos, int backlines, int backcol
 	cterm->lf_expand         = false;
 	cterm_reset(cterm);
 	cterm->pads = initial ? initial->pads : NULL;
-	if (cterm->scrollback != NULL) {
-		memset(cterm->scrollback, 0, cterm->backwidth * cterm->backlines * sizeof(*cterm->scrollback));
-	}
 	strcpy(cterm->DA, "\x1b[=67;84;101;114;109;");
 	out = strchr(cterm->DA, 0);
 	if (out != NULL) {
@@ -2632,7 +2386,7 @@ cterm_end(struct cterminal *cterm, int free_fonts)
 		if (cterm->requested_synchronized_output)
 			cterm_set_synchronized_output(cterm, false);
 		cterm_dec_sixel_cancel(cterm);
-		st_history_free_pixels(cterm->backpixels, (size_t)cterm->backlines);
+		st_history_rows_free(cterm->scrollback, (size_t)cterm->backlines);
 		st_pixel_buffer_destroy(cterm->backpartial);
 		cterm_text_destroy(cterm);
 		cterm_apc_destroy(cterm);

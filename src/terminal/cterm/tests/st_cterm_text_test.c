@@ -7,10 +7,12 @@
 #include <string.h>
 
 #include "cterm.h"
+#include "cterm_internal.h"
 #include "io_error.h"
 #include "st_builtin_fonts.h"
 #include "st_cterm.h"
 #include "st_presentation_font.h"
+#include "st_session_history.h"
 #include "st_utf8.h"
 
 #define CHECK(expression)                                                                \
@@ -818,7 +820,11 @@ test_scrollback_termtest_reset(void)
 		feed(&rig, "\033c", 2);
 		CHECK(rig.terminal->backfilled == filled);
 		CHECK(rig.terminal->backstart == start && rig.terminal->backpos == position);
-		CHECK(memcmp(rig.terminal->scrollback, before, (size_t)filled * columns * sizeof(*before)) == 0);
+		for (int row = 0; row < filled; ++row) {
+			struct st_console_cell saved[80];
+			CHECK(st_cterm_copy_scrollback_rows(rig.terminal, saved, 80, 1, row, 1, 0) == 1);
+			CHECK(memcmp(saved, before + row * columns, sizeof(saved)) == 0);
+		}
 		feed(&rig, "\033[2J", 4);
 		for (unsigned line = 0; line < 100; ++line) {
 			char text[32];
@@ -849,6 +855,72 @@ test_scrollback_termtest_reset(void)
 }
 
 static void
+test_scrollback_odd_width(void)
+{
+	struct rig rig;
+	open_history_rig(&rig, ST_CTERM_ENCODING_UTF8, 32);
+	CHECK(st_cterm_resize(rig.terminal, 80, 4) == 0);
+	feed(&rig, "\033[1;52HABC\033[1;80HZ\033[2J", 22);
+	CHECK(st_cterm_resize(rig.terminal, 53, 4) == 0);
+	feed(&rig, "\033[1;53HN\033[2J", 12);
+	CHECK(st_cterm_resize(rig.terminal, 132, 4) == 0);
+	struct st_console_cell cells[132];
+	CHECK(st_cterm_copy_scrollback_rows(rig.terminal, cells, 132, 1, 0, 1, 0) == 1);
+	CHECK(cells[51].glyph == 'A' && cells[52].glyph == 'B' && cells[53].glyph == 'C');
+	CHECK(cells[79].glyph == 'Z');
+	CHECK(st_cterm_copy_scrollback_rows(rig.terminal, cells, 132, 1, 4, 1, 0) == 1);
+	CHECK(cells[52].glyph == 'N' && cells[53].glyph == 0);
+	CHECK(rig.terminal->backfilled == 8);
+	close_rig(&rig);
+}
+
+static void
+test_scrollback_partial_geometry(void)
+{
+	struct rig rig;
+	open_history_rig(&rig, ST_CTERM_ENCODING_CODEPAGE, 4);
+	CHECK(st_cterm_resize(rig.terminal, 80, 4) == 0);
+	static const char wide[] = "W\033[4;1H\n";
+	feed(&rig, wide, sizeof(wide) - 1);
+	CHECK(st_cterm_resize(rig.terminal, 53, 4) == 0);
+	struct st_pixel_buffer *strip;
+	CHECK(st_pixel_buffer_create(&strip, 424, 18, true) == 0);
+	for (size_t i = 0; i < 424 * 18; ++i) {
+		strip->primary[i]   = ST_PIXEL_COLOR_RGB_TAG | (uint32_t)(1 + i / 424);
+		strip->alternate[i] = ST_PIXEL_COLOR_RGB_TAG | (uint32_t)(20 + i / 424);
+	}
+	CHECK(cterm_history_append_pixels(rig.terminal, strip, NULL, 16) == 0);
+	st_pixel_buffer_destroy(strip);
+	CHECK(rig.terminal->backpartial_rows == 2 && cterm_history_rows(rig.terminal) == 3);
+	struct st_console_config invalid = {.columns = 132,
+	    .rows                                    = 4,
+	    .cell_width                              = 8,
+	    .cell_height                             = 16,
+	    .pixel_width                             = 1};
+	CHECK(cterm_reconfigure_console(rig.terminal, &invalid) != 0);
+	CHECK(rig.terminal->backpartial_rows == 2 && cterm_history_rows(rig.terminal) == 3);
+	CHECK(st_cterm_resize(rig.terminal, 132, 4) == 0);
+	CHECK(!rig.terminal->backpartial_rows && cterm_history_rows(rig.terminal) == 3);
+	struct st_history_row row = {0};
+	CHECK(st_cterm_history_row(rig.terminal, 0, &row) == 0 && row.geometry.columns == 80);
+	CHECK(row.cells[0].glyph == 'W');
+	st_history_row_clear(&row);
+	for (size_t i = 0; i < 2; ++i) {
+		CHECK(st_cterm_history_row(rig.terminal, i + 1, &row) == 0 && row.geometry.columns == 53);
+		CHECK(row.pixels && row.pixels->width == 424 && row.pixels->height == 16);
+		for (unsigned y = 0; y < 16; ++y) {
+			unsigned scan = (unsigned)i * 16 + y;
+			CHECK(row.pixels->primary[y * 424]
+			      == (ST_PIXEL_COLOR_RGB_TAG | (scan < 14 ? 0 : scan - 13)));
+			CHECK(row.pixels->alternate[y * 424]
+			      == (ST_PIXEL_COLOR_RGB_TAG | (scan < 14 ? 0 : scan + 6)));
+		}
+		st_history_row_clear(&row);
+	}
+	close_rig(&rig);
+}
+
+static void
 test_scrollback_read_failure(void)
 {
 	struct rig rig;
@@ -857,7 +929,8 @@ test_scrollback_read_failure(void)
 	feed(&rig, text, sizeof(text) - 1);
 	struct st_console_cell before[80];
 	CHECK(rig.terminal->backfilled == 4);
-	memcpy(before, rig.terminal->scrollback, sizeof(before));
+	CHECK(st_cterm_copy_scrollback_rows(rig.terminal, before, 20, 4, 0, 4, 0) == 4);
+	struct st_console_cell after[80];
 	int start    = rig.terminal->backstart;
 	int position = rig.terminal->backpos;
 	CHECK(position != 0);
@@ -865,7 +938,8 @@ test_scrollback_read_failure(void)
 	CHECK(st_cterm_reset_terminal(rig.terminal) == 0);
 	CHECK(rig.terminal->backfilled == 4);
 	CHECK(rig.terminal->backstart == start && rig.terminal->backpos == position);
-	CHECK(memcmp(before, rig.terminal->scrollback, sizeof(before)) == 0);
+	CHECK(st_cterm_copy_scrollback_rows(rig.terminal, after, 20, 4, 0, 4, 0) == 4);
+	CHECK(memcmp(before, after, sizeof(before)) == 0);
 	/* Simulate a console geometry change before CTerm's resize reaches it. */
 	CHECK(st_console_resize(rig.console, 20, 1) == 0);
 	rig.terminal->top_margin = 2;
@@ -873,7 +947,8 @@ test_scrollback_read_failure(void)
 	CHECK(rig.terminal->backfilled == 4);
 	CHECK(rig.terminal->backstart == start);
 	CHECK(rig.terminal->backpos == position);
-	CHECK(memcmp(before, rig.terminal->scrollback, sizeof(before)) == 0);
+	CHECK(st_cterm_copy_scrollback_rows(rig.terminal, after, 20, 4, 0, 4, 0) == 4);
+	CHECK(memcmp(before, after, sizeof(before)) == 0);
 	CHECK(st_cterm_finish(rig.terminal) == IO_ERROR_OUT_OF_RANGE);
 	close_rig(&rig);
 }
@@ -1420,6 +1495,8 @@ st_cterm_text_test_main(void)
 	test_scrollback_clears();
 	test_scrollback_resets();
 	test_scrollback_termtest_reset();
+	test_scrollback_odd_width();
+	test_scrollback_partial_geometry();
 	test_scrollback_read_failure();
 	test_cursor_and_blink_background();
 	test_mapped_palette_policy();

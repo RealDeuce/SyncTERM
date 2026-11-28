@@ -1096,6 +1096,16 @@ the screen from before that scroll, apart from the scrollback indicators.
 The notice is local UI rather than saved terminal output, and terminal
 dimensions are preserved. Hide Popups omits the notice.
 
+If a BBS changes video modes, each saved line keeps its original width. For
+example, switching an Atari ST session from 80 to 40 columns saves the outgoing
+terminal page. Use the left and right arrows to reach the rest of a wider line.
+Bitmap displays retain the original font dimensions and graphics. The same
+controls work after disconnecting.
+
+Drag to copy text in reading order. Hold Alt while starting a drag to copy a
+rectangle. In mixed-width history, holding the pointer at an edge scrolls the
+view while the start of the selection stays anchored.
+
 When viewing the scrollback, the following keys are supported:
 
 kbd:[↑]::

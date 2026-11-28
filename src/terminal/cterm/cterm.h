@@ -193,15 +193,15 @@ struct cterminal {
 	int                      right_margin;
 	int                      quiet;   // No sounds are made
 	bool                     atari_st_key_clicks;
-	struct st_console_cell  *scrollback;
+	struct st_history_row   *scrollback;
 	struct cterminal        *history_display;
-	struct st_pixel_buffer **backpixels;  /* Optional, owned pixel strip per ring slot. */
+	size_t                   raster_suffix; /* Contiguous rows eligible for scanline alignment. */
 	struct st_pixel_buffer  *backpartial; /* RGB pixels not yet filling one history row. */
 	uint32_t                 backpartial_rows;
 	struct st_console_cell   backpartial_cell;
 	int                      backfilled;   // Number of lines copied into scrollback
 	int                      backlines;    // Number of lines in scrollback
-	int                      backwidth;    // Number of columns in scrollback
+	int                      backwidth;    // Width of the rectangular history projection
 	char                     DA[1024];     // Device Attributes
 #define CTERM_SAVEMODE_AUTOWRAP          0x001
 #define CTERM_SAVEMODE_CURSOR            0x002
@@ -506,9 +506,8 @@ struct cterminal {
 extern "C" {
 #endif
 
-struct cterminal *cterm_init(int height, int width, int xpos, int ypos, int backlines, int backcols,
-    struct st_console_cell *scrollback, int emulation, const struct cterm_render_state *screen,
-    const struct st_cterm_config *initial);
+struct cterminal *cterm_init(int height, int width, int xpos, int ypos, int backlines, int emulation,
+    const struct cterm_render_state *screen, const struct st_cterm_config *initial);
 /* False returns an unconsumed byte to the input decoder after a string abort. */
 bool                  cterm_parse_byte(struct cterminal *cterm, unsigned char byte, int *speed);
 int                   cterm_openlog(struct cterminal *cterm, char *logfile, int logtype);

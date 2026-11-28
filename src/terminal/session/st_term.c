@@ -926,47 +926,45 @@ st_term_session_create(st_term_session_t **result, const struct st_term_config *
 	return 0;
 }
 
-static void
+static int
 publish_history(st_term_session_t *session)
 {
-	struct st_console_cell  *cells  = NULL;
-	struct st_pixel_buffer **pixels = NULL;
-	uint32_t                 columns;
-	size_t                   rows = 0;
-
 	if (session->history_finalized)
-		return;
-	/* Freeze the session before disconnected UI can draw on its console. */
-	session->history_finalized = true;
-	if (!session->config.history)
-		return;
-	st_session_history_clear(session->config.history);
-	int status = st_cterm_copy_history(session->cterm, &cells, &columns, &rows);
-	for (size_t row = 0; status == 0 && row < rows; ++row) {
-		bool graphics = false;
-		for (uint32_t x = 0; x < columns; ++x)
-			graphics |= (cells[row * columns + x].flags & ST_CONSOLE_CELL_PIXEL_GRAPHICS) != 0;
-		if (!graphics)
-			continue;
-		if (pixels == NULL) {
-			pixels = calloc(rows, sizeof(*pixels));
-			if (pixels == NULL) {
-				status = IO_ERROR_OUT_OF_MEMORY;
-				break;
-			}
-		}
-		status = st_cterm_copy_history_pixels(session->cterm, row, &pixels[row]);
-	}
-	if (status == 0 && rows <= UINT32_MAX) {
-		bool has_status = session->ddofx_saved_status >= 0 ? st_cterm_status_display(session->cterm) != 0
-		                                                   : !session->config.hide_status;
-		status          = st_session_history_publish(session->config.history, cells, columns, rows,
-		    session->config.screen_mode, has_status, pixels);
-		if (status == 0)
-			pixels = NULL;
-	}
-	st_history_free_pixels(pixels, rows);
-	free(cells);
+		return 0;
+
+	st_session_history_t *history = session->config.history;
+	if (!history)
+		return 0;
+	uint32_t width, height;
+	size_t   archived;
+	int      status = st_cterm_scrollback_size(session->cterm, &width, &archived);
+	if (status == 0)
+		status = st_cterm_size(session->cterm, &width, &height);
+	if (status != 0)
+		return status;
+	struct st_history_geometry display;
+	status = st_cterm_history_geometry(session->cterm, archived, &display);
+	if (status != 0)
+		return status;
+	size_t total = archived + height;
+	size_t count = st_session_history_capacity(history);
+	if (count > total)
+		count = total;
+	struct st_history_row *rows = calloc(count, sizeof(*rows));
+	if (!rows && count)
+		return IO_ERROR_OUT_OF_MEMORY;
+	for (size_t i = 0; status == 0 && i < count; ++i)
+		status = st_cterm_history_row(session->cterm, total - count + i, &rows[i]);
+	bool has_status = session->ddofx_saved_status >= 0 ? st_cterm_status_display(session->cterm) != 0
+	                                                   : !session->config.hide_status;
+	if (status == 0)
+		status = st_session_history_publish_rows(history, rows, count, display,
+		    session->config.screen_mode, has_status);
+	if (status != 0)
+		st_history_rows_free(rows, count);
+	else
+		session->history_finalized = true;
+	return status;
 }
 
 void
@@ -976,7 +974,7 @@ st_term_session_destroy(st_term_session_t **session)
 		return;
 	(void)st_term_session_end_transfer(*session);
 	(void)finish(*session);
-	publish_history(*session);
+	(void)publish_history(*session);
 	ddofx_lite_layout(*session, 0, false);
 	st_ddofx_reset(&(*session)->ddofx);
 	st_ooii_destroy((*session)->ooii);
@@ -1082,7 +1080,9 @@ st_term_session_prepare_disconnect(st_term_session_t *session)
 	if (status != 0)
 		return status;
 	/* Retain the completed screen before making room for the notice. */
-	publish_history(session);
+	status = publish_history(session);
+	if (status != 0)
+		return status;
 	ddofx_lite_layout(session, 0, false);
 	/* The disconnected viewer may reconfigure the display. Release all
 	 * borrowed RIP raster views once the last live frame is archived. */
