@@ -1545,7 +1545,7 @@ that screen at any time and keeps you in ANSI for the rest of the visit.
 
 SyncTERM includes the stock GTERM 5.11 terrain, inventory, scene and monster
 pictures, palette, 8x8 font, and ANSI screens. The upper-right header displays
-`LoD assets (c) Scott Baker` whenever the graphics terminal is open.
+`LoD assets` above `(c) Scott Baker` whenever the graphics terminal is open.
 
 On first use, SyncTERM creates an `LOD` subdirectory in the connected BBS's
 cache. The adjacent `syncterm-cache-name.txt` identifies the dialing entry.

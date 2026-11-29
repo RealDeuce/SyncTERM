@@ -276,11 +276,12 @@ lod_paint(void *ctx, const struct st_pixel_buffer *pixels, struct st_console_rec
 	/* Keep the original on-screen credit legible even with a custom BBS font. */
 	label_with_font(c, lod_FONT8X8_FNT.bytes, 656, 2, "SyncTERM", 8, ACCENT);
 	label_with_font(c, lod_FONT8X8_FNT.bytes, 652, 12, "For L.O.D", 9, ACCENT);
-	label_with_font(c, lod_FONT8X8_FNT.bytes, 584, 28, "LoD assets (c) Scott Baker", 26, 0x9090ff);
-	pascal(c, 578, 39, s->misc + 44, 35, 27);
+	label_with_font(c, lod_FONT8X8_FNT.bytes, 648, 22, "LoD assets", 10, 0x9090ff);
+	label_with_font(c, lod_FONT8X8_FNT.bytes, 628, 32, "(c) Scott Baker", 15, 0x9090ff);
+	pascal(c, 578, 42, s->misc + 44, 35, 27);
 	char line[48];
 	snprintf(line, sizeof(line), "Map %u   X %u   Y %u", g[81], g[82], g[83]);
-	label(c, 578, 49, line, 27, INK);
+	label(c, 578, 52, line, 27, INK);
 	snprintf(line, sizeof(line), "HP %u/%u   Lvl %u", lod_word(g + 86), lod_word(s->misc + 189), s->misc[197]);
 	label(c, 578, 67, line, 27, INK);
 	snprintf(line, sizeof(line), "Exp %" PRId64, signed_le(g + 88, 4));
