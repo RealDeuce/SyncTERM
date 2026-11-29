@@ -2097,9 +2097,20 @@ fn_menu_dos_shell(WrenVM *vm)
 	struct st_wren_host *host = st_wren_host_from_vm(vm);
 	fn_menu_dos_available(vm);
 	if (wrenGetSlotBool(vm, 0) && host->bbs_model.loaded) {
-		struct st_dosbox_host dos = {.display = host->config.display, .paths = host->config.paths,
-		    .cache = host->config.paths->cache_directory, .profile = &host->bbs_model.defaults.profile, .audio = host->config.audio_runtime};
-		status = st_dosbox_run(&dos, NULL, NULL, NULL, 0);
+		char *cache = NULL;
+		struct st_dosbox_host dos = {
+		    .display = host->config.display, .paths = host->config.paths,
+		    .cache = host->config.paths->cache_directory, .profile = &host->bbs_model.defaults.profile,
+		    .audio = host->config.audio_runtime,
+		};
+		status = 0;
+		if (host->connected_menu_name != NULL) {
+			status = st_bbs_list_cache_path(&cache, host->bbs_list, host->connected_menu_name);
+			dos.cache = cache;
+		}
+		if (status == 0)
+			status = st_dosbox_run(&dos, NULL, NULL, NULL, 0);
+		free(cache);
 	}
 #endif
 	wrenSetSlotDouble(vm, 0, status);

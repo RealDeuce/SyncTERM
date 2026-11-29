@@ -5613,6 +5613,8 @@ Custom for that entry. The getter and a `null` argument use Program Settings.
 | `dosShell()`
 | Open an interactive DOS prompt in the local menu. Returns an integer
   status after the guest exits and the menu display is restored.
+  Drive `C:` maps to the application cache in the main menu and to the
+  active BBS cache when a script opens the shell from the connected menu.
   Zero indicates success. See link:DDOFX_CONFORMANCE.md[the DOS drive mappings].
 
 | `buildOptions`

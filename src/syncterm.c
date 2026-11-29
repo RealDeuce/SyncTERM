@@ -1136,7 +1136,7 @@ run_session(st_wren_host_t *host, st_console_display_t *display, st_console_t *c
 		goto finished;
 #ifdef ST_HAVE_DOSBOX
 	struct st_dosbox_host dos = {.display = display, .paths = paths, .profile = profile,
-	    .cache = cache_directory ? cache_directory : paths->cache_directory, .connection = connection, .audio = audio};
+	    .cache = cache_directory, .connection = connection, .audio = audio};
 #endif
 	const struct st_term_config config = {
 #ifdef ST_HAVE_DOSBOX

@@ -272,6 +272,7 @@ struct st_wren_host {
 	struct st_wren_bbs_model         bbs_model;
 	WrenHandle                      *main_menu;
 	WrenHandle                      *run_menu;
+	const char                      *connected_menu_name; /* Borrowed during the connected menu call. */
 	WrenHandle                      *menu_ui_class;
 	WrenHandle                      *menu_prompt;
 	WrenHandle                      *menu_status;

@@ -2213,7 +2213,10 @@ st_wren_host_run_connected_menu(struct st_wren_host *host, const char *current)
 	else
 		wrenSetSlotNull(host->vm, 1);
 	wrenSetSlotBool(host->vm, 2, true);
-	return wrenCall(host->vm, host->run_menu) == WREN_RESULT_SUCCESS ? 0 : IO_ERROR_INVALID_FORMAT;
+	host->connected_menu_name = current != NULL ? current : "";
+	WrenInterpretResult result = wrenCall(host->vm, host->run_menu);
+	host->connected_menu_name = NULL;
+	return result == WREN_RESULT_SUCCESS ? 0 : IO_ERROR_INVALID_FORMAT;
 }
 
 bool

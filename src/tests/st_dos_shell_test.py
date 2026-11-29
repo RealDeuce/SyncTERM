@@ -5,7 +5,7 @@ import sys
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "tools/testing"))
 from syncterm_control import ALT
-from syncterm_fixture import click_text, fixture
+from syncterm_fixture import click_text, fixture, listener, receive, write_script
 
 
 def prepare(root):
@@ -169,3 +169,42 @@ with fixture(Path(sys.argv[1]), reports=sys.argv[2], settings="ScrollBackLines=2
         if "--runtime" in sys.argv[3:]:
             for name in ("DPMI16BI.OVL", "LTERM.DLL", "RTM.EXE"):
                 assert (root / "downloads" / name).read_bytes() == (Path(sys.argv[4]) / name).read_bytes()
+
+
+def connected_menu(root):
+    write_script(root, "main_menu", '''
+import "syncterm_menu" for Menu
+class MainMenu {
+  static run(current, connected) {
+    if (connected && Menu.load(null) == null) {
+      if (Menu.dosShell() != 0) Fiber.abort("DOS shell failed")
+    }
+    return null
+  }
+}
+''', "menu")
+
+
+with listener() as server, fixture(
+        Path(sys.argv[1]), reports=sys.argv[2], prepare=connected_menu,
+        extra=[f"raw://127.0.0.1:{server.getsockname()[1]}"], settings="PromptSave=false\n",
+        script='''
+import "syncterm" for Conn, Hook, Host, Key
+Hook.onKey(Key.f10) {|event|
+  Host.editBBSList()
+  Conn.sendText("RESUMED")
+  return true
+}
+Conn.sendText("READY")
+''') as (client, root), server.accept()[0] as peer:
+    receive(peer, b"READY")
+    client.key("f10")
+    client.wait_for(lambda f: f.metadata["columns"] == 1 and len(set(f.primary)) > 1)
+    for line in [r"echo online > C:\CACHE.TXT", "exit"]:
+        client.text(line)
+        client.key("enter")
+    receive(peer, b"RESUMED")
+    owner, = (root / "cache").glob("*/syncterm-cache-name.txt")
+    assert owner.read_text() == "127.0.0.1"
+    assert (owner.parent / "CACHE.TXT").read_text().strip() == "online"
+    assert not (root / "cache/CACHE.TXT").exists()
