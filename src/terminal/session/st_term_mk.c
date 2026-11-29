@@ -130,11 +130,12 @@ effect(struct mk_terminal *s, const char *name)
 }
 
 static void
-page(struct mk_terminal *s, bool field)
+page(struct mk_terminal *s, enum mk_layout layout)
 {
 	memset(s->bindings, 0, sizeof(s->bindings));
-	s->screen.field     = field;
-	s->screen.scene     = NULL;
+	s->screen.layout = layout;
+	if (layout == MK_FIELD)
+		s->screen.scene = NULL;
 	s->screen.overlay   = NULL;
 	s->screen.territory = false;
 	s->screen.inspect   = false;
@@ -188,14 +189,21 @@ list_buttons(struct mk_terminal *s, unsigned start, unsigned rows)
 			button(s, start + i, "", MK_LIST_CLICK + (int)i);
 }
 
+static void
+present(struct mk_terminal *s)
+{
+	mk_screen_layout(&s->screen);
+	s->status = st_console_modify_pixels(s->cfg->console, mk_screen_paint, &s->screen);
+	if (!s->status)
+		s->status = st_console_present(s->cfg->console);
+}
+
 static int
 key(struct mk_terminal *s)
 {
 	if (s->status || s->done)
 		return -1;
-	s->status = st_console_modify_pixels(s->cfg->console, mk_screen_paint, &s->screen);
-	if (!s->status)
-		s->status = st_console_present(s->cfg->console);
+	present(s);
 	while (!s->status) {
 		/* The door may time out between commands. Leave its entire ANSI suffix
 		 * in the session queue for the restored terminal. */
@@ -244,8 +252,15 @@ key(struct mk_terminal *s)
 				if (!(e.data.mouse.buttons & ST_CONSOLE_MOUSE_BUTTON_LEFT))
 					break;
 				int mx = e.data.mouse.pixel_x, my = e.data.mouse.pixel_y;
-				if (mx >= 0 && mx < 320 && my >= 0 && my < 200 && s->bindings[my / 8][mx / 8])
-					return s->bindings[my / 8][mx / 8];
+				for (unsigned row = 0; row < 25; ++row) {
+					const struct mk_box *r = &s->screen.rows[row];
+					if (mx >= r->x && mx < r->x + r->width && my >= r->y
+					    && my < r->y + r->height) {
+						int binding = s->bindings[row][(mx - r->x) / 6];
+						if (binding)
+							return binding;
+					}
+				}
 				if (s->screen.overview) {
 					int x = e.data.mouse.pixel_x, y = e.data.mouse.pixel_y;
 					int ox = 115 - s->map.width / 2, oy = 93 - s->map.height / 2;
@@ -264,7 +279,8 @@ key(struct mk_terminal *s)
 					}
 					break;
 				}
-				if (s->screen.field && (e.data.mouse.buttons & ST_CONSOLE_MOUSE_BUTTON_LEFT)
+				if (s->screen.layout == MK_FIELD
+				    && (e.data.mouse.buttons & ST_CONSOLE_MOUSE_BUTTON_LEFT)
 				    && e.data.mouse.pixel_x >= 5 && e.data.mouse.pixel_x < 230
 				    && e.data.mouse.pixel_y >= 5 && e.data.mouse.pixel_y < 185) {
 					unsigned x = s->screen.left + (unsigned)(e.data.mouse.pixel_x - 5) / 15;
@@ -293,7 +309,7 @@ command(struct mk_terminal *s)
 static void
 notice(struct mk_terminal *s, const char *msg)
 {
-	page(s, false);
+	page(s, MK_DIALOG);
 	line(s, 2, "%s", msg);
 	line(s, 23, "Press a key");
 	button(s, 23, "", 13);
@@ -304,7 +320,7 @@ static bool
 prompt(struct mk_terminal *s, const char *label, char *buf, size_t cap, bool secret)
 {
 	size_t used = 0;
-	page(s, false);
+	page(s, MK_PROMPT);
 	line(s, 0, "%s", label);
 	line(s, 23, "Enter accepts   Esc cancels");
 	button(s, 23, "Enter", 13);
@@ -342,7 +358,7 @@ number(struct mk_terminal *s, const char *what, unsigned max)
 static bool
 confirm(struct mk_terminal *s, const char *what)
 {
-	page(s, false);
+	page(s, MK_DIALOG);
 	line(s, 2, "%s", what);
 	line(s, 23, "Y Yes   N No");
 	button(s, 23, "Y Yes", 'Y');
@@ -375,7 +391,7 @@ show_text(struct mk_terminal *s, uint8_t cmd)
 	}
 	int b = fgetc(text);
 	do {
-		page(s, false);
+		page(s, MK_DOCUMENT);
 		if (cmd == '*')
 			artwork(s, "TEMPLE.PIC", NULL);
 		unsigned row = 1, col = 0;
@@ -473,7 +489,7 @@ map_list(struct mk_terminal *s, bool creating)
 		return -1;
 	unsigned selection = 0;
 	for (;;) {
-		page(s, false);
+		page(s, MK_DIALOG);
 		artwork(s, "FOND.PIC", NULL);
 		line(s, 0, "Metal Knights battlefields");
 		unsigned first = selection / 15 * 15;
@@ -510,11 +526,11 @@ map_list(struct mk_terminal *s, bool creating)
 					return -1;
 				mk_cache_map(s->cfg->mk_directory, name, 0, &s->map);
 			}
-			page(s, true);
+			page(s, MK_FIELD);
 			s->screen.game = NULL;
 			center(s, s->map.width / 2, s->map.height / 2);
-			line(s, 23, "%.12s  %u x %u", name, s->map.width, s->map.height);
-			line(s, 24, "Arrows pan   Enter or Esc returns");
+			line(s, 23, "%.12s  %ux%u", name, s->map.width, s->map.height);
+			line(s, 24, "Arrows pan   Esc returns");
 			for (;;) {
 				int move = key(s), dx, dy;
 				if (!direction(move, &dx, &dy))
@@ -602,11 +618,13 @@ inspect(struct mk_terminal *s, unsigned id, bool join)
 	}
 	if (!wire_ok(s, r == MK_OK))
 		return;
-	page(s, false);
-	line(s, 0, "Game %u   %.13s", id, info.map);
-	line(s, 2, "%u of %u players", info.count, info.seats);
+	page(s, MK_SUMMARY);
+	line(s, 0, "Game %u", id);
+	line(s, 1, "Warfield: %.13s", info.map);
+	line(s, 2, "Max: %u players", info.seats);
+	line(s, 3, "Players:");
 	for (unsigned i = 0; i < info.count; ++i)
-		line(s, 4 + i, "%u  %.13s", i + 1, info.names[i]);
+		line(s, 4 + i, "%.13s", info.names[i]);
 	bool vacancy = join && info.slot == info.count && info.count < info.seats;
 	line(s, 24, vacancy ? "Join this game?  Y Yes    N No" : "Press a key");
 	button(s, 24, vacancy ? "Y Yes" : "", vacancy ? 'Y' : 13);
@@ -651,16 +669,23 @@ shop(struct mk_terminal *s, unsigned slot, unsigned first, unsigned last)
 	unsigned                sel = first;
 	const struct mk_player *p   = &s->game.player[s->game.slot];
 	for (;;) {
-		page(s, false);
-		line(s, 0, "Military factory      Credits %u", p->budget);
-		unsigned start = first + (sel - first) / 16 * 16;
-		for (unsigned i = start; i <= last && i < start + 16 && mk_available(p, i); ++i)
-			line(s, 2 + i - start, "%c %-14s %3u", i == sel ? '>' : ' ',
-			    i < 33 ? mk_types[i].name : "Unknown", mk_types[i].price);
+		page(s, MK_SHOP);
+		line(s, 0, "%s", first == 0 ? "Ground Units" : first == 19 ? "Navy" : "Air Force");
+		line(s, 22, "Budget: %u$", p->budget);
+		line(s, 1, "Grd Air Def Ran Spd Cst");
+		unsigned start = first + (sel - first) / 8 * 8;
+		for (unsigned i = start; i <= last && i < start + 8 && mk_available(p, i); ++i) {
+			const struct mk_type *type = &mk_types[i];
+			line(s, 2 + i - start, "   %-13.13s %3u %3u %3u %3u %3u %3u",
+			    i < 33 ? type->name : "Unknown", type->ground, type->air, type->defense, type->range,
+			    type->speed, type->price);
+		}
+		s->screen.shop_start    = start;
+		s->screen.shop_selected = sel;
 		line(s, 23, "Arrows select   Enter buys   Esc back");
-		list_buttons(s, 2, 16);
+		list_buttons(s, 2, 8);
 		int k = command(s);
-		if (k >= MK_LIST_CLICK && k < MK_LIST_CLICK + 16) {
+		if (k >= MK_LIST_CLICK && k < MK_LIST_CLICK + 8) {
 			unsigned picked = start + (unsigned)(k - MK_LIST_CLICK);
 			k               = picked == sel ? 13 : 0;
 			sel             = picked;
@@ -697,7 +722,7 @@ site_menu(struct mk_terminal *s, unsigned slot, unsigned truck)
 			    && g->unit[i].y == u->y)
 				truck = i;
 	for (;;) {
-		page(s, false);
+		page(s, MK_SITE);
 		const char *scene = u->piece == 0   ? "BOIS.PIC"
 		                    : u->piece == 2 ? "MINE.PIC"
 		                    : u->piece == 7 ? (u->air ? "PTRLUSIN.PIC" : "PETROLE.PIC")
@@ -709,10 +734,11 @@ site_menu(struct mk_terminal *s, unsigned slot, unsigned truck)
 		if (truck)
 			line(s, 5, "%.13s cargo %u tons", g->unit[truck].name, g->unit[truck].special);
 		line(s, 8, "F Factory (%u credits)", site->price);
-		line(s, 9, "L Load five tons   U Unload five tons");
+		line(s, 9, "L Load five tons");
+		line(s, 10, "U Unload five tons");
 		button(s, 8, "F Factory", 'F');
 		button(s, 9, "L Load", 'L');
-		button(s, 9, "U Unload", 'U');
+		button(s, 10, "U Unload", 'U');
 		line(s, 23, "Esc returns to battlefield");
 		int k = command(s);
 		if (k < 0 || k == 27)
@@ -742,7 +768,7 @@ university(struct mk_terminal *s, unsigned slot)
 	}
 	static const char *const names[] = {"Ground", "Navy", "Air"};
 	static const char        keys[]  = "GNA";
-	page(s, false);
+	page(s, MK_DIALOG);
 	artwork(s, "VILLE.PIC", NULL);
 	line(s, 0, "University research   Credits %u", p->budget);
 	for (unsigned i = 0; i < 3; ++i) {
@@ -778,7 +804,7 @@ buildings(struct mk_terminal *s, unsigned slot)
 	struct mk_unit   *u = &s->game.unit[slot];
 	struct mk_player *p = &s->game.player[s->game.slot];
 	for (;;) {
-		page(s, false);
+		page(s, MK_DIALOG);
 		artwork(s, "VILLE.PIC", NULL);
 		line(s, 0, "%.13s buildings   Credits %u", u->name, p->budget);
 		line(s, 2, "F Farm   %u credits (%u built)", 20 + 10u * u->special, u->special);
@@ -874,38 +900,66 @@ structure(struct mk_terminal *s, unsigned slot)
 		u->special = (uint16_t)mk_farm_count(u, &s->map);
 	}
 	for (;;) {
-		page(s, false);
+		page(s, u->piece == 3 ? MK_BASE : MK_CITY);
 		artwork(s, u->piece == 3 ? "BASE.PIC" : "VILLE.PIC", NULL);
-		line(s, 0, "%.13s   Credits %u", u->name, p->budget);
+		line(s, 0, "City %.13s", u->name);
+		line(s, 1, "Budget:");
+		line(s, 2, "%u$", p->budget);
 		bool factory = u->piece == 3 || u->transport;
 		if (factory) {
-			line(s, 3, "G  Ground units");
-			line(s, 4, "N  Navy units");
-			line(s, 5, "A  Air units");
+			line(s, 3, "Ground Units (G)");
+			line(s, 4, "Navy (N)");
+			line(s, 5, "Air Force (A)");
 		}
 		else if (u->range >= 51 && u->range < 85)
-			line(s, 3, "G  Buy discovered %s", mk_types[u->range - 50].name);
+			line(s, 3, "Buy %s (G)", mk_types[u->range - 50].name);
 		else if (u->range)
-			line(s, 3, "University research in progress");
-		line(s, 7, "F  Fortifications");
-		if (u->piece == 3)
-			line(s, 8, "R  Radar    150 credits");
-		else {
-			line(s, 9, "B  Buildings       E  Rename city");
-			line(s, 10, "U  Unload freight");
-			line(s, 13, "Population %u    Food %u", u->ground * 10u, u->experience);
+			line(s, 3, "Research in progress");
+		line(s, 7, u->piece == 3 ? "Fortify the Base (F)" : "Fortify the City (F)");
+		if (u->piece == 3) {
+			line(s, 8, p->radar ? "Radar installed" : "Buy a Radar (R)");
+			unsigned cities = 0, owned = 0, units = 0;
+			for (unsigned i = 1; i <= s->game.last; ++i) {
+				const struct mk_unit *other = &s->game.unit[i];
+				if (!other->strength)
+					continue;
+				if (mk_city(other->piece)) {
+					++cities;
+					owned += other->owner == s->game.slot;
+				}
+				else if (other->piece >= 10 && other->owner == s->game.slot)
+					++units;
+			}
+			line(s, 13, "Nbr of cities:");
+			line(s, 14, "%u", owned);
+			line(s, 15, "%% of cities:");
+			line(s, 16, "%u%%", cities ? 100 * owned / cities : 0);
+			line(s, 17, "Nbr of Units:");
+			line(s, 18, "%u", units);
 		}
-		line(s, 11, "T  Change %s tax", u->piece == 3 ? "all city" : "city");
-		button(s, 3, "G  ", 'G');
-		button(s, 4, "N  ", 'N');
-		button(s, 5, "A  ", 'A');
-		button(s, 7, "F  ", 'F');
-		button(s, 8, "R  ", 'R');
-		button(s, 9, "B  ", 'B');
-		button(s, 9, "E  ", 'E');
-		button(s, 10, "U  ", 'U');
-		button(s, 11, "T  ", 'T');
-		line(s, 24, "Esc returns to battlefield");
+		else {
+			line(s, 9, "Buildings Menu (B)");
+			line(s, 12, "Rename city (E)");
+			line(s, 10, "Unload Truck (U)");
+			line(s, 13, "Population:");
+			line(s, 14, "%u", u->ground * 10u);
+			line(s, 15, "Taxation:");
+			line(s, 16, "%u%%", u->air);
+			line(s, 17, "Qty of Food:");
+			line(s, 18, "%dt", (int)(u->experience ^ 128u) - 128);
+		}
+		line(s, 11, u->piece == 3 ? "Change city tax (T)" : "Change Tax Rate (T)");
+		button(s, 3, factory ? "Ground" : "Buy", 'G');
+		button(s, 4, "Navy", 'N');
+		button(s, 5, "Air Force", 'A');
+		button(s, 7, "Fortify", 'F');
+		button(s, 8, "", 'R');
+		button(s, 9, "Buildings", 'B');
+		button(s, 12, "Rename", 'E');
+		button(s, 10, "Unload", 'U');
+		button(s, 11, "Change", 'T');
+		line(s, 24, "Esc returns");
+		button(s, 24, "", 27);
 		int k = command(s);
 		if (k == 'R' && u->piece == 3) {
 			if (p->radar || p->budget < 150) {
@@ -972,9 +1026,10 @@ radar(struct mk_terminal *s, enum mk_overview mode)
 	}
 	unsigned cx = v->x - v->left, cy = v->y - v->top;
 	for (;;) {
-		page(s, true);
+		page(s, MK_FIELD);
 		v->overview = mode;
-		line(s, 0, mode == MK_RADAR ? "Radar" : "Satellite");
+		if (mode == MK_SATELLITE)
+			line(s, 0, "%.12s", s->summary.map);
 		if (mode == MK_RADAR) {
 			for (unsigned i = 0; i < s->game.count; ++i)
 				line(s, 2 + i, "%.10s", s->game.player[i].name);
@@ -982,14 +1037,14 @@ radar(struct mk_terminal *s, enum mk_overview mode)
 		else {
 			line(s, 2, "Grass");
 			line(s, 3, "Forest");
-			line(s, 4, "Mountain");
+			line(s, 4, "Mont/Road");
 			line(s, 5, "Water");
 			line(s, 6, "Desert");
 			line(s, 7, "Snow");
-			line(s, 8, "City");
-			line(s, 9, "Resource");
+			line(s, 8, "Cities");
+			line(s, 9, "Resources");
 		}
-		line(s, 24, "Arrows pan   Enter or Esc returns");
+		line(s, 24, "Arrows pan   Esc returns");
 		int k = command(s), dx, dy;
 		if (k == 13 || k == 27 || k < 0)
 			break;
@@ -1032,7 +1087,7 @@ resolve_attack(struct mk_terminal *s, unsigned target, unsigned x, unsigned y, b
 		struct mk_unit *city = &g->unit[s->battle.inspect];
 		if (wire_ok(s, mk_notify(&s->wire, 'V'))) {
 			city->special = (uint16_t)mk_farm_count(city, &s->map);
-			page(s, false);
+			page(s, MK_DIALOG);
 			line(s, 0, "%.13s", city->name);
 			line(s, 2, "Population %u   Tax %u%%", city->ground * 10u, city->air);
 			line(s, 3, "Food %u   Farms %u", city->experience, city->special);
@@ -1042,7 +1097,7 @@ resolve_attack(struct mk_terminal *s, unsigned target, unsigned x, unsigned y, b
 	}
 	else if (g->player[g->slot].status == 3) {
 		effect(s, "FIN.SND");
-		page(s, false);
+		page(s, MK_VICTORY);
 		artwork(s, "FIN.PIC", NULL);
 		line(s, 0, "Victory!");
 		line(s, 24, "Save your turn to record your score");
@@ -1050,7 +1105,7 @@ resolve_attack(struct mk_terminal *s, unsigned target, unsigned x, unsigned y, b
 		key(s);
 	}
 	else if (target && (strength != u->strength || defender != g->unit[target].strength)) {
-		page(s, false);
+		page(s, MK_DIALOG);
 		line(s, 0, "Battle at %u,%u", x, y);
 		line(s, 2, "%.13s  %u -> %u", u->name, strength, u->strength);
 		line(s, 3, "%.13s  %u -> %u", g->unit[target].name, defender, g->unit[target].strength);
@@ -1070,7 +1125,7 @@ aim(struct mk_terminal *s)
 		return;
 	center(s, u->x, u->y);
 	for (;;) {
-		page(s, true);
+		page(s, MK_FIELD);
 		line(s, 0, "Attack");
 		line(s, 2, "%.11s", u->name);
 		line(s, 4, "Range %u", u->range);
@@ -1118,9 +1173,10 @@ treaties(struct mk_terminal *s)
 	}
 	unsigned selected = 0;
 	for (;;) {
-		page(s, false);
+		page(s, MK_TREATIES);
 		artwork(s, "PAIX.PIC", NULL);
-		line(s, 0, "Treaties    Treasury %u", p->budget);
+		line(s, 0, "PEACE TREATY");
+		line(s, 1, "Treasury %u", p->budget);
 		for (unsigned i = 0; i < g->count; ++i) {
 			static const char *const state[] = {"Neutral", "Hostile", "Offered", "Allied", "Broken"};
 			unsigned                 rel     = p->diplomacy[i];
@@ -1130,7 +1186,7 @@ treaties(struct mk_terminal *s)
 					 : "Unknown",
 			    p->treaty[i]);
 		}
-		line(s, 22, "Arrows select  Enter offers  B breaks");
+		line(s, 22, "Enter offers   B breaks");
 		line(s, 24, "Esc returns to battlefield");
 		list_buttons(s, 2, 10);
 		int k = command(s);
@@ -1174,7 +1230,7 @@ compose_mail(struct mk_terminal *s)
 	int    header = snprintf((char *)msg, sizeof(msg), "     Message from %.13s\n\n", g->player[g->slot].name);
 	size_t n      = (size_t)header;
 	for (;;) {
-		page(s, false);
+		page(s, MK_DOCUMENT);
 		line(s, 0, "To %.13s", g->player[recipient - 1].name);
 		unsigned row = 2, col = 0;
 		for (size_t i = (size_t)header; i < n; ++i) {
@@ -1252,10 +1308,10 @@ city_report(struct mk_terminal *s, bool budgets)
 	unsigned i = 1, page_size = budgets ? 12 : 8;
 	int      total = 0;
 	do {
-		page(s, false);
-		line(s, 0, budgets ? "City budget forecast" : "City facilities");
+		page(s, budgets ? MK_BUDGET : MK_FACILITIES);
+		line(s, 0, budgets ? "City Budget" : "City Buildings");
 		line(s, 2,
-		    budgets ? "City           People  Food   Income" : "City         Bank  Factory  University");
+		    budgets ? "City         Pop   Tax  Food Income" : "City        Bank  Factory University");
 		unsigned row = 0;
 		while (row < page_size && i <= s->game.last) {
 			struct mk_unit *u = &s->game.unit[i++];
@@ -1267,8 +1323,8 @@ city_report(struct mk_terminal *s, bool budgets)
 				char                     people[12];
 				snprintf(people, sizeof(people), "%d", f.population * 10);
 				int food = (int)(u->experience ^ 128u) - 128;
-				line(s, 4 + row, "%-13.13s %6s  %3d%c %6d", u->name,
-				    f.condition ? flags[f.condition] : people, food,
+				line(s, 4 + row, "%-12.12s%6s %3u%% %3d%c %4d$", u->name,
+				    f.condition ? flags[f.condition] : people, u->air, food,
 				    food == f.food  ? ' '
 				    : food < f.food ? '+'
 						    : '-',
@@ -1281,7 +1337,7 @@ city_report(struct mk_terminal *s, bool budgets)
 				const char *university = u->range <= 50   ? "No"
 				                         : u->range <= 82 ? mk_types[u->range - 50].name
 				                                          : "Unknown";
-				line(s, 4 + row, "%-12.12s %-5s %-7s %.12s", u->name, u->speed ? "Yes" : "No",
+				line(s, 4 + row, "%-12.12s%-6s%-8s%.10s", u->name, u->speed ? "Yes" : "No",
 				    u->transport ? "Yes" : "No", university);
 			}
 			++row;
@@ -1311,7 +1367,7 @@ stacked_units(struct mk_terminal *s)
 		return;
 	unsigned selected = 0;
 	for (;;) {
-		page(s, false);
+		page(s, MK_DIALOG);
 		line(s, 0, "Select a unit     %u,%u", s->screen.x, s->screen.y);
 		line(s, 2, "Unit             Player          Moves");
 		unsigned start = selected / 8 * 8;
@@ -1346,22 +1402,20 @@ stacked_units(struct mk_terminal *s)
 static void
 session_info(struct mk_terminal *s)
 {
-	page(s, false);
-	line(s, 0, "Player information");
-	line(s, 3, "Caller        %.26s", s->caller.caller);
-	line(s, 5, "Member        %s", s->caller.member ? "Yes" : "No");
-	line(s, 7, "Player limit  %u", s->summary.seats);
-	line(s, 9, "Password      %.9s", s->summary.password[0] ? (char *)s->summary.password : "None");
+	page(s, MK_INFO);
+	line(s, 0, "INFORMATION");
+	line(s, 1, "BBS Name: %.26s", s->caller.caller);
+	line(s, 2, "Member?: %s", s->caller.member ? "YES" : "NO");
 	uint64_t now, minutes = 0;
 	if (!st_time_monotonic_ms(&now) && s->entered && now >= s->entered)
 		minutes = (now - s->entered) / 60000;
-	line(s, 11, "Time left     %u minutes",
-	    minutes > s->caller.minutes ? 0u : s->caller.minutes - (unsigned)minutes);
+	line(s, 3, "Time left: %u min", minutes > s->caller.minutes ? 0u : s->caller.minutes - (unsigned)minutes);
 	struct tm local;
 	time_t    current = time(NULL);
 	if (current != (time_t)-1 && value_convert_localtime(current, &local))
-		line(s, 13, "Local time    %02d:%02d", local.tm_hour, local.tm_min);
-	line(s, 24, "Press a key");
+		line(s, 4, "Time: %02d:%02d:%02d", local.tm_hour, local.tm_min, local.tm_sec);
+	line(s, 5, "Max players allowed: %u", s->summary.seats);
+	line(s, 6, "Password: %.9s", s->summary.password[0] ? (char *)s->summary.password : "None");
 	key(s);
 }
 
@@ -1373,7 +1427,7 @@ statistics(struct mk_terminal *s)
 	static const char *const names[] = {"Territory", "Number of cities", "Total population",
 	    "Population growth per 1000", "Number of units", "Total production", "Units destroyed", "Units lost"};
 	for (unsigned panel = 0; panel < 8; ++panel) {
-		page(s, false);
+		page(s, MK_STATISTICS);
 		s->screen.territory = panel == 0;
 		line(s, 0, "%s", names[panel]);
 		int values[10], largest = 0;
@@ -1386,14 +1440,12 @@ statistics(struct mk_terminal *s)
 				largest = values[i];
 		}
 		for (unsigned i = 0; i < s->game.count; ++i) {
-			if (panel == 0) {
-				line(s, 3 + i * 2, "%14s  %.9s", "", s->game.player[i].name);
-				s->screen.bars[i] = 4;
-			}
+			if (panel == 0)
+				line(s, 3 + i * 2, "%.13s", s->game.player[i].name);
 			else {
 				line(s, 3 + i * 2, "%-13.13s %10d", s->game.player[i].name, values[i]);
 				if (values[i] > 0)
-					s->screen.bars[i] = (unsigned)((int64_t)100 * values[i] / largest);
+					s->screen.bars[i] = (unsigned)((int64_t)64 * values[i] / largest);
 			}
 		}
 		line(s, 24, "Day %u   Enter advances   Esc closes", s->game.day);
@@ -1417,7 +1469,7 @@ battlefield_help(struct mk_terminal *s)
 	    "V     City budgets    U   Facilities", "M     Send mail       L   Read mail",
 	    "P     Treaties        I   Player info", "F10   Statistics      X   Sound toggle",
 	    "Esc   Leave unit or end turn and save"};
-	page(s, false);
+	page(s, MK_DIALOG);
 	line(s, 0, "Metal Knights battlefield commands");
 	for (unsigned i = 0; i < sizeof(actions) / sizeof(actions[0]); ++i)
 		line(s, 2 + i, "%s", actions[i]);
@@ -1453,6 +1505,8 @@ play(struct mk_terminal *s, unsigned id)
 	if (!wire_ok(s, r == MK_OK))
 		return;
 	mk_cache_map(s->cfg->mk_directory, NULL, id, &s->map);
+	s->screen.battlefield = true;
+	s->screen.scene       = NULL;
 	struct mk_game *g = &s->game;
 	s->selected = s->active = 0;
 	center(s, s->map.width * 2u / 5, s->map.height * 8u / 25);
@@ -1477,7 +1531,7 @@ play(struct mk_terminal *s, unsigned id)
 		notice(s, "Your base has fallen. Save to resign.");
 	else if (player->last_day != last_day) {
 		effect(s, research ? "UNIVERS.SND" : "FRIC.SND");
-		page(s, false);
+		page(s, MK_DIALOG);
 		line(s, 0, "Day %u", g->day);
 		line(s, 2, "Treasury  %u -> %u", budget, player->budget);
 		line(s, 4, "Your units have refreshed movement.");
@@ -1486,7 +1540,7 @@ play(struct mk_terminal *s, unsigned id)
 	}
 	while (!s->done && !s->status) {
 		struct mk_screen *v = &s->screen;
-		page(s, true);
+		page(s, MK_FIELD);
 		line(s, 0, "Game %u", id);
 		line(s, 2, "Day %u", g->day);
 		line(s, 4, "$%u", g->player[g->slot].budget);
@@ -1513,8 +1567,8 @@ play(struct mk_terminal *s, unsigned id)
 		}
 		else
 			line(s, 8, "%s", mk_terrain_name(s->map.tiles[v->y * s->map.width + v->x]));
-		line(s, 23, s->active ? "Arrows move  G hold  Esc inspect" : "Arrows look  Enter inspect  N next");
-		line(s, 24, "F1 help   B base   Esc end turn");
+		line(s, 23, s->active ? "Arrows move  G hold  Esc inspect" : "Arrows look  Enter inspect");
+		line(s, 24, s->active ? "F1 help" : "N next B base F1 help Esc");
 		int k = command(s);
 		int dx, dy;
 		if (player->status && k != 27 && k != 'Q')
@@ -1691,53 +1745,52 @@ lobby_command(struct mk_terminal *s)
 {
 	unsigned first = 0;
 	for (;;) {
-		page(s, false);
-		artwork(s, "INTRO.PIC", NULL);
-		line(s, 0, "Metal Knights   %.23s", s->caller.caller);
-		line(s, 2, "%u games    %u minutes", s->lobby.total, s->caller.minutes);
-		static const char *const titles[] = {"In progress", "Waiting", "Your games", "Your turn"};
+		page(s, MK_LOBBY);
+		s->screen.battlefield = false;
+		artwork(s, "FOND.PIC", NULL);
+		line(s, 0, "Metal Knights!");
+		line(s, 1, "%u Games", s->lobby.total);
+		line(s, 2, "%.26s", s->caller.caller);
+		line(s, 3, "(%u min)", s->caller.minutes);
+		static const char *const titles[] = {"In progress:", "Waiting:", "Your games:", "Your turn:"};
 		bool                     more     = false;
 		for (unsigned list = 0; list < 4; ++list) {
-			unsigned row = 5 + 3 * list;
-			char    *ids = s->screen.lines[row];
+			unsigned row = 5 + 2 * list;
 			line(s, row - 1, "%s", titles[list]);
+			char    *ids     = s->screen.lines[row];
 			unsigned ordinal = 0;
 			for (unsigned id = 1; id < 256; ++id) {
-				if (!s->lobby.games[list][id])
+				if (!s->lobby.games[list][id] || ordinal++ < first)
 					continue;
-				if (ordinal++ < first)
-					continue;
-				if (ordinal > first + 10) {
+				if (ordinal > first + 9) {
 					more = true;
 					break;
 				}
 				size_t col = strlen(ids);
-				snprintf(ids + col, 41 - col, " %u", id);
+				snprintf(ids + col, sizeof(s->screen.lines[row]) - col, "%s%u", col ? " " : "",
+				    id);
 				for (; col < strlen(ids); ++col)
 					s->bindings[row][col] = (int)(MK_LOBBY_CLICK + 256 * list + id);
 			}
 		}
 		if (first || more) {
-			line(s, 16, "Page %u    PgUp previous   PgDn next", 1 + first / 10);
-			button(s, 16, "PgUp", ST_CONSOLE_KEY_PAGE_UP);
-			button(s, 16, "PgDn", ST_CONSOLE_KEY_PAGE_DOWN);
+			line(s, 12, "Page %u    PgUp previous   PgDn next", 1 + first / 9);
+			button(s, 12, "PgUp", ST_CONSOLE_KEY_PAGE_UP);
+			button(s, 12, "PgDn", ST_CONSOLE_KEY_PAGE_DOWN);
 		}
-		line(s, 18, "P Play      S Inspect     J Join");
-		line(s, 19, "C Create    M Maps        H Hall of Fame");
-		line(s, 20, "R Refresh   Q Return to BBS");
-		button(s, 18, "P Play", 'P');
-		button(s, 18, "S Inspect", 'S');
-		button(s, 18, "J Join", 'J');
-		button(s, 19, "C Create", 'C');
-		button(s, 19, "M Maps", 'M');
-		button(s, 19, "H Hall", 'H');
-		button(s, 20, "R Refresh", 'R');
-		button(s, 20, "Q Return", 'Q');
+		else if (s->lobby.total < 2)
+			line(s, 12, "Start a new game or join a waiting game.");
+		static const char *const commands[] = {"C)reate a New Game", "J)oin a Game", "M)aps",
+		    "H)all of Fame", "Q)uit to BBS", "P)lay a Turn", "S) Inspect a Game", "R)efresh"};
+		for (unsigned i = 0; i < sizeof(commands) / sizeof(commands[0]); ++i) {
+			line(s, 13 + i, "%s", commands[i]);
+			button(s, 13 + i, "", commands[i][0]);
+		}
 		int k = command(s);
 		if (k == ST_CONSOLE_KEY_PAGE_UP && first)
-			first -= 10;
+			first -= 9;
 		else if (k == ST_CONSOLE_KEY_PAGE_DOWN && more)
-			first += 10;
+			first += 9;
 		else if (k != ST_CONSOLE_KEY_PAGE_UP && k != ST_CONSOLE_KEY_PAGE_DOWN)
 			return k;
 	}
@@ -1841,8 +1894,13 @@ st_term_mk_run(st_term_session_t *session, const struct st_term_config *cfg)
 				s->screen.atlas = &s->atlas;
 			if (mk_picture_load("ECRAN.PIC", &s->frame))
 				s->screen.frame = &s->frame;
-			effect(s, "METAL.SND");
-			lobby(s);
+			page(s, MK_SPLASH);
+			artwork(s, "INTRO.PIC", NULL);
+			present(s);
+			if (!s->status) {
+				effect(s, "METAL.SND");
+				lobby(s);
+			}
 		}
 		else if (r != MK_REVISION && !s->status)
 			s->status = IO_ERROR_IO;

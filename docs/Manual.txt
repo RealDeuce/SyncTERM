@@ -1582,7 +1582,8 @@ Open the Metal Knights VGA 0.83β door on a bitmap display in an ANSI-BBS
 connection. SyncTERM recognizes the door's invitation and opens the native
 320×200 client. In the lobby, use C to create a game, J to join one,
 P to play an available turn, M to preview battlefields and H for the Hall
-of Fame. The lobby shows the game numbers for your BBS.
+of Fame. S inspects a game. The lobby lists game numbers beside each category.
+Use Page Up and Page Down for longer lists.
 
 Use the arrows to inspect the battlefield and B to place your base. Press
 Enter on your base to open its menus and buy units. N activates the next

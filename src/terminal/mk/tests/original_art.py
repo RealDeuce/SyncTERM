@@ -58,6 +58,14 @@ def run(exe, reports, reference, capture):
                     assert match(frame, shot, x, y), (name, "inspection panel", x, y)
             return frame
 
+        def check_dialog(name, regions):
+            with Image.open(shots / name) as image:
+                shot = image.convert("RGB")
+            points = [(x, y) for left, top, width, height in regions
+                      for y in range(top, top + height) for x in range(left, left + width)]
+            client.wait_for(lambda f: f.metadata["plane_width"] == 320 and
+                            all(match(f, shot, x, y) for x, y in points))
+
         if capture == "satellite":
             client.key("f2")
             for name, left in (("satellite.png", 31), ("satellite-panned.png", 33)):
@@ -66,6 +74,8 @@ def run(exe, reports, reference, capture):
                 # All terrain classes, the terrain under two units and the viewport edge.
                 points = [(75+x, 43+55) for x in range(50, 71)] + [(144, 88), (121, 79)]
                 points.extend((75+left+x, 68) for x in range(15))
+                points.extend((x, y) for y in range(33, 41) for x in range(224, 290))
+                points.extend((x, y) for y in range(48, 56) for x in range(224, 274))
                 client.wait_for(lambda f: f.metadata["plane_width"] == 320 and
                                 all(match(f, shot, x, y) for x, y in points))
                 if left == 31:
@@ -73,6 +83,13 @@ def run(exe, reports, reference, capture):
             client.key("enter")
         else:
             check_field("visibility-before.png", (38, 31))
+            client.text("i")
+            check_dialog("battlefield-information.png", [(30, 40, 180, 2), (80, 50, 66, 8),
+                         (40, 70, 120, 8), (40, 126, 120, 8)])
+            client.key("enter")
+            client.key("f10")
+            check_dialog("battlefield-statistics.png", [(75, 25, 54, 8), (130, 55, 30, 32)])
+            client.key("escape")
             client.key("enter")
             client.text("ry")
             receive(peer, b"#R", profile / "wire.bin")

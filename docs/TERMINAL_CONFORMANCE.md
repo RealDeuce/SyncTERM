@@ -112,9 +112,14 @@ a split invitation, plays a first turn, checks the map in the connected
 entry's cache, and returns to an ANSI status query in both CP437 and UTF-8.
 It also checks
 password rejection and enrollment, mail composition, preview downloads and
-cache reuse, built-in title and battlefield pixels in both render planes,
-timeouts, and buying a Soldier by mouse. The lobby capture checks that the
-title artwork remains visible between commands and through unlit glyph pixels.
+cache reuse, built-in lobby and battlefield pixels in both render planes,
+timeouts, and buying a Soldier by mouse. The title illustration appears while
+waiting for the lobby response. The lobby uses the landscape and beveled panel
+from the DOS client. METAL.EXE draws 5×8 glyphs from DATA.PIC at a six-pixel
+horizontal pitch. Both render planes are checked against glyph masks from
+DOSBox captures of METAL.EXE at 320×200. These cover the lobby title, list
+label, game number and join command, the base menu, city title and shop headers.
+The lobby replay also clicks a three-digit game number after paging.
 Cached PIC files in the connected entry or a neighboring entry do not change
 the stock artwork.
 Separate member and guest sessions order Ground research through the city
@@ -135,8 +140,8 @@ map block boundaries, and a carrier cut before the final save acknowledgment.
 Set `ST_MK_REFERENCE_DIRECTORY` to the original Metal Knights reference
 directory when configuring a control-backend test build. With Pillow, the
 art test starts with an empty cache and compares battlefield sprites, inspection
-panels, radar and satellite overviews with DOS screenshots. The audio test compares all ten synthesized
-effects with independent WAV extractions. Bitmap fixtures disable physical
+panels, player information, statistics, radar and the satellite legend with DOS
+screenshots. The audio test compares all ten synthesized effects with independent WAV extractions. Bitmap fixtures disable physical
 audio output. With NASM and DOSBox, the door test runs a disposable copy of
 MK.EXE, creates a game, joins two other players, buys a unit and saves.
 It then plays a prepared final battle and drops the carrier during the victory

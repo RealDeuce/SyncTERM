@@ -11,19 +11,46 @@ enum mk_overview {
 	MK_SATELLITE
 };
 
+enum mk_layout {
+	MK_SPLASH,
+	MK_DIALOG,
+	MK_PROMPT,
+	MK_FIELD,
+	MK_LOBBY,
+	MK_SUMMARY,
+	MK_DOCUMENT,
+	MK_BASE,
+	MK_CITY,
+	MK_INFO,
+	MK_BUDGET,
+	MK_FACILITIES,
+	MK_SHOP,
+	MK_SITE,
+	MK_TREATIES,
+	MK_STATISTICS,
+	MK_VICTORY
+};
+
+struct mk_box {
+	int x, y, width, height;
+};
+
 struct mk_screen {
 	struct mk_map     *map;
 	struct mk_game    *game;
 	struct mk_picture *atlas, *frame, *scene;
 	struct mk_overlay *overlay;
 	const uint8_t     *font;
-	bool               field, territory, inspect;
-	unsigned           inspect_slot;
+	enum mk_layout     layout;
+	bool               battlefield, territory, inspect;
+	struct mk_box      panel, rows[25];
+	unsigned           inspect_slot, shop_start, shop_selected;
 	unsigned           bars[10];
 	enum mk_overview   overview;
 	unsigned           left, top, x, y;
 	char               lines[25][41];
 };
 
-int mk_screen_paint(void *, const struct st_pixel_buffer *, struct st_console_rect *);
+void mk_screen_layout(struct mk_screen *);
+int  mk_screen_paint(void *, const struct st_pixel_buffer *, struct st_console_rect *);
 #endif
