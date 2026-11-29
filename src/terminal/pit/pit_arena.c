@@ -149,7 +149,6 @@ setup(struct game *g, struct battle *b, bool resume)
 		b->initiative    = (int16_t)pit_word(p + 4);
 		b->attacks       = p[6];
 		b->confusion     = p[7];
-		b->mercy         = p[12] != 0;
 		b->fear          = p[0x94] != 0;
 		b->best_health   = pit_word(p + 0x92);
 		b->best_level    = pit_word(p + 0x90);
@@ -391,8 +390,7 @@ reward(struct game *g, struct battle *b, struct actor *a, bool retreat)
 		}
 	}
 	uint32_t score = pit_dword(g->player + 0x67) + pit_number(g, 4);
-	pit_set_word(g->player + 0x67, score);
-	pit_set_word(g->player + 0x69, score >> 16);
+	pit_set_dword(g->player + 0x67, score);
 	if (!retreat)
 		g->cash += pit_number(g, 4);
 	unsigned next = pit_number(g, 2);
@@ -579,11 +577,12 @@ attack(struct game *g, struct battle *b, bool ranged)
 {
 	unsigned ammo  = g->equipment[1][0x12];
 	uint8_t *stock = ammo == 2 ? g->player + 0x55 : ammo == 3 ? g->player + 0x57 : NULL;
-	if (b->attacks <= 0 || (ranged && !g->duel && (!g->player[0x54] || (stock && !pit_word(stock)))))
+	if (b->attacks <= 0 || (ranged && !g->duel && !ammo))
 		return false;
+	b->mercy = false;
 	pit_label(g, 260, 155, "Direction?");
 	int key = pit_input(g, "12346789c\xfe", true);
-	if (key == 'c' || key == 254)
+	if (key == 'c' || key == 254 || (ranged && stock && !pit_word(stock)))
 		return false;
 	struct tile t      = b->player;
 	unsigned    range  = ranged ? g->equipment[1][0x13] : 1;
@@ -601,7 +600,7 @@ attack(struct game *g, struct battle *b, bool ranged)
 	}
 	swing(g, b, NULL, t, ranged);
 	pit_sound(g, ranged ? g->equipment[1][0x2a] : g->equipment[0][0x25]);
-	unsigned shots = ranged ? g->equipment[1][0x14] + b->modifiers[30] : 1;
+	unsigned shots = ranged && target >= 0 ? g->equipment[1][0x14] + b->modifiers[30] : 1;
 	for (unsigned i = 0; i < shots; ++i) {
 		if (ranged && stock) {
 			unsigned n = pit_word(stock);
@@ -831,6 +830,7 @@ use_item(struct game *g, struct battle *b)
 {
 	if (b->attacks <= 0)
 		return false;
+	b->mercy = false;
 	pit_draw_scene(g, 55);
 	int category = pit_input(g, "123456c\xfe", true);
 	if (category == 'c' || category == 254)
@@ -894,6 +894,7 @@ pit_arena(struct game *g, bool resume)
 		}
 		retry = false;
 		draw_combat(g, &b);
+		unsigned opponents = b.count;
 		int key = pit_input(g, NULL, true);
 		if (b.fear)
 			key = (int)pit_number(g, 2);
@@ -907,7 +908,11 @@ pit_arena(struct game *g, bool resume)
 			if (!b.mercy)
 				retry = true;
 			else if ((int16_t)pit_number(g, 2) < 6) {
-				notice(g, "Your opponent grants you mercy.");
+				static const uint8_t message[] = "Your Opponent(s) let you go...<Any Key>";
+				g->screen.font = pit_entry(pit_PITFNT_NDF, "CHG9.FNT");
+				g->screen.shadow_fg = 4;
+				pit_aligned_text(&g->screen, 1, 9, 175, 308, false, message, sizeof(message) - 1, 4, 255);
+				pit_input(g, NULL, true);
 				break;
 			}
 		}
@@ -929,8 +934,10 @@ pit_arena(struct game *g, bool resume)
 		}
 		if (retry)
 			continue;
-		if (!b.count)
-			break;
+		if (b.count < opponents) {
+			pit_set_dword(g->player + 0x6b, pit_dword(g->player + 0x6b) + 1);
+			continue;
+		}
 		if (--b.initiative < 0)
 			refresh(g, &b);
 		b.hp += (int16_t)pit_word(b.modifiers + 10);
@@ -940,6 +947,8 @@ pit_arena(struct game *g, bool resume)
 		if (b.hp <= 0)
 			defeat(g);
 	}
+	/* Mercy and escape both count the opponents still in the arena as losses. */
+	pit_set_dword(g->player + 0x6f, pit_dword(g->player + 0x6f) + b.count);
 	g->in_arena = false;
 	pit_set_word(g->player + 0x4d, b.max_hp);
 	pit_set_word(g->player + 0x4f, b.hp);

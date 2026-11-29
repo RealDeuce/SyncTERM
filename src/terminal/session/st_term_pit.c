@@ -90,8 +90,11 @@ event_key(struct pit_session *p, const struct st_console_event *e)
 			return e->data.codepage_byte;
 		case ST_CONSOLE_EVENT_MOUSE:
 			if (p->mouse && p->screen && e->data.mouse.action == ST_CONSOLE_MOUSE_BUTTON
-			    && (e->data.mouse.buttons & ST_CONSOLE_MOUSE_BUTTON_LEFT))
-				return pit_mouse_key(p->screen, e->data.mouse.pixel_x, e->data.mouse.pixel_y);
+			    && (e->data.mouse.buttons & ST_CONSOLE_MOUSE_BUTTON_LEFT)) {
+				int key = pit_mouse_key(p->screen, e->data.mouse.pixel_x, e->data.mouse.pixel_y);
+				if (key)
+					return PIT_MOUSE_KEY | key;
+			}
 			return 0;
 		default:
 			return 0;
@@ -182,11 +185,12 @@ next(void *ctx, const struct pit_screen *s, bool mouse)
 		status = events(p);
 		if (status)
 			return status;
-		if (p->count) {
+		while (p->count) {
 			int key = p->keys[p->head];
 			p->head = (p->head + 1) % 64;
 			p->count--;
-			return key;
+			if (mouse || !(key & PIT_MOUSE_KEY))
+				return key;
 		}
 		status = wait_ready(p, UINT64_MAX);
 		if (status)

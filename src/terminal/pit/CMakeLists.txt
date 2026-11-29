@@ -34,6 +34,9 @@ if(BUILD_TESTING)
 	if(Python3_Interpreter_FOUND)
 		foreach(capture arena arena-victory bbs-handoff-arena-save offline-probe-victory tavern-probe-hire
 		    gambling-poker-settlement village-bank-guards raw-amount-clock-chat
+		    arena-ranged-native-depletion arena-ranged-native-adjacent arena-ranged-native-no-weapon
+		    arena-exit-native-mercy arena-exit-native-retreat
+		    multiline-challenge-control-node1 multiline-challenge-control-node2
 		    multiline-combat-node1 multiline-combat-node2 multiline-weapon-shop
 		    equipment-shop-native-sell equipment-shop-native-hands equipment-shop-native-projectiles equipment-shop-native-buy)
 			add_test(NAME st_pit_${capture} COMMAND Python3::Interpreter -B

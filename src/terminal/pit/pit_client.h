@@ -5,9 +5,11 @@
 #include "pit_wire.h"
 
 /* All callbacks run on the connected session's owner thread. next returns
- * a DOS character, or PIT_REMOTE when a byte is waiting on the wire. */
+ * a DOS character (with PIT_MOUSE_KEY set for a menu click), or PIT_REMOTE
+ * when a byte is waiting on the wire. */
 enum {
-	PIT_REMOTE = 256
+	PIT_REMOTE = 256,
+	PIT_MOUSE_KEY = 512
 };
 
 struct pit_host {

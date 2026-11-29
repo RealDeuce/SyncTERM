@@ -195,8 +195,11 @@ read_input(struct game *g, const char *allowed, bool framed, int event)
 		if (key < 0)
 			pit_leave(g, key);
 		bool remote = key == PIT_REMOTE;
+		bool mouse_key = (key & PIT_MOUSE_KEY) != 0;
 		if (remote)
 			key = remote_key(g);
+		else if (mouse_key)
+			key &= ~PIT_MOUSE_KEY;
 		if (event && (key == event || (event == PIT_CHALLENGE_STATUS && key >= event)))
 			return key;
 		if (key <= 0 || key > 255 || g->suspended)
@@ -204,7 +207,7 @@ read_input(struct game *g, const char *allowed, bool framed, int event)
 		int lower = key >= 'A' && key <= 'Z' ? key - 'A' + 'a' : key;
 
 		if (!remote) {
-			if (framed || (g->editing && g->editor_framed))
+			if (mouse_key || framed || (g->editing && g->editor_framed))
 				pit_check(g, pit_key(&g->host->wire, (uint8_t)key));
 			else
 				raw(g, (uint8_t)key);

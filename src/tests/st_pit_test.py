@@ -142,9 +142,22 @@ def offer_reply(client, peer, chunk, offers):
 # Original PTERM 4.17 screens after the indicated keystrokes. The sale dialogs
 # include the quote, both lines of prose, buttons and (for Hands) the portrait.
 SALE_DIALOG = (147, 53, 491, 146)
-SHOP_STATS = (283, 101, 640, 188)
+VILLAGE_PANEL = (283, 101, 640, 188)
 REFUSAL = (119, 29, 519, 86)
-SHOP_CHECKS = {
+# Both withdrawal captures start with one loss, and leave two active Thieves.
+WITHDRAWAL_PANEL = (VILLAGE_PANEL, "853597adadf589d0075020f87101b9e4f0bd2984e41308cec584f9087bc85771")
+SCREEN_CHECKS = {
+    "multiline-challenge-control-node1": {
+        3: ((153, 61, 486, 72), "567ae0f0a7dbf92f103130caf5df42bbb0c1df261d21d6de7963482dfb5a6f3d"),
+    },
+    "arena-exit-native-mercy": {
+        4: ((6, 174, 319, 184), "9b89a29e83ffe4d7fd800a39d28e2620218442c61d97619bfa532052721f26f2"),
+        5: WITHDRAWAL_PANEL,
+    },
+    "arena-exit-native-retreat": {8: WITHDRAWAL_PANEL},
+    "arena-ranged-native-depletion": {
+        17: (VILLAGE_PANEL, "fcfc1152aca6579768f4b59fb5551ac554b45c83605e7d79afe22c46b49e1c78"),
+    },
     "equipment-shop-native-hands": {
         3: (SALE_DIALOG, "a63d17d3afba193f7bfbde0a282e17a359bb2950297c2fd3719fc2ed42fbf797"),  # offer 50
         4: (SALE_DIALOG, "475e36d3c7cb8af381414a6b3e62dbd505db51644008de9eea50d410c01f396d"),  # offer 55
@@ -152,7 +165,7 @@ SHOP_CHECKS = {
     },
     "equipment-shop-native-sell": {
         7: (SALE_DIALOG, "fd1286e4d12a027dfa5e151a63a211b7fb1a3404d59b1ef26738e3c955acbe6a"),  # fourth haggle
-        18: (SHOP_STATS, "05bd460f1ce2017d62af3f966bacca0946f02805a4b10a2e7114a81abc39facd"),  # 1223 gp.
+        18: (VILLAGE_PANEL, "05bd460f1ce2017d62af3f966bacca0946f02805a4b10a2e7114a81abc39facd"),  # 1223 gp.
     },
     "equipment-shop-native-projectiles": {
         10: (REFUSAL, "b4bcbc1785450d93d5e279d6a0c20f68dbc735cd8d3db08ae529c29ced1034ce"),  # wrong ammo
@@ -160,14 +173,26 @@ SHOP_CHECKS = {
         19: ((256, 29, 539, 89), "6a2eb7f4191de739c8af84bc68f0ecc0abe07a456f8932c53b45a9864c6435e7"),  # six lots
         21: (REFUSAL, "ff692ff17631bb220af3d770d5db767593992c32d809e7c9dddc5c48be43cd7e"),  # 999 cap
         23: (SALE_DIALOG, "e28ab44b8d254862e5a894a7284f6ea9e82d97f85a154b24ac29dd657a1a5808"),  # no haggles
-        24: (SHOP_STATS, "cd5912505d6d8cec5c0908fd4f0bbb1e11a12efea64c2fd7144d30f62b999ca5"),  # 999B, 0 gp.
+        24: (VILLAGE_PANEL, "cd5912505d6d8cec5c0908fd4f0bbb1e11a12efea64c2fd7144d30f62b999ca5"),  # 999B, 0 gp.
     },
 }
 
 
-def shop_reply(client, peer, chunk, keys, checks):
+def screen_reply(client, peer, chunk, keys, checks):
     marker = chunk.find(b"\x05\x18\x01\x00")
-    if marker >= 0 and chunk[marker + 4] in b"ywsahrmdqp28bx\r":
+    if chunk == b"2\r":
+        # PTERM's mouse-multiline-node1 recording clicks Quit through the
+        # node-number dialog. The door ACKs the click and keeps editing.
+        check = checks.pop(keys, None)
+        if check:
+            frame = client.wait_for(lambda f: region(f, *check))
+            click(client, frame, 499, 174)
+            receive(peer, bytes.fromhex("05 18 01 00 51 5e 1e 04"))
+            peer.sendall(b"\x06\x06")
+        client.text("2")
+        client.key("enter")
+        keys += 2
+    elif marker >= 0 and (chunk[marker + 4] == 13 or 32 <= chunk[marker + 4] <= 126):
         receive(peer, chunk[:marker])
         chunk = chunk[marker:]
         check = checks.pop(keys, None)
@@ -175,7 +200,7 @@ def shop_reply(client, peer, chunk, keys, checks):
             try:
                 client.wait_for(lambda f: region(f, *check))
             except TimeoutError as exc:
-                raise AssertionError(f"Unexpected shop screen after {keys} keys: {check}") from exc
+                raise AssertionError(f"Unexpected PIT screen after {keys} keys: {check}") from exc
         key = chr(chunk[4])
         if key == "\r":
             client.key("enter")
@@ -187,7 +212,7 @@ def shop_reply(client, peer, chunk, keys, checks):
 
 
 def run(args, encoding, manual=False, capture="bbs-handoff-village-exit"):
-    checks = SHOP_CHECKS.get(capture, {}).copy()
+    checks = SCREEN_CHECKS.get(capture, {}).copy()
     keys = 0
     pointer = capture == "multiline-weapon-shop"
     loot = capture == "victory-equipment-offers"
@@ -229,8 +254,8 @@ def run(args, encoding, manual=False, capture="bbs-handoff-village-exit"):
                                 chunk = chunk[-3:]
                             peer.sendall(chunk)
                     else:
-                        if capture in SHOP_CHECKS:
-                            keys = shop_reply(client, peer, chunk, keys, checks)
+                        if capture in SCREEN_CHECKS:
+                            keys = screen_reply(client, peer, chunk, keys, checks)
                             continue
                         if loot:
                             offer_reply(client, peer, chunk, offers)
@@ -276,5 +301,5 @@ if __name__ == "__main__":
     run(args, "UTF-8", True)
     run(args, "CP437", capture="multiline-weapon-shop")
     run(args, "UTF-8", capture="victory-equipment-offers")
-    for capture in SHOP_CHECKS:
+    for capture in SCREEN_CHECKS:
         run(args, "CP437", capture=capture)

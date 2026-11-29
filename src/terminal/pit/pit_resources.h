@@ -31,4 +31,11 @@ pit_dword(const uint8_t *data)
 {
 	return pit_word(data) | ((uint32_t)pit_word(data + 2) << 16);
 }
+
+static inline void
+pit_set_dword(uint8_t *out, uint32_t value)
+{
+	pit_set_word(out, value);
+	pit_set_word(out + 2, value >> 16);
+}
 #endif

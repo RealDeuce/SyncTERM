@@ -38,6 +38,22 @@ The projectile recording checks both highlighted quotes, all six lot sizes,
 three refusal messages, and the final shop panel with 999 bullets and zero gold.
 The expected pixels come from PTERM 4.17 at the corresponding user inputs.
 
+The single-line arena recordings cover firing with empty ammunition, firing at
+an adjacent opponent, and trying to fire without a ranged weapon. After a
+miss and a burst that exhausts the ammunition, the bitmap test checks the
+village panel against PTERM with 6,030 points, one win and zero bullets.
+Two resumed fights begin with one loss and two active opponents. One player
+receives a mercy roll of 6 followed by 5, and the other cancels a melee attack
+and escapes through the wall opening. The test checks PTERM's mercy notice
+and the village panel showing three losses in both cases.
+
+Two challenge recordings cover an availability change after confirmation is
+offered, a timeout on each node, a late acceptance and a subsequent decline.
+In the connected bitmap test, clicking Quit while the target-number field is
+open sends a framed uppercase Q. After the door acknowledges it, typing 2 and
+Return sends the raw node number and the challenge continues through BBS exit.
+The click coordinates and wire reply come from PTERM's two-node mouse capture.
+
 The offline victory bitmap test compares all four trade dialogs with captures
 from PTERM 4.17. The original door offered a Short Sword, Short Bow, Padded
 Cloth and Healing Elixir in order. Each pixel check covers the opaque dialog,
