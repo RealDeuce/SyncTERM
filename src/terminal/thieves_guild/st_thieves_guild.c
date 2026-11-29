@@ -653,12 +653,11 @@ start_intro(struct st_thieves_guild *tg)
 	tg->intro = true;
 	tg->intro_tick = 0;
 	if (tg->device.terminal) {
-		uint64_t now;
 		int status = graphics_screen(tg);
 		if (!status)
-			status = st_time_monotonic_ms(&now);
+			status = st_time_monotonic_ms(&tg->next_draw);
 		if (!status) {
-			tg->next_draw = now + 105;
+			tg->next_draw += 105;
 			status = draw_intro(tg);
 		}
 		if (status) {
@@ -1133,9 +1132,9 @@ st_tg_feed(struct st_thieves_guild *tg, const uint8_t *bytes, size_t size, size_
 			if (!tg->online) {
 				tg->matched = c == (uint8_t)signature[tg->matched] ? tg->matched + 1 : c == 'a';
 				if (tg->matched == sizeof(signature) - 1) {
+					static const uint8_t ident[] = {0x12, '0', '0', '0', '1', 0x12};
 					tg->matched = 0;
-					status      = tg->device.reply(tg->device.context,
-						 (const uint8_t *)"\0220001\022", 6);
+					status = tg->device.reply(tg->device.context, ident, sizeof(ident));
 					if (status)
 						return status;
 					tg->online = true;

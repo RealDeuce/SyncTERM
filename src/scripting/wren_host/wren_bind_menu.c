@@ -36,6 +36,7 @@
 #include "st_theme.h"
 #include "st_unicode_compare.h"
 #include "st_unicode_text.h"
+#include "string_compat.h"
 #include "string_util.h"
 #include "value_convert.h"
 #include "value_convert_time.h"

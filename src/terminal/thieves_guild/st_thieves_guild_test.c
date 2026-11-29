@@ -68,7 +68,9 @@ main(void)
 {
 	static const char banner[] = "Reading the Scrolls...\r\n";
 	static const char wire[] =
-	    "Reading the Scrolls...\r\n\022\024\0221x\024\02200000\024\0221\022124\024OK\0220\024\022hello";
+	    "Reading the Scrolls...\r\n\x12\x14"
+	    "\x12" "1x\x14" "\x12" "00000\x14" "\x12" "1"
+	    "\x12" "124\x14OK" "\x12" "0\x14" "\x12hello";
 	static const char        expected[] = "Reading the Scrolls...\r\nOK\022hello";
 	struct st_cterm_config   config     = {0};
 	struct trace             trace;
@@ -78,7 +80,7 @@ main(void)
 		memset(&trace, 0, sizeof(trace));
 		CHECK(!st_tg_create(&tg, &device));
 		CHECK(feed(tg, wire, split) && feed(tg, wire + split, sizeof(wire) - 1 - split));
-		CHECK(trace.reply_size == 7 && !memcmp(trace.reply, "\0220001\022\021", 7));
+		CHECK(trace.reply_size == 7 && !memcmp(trace.reply, "\x12" "0001\x12\x11", 7));
 		CHECK(trace.text_size == sizeof(expected) - 1
 		      && !memcmp(trace.text, expected, sizeof(expected) - 1));
 		CHECK(!st_tg_close(&tg));
@@ -95,7 +97,7 @@ main(void)
 	for (unsigned block = 0; block < 10; ++block)
 		CHECK(peak(config.audio) > 0);
 	CHECK(peak(config.audio) == 0);
-	CHECK(trace.reply_size == 6 && !memcmp(trace.reply, "\0220001\022", 6));
+	CHECK(trace.reply_size == 6 && !memcmp(trace.reply, "\x12" "0001\x12", 6));
 	CHECK(!st_tg_close(&tg));
 
 	const struct {
