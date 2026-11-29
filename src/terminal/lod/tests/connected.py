@@ -85,6 +85,86 @@ def glyphs(x, y, string, ink):
             for i, char in enumerate(string) for k in range(8)]
 
 
+def send_record(send, peer, kind, body):
+    chunks = (body[i:i + 128] for i in range(0, len(body), 128))
+    packed = b"".join(bytes([len(chunk)]) + chunk for chunk in chunks)
+    frame = bytes([kind]) + len(packed).to_bytes(2, "big") + packed
+    send(b"\x01" + frame + (sum(frame) & 65535).to_bytes(2, "big"))
+    receive(peer, b"\x06")
+
+
+def check_status_updates(client, send, peer):
+    # Literal fields from the 5.11 Pascal records. DOS GTERM's status window
+    # gives distance / zone, percentage danger and five named hunger states.
+    misc = bytearray(330)
+    misc[0] = 1
+    struct.pack_into("36p", misc, 44, b"Scout of the Northern Wastes Patrol")
+    struct.pack_into("36p", misc, 152, b"Outpost of the Northern Wastes BBS")
+    misc[188] = 1
+    struct.pack_into("<4HB", misc, 189, 100, 65535, 65534, 65533, 3)
+    struct.pack_into("<iBB", misc, 291, 100, 200, 4)
+    struct.pack_into("<H", misc, 298, 50)
+    send_record(send, peer, 4, misc)
+
+    full = bytearray(815)
+    # Asymmetric tile from Pascal map[x,y], in both the local view and the saved scan.
+    full[5 * 9 + 2] = 1
+    full[649] = 1
+    full[81:86] = bytes([2, 9, 25, 60, 47])
+    struct.pack_into("<HiiB", full, 86, 75, 300, -123456, 3)
+    full[97:193] = bytes([255]) * 96
+    full[97 + 20] = full[145 + 20] = 0
+    full[121 + 20] = 17  # equipped armor with 25 of 50 points left
+    full[169 + 20] = 25
+    full[193:212] = b"Plasma field armor\0"
+    full[193 + 19 * 20] = 1  # equipped item refers to inventory slot 1
+    full[650:652] = bytes([4, 120])
+    full[733:738] = b"\x04City"
+    send_record(send, peer, 1, full)
+
+    ink, accent = 0xe0e6dd, 0xd2b86a
+    location = (glyphs(570, 44, "City", accent) + glyphs(662, 54, "2, 9, 25", ink)
+                + glyphs(662, 64, "60 / 3", ink) + glyphs(662, 74, "47%", ink))
+    checks = (location + glyphs(654, 280, "No mapper device", ink) + glyphs(570, 84, "Scout of the Northern Wastes", accent)
+              + glyphs(570, 92, " Patrol", accent)
+              + glyphs(662, 101, "75/100", ink)
+              + glyphs(662, 119, "300", ink) + glyphs(662, 128, "3", ink)
+              + glyphs(662, 137, "Extreme", 0xff7777) + glyphs(662, 146, "-123456", ink)
+              + glyphs(662, 155, "Quiet", ink) + glyphs(662, 164, "120 min", ink)
+              + glyphs(570, 185, "Outpost of the Northern Wast", ink) + glyphs(570, 193, "es BBS", ink))
+    checks += [(159, 24, 0xff0000), (420, 67, 0xff0000)]
+    # The longest three attributes need 17 cells.
+    checks += glyphs(570, 110, "Str/Dex/Agi", 0xa1b5bd) + glyphs(662, 110, "65535/65534/65533", ink)
+    # Last filled and first unfilled pixel of each 56-pixel gauge.
+    for x, width, color in ((4, 42, 0x68ca88), (68, 0, 0), (132, 28, accent), (196, 28, 0x859fff)):
+        if width:
+            checks.append((x + width - 1, 195, color))
+        checks.append((x + width, 195, 0x344752))
+    client.wait_for(lambda f: pixels(f, checks) and matches_regions(f, [HEADER]))
+
+    client.key("f1")
+    client.wait_for(lambda f: pixels(f, glyphs(366, 78, "Armor", accent)
+                                     + glyphs(366, 88, "Plasma field armor", ink)
+                                     + glyphs(366, 98, "Uses 25", ink)))
+    # A NOMAP updates vitals and preserves the last terrain. Extreme -> Slight
+    # must also clear the end of the longer word in the same capture.
+    partial = full[86:652] + full[750:]
+    struct.pack_into("<HiiB", partial, 0, 0, 500, -2147483648, 1)
+    send_record(send, peer, 2, partial)
+    checks = (location + glyphs(662, 101, "0/100", ink) + glyphs(662, 137, "Slight ", 0x68ca88)
+              + glyphs(662, 146, "-2147483648", ink)
+              + [(4, 195, 0x344752), (251, 195, 0x859fff)])
+    client.wait_for(lambda f: pixels(f, checks))
+    for value, name, color in ((2, "Moderate", accent), (4, "Dying", 0xff7777), (255, "Unknown (255)", ink)):
+        partial[10] = value
+        send_record(send, peer, 2, partial)
+        client.wait_for(lambda f: pixels(f, location + glyphs(662, 137, name, color)))
+    misc[1] = 1  # invalidated metadata must clear the old registration and max HP
+    send_record(send, peer, 4, misc)
+    client.wait_for(lambda f: pixels(f, location + glyphs(570, 185, "       ", ink)
+                                     + glyphs(662, 101, "0    ", ink)))
+
+
 def run(executable, reports, encoding):
     capture = json.loads(Path(__file__).with_name("dos-client-probe.json").read_text())
     with connection(executable, reports, encoding=encoding) as (client, root, peer, send):
@@ -117,15 +197,20 @@ def run(executable, reports, encoding):
                 receive(peer, b"\x1b[1;3R")
                 client.wait_for(lambda f: pixels(
                     f, [(1, 205, 0x112233), (5, 23, 0xff0000), (54, 23, 0x00ff00), (5, 51, 0x0000ff),
-                        (54, 51, 0xffffff), (654, 239, 0), (655, 239, 0xaaaaaa), (656, 239, 0x5555ff),
-                        (657, 239, 0xffffff)]))
+                        (54, 51, 0xffffff), (654, 277, 0), (655, 277, 0xaaaaaa), (656, 277, 0x5555ff),
+                        (657, 277, 0xffffff), (663, 296, 0xff5555)]))
         # DSR behind a silent quick packet also detects an unexpected ACK.
         send(b"\x1b[H" + ("é".encode() if encoding == "UTF-8" else b"\x82") + b"\x1b[6n")
         receive(peer, b"\x1b[1;2R")
         for key, expected in (("up", b"8"), ("left", b"4"), ("right", b"6"), ("down", b"2")):
             client.key(key)
             receive(peer, expected)
-        frame = client.wait_for(lambda f: pixels(f, glyphs(268, 165, "HP 45/60", 0xe0e6dd)))
+        checks = (glyphs(268, 165, "HP 45/60", 0xe0e6dd) + glyphs(662, 101, "80/100", 0xe0e6dd)
+                  + glyphs(662, 137, "Minimal", 0x68ca88) + glyphs(570, 185, "UNREGISTERED", 0xff7777)
+                  + glyphs(702, 210, "FIRE", 0xe0e6dd) + glyphs(654, 222, "No local playback", 0xe0e6dd)
+                  + glyphs(4, 459, "1>", 0xd2b86a) + glyphs(110, 459, "4>", 0xd2b86a)
+                  + [(109, 195, 0x68ca88), (110, 195, 0x344752)])
+        frame = client.wait_for(lambda f: pixels(f, checks))
         # Click the eastern tile in the displayed map, including display scaling.
         m = frame.metadata
         x = m["destination_x"] + 185 * m["destination_width"] // 800
@@ -133,13 +218,25 @@ def run(executable, reports, encoding):
         client.mouse(x, y, action=1, buttons=1)
         client.mouse(x, y, action=1, buttons=0)
         receive(peer, b"6")
-        for key, title in (("f1", "Equipment"), ("f2", "Ranking profile"), ("f3", "Rank  Player"),
-                           ("f4", "Rank  Player"), ("f5", "No LR scan received")):
+        for key, title in (("f1", "Equipment"), ("f2", "Ranking profile"), ("f3", "#  Player"),
+                           ("f4", "#  Player"), ("f5", "No LR scan received")):
             client.key(key)
-            checks = glyphs(268, 8, title, 0xd2b86a)
+            checks = glyphs(268, 0 if key == "f4" else 8, title, 0xd2b86a)
+            if key == "f1":
+                for i, role in enumerate(("Close weapon", "Ranged weapon", "Armor", "Laptop",
+                                          "Medical lining", "Aux weapon")):
+                    checks += glyphs(366, 16 + i * 31, role, 0xd2b86a)
+            if key == "f4":
+                checks += glyphs(292, 19, "Attr 32  Complete 50%", 0xe0e6dd)
             if key == "f3":
-                checks += glyphs(304, 27, "Hero", 0xe0e6dd)
+                checks += glyphs(292, 27, "Hero", 0xe0e6dd) + glyphs(408, 27, "1000", 0xe0e6dd)
             client.wait_for(lambda f: pixels(f, checks) and matches_regions(f, [HEADER]))
+        check_status_updates(client, send, peer)
+        # Empty kind 11 song name stops the previous request, even without a local module.
+        send(bytes.fromhex("010b00090000000000000000000014"))
+        receive(peer, b"\x06")
+        client.wait_for(lambda f: pixels(f, glyphs(702, 210, "None", 0xe0e6dd)
+                                         + glyphs(654, 222, "                 ", 0xe0e6dd)))
         client.text("q")
         receive(peer, b"q")
         send(b"\x01\x81\x00\x10")
@@ -213,11 +310,7 @@ def without_assets(executable, reports):
             body[121] = 17
             body[750] = len(name)
             body[751:751 + len(name)] = name.encode("ascii")
-            chunks = (body[i:i + 128] for i in range(0, len(body), 128))
-            packed = b"".join(bytes([len(chunk)]) + chunk for chunk in chunks)
-            frame = b"\x01" + len(packed).to_bytes(2, "big") + packed
-            send(b"\x01" + frame + (sum(frame) & 65535).to_bytes(2, "big"))
-            receive(peer, b"\x06")
+            send_record(send, peer, 1, body)
             client.wait_for(lambda f: matches_regions(f, [HEADER, tile, item, (266, 0, 301, 201, digest)]))
         assert not any(assets.iterdir())
         client.key("f10")

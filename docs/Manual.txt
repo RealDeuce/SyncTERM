@@ -1537,6 +1537,14 @@ probe and opens an 800x600 display with the map, inventory, and an 80x25
 ANSI window. Arrow keys or clicks on the four cardinal map directions move
 the player. Type game commands normally.
 
+The upper-right panel groups terrain, map coordinates, distance, zone and
+danger above your character's health, attributes, experience, level, hunger,
+money, SFG mode and time left. The gauges under the map show your health,
+enemy health during combat, equipped armor and progress toward the next level.
+Inventory numbers run down each column and match the door's item slots.
+The song display shows the requested module and up to four channel levels
+during local playback.
+
 Press F1 for equipment, F2 for the ranking graph, F3 or F4 for the ranking
 lists, and F5 for the last long-range scan. Press the same key again to see
 the current scene or combat portraits. When the door finishes its standings

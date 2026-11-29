@@ -15,8 +15,12 @@ struct lod_screen {
 	struct lod_assets *assets;
 	const uint8_t     *font;
 	unsigned           panel;
+	char               song[9];
+	uint8_t            levels[4];
+	unsigned           channels;
 };
 
 int     lod_paint(void *, const struct st_pixel_buffer *, struct st_console_rect *);
+int     lod_paint_song(void *, const struct st_pixel_buffer *, struct st_console_rect *);
 uint8_t lod_mouse(int x, int y);
 #endif

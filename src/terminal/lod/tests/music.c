@@ -76,6 +76,10 @@ main(void)
 	if (!song || !sounded)
 		fprintf(stderr, "GDM player %s, first PCM block %s\n", song ? "opened" : "unavailable",
 		    sounded ? "audible" : "silent");
+	uint8_t levels[ST_TRACKER_METER_CHANNELS] = {0};
+	bool    metered                           = st_tracker_levels(song, levels) > 0 && levels[0] > 0;
+	if (!metered)
+		fprintf(stderr, "No GDM level on the active channel\n");
 	st_tracker_destroy(song);
 	bool stopped = !st_audio_runtime_pull(audio, pcm, 1024);
 	for (unsigned i = 0; stopped && i < 2048; ++i)
@@ -83,5 +87,5 @@ main(void)
 	if (!stopped)
 		fprintf(stderr, "Audio remained after stopping GDM\n");
 	st_audio_runtime_destroy(audio);
-	return sounded && stopped ? 0 : 1;
+	return sounded && metered && stopped ? 0 : 1;
 }

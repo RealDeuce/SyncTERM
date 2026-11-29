@@ -21,7 +21,6 @@ struct lod_session {
 	st_font_catalog_t           *fonts;
 	st_cterm_t                  *text;
 	struct st_tracker           *music;
-	char                         song[9];
 	int                          output_error;
 	bool                         close, done;
 };
@@ -82,11 +81,12 @@ static void
 music(void *ctx, const char *name)
 {
 	struct lod_session *s = ctx;
-	if (!strcmp(s->song, name))
+	if (!strcmp(s->screen.song, name))
 		return;
 	st_tracker_destroy(s->music);
 	s->music = NULL;
-	strcpy(s->song, name);
+	strcpy(s->screen.song, name);
+	s->client.state.dirty = true;
 	if (s->config->audio && *name) {
 		char file[13];
 		snprintf(file, sizeof(file), "%s.GDM", name);
@@ -96,6 +96,20 @@ music(void *ctx, const char *name)
 			fclose(f);
 		}
 	}
+}
+
+static bool
+music_levels(struct lod_session *s)
+{
+	uint8_t  levels[ST_TRACKER_METER_CHANNELS] = {0};
+	unsigned channels                          = st_tracker_levels(s->music, levels);
+	if (channels > sizeof(s->screen.levels))
+		channels = sizeof(s->screen.levels);
+	if (s->screen.channels == channels && !memcmp(s->screen.levels, levels, sizeof(s->screen.levels)))
+		return false;
+	s->screen.channels = channels;
+	memcpy(s->screen.levels, levels, sizeof(s->screen.levels));
+	return true;
 }
 
 static int
@@ -182,10 +196,12 @@ feed(void *ctx, const uint8_t *wire, size_t size, size_t *consumed)
 static int
 run(struct lod_session *s)
 {
-	s->screen.state       = &s->client.state;
-	s->screen.assets      = &s->assets;
-	s->client.host        = (struct lod_host) {s, reply, text, ansi, local_text, music};
-	int status = st_console_modify_pixels(s->config->console, lod_paint, &s->screen);
+	/* Unreceived inventory uses the DOS empty picture and no-uses sentinels. */
+	memset(s->client.state.general + 97, 0xff, 96);
+	s->screen.state  = &s->client.state;
+	s->screen.assets = &s->assets;
+	s->client.host   = (struct lod_host) {s, reply, text, ansi, local_text, music};
+	int status       = st_console_modify_pixels(s->config->console, lod_paint, &s->screen);
 	if (!status)
 		status = st_console_present(s->config->console);
 	if (!status)
@@ -217,14 +233,17 @@ run(struct lod_session *s)
 		}
 		else if (n != IO_ERROR_WOULD_BLOCK)
 			return n ? (int)n : 0;
+		bool meters = music_levels(s);
 		bool redraw = s->client.state.dirty;
 		if (!status && redraw) {
 			status = st_console_modify_pixels(s->config->console, lod_paint, &s->screen);
 			s->client.state.dirty = false;
 		}
+		else if (!status && meters)
+			status = st_console_modify_pixels(s->config->console, lod_paint_song, &s->screen);
 		if (!status && n > 0)
 			status = st_console_present(s->window);
-		if (!status && (redraw || n > 0))
+		if (!status && (redraw || meters || n > 0))
 			status = st_console_present(s->config->console);
 		if (!status && n == IO_ERROR_WOULD_BLOCK) {
 			struct timespec deadline;

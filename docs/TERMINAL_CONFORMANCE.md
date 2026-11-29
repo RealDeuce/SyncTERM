@@ -83,8 +83,14 @@ checks the header and Scott Baker's on-screen copyright against the original
 8x8 font. The panel tests repeat the header check with a custom BBS font.
 Synthetic resources in the BBS cache exercise local
 ANSI checksum negotiation, bottom-up sprite rows, palette colors, mapper
-packing, status text and local panels. A pull-mixer test checks PCM and stop behavior from a one-note GDM
-module. The bitmap fixture disables physical audio. The decoder test also
+packing, marker position and the orientation of both the local and saved scan.
+The player status rows follow GTERM 5.11's terrain and character readout
+(GT_DPMI.EXE display routine 02:3312). The connected test checks distance/zone,
+danger, hunger names and colors, registration, and health, enemy, armor and
+level-progress gauges across FULL, NOMAP, MISC and COMBAT updates. It also
+checks inventory numbers, equipment roles, rank values and the song request
+when playback is unavailable. A pull-mixer test checks PCM, channel level and
+stop behavior from a one-note GDM module. The bitmap fixture disables physical audio. The decoder test also
 covers malformed RLE, oversized packets, and FULL/NOMAP/COMBAT state merging.
 
 The Thieves' Guild tests replay the Atari v2.5b door protocol. The native test

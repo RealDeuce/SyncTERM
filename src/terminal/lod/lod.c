@@ -77,6 +77,7 @@ update(struct lod_client *c, unsigned id, const uint8_t *p, size_t n)
 	switch (id) {
 		case 1:
 			memcpy(s->general, record, sizeof(s->general));
+			s->have_map = true;
 			if (record[649] & 1) {
 				memcpy(s->lr, record, sizeof(s->lr));
 				s->have_lr = true;
@@ -106,6 +107,7 @@ update(struct lod_client *c, unsigned id, const uint8_t *p, size_t n)
 			break;
 	}
 	if (id == 1 || id == 2) {
+		s->have_status = true;
 		s->combat[582] = 0;
 		c->need_map =
 		    (s->general[649] & 8) && (!s->have_mapper || lod_word(s->mapper + 2) != s->general[81]);

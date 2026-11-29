@@ -16,7 +16,7 @@ struct lod_state {
 	/* Shared FULL/NOMAP fields use FULL offsets. All words are little-endian. */
 	uint8_t general[815], misc[330], combat[610], rank[477], mapper[4004];
 	uint8_t lr[84]; /* terrain, map number, X and Y */
-	bool    have_lr, have_mapper, dirty;
+	bool    have_map, have_status, have_lr, have_mapper, dirty;
 };
 
 struct lod_host {
