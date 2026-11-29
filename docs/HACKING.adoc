@@ -120,9 +120,8 @@ baseline, see link:performance.adoc[Performance verification].
 link:../.gitlab-ci.yml[The pipeline] uses the same runner tags as Synchronet,
 but configures this standalone project with CMake. Each job builds the
 application and collects downloadable artifacts. Normal push, merge-request,
-and tag pipelines use `SYNCTERM_CI_MODE=build`. Native jobs with libdosbox run
-the headless DOS Shell, Wren DOS and connected DDO F/X tests before packaging.
-Other jobs in this mode build directly with testing disabled.
+and tag pipelines use `SYNCTERM_CI_MODE=build`. Every job in build mode disables tests
+and packages the distribution build directly.
 
 To run the full test matrix, open *Build > Pipelines > New pipeline*, select
 the branch or tag, choose `full-test` in the `SYNCTERM_CI_MODE` dropdown, and
@@ -155,17 +154,17 @@ after registering a runner with this tag and setting `SYNCTERM_CI_HAIKU=1`.
 |===
 
 The DOS-enabled jobs follow the builds that succeeded in
-link:https://gitlab.synchro.net/Deuce/libdosbox/-/pipelines/13189[libdosbox pipeline 13189].
-They cover Linux GCC, Alpine, Linux ARM64, FreeBSD, NetBSD, and x86/x64
-Windows with MSVC, native MinGW and cross MinGW. The cross jobs check linkage;
-the native jobs also run DOS tests. The GitHub Linux and Windows builds use
-the same native profile. macOS, OpenBSD, Haiku and the optional Linux
+link:https://gitlab.synchro.net/Deuce/libdosbox/-/pipelines/13192[libdosbox pipeline 13192].
+They cover Linux GCC, Alpine, Linux ARM64, FreeBSD, NetBSD, macOS (arm64,
+x86-64 and universal), and x86/x64 Windows with MSVC, native MinGW and
+cross MinGW. Native jobs run DOS tests in the separate full-test pipeline. GitHub uses the same DOS-enabled
+profiles for its Linux, Windows and macOS downloads. OpenBSD, Haiku and the optional Linux
 compiler and analysis profiles build with `ST_LIBDOSBOX=OFF`.
 
 CI verifies the source archive against `cmake/dependencies/lock.json` and
 caches the installed ABI v1 package by revision and toolchain. POSIX builds
 require pkg-config, GNU Make, Autoconf and Automake. They use installed SDL2
-when available. Windows and POSIX runners without SDL2 build the static SDL2
+when available on Linux and BSD. Windows, macOS and POSIX runners without SDL2 build the static SDL2
 included in the pinned source. The application uses the same SDL2 package.
 Configure logs and `capabilities.txt` show which paths were actually built;
 CTest's JUnit report records skips, which are not successful backend tests.
@@ -183,7 +182,9 @@ Apple SDK to build Intel and universal products. They remain build-only in
 full-test pipelines; target execution and native-window tests stay with the
 `macos-arm64` job. Their `CI_PROFILE` values select `x86_64` and
 `arm64;x86_64`, respectively, through `CMAKE_OSX_ARCHITECTURES`.
-The universal job uses `Release` to reduce the size of its two-architecture
+The universal job builds SDL2 for both architectures, builds one libdosbox
+archive per architecture and uses the pinned upstream packaging script to
+combine and verify the slices with `lipo`. It uses `Release` to reduce the size of its two-architecture
 download; native jobs retain `RelWithDebInfo`.
 
 Runners need Git, CMake/CTest 3.22 or newer, a C17 compiler and its native
@@ -370,8 +371,7 @@ rolling release. The workflow and scripts belong upstream, so mirror updates
 preserve them. Branch filters must be updated if the default branch is renamed.
 
 The release lifecycle has offline API-fixture tests, included in the CI-driver
-CTest suite when Node.js is available. The GitHub publish job also runs them
-before changing the prerelease.
+CTest suite when Node.js is available.
 
 == Component model
 

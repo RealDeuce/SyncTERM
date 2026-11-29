@@ -61,7 +61,7 @@ include:
   - local: .gitlab/ci/posix.yml
     inputs: {name: netbsd, tag: NetBSD, profile: libdosbox}
   - local: .gitlab/ci/posix.yml
-    inputs: {name: macos-arm64, tag: macOS-aarch64}
+    inputs: {name: macos-arm64, tag: macOS-aarch64, profile: libdosbox}
   - local: .gitlab/ci/posix.yml
     inputs: {name: macos-x86_64, tag: macOS-aarch64, profile: macos-x86_64}
   - local: .gitlab/ci/posix.yml
@@ -93,8 +93,7 @@ include:
     expire_in: 1 week
     paths: [build-ci/reports/, build-ci/packages/syncterm-build.zip]
 
-.libdosbox-artifacts:
-  extends: .binary-artifacts
+.libdosbox-native:
   cache:
     - key: "ccache-$CI_JOB_NAME_SLUG"
       paths: [.ci-cache/ccache/]
@@ -104,11 +103,8 @@ include:
         files: [cmake/dependencies/lock.json, ci/libdosbox/CMakeLists.txt]
       paths: [build-ci/libdosbox/packages/]
 
-.libdosbox-native:
-  extends: .libdosbox-artifacts
-  artifacts:
-    reports:
-      junit: build-ci/reports/junit.xml
+.libdosbox-artifacts:
+  extends: [.binary-artifacts, .libdosbox-native]
 
 linux-gcc:
   extends: .libdosbox-native
@@ -140,12 +136,12 @@ mingw64-cross:
   extends: .libdosbox-artifacts
 
 macos-x86_64:
-  extends: .binary-artifacts
+  extends: .libdosbox-artifacts
   variables:
     SYNCTERM_CI_MODE: build
 
 macos-universal:
-  extends: .binary-artifacts
+  extends: .libdosbox-artifacts
   variables:
     SYNCTERM_CI_MODE: build
     CI_BUILD_TYPE: Release
@@ -155,6 +151,7 @@ linux-clang:
     - if: '$SYNCTERM_CI_CLANG == "1"'
 
 macos-arm64:
+  extends: .libdosbox-native
   resource_group: macos-arm64-native-ui
 
 haiku:
