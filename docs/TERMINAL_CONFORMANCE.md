@@ -87,8 +87,9 @@ packing, marker position and the orientation of both the local and saved scan.
 The player status rows follow GTERM 5.11's terrain and character readout
 (GT_DPMI.EXE display routine 02:3312). The connected test checks distance/zone,
 danger, hunger names and colors, registration, and health, enemy, armor and
-level-progress gauges across FULL, NOMAP, MISC and COMBAT updates. It also
-checks inventory numbers, equipment roles, rank values and the song request
+level-progress gauges across FULL, NOMAP, MISC and COMBAT updates. Each
+gauge caption is right-aligned with a four-pixel gap before its track. The test
+also checks inventory numbers, equipment roles, rank values and the song request
 when playback is unavailable. A pull-mixer test checks PCM, channel level and
 stop behavior from a one-note GDM module and decodes all twelve embedded
 tracks to nonzero PCM with an empty cache. Connected captures check the

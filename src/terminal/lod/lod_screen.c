@@ -302,8 +302,8 @@ level_threshold(const uint8_t *m, unsigned level)
 static void
 gauge(struct canvas *c, int x, const char *name, double value, double maximum, bool experience)
 {
-	label(c, x, 208, name, 6, INK);
-	x += 52;
+	unsigned length = (unsigned)strlen(name);
+	label(c, x - 4 - (int)length * 8, 208, name, length, INK);
 	rect(c, x, 210, 56, 5, TRACK);
 	if (value > 0 && maximum > 0) {
 		double   fraction = value >= maximum ? 1 : value / maximum;
@@ -318,15 +318,15 @@ vitals(struct canvas *c)
 	const struct lod_state *s = c->screen->state;
 	const uint8_t          *g = s->general, *m = s->misc;
 	bool                    meta = valid_misc(s), fighting = s->combat[582] != 0;
-	gauge(c, 4, "Health", lod_word(g + 86), health_max(s), false);
-	gauge(c, 116, "Enemy", lod_word(s->combat + 22), fighting ? lod_word(s->combat + 578) : 0, false);
+	gauge(c, 56, "Health", lod_word(g + 86), health_max(s), false);
+	gauge(c, 168, "Enemy", lod_word(s->combat + 22), fighting ? lod_word(s->combat + 578) : 0, false);
 	unsigned armor = slot_value(g + 145, 20);
 	unsigned pic   = slot_value(g + 97, 20);
-	gauge(c, 228, "Armor", armor,
+	gauge(c, 280, "Armor", armor,
 	    meta && armor != 65535 && pic != 65535 && pic != 1000 ? lod_word(m + 298) : 0, false);
 	double start = level_threshold(m, m[197]);
 	double end   = level_threshold(m, m[197] + 1u);
-	gauge(c, 340, "XP", (double)signed_le(g + 88, 4) - start, meta && s->have_status ? end - start : 0, true);
+	gauge(c, 392, "XP", (double)signed_le(g + 88, 4) - start, meta && s->have_status ? end - start : 0, true);
 }
 
 static void

@@ -135,6 +135,10 @@ def check_status_updates(client, send, peer):
     checks += [(192, 12, 0xff0000), (452, 65, 0xff0000)]
     # The longest three attributes need 17 cells.
     checks += glyphs(570, 110, "Str/Dex/Agi", 0xa1b5bd) + glyphs(662, 110, "65535/65534/65533", ink)
+    # Six-cell captions end four pixels before their respective tracks.
+    for x, caption in ((4, "Health"), (116, " Enemy"), (228, " Armor"), (340, "    XP")):
+        checks += glyphs(x, 208, caption, ink)
+        checks.extend((x + dx, 208, 0x101820) for dx in range(48, 52))
     # Last filled and first unfilled pixel of each 56-pixel gauge.
     for x, width, color in ((56, 42, 0x68ca88), (168, 0, 0), (280, 28, accent), (392, 28, 0x859fff)):
         if width:
