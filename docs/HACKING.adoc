@@ -154,11 +154,11 @@ after registering a runner with this tag and setting `SYNCTERM_CI_HAIKU=1`.
 |===
 
 The DOS-enabled jobs follow the builds that succeeded in
-link:https://gitlab.synchro.net/Deuce/libdosbox/-/pipelines/13192[libdosbox pipeline 13192].
-They cover Linux GCC, Alpine, Linux ARM64, FreeBSD, NetBSD, macOS (arm64,
+link:https://gitlab.synchro.net/Deuce/libdosbox/-/pipelines/13194[libdosbox pipeline 13194].
+They cover Linux GCC, Alpine, Linux ARM64, FreeBSD, OpenBSD, NetBSD, macOS (arm64,
 x86-64 and universal), and x86/x64 Windows with MSVC, native MinGW and
 cross MinGW. Native jobs run DOS tests in the separate full-test pipeline. GitHub uses the same DOS-enabled
-profiles for its Linux, Windows and macOS downloads. OpenBSD, Haiku and the optional Linux
+profiles for its Linux, Windows and macOS downloads. Haiku and the optional Linux
 compiler and analysis profiles build with `ST_LIBDOSBOX=OFF`.
 
 CI verifies the source archive against `cmake/dependencies/lock.json` and

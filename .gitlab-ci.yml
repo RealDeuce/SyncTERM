@@ -57,7 +57,7 @@ include:
   - local: .gitlab/ci/posix.yml
     inputs: {name: freebsd, tag: FreeBSD, profile: libdosbox}
   - local: .gitlab/ci/posix.yml
-    inputs: {name: openbsd, tag: OpenBSD}
+    inputs: {name: openbsd, tag: OpenBSD, profile: libdosbox}
   - local: .gitlab/ci/posix.yml
     inputs: {name: netbsd, tag: NetBSD, profile: libdosbox}
   - local: .gitlab/ci/posix.yml
@@ -116,6 +116,9 @@ linux-arm64:
   extends: .libdosbox-native
 
 freebsd:
+  extends: .libdosbox-native
+
+openbsd:
   extends: .libdosbox-native
 
 netbsd:
