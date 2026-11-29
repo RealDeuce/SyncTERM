@@ -48,6 +48,11 @@ def geometry(frame, columns, rows, width, height):
     assert actual == (columns, rows, width, height), actual
 
 
+def display_aspect(frame, width, height):
+    w, h = (frame.metadata[k] for k in ('destination_width', 'destination_height'))
+    assert abs(w * height - h * width) <= max(width, height), (w, h, width, height)
+
+
 def reversible(args, encoding):
     with connected(args, encoding, status=True) as (client, peer):
         check(peer, b'KEEP' + request('0'), result())
@@ -81,18 +86,27 @@ def reversible(args, encoding):
         for code, cols, rows, w, h in ((10,80,25,640,200), (11,80,50,640,400),
                                       (20,40,25,320,200), (21,80,25,640,200), (22,80,25,640,400)):
             marker = 'MODE' + str(code)
-            check(peer, request(f'{code};ignored', start) + marker.encode(), result(start))
+            check(peer, request(f'{code};ignored;;;1', start) + marker.encode(), result(start))
             frame = client.wait_text(marker)
             geometry(frame, cols, rows, w, h)
+            display_aspect(frame, w, h)
             if code >= 20:
                 assert frame.application['cterm.encoding'] == 1 and frame.application['cterm.codepage'] == 28
                 peer.sendall(apc(VT52_APC, 'VER'))
                 version = read_frame(peer)
                 assert version.startswith(VT52_APC + b'SyncTERM:VER;SyncTERM '), version
             start = VT52_APC if code >= 20 else ANSI_APC
+        check(peer, request('22;;;;2;0;4', start), result(start, ok=0))
+        check(peer, request('22;;;;1', start) + b'REPEAT', result(start))
+        assert marker in client.wait_text('REPEAT').text
+        check(peer, request('22', start) + b'PRESET', result(start))
+        frame = client.wait_text('PRESET')
+        assert 'REPEAT' not in frame.text
+        display_aspect(frame, 4, 3)
         check(peer, apc(start, 'G;5;1'), apc(start, 'Graphics;Result;5;1'))
-        check(peer, request('20', start) + apc(start, 'Q;Graphics'),
+        check(peer, request('20;;;;2;5;4', start) + b'IGS' + apc(start, 'Q;Graphics'),
               result(start, 5) + apc(start, 'Graphics;5;5'))
+        display_aspect(client.wait_text('IGS'), 5, 4)
         check(peer, b'G#R 1,2:' + b'LIVE' + request('21', start), result(start, 5))
         geometry(client.wait_text('LIVE'), 80, 25, 640, 200)
         check(peer, request('0;640;400;16;0', start) + b'BACK' +
@@ -124,9 +138,10 @@ def one_way(args, code, dims, wire, marker):
             check(peer, request('0', start) + b'PC\x82', result(start))
             client.wait_text('PCé')
             check(peer, request('21'), result())
-        check(peer, request(str(code), start) + wire, result(start))
+        check(peer, request(f'{code};;;;2;5;4', start) + wire, result(start))
         frame = client.wait_text(marker)
         geometry(frame, *dims)
+        display_aspect(frame, 5, 4)
         assert frame.application['cterm.emulation'] == {30:1, 31:1, 32:1, 40:2, 50:4, 51:3}[code]
         if code in (30, 31, 32):
             client.text('a')

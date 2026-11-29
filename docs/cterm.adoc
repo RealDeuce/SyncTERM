@@ -3250,7 +3250,7 @@ source image and mask sampling.  If the destination area extends past
 the screen, the off-screen portion is clipped.
 
 [[CTScreenMode]]
-=== `APC SyncTERM:ScreenMode;Type[;WidthPx;HeightPx;FontHeightPx;Aspect;AspectW;AspectH] ST`
+=== `APC SyncTERM:ScreenMode;Type[;WidthPx;HeightPx;FontHeightPx;Aspect;AspectW;AspectH] ST` Select screen mode and aspect ratio
 
 Select the screen mode and text emulation for this connection. Send the
 request with the current emulation's APC introducer: `ESC _` in ANSI-BBS
@@ -3273,19 +3273,25 @@ after ST. A BBS can wait for this reply before changing its output encoding.
 |50, 51 |BBC Micro Mode 7 and Prestel respectively, 40×25 with 12×20 cells
 |===
 
-Only types 0 and 1 read the optional fields. Each empty or omitted field
-retains its live value. Width and height describe the full pixel raster,
+Types 0 and 1 accept width, height and font height. Each empty or omitted
+field retains its live value. Width and height describe the full pixel raster,
 including any local status row. Whole cells fill it from the upper left.
 Spare pixels on the right and bottom remain part of the graphics canvas.
 The grid must fit 1–255 columns and rows, font height 1–64, and the backend
 must support the requested display. Allow an extra row for a reserved status
-line. Fixed types install their preset and ignore all fields after the type.
+line. Fixed types take these three dimensions from their preset and ignore
+the corresponding fields in the request.
 
-Aspect 0 selects a 4:3 display, 1 selects square pixels, and 2 selects a
-custom display width:height ratio. When first selecting 2, supply both
-positive ratio components. For example, `ScreenMode;1;720;400;16;0` selects
+All types accept the same three aspect fields. Aspect 0 selects a 4:3
+display, 1 selects square pixels, and 2 selects a custom display
+width:height ratio. Empty or omitted aspect fields use the live values for
+types 0 and 1 and the preset values for fixed types. When changing from
+4:3 or square pixels to a custom ratio, supply both positive components.
+For example, `ScreenMode;1;720;400;16;0` selects
 classic VGA 80×25, and `ScreenMode;0;;;;1` selects normal IBM cells and
 square pixels while retaining the raster and font height.
+`ScreenMode;21;;;;2;16;9` displays the Atari ST 640×200 raster at 16:9.
+Sending `ScreenMode;21` restores its preset 4:3 aspect.
 
 An effective change retires the page to scrollback, resets the terminal and
 restarts a compatible active engine. An incompatible engine is disabled

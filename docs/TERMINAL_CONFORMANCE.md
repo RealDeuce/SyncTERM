@@ -1869,8 +1869,10 @@ The `syncterm_screen_mode_apc` control-bitmap test switches all thirteen
 wire types on raw connections. It checks source-framed results, native
 text and keyboard bytes, CP437 and UTF-8 round trips, 71 nine-pixel columns
 in a 641×350 raster, page retirement with a reserved status row, and
-live IGS geometry. It exercises engine restart and automatic disabling,
-including requests from RIP and DDO text windows. The native `screen_mode`
+live IGS geometry. Captures check square pixels on Amiga and Atari ST,
+custom ratios on the native byte modes, and restoration of the preset aspect
+when the override is omitted. The test exercises engine restart and automatic
+disabling, including requests from RIP and DDO text windows. The native `screen_mode`
 and `cterm_apc` tests cover field parsing, aspect inheritance and split CTSV.
 
 The `syncterm_graphics_apc` control-bitmap test negotiates every engine over a

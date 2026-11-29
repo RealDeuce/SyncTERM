@@ -152,8 +152,19 @@ main(void)
 	live = custom.console;
 	CHECK(st_screen_mode_resolve("0;;;;;;3", 8, &live, 2, &custom, &aspect));
 	CHECK(custom.console.aspect_width == 3077 && custom.console.aspect_height == 3);
+	const char fixed_square[] = "21;ignored;0;99;1";
+	CHECK(st_screen_mode_resolve(fixed_square, sizeof(fixed_square) - 1, &live, 2, &custom, &aspect));
+	CHECK(custom.mode == ST_SCREEN_MODE_ATARIST_80X25 && custom.console.cell_height == 8);
+	CHECK(aspect == 1 && custom.console.aspect_width == 0 && custom.console.aspect_height == 0);
+	CHECK(st_screen_mode_resolve("30", 2, &live, 2, &custom, &aspect));
+	CHECK(aspect == 2 && custom.console.aspect_width == 6 && custom.console.aspect_height == 5);
+	const char fixed_ratio[] = "30;;;;2;;7";
+	CHECK(st_screen_mode_resolve(fixed_ratio, sizeof(fixed_ratio) - 1, &live, 2, &custom, &aspect));
+	CHECK(aspect == 2 && custom.console.aspect_width == 6 && custom.console.aspect_height == 7);
+	CHECK(st_screen_mode_resolve("50;;;;0", 7, &live, 2, &custom, &aspect));
+	CHECK(aspect == 0 && custom.console.aspect_width == 4 && custom.console.aspect_height == 3);
 	const char *bad[] = {"", "20x", "0;;;;2;5", "1;0", "0;;2;16", "0;4294967296", "1;2304", "0;;;65",
-	    "0;;;;-1", "0;;;;2;2;0", "0;;;;;;;"};
+	    "0;;;;-1", "0;;;;2;2;0", "0;;;;;;;", "21;;;;2;5", "10;;;;3", "50;;;;2;0;1", "31;;;;bad"};
 	for (size_t i = 0; i < sizeof(bad) / sizeof(*bad); ++i)
 		CHECK(!st_screen_mode_resolve(bad[i], strlen(bad[i]), &live, 0, &custom, &aspect));
 	return 0;
