@@ -55,7 +55,7 @@ include:
   - local: .gitlab/ci/posix.yml
     inputs: {name: linux-arm64, tag: RaspberryPi}
   - local: .gitlab/ci/posix.yml
-    inputs: {name: freebsd, tag: FreeBSD}
+    inputs: {name: freebsd, tag: FreeBSD, profile: libdosbox}
   - local: .gitlab/ci/posix.yml
     inputs: {name: openbsd, tag: OpenBSD}
   - local: .gitlab/ci/posix.yml
@@ -85,27 +85,40 @@ include:
   - local: .gitlab/ci/windows.yml
 
 # Job artifacts replace (rather than merge with) default artifacts. These
-# jobs intentionally have no JUnit report because target code is not run.
-.cross-artifacts:
+# paths also apply to jobs that supply their own JUnit report.
+.binary-artifacts:
   artifacts:
     name: "syncterm-$CI_JOB_NAME_SLUG-$CI_COMMIT_SHORT_SHA"
     when: always
     expire_in: 1 week
     paths: [build-ci/reports/, build-ci/packages/syncterm-build.zip]
 
+freebsd:
+  extends: .binary-artifacts
+  cache:
+    - key: "ccache-$CI_JOB_NAME_SLUG"
+      paths: [.ci-cache/ccache/]
+    - key:
+        prefix: "libdosbox-$CI_JOB_NAME_SLUG"
+        files: [cmake/dependencies/lock.json, ci/libdosbox/CMakeLists.txt]
+      paths: [build-ci/libdosbox/packages/]
+  artifacts:
+    reports:
+      junit: build-ci/reports/junit.xml
+
 mingw32-cross:
-  extends: .cross-artifacts
+  extends: .binary-artifacts
 
 mingw64-cross:
-  extends: .cross-artifacts
+  extends: .binary-artifacts
 
 macos-x86_64:
-  extends: .cross-artifacts
+  extends: .binary-artifacts
   variables:
     SYNCTERM_CI_MODE: build
 
 macos-universal:
-  extends: .cross-artifacts
+  extends: .binary-artifacts
   variables:
     SYNCTERM_CI_MODE: build
     CI_BUILD_TYPE: Release

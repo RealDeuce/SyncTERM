@@ -13,6 +13,9 @@ if(BUILD_TESTING)
 		add_test(NAME ci_github_release COMMAND "${SYNCTERM_NODE_EXECUTABLE}"
 			--test "${CMAKE_CURRENT_SOURCE_DIR}/github-release.test.cjs")
 	endif()
+	add_test(NAME ci_libdosbox_policy COMMAND "${CMAKE_COMMAND}"
+		"-DTEST_ROOT=${CMAKE_CURRENT_BINARY_DIR}/libdosbox policy"
+		-P "${CMAKE_CURRENT_SOURCE_DIR}/libdosbox_policy.cmake")
 	add_test(NAME ci_c_standard COMMAND "${CMAKE_COMMAND}"
 		-P "${CMAKE_CURRENT_SOURCE_DIR}/c_standard.cmake")
 	add_test(NAME ci_c_capabilities COMMAND "${CMAKE_COMMAND}"

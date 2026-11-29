@@ -43,7 +43,9 @@ download directory. The bundled build uses the
 library sources from the pinned release and the SyncTERM mixer supplies PCM output.
 
 The experimental DOS shell and DDO F/X Professional launcher use the static
-component of the libdosbox CMake package (ABI v1). Point `libdosbox_DIR` at
+component of the libdosbox CMake package (ABI v1). The default
+`ST_LIBDOSBOX=AUTO` enables DOS when the installed package passes the link
+probe. Set `ST_LIBDOSBOX=ON` to require it. Point `libdosbox_DIR` at
 the installed directory containing `libdosboxConfig.cmake`. The package
 supplies its archive and transitive link dependencies. Set `ST_LIBDOSBOX=OFF`
 to omit the emulator. Set `ST_LITERM_DIRECTORY` to a local LI-TERM directory

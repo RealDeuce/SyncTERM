@@ -42,6 +42,7 @@ set(_reports "${CI_BUILD_DIR}/reports")
 file(MAKE_DIRECTORY "${_reports}")
 # Do not publish results or binaries left by an earlier attempt in this tree.
 file(REMOVE "${_reports}/junit.xml" "${_reports}/execution.txt"
+	"${_reports}/libdosbox-configure.log" "${_reports}/libdosbox-build.log"
 	"${_reports}/capabilities.txt" "${_reports}/build.log" "${_reports}/test.log"
 	"${_reports}/artifact-configure.log" "${_reports}/artifact-build.log"
 	"${_reports}/artifact-configuration.txt"
@@ -102,9 +103,13 @@ function(ci_command name)
 	endforeach()
 endfunction()
 
+if("$ENV{CMAKE_BUILD_PARALLEL_LEVEL}" STREQUAL "")
+	set(ENV{CMAKE_BUILD_PARALLEL_LEVEL} 4)
+endif()
 set(_options -DST_CTERM_TEST_EXTERNAL_ASSETS=OFF)
+set(_test_build OFF)
 if(SYNCTERM_CI_MODE STREQUAL full-test)
-	list(APPEND _options -DST_CONSOLE_TEST=ON -DBUILD_TESTING=ON)
+	set(_test_build ON)
 endif()
 set(_cross FALSE)
 if(CI_PROFILE STREQUAL minimal)
@@ -136,6 +141,12 @@ elseif(CI_PROFILE MATCHES "^mingw(32|64)-cross$")
 	set(CI_MINGW_BITS "${CMAKE_MATCH_1}")
 	list(APPEND _options "-DCMAKE_TOOLCHAIN_FILE=${CMAKE_CURRENT_LIST_DIR}/mingw.cmake"
 		"-DCI_MINGW_BITS=${CI_MINGW_BITS}" -DCRYPTO_BACKEND=none)
+elseif(CI_PROFILE STREQUAL libdosbox)
+	set(_test_build ON)
+	set(_dos_build "${CI_BUILD_DIR}/libdosbox")
+	ci_command(libdosbox-configure "${CMAKE_COMMAND}" -S "${_project}/ci/libdosbox" -B "${_dos_build}")
+	ci_command(libdosbox-build "${CMAKE_COMMAND}" --build "${_dos_build}" --config Release)
+	file(READ "${_dos_build}/package-dir.txt" _dos_package)
 elseif(NOT CI_PROFILE STREQUAL native)
 	message(FATAL_ERROR "Unknown CI_PROFILE: ${CI_PROFILE}")
 endif()
@@ -163,8 +174,14 @@ foreach(_language IN ITEMS C CXX)
 endforeach()
 # A CMake list, not shell text: paths containing spaces remain one argument.
 list(APPEND _options $ENV{CI_EXTRA_CMAKE_ARGS})
-if(SYNCTERM_CI_MODE STREQUAL build)
-	# Enforce the artifact policy even when reusing a test tree or extra options.
+if(CI_PROFILE STREQUAL libdosbox)
+	list(APPEND _options -DST_LIBDOSBOX=ON "-Dlibdosbox_DIR=${_dos_package}" -DST_DDOFX_LIBZIP=ON)
+else()
+	list(APPEND _options -DST_LIBDOSBOX=OFF)
+endif()
+if(_test_build)
+	list(APPEND _options -DST_CONSOLE_TEST=ON -DBUILD_TESTING=ON)
+else()
 	list(APPEND _options -DST_CONSOLE_TEST=OFF -DBUILD_TESTING=OFF)
 endif()
 
@@ -172,7 +189,7 @@ ci_command(configure "${CMAKE_COMMAND}" -S "${CI_SOURCE_DIR}"
 	-B "${CI_BUILD_DIR}" ${_options})
 file(STRINGS "${CI_BUILD_DIR}/CMakeCache.txt" _testing REGEX "^BUILD_TESTING:[^=]+=")
 string(REGEX REPLACE "^[^=]*=" "" _testing "${_testing}")
-if(SYNCTERM_CI_MODE STREQUAL full-test AND NOT _testing)
+if(_test_build AND NOT _testing)
 	message(FATAL_ERROR "CI requires BUILD_TESTING=ON")
 endif()
 file(STRINGS "${CI_BUILD_DIR}/CMakeCache.txt" _capabilities REGEX
@@ -192,13 +209,14 @@ foreach(_header IN LISTS _configs)
 	get_filename_component(_name "${_header}" NAME)
 	file(APPEND "${_reports}/capabilities.txt" "\n${_name}:\n${_defines}\n")
 endforeach()
-if("$ENV{CMAKE_BUILD_PARALLEL_LEVEL}" STREQUAL "")
-	set(ENV{CMAKE_BUILD_PARALLEL_LEVEL} 4)
+if(CI_PROFILE STREQUAL libdosbox AND SYNCTERM_CI_MODE STREQUAL build)
+	set(_test_filter -R "^syncterm_(dos_shell|wren_dos|ddofx_(CP437|UTF-8))$")
+	set(_test_target --target syncterm_app)
 endif()
 ci_command(build "${CMAKE_COMMAND}" --build "${CI_BUILD_DIR}"
-	--config "${CI_BUILD_TYPE}" --parallel "$ENV{CMAKE_BUILD_PARALLEL_LEVEL}")
+	--config "${CI_BUILD_TYPE}" --parallel "$ENV{CMAKE_BUILD_PARALLEL_LEVEL}" ${_test_target})
 
-if(SYNCTERM_CI_MODE STREQUAL build)
+if(NOT _test_build)
 	file(WRITE "${_reports}/execution.txt"
 		"Build and artifacts only: test targets disabled; no tests executed.\n")
 elseif(_cross)
@@ -206,7 +224,11 @@ elseif(_cross)
 		"Cross-compilation only: application and test targets built; no target tests executed.\n")
 	message(STATUS "Cross-build complete; target tests were NOT executed")
 else()
-	file(WRITE "${_reports}/execution.txt" "Native test execution\n")
+	if(_test_filter)
+		file(WRITE "${_reports}/execution.txt" "Native DOS integration tests before packaging\n")
+	else()
+		file(WRITE "${_reports}/execution.txt" "Native test execution\n")
+	endif()
 	get_filename_component(_cmake_bin "${CMAKE_COMMAND}" DIRECTORY)
 	find_program(_ctest NAMES ctest HINTS "${_cmake_bin}" REQUIRED)
 	if("$ENV{CTEST_PARALLEL_LEVEL}" STREQUAL "")
@@ -223,14 +245,14 @@ else()
 	endif()
 	ci_command(test "${_ctest}" --test-dir "${CI_BUILD_DIR}"
 		-C "${CI_BUILD_TYPE}" --parallel "$ENV{CTEST_PARALLEL_LEVEL}"
-		--output-on-failure --no-tests=error --output-junit "${_reports}/junit.xml")
+		${_test_filter} --output-on-failure --no-tests=error --output-junit "${_reports}/junit.xml")
 	set(ENV{LD_DEBUG} "${_saved_ld_debug}")
 	set(ENV{LD_DEBUG_OUTPUT} "${_saved_ld_debug_output}")
 endif()
 
 # Reuse the configured dependency/toolchain choices, but rebuild the products
 # without test targets or instrumentation before collecting downloadable files.
-if(SYNCTERM_CI_MODE STREQUAL full-test)
+if(_test_build)
 	ci_command(artifact-configure "${CMAKE_COMMAND}" -S "${CI_SOURCE_DIR}"
 		-B "${CI_BUILD_DIR}" -DST_CONSOLE_TEST=OFF -DBUILD_TESTING=OFF)
 endif()
@@ -245,7 +267,7 @@ if(EXISTS "${CI_BUILD_DIR}/syncterm-configuration.txt")
 	file(COPY_FILE "${CI_BUILD_DIR}/syncterm-configuration.txt"
 		"${_reports}/artifact-configuration.txt")
 endif()
-if(SYNCTERM_CI_MODE STREQUAL full-test)
+if(_test_build)
 	ci_command(artifact-build "${CMAKE_COMMAND}" --build "${CI_BUILD_DIR}"
 		--config "${CI_BUILD_TYPE}" --parallel "$ENV{CMAKE_BUILD_PARALLEL_LEVEL}")
 endif()
