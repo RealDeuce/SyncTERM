@@ -36,7 +36,6 @@ main(void)
 	CHECK(strcmp(paths.settings_file, ST_APP_PATHS_XDG_TEST_HOME "/.config/syncterm/syncterm.ini") == 0);
 	CHECK(strcmp(paths.cache_directory, ST_APP_PATHS_XDG_TEST_HOME "/.cache/syncterm") == 0);
 	CHECK(strcmp(paths.keys_file, ST_APP_PATHS_XDG_TEST_HOME "/.local/share/syncterm/syncterm.ssh") == 0);
-	CHECK(strcmp(paths.lod_directory, ST_APP_PATHS_XDG_TEST_HOME "/.local/share/syncterm/LOD") == 0);
 	CHECK(strcmp(paths.rip_data_directory, ST_APP_PATHS_XDG_TEST_HOME "/.local/share/syncterm/RIP") == 0);
 	CHECK(strcmp(paths.scalers_directory, ST_APP_PATHS_XDG_TEST_HOME "/.local/share/syncterm/scalers") == 0);
 	char *preset = NULL;

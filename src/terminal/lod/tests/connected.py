@@ -22,7 +22,9 @@ def library(name, plain, *, bitmap=False):
 
 
 def prepare(root):
-    assets = root / "LOD"
+    owner, = (root / "cache").glob("*/syncterm-cache-name.txt")
+    assert owner.read_text() == "Capture"
+    assets = owner.parent / "LOD"
     assets.mkdir()
     # A synthetic strike encodes each CP437 glyph as its byte on every row.
     (assets / "FONT8X8.FNT").write_bytes(b"".join(bytes([i if i != 32 else 0]) * 8 for i in range(256)))
@@ -64,7 +66,8 @@ def glyphs(x, y, string, ink):
 
 def run(executable, reports, encoding):
     capture = json.loads(Path(__file__).with_name("dos-client-probe.json").read_text())
-    with connection(executable, reports, encoding=encoding, prepare=prepare) as (client, _, peer, send):
+    with connection(executable, reports, encoding=encoding) as (client, root, peer, send):
+        prepare(root)
         # An unsupported revision and an active probe outside the door remain ANSI.
         send(b"BBS MAIN\r\n\\GF\b\b\b\\HE\b\b\b\x1b[5n")
         receive(peer, b"\x1b[0n")
@@ -132,7 +135,12 @@ def run(executable, reports, encoding):
 
 
 def without_assets(executable, reports):
-    with connection(executable, reports) as (client, _, peer, send):
+    with connection(executable, reports) as (client, root, peer, send):
+        # Matching files outside the connected BBS's cache must not answer a local lookup.
+        for parent in (root, root / "cache", root / "cache" / "Other BBS"):
+            assets = parent / "LOD"
+            assets.mkdir(parents=True)
+            (assets / "ANSI.DEF").write_bytes(library(b"OUT", bytes([0])))
         # Missing resource with a zero checksum must still request remote ANSI.
         request = bytearray(43)
         request[2:6] = bytes([3]) + b"OUT"

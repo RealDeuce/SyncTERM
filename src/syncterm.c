@@ -274,7 +274,7 @@ application_paths(struct st_app_paths *paths, const struct st_command_line *comm
     const struct st_application_host *frontend)
 {
 	struct st_app_path_overrides overrides = {0};
-	char                        *files[12] = {0};
+	char                        *files[11] = {0};
 	int                          status    = 0;
 	const char                  *directory = frontend == NULL ? NULL : frontend->directory;
 #if ST_CONSOLE_TEST
@@ -283,7 +283,7 @@ application_paths(struct st_app_paths *paths, const struct st_command_line *comm
 #endif
 	if (directory != NULL) {
 		const char *names[] = {"syncterm.ini", "syncterm.lst", "shared.lst", "cache", "downloads",
-		    "keys.ini", "scripts", "themes", "RIP", "scalers", "dosbox-x", "LOD"};
+		    "keys.ini", "scripts", "themes", "RIP", "scalers", "dosbox-x"};
 		for (size_t i = 0; i < sizeof(names) / sizeof(*names) && status == 0; ++i)
 			status = path_join_alloc(&files[i], directory, names[i]);
 		overrides = (struct st_app_path_overrides) {
@@ -298,7 +298,6 @@ application_paths(struct st_app_paths *paths, const struct st_command_line *comm
 		    .rip_data_directory = files[8],
 		    .scalers_directory  = files[9],
 		    .dosbox_directory   = files[10],
-		    .lod_directory      = files[11],
 		};
 	}
 	if (command->settings_path != NULL)
@@ -1052,6 +1051,7 @@ run_session(st_wren_host_t *host, st_console_display_t *display, st_console_t *c
 	char                      *cache_directory      = NULL;
 	char                      *rip_directory        = NULL;
 	char                      *ddofx_directory      = NULL;
+	char                      *lod_directory        = NULL;
 	char                      *amiga_font_directory = NULL;
 	char                      *disconnect_details   = NULL;
 	bool                       notify_disconnect;
@@ -1129,6 +1129,8 @@ run_session(st_wren_host_t *host, st_console_display_t *display, st_console_t *c
 			status = path_join_alloc(&rip_directory, cache_directory, "RIP");
 		if (status == 0)
 			status = path_join_alloc(&ddofx_directory, cache_directory, "DDOFX");
+		if (status == 0)
+			status = path_join_alloc(&lod_directory, cache_directory, "LOD");
 		if (status != 0)
 			goto finished;
 	}
@@ -1157,7 +1159,7 @@ run_session(st_wren_host_t *host, st_console_display_t *display, st_console_t *c
 	    .graphics_mode           = st_term_profile_graphics_mode(profile),
 	    .rip_directory           = rip_directory,
 	    .ddofx_directory         = ddofx_directory,
-	    .lod_directory           = paths->lod_directory,
+	    .lod_directory           = lod_directory,
 	    .rip3_data_directory     = paths->rip_data_directory,
 	    .graphics_alert          = connection_alert,
 	    .graphics_edit_text      = connection_edit_text,
@@ -1351,6 +1353,7 @@ finished:
 	free(cache_directory);
 	free(rip_directory);
 	free(ddofx_directory);
+	free(lod_directory);
 	free(amiga_font_directory);
 	return status;
 }

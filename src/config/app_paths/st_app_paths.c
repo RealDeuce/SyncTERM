@@ -38,7 +38,6 @@ st_app_paths_dispose(struct st_app_paths *paths)
 	free(paths->personal_list);
 	free(paths->shared_list);
 	free(paths->cache_directory);
-	free(paths->lod_directory);
 	free(paths->dosbox_directory);
 	free(paths->rip_data_directory);
 	free(paths->system_cache_directory);
@@ -86,8 +85,6 @@ st_app_paths_init(struct st_app_paths *paths, const struct st_app_path_overrides
 		if (status == 0)
 			status = replace_path(&value.cache_directory, overrides->cache_directory);
 		if (status == 0)
-			status = replace_path(&value.lod_directory, overrides->lod_directory);
-		if (status == 0)
 			status = replace_path(&value.dosbox_directory, overrides->dosbox_directory);
 		if (status == 0)
 			status = replace_path(&value.rip_data_directory, overrides->rip_data_directory);
@@ -108,7 +105,7 @@ st_app_paths_init(struct st_app_paths *paths, const struct st_app_path_overrides
 	free(value.cached_system_list);
 	value.system_cache_directory = st_app_path_join(value.cache_directory, "syncterm-system-cache");
 	value.cached_system_list     = st_app_path_join(value.system_cache_directory, "System List.lst");
-	if (value.lod_directory == NULL || value.settings_file == NULL || value.personal_list == NULL || value.cache_directory == NULL
+	if (value.settings_file == NULL || value.personal_list == NULL || value.cache_directory == NULL
 	    || value.dosbox_directory == NULL || value.rip_data_directory == NULL || value.system_cache_directory == NULL
 	    || value.cached_system_list == NULL || value.download_directory == NULL || value.keys_file == NULL
 	    || value.scripts_directory == NULL || value.scalers_directory == NULL
