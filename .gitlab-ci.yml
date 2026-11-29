@@ -47,19 +47,19 @@ include:
     rules:
       - if: '$SYNCTERM_CI_MODE == "full-test"'
   - local: .gitlab/ci/posix.yml
-    inputs: {name: linux-gcc, tag: Linux, cc: gcc, cxx: g++}
+    inputs: {name: linux-gcc, tag: Linux, cc: gcc, cxx: g++, profile: libdosbox}
   - local: .gitlab/ci/posix.yml
     inputs: {name: linux-clang, tag: Linux, cc: clang, cxx: clang++}
   - local: .gitlab/ci/posix.yml
-    inputs: {name: alpine-linux, tag: alpine-linux}
+    inputs: {name: alpine-linux, tag: alpine-linux, profile: libdosbox}
   - local: .gitlab/ci/posix.yml
-    inputs: {name: linux-arm64, tag: RaspberryPi}
+    inputs: {name: linux-arm64, tag: RaspberryPi, profile: libdosbox}
   - local: .gitlab/ci/posix.yml
     inputs: {name: freebsd, tag: FreeBSD, profile: libdosbox}
   - local: .gitlab/ci/posix.yml
     inputs: {name: openbsd, tag: OpenBSD}
   - local: .gitlab/ci/posix.yml
-    inputs: {name: netbsd, tag: NetBSD}
+    inputs: {name: netbsd, tag: NetBSD, profile: libdosbox}
   - local: .gitlab/ci/posix.yml
     inputs: {name: macos-arm64, tag: macOS-aarch64}
   - local: .gitlab/ci/posix.yml
@@ -93,24 +93,51 @@ include:
     expire_in: 1 week
     paths: [build-ci/reports/, build-ci/packages/syncterm-build.zip]
 
-freebsd:
+.libdosbox-artifacts:
   extends: .binary-artifacts
   cache:
     - key: "ccache-$CI_JOB_NAME_SLUG"
       paths: [.ci-cache/ccache/]
-    - key:
+    - &libdosbox-cache
+      key:
         prefix: "libdosbox-$CI_JOB_NAME_SLUG"
         files: [cmake/dependencies/lock.json, ci/libdosbox/CMakeLists.txt]
       paths: [build-ci/libdosbox/packages/]
+
+.libdosbox-native:
+  extends: .libdosbox-artifacts
   artifacts:
     reports:
       junit: build-ci/reports/junit.xml
 
+linux-gcc:
+  extends: .libdosbox-native
+
+alpine-linux:
+  extends: .libdosbox-native
+
+linux-arm64:
+  extends: .libdosbox-native
+
+freebsd:
+  extends: .libdosbox-native
+
+netbsd:
+  extends: .libdosbox-native
+
+windows-mingw:
+  cache:
+    - key:
+        prefix: "mingw-$CI_WINDOWS_ARCH"
+        files: [ci/mingw-toolchains.json]
+      paths: [.ci-cache/toolchains/]
+    - *libdosbox-cache
+
 mingw32-cross:
-  extends: .binary-artifacts
+  extends: .libdosbox-artifacts
 
 mingw64-cross:
-  extends: .binary-artifacts
+  extends: .libdosbox-artifacts
 
 macos-x86_64:
   extends: .binary-artifacts

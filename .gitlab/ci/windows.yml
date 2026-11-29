@@ -1,6 +1,7 @@
 # Copyright (c) 2026 Stephen Hurd
 # SPDX-License-Identifier: BSD-2-Clause
 .windows:
+  extends: .libdosbox-native
   stage: build-test
   timeout: 2 hours
   dependencies: []
@@ -10,6 +11,7 @@
   rules:
     - when: on_success
   variables:
+    CI_PROFILE: libdosbox
     MSBUILDDISABLENODEREUSE: "1"
   script:
     - |
@@ -31,8 +33,3 @@ windows-mingw:
   parallel:
     matrix:
       - CI_WINDOWS_ARCH: [x86, x64]
-  cache:
-    key:
-      prefix: "mingw-$CI_WINDOWS_ARCH"
-      files: [ci/mingw-toolchains.json]
-    paths: [.ci-cache/toolchains/]

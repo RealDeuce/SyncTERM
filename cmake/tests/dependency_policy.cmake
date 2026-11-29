@@ -51,6 +51,25 @@ foreach(kind STATIC SHARED)
 		"-DPROVIDE=${kind}" "-DCMAKE_INSTALL_PREFIX=${TEST_ROOT}/prefix-${kind}")
 	run("build-${kind}" TRUE "${CMAKE_COMMAND}" --build "${TEST_ROOT}/provide-${kind}" --target install)
 endforeach()
+# The static SDL2 SDK used by DOS builds exports its link dependencies as a
+# CMake target. Its Windows headers rename the entry point by default.
+set(sdl_fixture "${TEST_ROOT}/sdl-sdk")
+file(MAKE_DIRECTORY "${sdl_fixture}")
+file(WRITE "${sdl_fixture}/fixture.h" [=[
+#ifndef SDL_MAIN_HANDLED
+#define main SDL_main
+#endif
+int st_fixture(void);
+]=])
+file(WRITE "${sdl_fixture}/SDL2Config.cmake" [=[
+find_library(archive NAMES fixture PATHS "${CMAKE_CURRENT_LIST_DIR}/../prefix-STATIC/lib" NO_DEFAULT_PATH REQUIRED)
+add_library(SDL2::SDL2-static STATIC IMPORTED)
+set_target_properties(SDL2::SDL2-static PROPERTIES IMPORTED_LOCATION "${archive}")
+]=])
+run(sdl-package TRUE "${CMAKE_COMMAND}" -S "${source}" -B "${TEST_ROOT}/sdl-package"
+	"-DPROJECT_MODULES=${modules}" -DDEPENDENCY_NAME=SDL2 -DEXPECTED=STATIC
+	-DST_DEP_SDL2_LINKAGE=STATIC -DST_DEP_SDL2_LIBRARIES=SDL2::SDL2-static
+	"-DSDL2_DIR=${sdl_fixture}" "-DST_DEP_SDL2_INCLUDE_DIR=${sdl_fixture}")
 # Packaged librashader headers can live in a subdirectory of the include root.
 set(rashader_prefix "${TEST_ROOT}/rashader-prefix")
 file(MAKE_DIRECTORY "${rashader_prefix}/include/librashader")

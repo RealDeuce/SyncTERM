@@ -120,7 +120,7 @@ baseline, see link:performance.adoc[Performance verification].
 link:../.gitlab-ci.yml[The pipeline] uses the same runner tags as Synchronet,
 but configures this standalone project with CMake. Each job builds the
 application and collects downloadable artifacts. Normal push, merge-request,
-and tag pipelines use `SYNCTERM_CI_MODE=build`. The native FreeBSD job runs
+and tag pipelines use `SYNCTERM_CI_MODE=build`. Native jobs with libdosbox run
 the headless DOS Shell, Wren DOS and connected DDO F/X tests before packaging.
 Other jobs in this mode build directly with testing disabled.
 
@@ -143,7 +143,7 @@ contain absolute source and fixture paths.
 and mixed linkage; optional Clang job
 | `alpine-linux` | Native musl build and tests
 | `RaspberryPi` | Native ARM64 build and tests
-| `FreeBSD` | Native libdosbox integration and tests, plus Win32 and Win64 MinGW cross-builds with DOS disabled
+| `FreeBSD` | Native build and tests, plus Win32 and Win64 MinGW cross-builds with DOS enabled
 | `OpenBSD`, `NetBSD` | Native build and tests, including slower runners
 | `macOS-aarch64` | Native ARM64 build and tests; Intel x86-64 and universal
 (ARM64 + x86-64) build-only jobs
@@ -154,11 +154,19 @@ and mixed linkage; optional Clang job
 after registering a runner with this tag and setting `SYNCTERM_CI_HAIKU=1`.
 |===
 
-The native FreeBSD job requires the static ABI v1 libdosbox package. It
-fetches the revision and checks the archive digest in `cmake/dependencies/lock.json`,
-then builds with the runner's native SDL2, GNU Make, Autoconf and Automake.
-GitLab caches the installed package by source and toolchain. All other
-distribution jobs pass `ST_LIBDOSBOX=OFF`.
+The DOS-enabled jobs follow the builds that succeeded in
+link:https://gitlab.synchro.net/Deuce/libdosbox/-/pipelines/13189[libdosbox pipeline 13189].
+They cover Linux GCC, Alpine, Linux ARM64, FreeBSD, NetBSD, and x86/x64
+Windows with MSVC, native MinGW and cross MinGW. The cross jobs check linkage;
+the native jobs also run DOS tests. The GitHub Linux and Windows builds use
+the same native profile. macOS, OpenBSD, Haiku and the optional Linux
+compiler and analysis profiles build with `ST_LIBDOSBOX=OFF`.
+
+CI verifies the source archive against `cmake/dependencies/lock.json` and
+caches the installed ABI v1 package by revision and toolchain. POSIX builds
+require pkg-config, GNU Make, Autoconf and Automake. They use installed SDL2
+when available. Windows and POSIX runners without SDL2 build the static SDL2
+included in the pinned source. The application uses the same SDL2 package.
 Configure logs and `capabilities.txt` show which paths were actually built;
 CTest's JUnit report records skips, which are not successful backend tests.
 Tests currently restricted to POSIX, such as the SSH/SFTP live fixture, do not
@@ -185,8 +193,9 @@ Objective-C/Apple SDK tools on macOS. Windows MSVC jobs use Visual Studio
 2022's Win32/x64 C++ tools; its bundled CMake is accepted. MinGW Windows jobs
 download the release pinned in link:../ci/mingw-toolchains.json[the toolchain
 manifest], verify its SHA256 even on cache hits, and extract it into the job
-workspace. The toolchain's runtime DLL directory remains on the test PATH.
-Only compiler tools are bootstrapped, not application libraries.
+workspace. Native tests use the toolchain runtime DLLs on PATH. MinGW
+artifacts include the compiler runtime DLLs imported by the DOS-enabled
+application core.
 
 FreeBSD cross-builds use `/home/admin/mingw-w32` and
 `/home/admin/mingw-w64`; `CI_MINGW_ROOT` can override the selected root.
@@ -271,7 +280,7 @@ ctest --test-dir build-ci-check --output-on-failure --no-tests=error
 
 To exercise a native artifact job locally, use `sh ci/posix.sh`. Use
 `SYNCTERM_CI_MODE=full-test sh ci/posix.sh` to include the tests. Select
-`CI_PROFILE=libdosbox` on FreeBSD, or `CI_PROFILE=minimal` or
+`CI_PROFILE=libdosbox` for a DOS-enabled native build, or `CI_PROFILE=minimal` or
 `CI_PROFILE=sanitizers`, and a separate `CI_BUILD_DIR`
 for those variants. The CI helper does not push commits, register runners,
 install system packages or change GitLab project settings.

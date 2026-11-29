@@ -1,0 +1,16 @@
+# Collect the toolchain DLLs imported by the statically linked DOS core.
+function(ci_mingw_runtime_dlls result products)
+	set(CMAKE_GET_RUNTIME_DEPENDENCIES_PLATFORM windows+pe)
+	set(CMAKE_GET_RUNTIME_DEPENDENCIES_TOOL objdump)
+	set(CMAKE_GET_RUNTIME_DEPENDENCIES_COMMAND "@CMAKE_OBJDUMP@")
+	get_filename_component(compiler_bin "@CMAKE_CXX_COMPILER@" DIRECTORY)
+	execute_process(COMMAND "@CMAKE_CXX_COMPILER@" -print-file-name=libstdc++-6.dll
+		OUTPUT_VARIABLE libstdcpp OUTPUT_STRIP_TRAILING_WHITESPACE COMMAND_ERROR_IS_FATAL ANY)
+	get_filename_component(runtime_dir "${libstdcpp}" DIRECTORY)
+	list(FILTER products INCLUDE REGEX "[/]syncterm[.]dll$")
+	file(GET_RUNTIME_DEPENDENCIES LIBRARIES ${products}
+		DIRECTORIES "${compiler_bin}" "${runtime_dir}"
+		PRE_INCLUDE_REGEXES "^lib(gcc_s_.*|stdc[+][+]|winpthread)-[0-9]+[.]dll$"
+		PRE_EXCLUDE_REGEXES ".*" RESOLVED_DEPENDENCIES_VAR dlls)
+	set(${result} "${dlls}" PARENT_SCOPE)
+endfunction()

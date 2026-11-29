@@ -29,8 +29,10 @@ jobs:
         include:
           - platform: linux-x86_64
             runner: ubuntu-24.04
+            profile: libdosbox
           - platform: windows-x86_64
             runner: windows-2022
+            profile: libdosbox
           - platform: macos-arm64
             runner: macos-15
           - platform: macos-x86_64
@@ -54,7 +56,7 @@ jobs:
         if: runner.os == 'Linux'
         run: |
           sudo apt-get update
-          sudo apt-get install -y build-essential pkg-config libssl-dev \
+          sudo apt-get install -y build-essential autoconf automake pkg-config libssl-dev \
             libsdl2-dev libncurses-dev libx11-dev libxrender-dev libxrandr-dev \
             libxinerama-dev libwayland-dev wayland-protocols libxkbcommon-dev \
             libzip-dev libopenmpt-dev libasound2-dev libsndfile1-dev libjpeg-dev libjxl-dev libhidapi-dev libusb-1.0-0-dev libudev-dev libevdev-dev
@@ -90,7 +92,9 @@ jobs:
       - name: Cache compiled pinned dependencies
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
-          path: build-ci/dependencies/
+          path: |
+            build-ci/dependencies/
+            build-ci/libdosbox/packages/
           key: dependencies-v1-${{ matrix.platform }}-${{ steps.dependency-cache.outputs.environment }}-${{ hashFiles('CMakeLists.txt', '**/CMakeLists.txt', 'cmake/**', 'ci/**', '.github/workflows/latest-build.yml') }}
       - name: Build POSIX products
         if: runner.os != 'Windows'
