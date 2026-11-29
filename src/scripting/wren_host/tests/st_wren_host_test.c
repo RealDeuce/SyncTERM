@@ -1923,9 +1923,10 @@ exercise_session_lease_contract(st_wren_host_t *host, st_console_t *console, str
 	CHECK(!st_wren_connected_auxiliary_active(connected));
 	CHECK(
 	    st_wren_connected_interpret(connected, "session_lease_contract",
-		"import \"syncterm\" for Session, SessionLease, ScriptError, Hook, Screen\n"
+		"import \"syncterm\" for Session, SessionLease, ScriptError, Hook, Screen, IOErr\n"
 		"var session = Session.current\n"
 		"if (!(session is Session) || session != Session.current || session.holdCount != 0) Fiber.abort(\"current session identity\")\n"
+		"if (session.runDos(\"S:\\\\PROBE.EXE\") != IOErr.notSupported) Fiber.abort(\"missing DOS support\")\n"
 		"var first = session.hold()\n"
 		"var second = session.hold()\n"
 		"if (!(first is SessionLease) || first.released || session.holdCount != 2) Fiber.abort(\"independent leases\")\n"

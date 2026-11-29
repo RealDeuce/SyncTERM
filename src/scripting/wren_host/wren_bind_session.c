@@ -607,6 +607,31 @@ fn_wire_send(WrenVM *vm)
 }
 
 static void
+fn_session_run_dos(WrenVM *vm)
+{
+	struct st_wren_context *context = st_wren_session_context(vm);
+	const char *path, *arguments;
+	int path_length, tail_length;
+	if (!context || !st_wren_text_slot(vm, 1, &path, &path_length))
+		return;
+	if (wrenGetSlotType(vm, 2) != WREN_TYPE_STRING) {
+		st_wren_abort(vm, "Session.runDos expects a DOS command tail String");
+		return;
+	}
+	arguments = wrenGetSlotBytes(vm, 2, &tail_length);
+	int status;
+	if (memchr(path, 0, (size_t)path_length) || memchr(arguments, 0, (size_t)tail_length))
+		status = IO_ERROR_INVALID_ARGUMENT;
+	else if (context->cleanup_closing)
+		status = IO_ERROR_NOT_CONNECTED;
+	else if (context->send_head)
+		status = IO_ERROR_BUSY;
+	else
+		status = st_term_session_run_dos(context->session, path, arguments);
+	wrenSetSlotDouble(vm, 0, status);
+}
+
+static void
 fn_claim_wire(WrenVM *vm)
 {
 	struct st_wren_context *context = st_wren_session_context(vm);
@@ -1777,8 +1802,12 @@ static const struct session_binding bindings[] = {
 WrenForeignMethodFn
 st_wren_session_bind_method(const char *class_name, bool is_static, const char *signature)
 {
-	if (!is_static && strcmp(class_name, "Session") == 0 && strcmp(signature, "claimWire()") == 0)
-		return fn_claim_wire;
+	if (!is_static && strcmp(class_name, "Session") == 0) {
+		if (strcmp(signature, "runDos(_,_)") == 0)
+			return fn_session_run_dos;
+		if (strcmp(signature, "claimWire()") == 0)
+			return fn_claim_wire;
+	}
 	if (!is_static && strcmp(class_name, "WireLease") == 0) {
 		if (strcmp(signature, "release()") == 0)
 			return fn_wire_release;

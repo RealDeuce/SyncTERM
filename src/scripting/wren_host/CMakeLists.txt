@@ -88,6 +88,7 @@ add_custom_command(OUTPUT ${_st_wren_embedded}
 		-P ${CMAKE_CURRENT_SOURCE_DIR}/GenerateEmbeddedWren.cmake
 		${_st_wren_scripts}
 	DEPENDS ${_st_wren_scripts}
+		${CMAKE_CURRENT_LIST_FILE}
 		${CMAKE_CURRENT_SOURCE_DIR}/GenerateEmbeddedWren.cmake
 	VERBATIM)
 

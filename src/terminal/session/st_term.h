@@ -76,6 +76,7 @@ struct st_term_config {
 	int (*dos_client)(void *, st_term_session_t *, const char *, const char *, unsigned);
 	void *dos_context;
 	unsigned dos_baud;
+	bool allow_ddofx_exec;
 	void        (*graphics_alert)(void *context, const char *title, const char *message);
 	int (*graphics_edit_text)(void *context, const char *name, const char *initial, size_t limit,
 	    char **result, size_t *length);
@@ -294,6 +295,9 @@ int st_term_prepare_paste(char **result, size_t *result_size, const char *utf8, 
  * written). The input and output buffers must not overlap. */
 int st_term_rip_wire_to_utf8(char *result, size_t capacity, size_t *result_size, const uint8_t *wire, size_t size,
     enum st_codepage codepage);
+
+/* Synchronous local launch with COM1 on the active session. */
+int st_term_session_run_dos(st_term_session_t *session, const char *path, const char *arguments);
 
 /* Exclusive terminal-channel byte access, after transport decoding. The owner
  * is an opaque identity, used only on the terminal thread. Read-ahead and

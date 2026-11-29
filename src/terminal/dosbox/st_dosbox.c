@@ -412,8 +412,21 @@ run_mapped(const struct st_dosbox_host *host, st_term_session_t *session, const 
 		status = st_console_display_activate(host->display, previous);
 		if (!status && g.error != IO_ERROR_CANCELLED)
 			status = g.error ? g.error : g.text.error;
-		if (!status && dos != LIBDOSBOX_OK && dos != LIBDOSBOX_STOPPED)
-			status = dos == LIBDOSBOX_LOAD_FAILED ? IO_ERROR_INVALID_FORMAT : IO_ERROR_IO;
+		if (!status) {
+			switch (dos) {
+				case LIBDOSBOX_OK:
+				case LIBDOSBOX_STOPPED: break;
+				case LIBDOSBOX_INVALID_ARGUMENT: status = IO_ERROR_INVALID_ARGUMENT; break;
+				case LIBDOSBOX_BUSY: status = IO_ERROR_BUSY; break;
+				case LIBDOSBOX_SERIAL_DISCONNECTED: status = IO_ERROR_NOT_CONNECTED; break;
+				case LIBDOSBOX_LOAD_FAILED:
+					/* DOS loader errors 2 and 3 mean missing file and missing path. */
+					status = result.dos_error == 2 || result.dos_error == 3
+					             ? IO_ERROR_NOT_FOUND : IO_ERROR_INVALID_FORMAT;
+					break;
+				default: status = IO_ERROR_IO; break;
+			}
+		}
 		if (g.close)
 			st_console_post_event(previous,
 			    &(struct st_console_event) {.type = ST_CONSOLE_EVENT_CLOSE});

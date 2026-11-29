@@ -4137,6 +4137,15 @@ belong to independent `SessionLease` objects, separately from terminal state.
 | `added`, `lastConnected`, `calls`
 | Captured entry timestamps and connection count. These are metadata, not
   editable Profile fields.
+| `Session.current.runDos(path)`, `Session.current.runDos(path, arguments)`
+| Run an installed DOS door terminal on the active connection. Use an absolute
+  `S:\` path to an `.EXE` with DOS 8.3 path components. The program starts in
+  its own directory. The optional String supplies the DOS command tail as up
+  to 125 bytes, without NUL, CR or LF. COM1 uses the entry's baud rate from
+  50 through 115200, defaulting to 9600. The call returns when the guest exits,
+  the carrier drops, or the user presses Ctrl-Esc. Zero indicates the emulator
+  returned normally or was stopped. Launch and I/O failures return a negative
+  `IOErr` code.
 | `Session.current.hold()`
 | Acquire a lease that keeps the session pumping after shell EOF while its
   owner has auxiliary work. A lease cannot release another owner's hold.
@@ -4152,6 +4161,40 @@ belong to independent `SessionLease` objects, separately from terminal state.
 | `SessionLease.released`
 | Whether this lease has been released explicitly, by GC, or during shutdown.
 |===
+
+Install door terminals and their data files under the SyncTERM data
+directory's `dosbox-x` subdirectory. Connected DOS sessions mount it
+read-only as `S:`. Configure clients that save settings there from
+*Settings > DOS Shell*. Any graphics profile can launch a local terminal on
+a bitmap display when libdosbox is available and safe mode is off.
+
+To enable automatic launch for The PIT!, manually copy
+`addons/pit_terminal.wren` into the SyncTERM data directory's `scripts/`
+subdirectory, then select it for that personal dialing entry.
+
+For example, enter these lines in the connected Wren Console to start
+Land of Devastation's GTERM.
+
+[source,wren]
+----
+var door = Session.current
+door.runDos("S:\\LOD\\GTERM.EXE", "COM 1 BAUD 9600")
+----
+
+For The PIT! 4.17, extract the terminal archive
+link:https://discmaster.textfiles.com/browse/7514/thebbsorg.tar/thebbsorg/doors/adventure_doors/pit417_t.zip[PIT417_T.ZIP] into
+`dosbox-x/PIT417` so it contains `PTERM.EXE`, its configuration and its
+data files. Set `WrenScripts = pit_terminal` in the personal dialing
+entry's INI section to enable the add-on.
+It watches for the door's graphics terminal invitation and launches PTERM
+on COM1 at the session baud rate. Press any key at PTERM's startup screen
+to connect to the door. To start it manually, use
+`door.runDos("S:\\PIT417\\PTERM.EXE", "1 9600")`.
+
+While DOS owns COM1, SyncTERM pauses terminal parsing. Unread bytes remain
+available when the terminal resumes. A wire or input hook runs during byte
+dispatch and cannot take ownership there. A pending script send, wire lease
+or file transfer can also return `IOErr.busy`.
 
 Leases are host-created and have no public constructor. Keep the lease
 reachable while it is needed; collecting an abandoned lease releases its hold.

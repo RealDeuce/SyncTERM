@@ -34,6 +34,8 @@ live and historical selection, and mouse handoff to a VGA graphics program.
 A mode 3 program selects 8- and 9-dot VGA character clocks at 80 columns.
 The fixture checks the selected pixels and their unselected neighbors at
 the right edge of a horizontal rule in both the 640- and 720-pixel rasters.
+The connected Wren DOS fixture checks COM1 and screen restoration when a
+guest exits while its scrollback is open.
 
 The editing suites check ANSI mode 4 insertion, replacement and DECRPM
 in CP437 and UTF-8, including clipping at horizontal margins, autowrap,

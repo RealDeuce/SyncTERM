@@ -1135,13 +1135,13 @@ run_session(st_wren_host_t *host, st_console_display_t *display, st_console_t *c
 	if (status != 0)
 		goto finished;
 #ifdef ST_HAVE_DOSBOX
-	struct st_dosbox_host dos = {.display = display, .cache = cache_directory, .profile = profile,
-	    .paths = paths, .connection = connection, .audio = audio};
+	struct st_dosbox_host dos = {.display = display, .paths = paths, .profile = profile,
+	    .cache = cache_directory ? cache_directory : paths->cache_directory, .connection = connection, .audio = audio};
 #endif
 	const struct st_term_config config = {
 #ifdef ST_HAVE_DOSBOX
-	    .dos_client = profile->graphics_mode == ST_GRAPHICS_DDOFX_20 && !st_wren_host_safe_mode(host)
-	                      ? launch_dos_client : NULL,
+	    .dos_client = st_wren_host_safe_mode(host) ? NULL : launch_dos_client,
+	    .allow_ddofx_exec = profile->graphics_mode == ST_GRAPHICS_DDOFX_20,
 	    .dos_context = &dos,
 	    .dos_baud = profile->bps_rate >= 50 && profile->bps_rate <= 115200 ? profile->bps_rate : 9600,
 #endif

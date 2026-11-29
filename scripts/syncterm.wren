@@ -1179,6 +1179,8 @@ foreign class Session {
   foreign lastConnected
   foreign calls
   foreign claimWire()
+  foreign runDos(path, arguments)
+  runDos(path) { runDos(path, "") }
   hold(fn) {
     if (!(fn is Fn)) Fiber.abort("Session.hold expects a Fn")
     var lease = hold()

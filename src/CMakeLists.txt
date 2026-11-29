@@ -479,6 +479,10 @@ if(BUILD_TESTING)
 				if(ST_LITERM_DIRECTORY)
 					set(_dos_shell_runtime --runtime "${ST_LITERM_DIRECTORY}")
 				endif()
+				add_test(NAME syncterm_wren_dos COMMAND ${Python3_EXECUTABLE} -B
+					${CMAKE_CURRENT_SOURCE_DIR}/tests/st_wren_dos_test.py $<TARGET_FILE:syncterm_app>
+					${CMAKE_BINARY_DIR}/reports/test-control)
+				set_tests_properties(syncterm_wren_dos PROPERTIES TIMEOUT 60)
 				add_test(NAME syncterm_dos_shell COMMAND ${Python3_EXECUTABLE} -B
 					${CMAKE_CURRENT_SOURCE_DIR}/tests/st_dos_shell_test.py $<TARGET_FILE:syncterm_app>
 					${CMAKE_BINARY_DIR}/reports/test-control ${_dos_shell_runtime})

@@ -1983,7 +1983,8 @@ static void
 queue_dos_client(void *context, const char *name)
 {
 	st_term_session_t *s = context;
-	if (s->config.dos_client && !s->transfer && !s->pending_client[0] && strlen(name) < sizeof(s->pending_client))
+	if (s->config.allow_ddofx_exec && s->config.dos_client && !s->transfer && !s->pending_client[0]
+	    && strlen(name) < sizeof(s->pending_client))
 		strcpy(s->pending_client, name);
 }
 
@@ -3440,6 +3441,24 @@ st_term_session_prestel_frame(st_term_session_t *session, size_t *size)
 {
 	*size = session == NULL ? 0 : session->prestel_frame_size;
 	return session == NULL ? NULL : session->prestel_frame;
+}
+
+int
+st_term_session_run_dos(st_term_session_t *session, const char *path, const char *arguments)
+{
+	if (!session || !session->config.dos_client)
+		return IO_ERROR_NOT_SUPPORTED;
+	if (!path || !arguments)
+		return IO_ERROR_INVALID_ARGUMENT;
+	const char *extension = strrchr(path, '.');
+	if (!ascii_case_starts_with(path, "S:\\") || !extension || ascii_case_compare(extension, ".EXE")
+	    || strlen(arguments) > 125 || strpbrk(arguments, "\r\n"))
+		return IO_ERROR_INVALID_ARGUMENT;
+	if (!st_connection_is_connected(session->config.connection))
+		return IO_ERROR_NOT_CONNECTED;
+	/* libdosbox validates each 8.3 component before resolving the guest path. */
+	return session->config.dos_client(session->config.dos_context, session, path, arguments,
+	    session->config.dos_baud);
 }
 
 int
