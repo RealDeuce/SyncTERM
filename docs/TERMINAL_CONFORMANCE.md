@@ -113,9 +113,10 @@ entry's cache, and returns to an ANSI status query in both CP437 and UTF-8.
 It also checks
 password rejection and enrollment, mail composition, preview downloads and
 cache reuse, built-in lobby and battlefield pixels in both render planes,
-timeouts, and buying a Soldier by mouse. The title illustration appears while
-waiting for the lobby response. The lobby uses the landscape and beveled panel
-from the DOS client. METAL.EXE draws 5×8 glyphs from DATA.PIC at a six-pixel
+timeouts, and buying a Soldier by mouse. The title illustration and its prompt
+stay visible until a keypress. The replay checks that the first lobby request
+waits for that keypress and that a door timeout during the pause returns to ANSI.
+The lobby uses the landscape and beveled panel from the DOS client. METAL.EXE draws 5×8 glyphs from DATA.PIC at a six-pixel
 horizontal pitch. Both render planes are checked against glyph masks from
 DOSBox captures of METAL.EXE at 320×200. These cover the lobby title, list
 label, game number and join command, the base menu, city title and shop headers.

@@ -189,21 +189,15 @@ list_buttons(struct mk_terminal *s, unsigned start, unsigned rows)
 			button(s, start + i, "", MK_LIST_CLICK + (int)i);
 }
 
-static void
-present(struct mk_terminal *s)
-{
-	mk_screen_layout(&s->screen);
-	s->status = st_console_modify_pixels(s->cfg->console, mk_screen_paint, &s->screen);
-	if (!s->status)
-		s->status = st_console_present(s->cfg->console);
-}
-
 static int
 key(struct mk_terminal *s)
 {
 	if (s->status || s->done)
 		return -1;
-	present(s);
+	mk_screen_layout(&s->screen);
+	s->status = st_console_modify_pixels(s->cfg->console, mk_screen_paint, &s->screen);
+	if (!s->status)
+		s->status = st_console_present(s->cfg->console);
 	while (!s->status) {
 		/* The door may time out between commands. Leave its entire ANSI suffix
 		 * in the session queue for the restored terminal. */
@@ -241,6 +235,8 @@ key(struct mk_terminal *s)
 			case ST_CONSOLE_EVENT_CODEPAGE_BYTE:
 				return e.data.codepage_byte;
 			case ST_CONSOLE_EVENT_TEXT:
+				if (s->screen.layout == MK_SPLASH)
+					return 13;
 				if (st_codepage_from_unicode(&b, ST_CODEPAGE_CP437, e.data.text.codepoint))
 					return b;
 				break;
@@ -1896,11 +1892,11 @@ st_term_mk_run(st_term_session_t *session, const struct st_term_config *cfg)
 				s->screen.frame = &s->frame;
 			page(s, MK_SPLASH);
 			artwork(s, "INTRO.PIC", NULL);
-			present(s);
-			if (!s->status) {
-				effect(s, "METAL.SND");
+			line(s, 24, "Press any key to continue");
+			button(s, 24, "", 13);
+			effect(s, "METAL.SND");
+			if (key(s) >= 0)
 				lobby(s);
-			}
 		}
 		else if (r != MK_REVISION && !s->status)
 			s->status = IO_ERROR_IO;

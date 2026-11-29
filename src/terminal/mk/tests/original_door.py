@@ -126,8 +126,10 @@ def visit(root, exe, reports, caller, task):
             ui.key("enter")
 
         try:
+            ui.wait_for(lambda f: f.metadata["plane_width"] == 320 and
+                        f.primary[119*320+158] & 0xffffff == 0xcacaca)
+            ui.key("enter")
             wait(lambda: b"YG" in outgoing)
-            ui.wait_for(lambda f: f.metadata["plane_width"] == 320)
             if task == "create":
                 enter("cAce")
                 wait(lambda: b"M" in outgoing[30:])

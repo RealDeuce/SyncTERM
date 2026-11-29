@@ -32,7 +32,9 @@ def run(exe, reports, reference, capture):
                 else:
                     receive(peer, chunk, profile / "wire.bin")
 
-        playback(0, 11)
+        playback(0, 7)
+        client.key("enter")
+        playback(7, 11)
         client.text("p1")
         client.key("enter")
         playback(11, 21)

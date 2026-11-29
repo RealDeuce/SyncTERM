@@ -299,6 +299,7 @@ mk_screen_layout(struct mk_screen *s)
 	s->panel = (struct mk_box) {0};
 	switch (s->layout) {
 		case MK_SPLASH:
+			place(s, 24, 160 - (int)strlen(s->lines[24]) * 3, 192);
 			break;
 		case MK_LOBBY:
 		{
@@ -585,7 +586,7 @@ mk_screen_paint(void *ctx, const struct st_pixel_buffer *buf, struct st_console_
 		if (!r->width)
 			continue;
 		uint32_t ink = ui ? ui->palette[25] : 0x606060;
-		if ((s->layout == MK_FIELD && row >= 23) || (lobby && row == 12))
+		if (s->layout == MK_SPLASH || (s->layout == MK_FIELD && row >= 23) || (lobby && row == 12))
 			ink = 0xeaeaea;
 		if (s->overview == MK_RADAR && row >= 2 && row < 12)
 			ink = indicator(s, 128 + row - 2);

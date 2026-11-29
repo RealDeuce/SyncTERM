@@ -2,6 +2,7 @@
 from hashlib import sha256
 from itertools import groupby
 from pathlib import Path
+import select
 import struct
 import sys
 
@@ -41,6 +42,22 @@ def run(exe, reports, codec):
             for i in range(first, last + 1):
                 (expect if i % 2 else send)(exchanges[i])
 
+        def wait_at_splash():
+            replay(1, 6)
+            # The DOS trace groups the handshake ACK and first lobby probe.
+            # SyncTERM sends only the ACK until the user dismisses the title.
+            assert receive(peer, b"\x01", root / "wire.bin") == b"\x01"
+
+            def splash(frame):
+                # Stock INTRO.PIC pixels and the P from the DATA.PIC glyph sheet.
+                mask = "77ee7459a1aac63117f3c796451a5131be2e1aaf5a4efc6e34f381ec7fa21067"
+                return glyphs_match(frame, "P", 85, 192, mask, 0xeaeaea, 0) and all(
+                    plane[y*320+x] & 0xffffff == color for plane in (frame.primary, frame.alternate)
+                    for x, y, color in ((160, 88, 0x202020), (158, 119, 0xcacaca)))
+
+            client.wait_for(splash)
+            assert not select.select([peer], [], [], 0.1)[0], "Lobby request before splash dismissal"
+
         owner, = (root / "cache").glob("*/syncterm-cache-name.txt")
         other = root / "cache" / "another-entry" / "MK"
         other.mkdir(parents=True)
@@ -51,7 +68,13 @@ def run(exe, reports, codec):
         send(b"BBS MAIN\r\n*METAL ")
         client.wait_text("BBS MAIN")
         send(b"KNIGHTS*")
-        replay(1, 9)
+        wait_at_splash()
+        if codec == "CP437":
+            client.text("q")  # Dismissal must not also quit the lobby.
+        else:
+            client.key("f2")
+        expect(b"Y")
+        replay(8, 9)
         # Three callers joined between inspections on the DOS door. Open as Alice.
         send(b"\xfe\x01\xfe\xfe\x01\xfe\x01\xfe\x01")
         # METAL.EXE 0.83b, protected-lobby.trace after enrollment. Sample the
@@ -177,8 +200,13 @@ def run(exe, reports, codec):
         client.wait_text("TEXT LOBBY")
 
         send(b"\r\n*METAL KNIGHTS*")
-        replay(1, 10)
-        client.wait_for(lambda f: f.metadata["plane_width"] == 320)
+        wait_at_splash()
+        if codec == "CP437":
+            client.key("enter")
+            expect(b"Y")
+            replay(8, 10)
+            client.wait_for(lambda f: f.metadata["plane_width"] == 320)
+        # The door can time out in the lobby or while the splash is paused.
         send(b"\r\nReturning to BBS...\x1b[5n")
         expect(b"\x1b[0n")
         client.wait_text("Returning to BBS...")
@@ -196,7 +224,9 @@ def victory(exe, reports):
             for who, data in chunks:
                 (send if who == b"D" else expect)(data)
 
-        play(packets[:11])
+        play(packets[:7])
+        client.key("enter")
+        play(packets[7:11])
         client.wait_for(lambda f: f.metadata["plane_width"] == 320)
         client.text("p1")
         client.key("enter")
@@ -231,7 +261,9 @@ def protected_lobby(exe, reports):
                 else:
                     receive(peer, data, root / "wire.bin")
 
-        play(packets[:11])
+        play(packets[:7])
+        client.text("雪")  # Text outside CP437 also dismisses the splash.
+        play(packets[7:11])
         client.wait_for(lambda f: f.metadata["plane_width"] == 320)
         for password, first in (("wrong", 11), ("secret", 13)):
             client.text("j1")
@@ -285,7 +317,9 @@ def university(exe, reports, member):
                     send(data)
                 else:
                     receive(peer, data, root / "wire.bin")
-        play(packets[:11])
+        play(packets[:7])
+        client.key("enter")
+        play(packets[7:11])
         if not member:
             client.text("c")
             client.key("enter")

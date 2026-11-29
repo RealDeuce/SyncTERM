@@ -1580,7 +1580,8 @@ Use uppercase resource filenames on case-sensitive filesystems.
 
 Open the Metal Knights VGA 0.83β door on a bitmap display in an ANSI-BBS
 connection. SyncTERM recognizes the door's invitation and opens the native
-320×200 client. In the lobby, use C to create a game, J to join one,
+320×200 client. Press any key at the title screen to enter the lobby.
+In the lobby, use C to create a game, J to join one,
 P to play an available turn, M to preview battlefields and H for the Hall
 of Fame. S inspects a game. The lobby lists game numbers beside each category.
 Use Page Up and Page Down for longer lists.
