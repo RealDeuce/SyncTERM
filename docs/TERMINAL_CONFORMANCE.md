@@ -52,6 +52,10 @@ The direction poll checks the full ARENA-A.PCC keypad. The resurrection-killer
 recording checks the title, killer's taunt, priest's message and cleared area
 against the DOS capture, excluding the pointer and persistent footer. A lethal
 enemy volley also runs through its final dismissal and back to ANSI.
+The village mouse test compares the original ARROW7 pointer and restored
+background at two positions from PTERM's near/far screenshots, then enters
+Weapon Shop with a held left button. A click during the Fire direction poll
+leaves the next wire key to the keyboard.
 
 ### PIT 4.17 display verification still open
 
@@ -70,7 +74,7 @@ input identifies the dynamic fields, page restoration and cursor state.
 | Tavern, rankings, challenges and assassination | Prices, rank rows, contestant details, challenge failures, the timed theft animation and post-encounter displays. |
 | Gambling | Per-game amounts and outcomes, card placement and selection, roulette ball frames, craps dice and slot reels. |
 | Multiline and sysop screens | Chat header, scrolling lines, node lists, challenge states and raw editor overlays. The two incoming page dialogs already have matched pixel crops. |
-| Pointer and input | Original ARROW7 mask and image, cursor visibility per prompt, held-button behavior, and temporary hitboxes independent of visible buttons. |
+| Pointer and input | Cursor visibility in the remaining prompts, held-button repeat and release timing, and temporary hitboxes independent of visible buttons. |
 
 The shared GLF, PCC, font and sprite primitives have separate resource tests.
 The equipment purchase/sale and loot comparisons above cover their recorded

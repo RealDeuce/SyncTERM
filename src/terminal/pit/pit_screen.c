@@ -65,8 +65,8 @@ rectangle(struct pit_screen *s, unsigned p, int x, int y, int x2, int y2, unsign
 	}
 }
 
-int
-pit_image(struct pit_screen *s, unsigned p, int x, int y, struct pit_data image, unsigned op)
+static int
+image_into(uint8_t *pixels, int columns, int rows, int x, int y, struct pit_data image, unsigned op)
 {
 	const uint8_t *d = image.data;
 	if (image.size < 128 || d[0] != 10 || d[2] != 1 || d[3] != 1 || d[65] != 4)
@@ -92,14 +92,14 @@ pit_image(struct pit_screen *s, unsigned p, int x, int y, struct pit_data image,
 			memset(row + n, v, count);
 			n += count;
 		}
-		if ((unsigned)(y + iy) >= PIT_HEIGHT)
+		if ((unsigned)(y + iy) >= (unsigned)rows)
 			continue;
-		for (int ix = max(0, -x); ix < min(width, PIT_WIDTH - x); ++ix) {
+		for (int ix = max(0, -x); ix < min(width, columns - x); ++ix) {
 			unsigned c = 0;
 			for (unsigned plane = 0; plane < 4; ++plane)
 				if (row[plane * stride + (unsigned)ix / 8] & (128u >> (ix & 7)))
 					c |= 1u << plane;
-			uint8_t *dst = &s->pixels[p & 3][y + iy][x + ix];
+			uint8_t *dst = pixels + ((y + iy) * columns + x + ix);
 			switch (op & 3) {
 				case 0:
 					*dst = (uint8_t)c;
@@ -117,6 +117,21 @@ pit_image(struct pit_screen *s, unsigned p, int x, int y, struct pit_data image,
 		}
 	}
 	return 0;
+}
+
+int
+pit_image(struct pit_screen *s, unsigned p, int x, int y, struct pit_data image, unsigned op)
+{
+	return image_into((uint8_t *)s->pixels[p & 3], PIT_WIDTH, PIT_HEIGHT, x, y, image, op);
+}
+
+int
+pit_load_pointer(struct pit_pointer *pointer)
+{
+	int status = image_into((uint8_t *)pointer->mask, 16, 8, 0, 0, pit_entry(pit_PITPCX_NDF, "ARROW7M.PCC"), 0);
+	if (status == 0)
+		status = image_into((uint8_t *)pointer->arrow, 16, 8, 0, 0, pit_entry(pit_PITPCX_NDF, "ARROW7X.PCC"), 0);
+	return status;
 }
 
 static bool
@@ -548,12 +563,14 @@ pit_scene(struct pit_screen *s, struct pit_data lib, unsigned scene)
 			}
 			button(s, p, x, y, r, b, a[9], a[10], a[13], a[14], t, n);
 		}
+		else if (op == 0x1b)
+			s->pointer_hidden = !a[0];
 		else if (op == 0x1c) {
 			s->menu      = a[0];
 			s->menu_hits = true;
 		}
 		else if (op == 0x1f && pit_word(a + 11)) {
-			s->menu_hits        = true;
+			s->menu_hits = true;
 			pit_menu_option(s, p, a[9], a[10], a[13]);
 		}
 		else if (op == 0x20) {

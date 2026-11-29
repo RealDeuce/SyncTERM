@@ -17,13 +17,16 @@ struct pit_session {
 	int                          keys[64];
 	unsigned                     head, count;
 	bool                         close, mouse;
+	int                          pointer_x, pointer_y;
+	struct pit_pointer           pointer;
 	audio_stream_t              *effects;
 };
 
 static int
 paint(void *ctx, const struct st_pixel_buffer *pixels, struct st_console_rect *damage)
 {
-	const struct pit_screen *s     = ctx;
+	const struct pit_session *p = ctx;
+	const struct pit_screen  *s = p->screen;
 	static const uint32_t    ega[] = {0, 0x0000aa, 0x00aa00, 0x00aaaa, 0xaa0000, 0xaa00aa, 0xaa5500, 0xaaaaaa,
 	       0x555555, 0x5555ff, 0x55ff55, 0x55ffff, 0xff5555, 0xff55ff, 0xffff55, 0xffffff};
 	if (pixels->width != PIT_WIDTH || pixels->height != PIT_HEIGHT)
@@ -32,6 +35,16 @@ paint(void *ctx, const struct st_pixel_buffer *pixels, struct st_console_rect *d
 		for (unsigned x = 0; x < PIT_WIDTH; ++x)
 			st_pixel_buffer_set_solid(pixels, (size_t)y * PIT_WIDTH + x,
 			    ST_PIXEL_COLOR_RGB_TAG | ega[s->pixels[s->visible][y][x]]);
+	if (p->mouse && !s->pointer_hidden && p->pointer_x >= 0 && p->pointer_x < PIT_WIDTH
+	    && p->pointer_y >= 0 && p->pointer_y < PIT_HEIGHT) {
+		for (int dy = 0; dy < 8 && dy < PIT_HEIGHT - p->pointer_y; ++dy) {
+			for (int dx = 0; dx < 16 && dx < PIT_WIDTH - p->pointer_x; ++dx) {
+				int x = p->pointer_x + dx, y = p->pointer_y + dy;
+				unsigned ink = (s->pixels[s->visible][y][x] & p->pointer.mask[dy][dx]) ^ p->pointer.arrow[dy][dx];
+				st_pixel_buffer_set_solid(pixels, (size_t)y * PIT_WIDTH + x, ST_PIXEL_COLOR_RGB_TAG | ega[ink]);
+			}
+		}
+	}
 	*damage = (struct st_console_rect) {0, 0, PIT_WIDTH, PIT_HEIGHT};
 	return 0;
 }
@@ -41,7 +54,7 @@ draw(void *ctx, const struct pit_screen *screen)
 {
 	struct pit_session *p = ctx;
 	p->screen             = screen;
-	int status            = st_console_modify_pixels(p->config->console, paint, (void *)screen);
+	int status            = st_console_modify_pixels(p->config->console, paint, p);
 	return status ? status : st_console_present(p->config->console);
 }
 
@@ -89,7 +102,17 @@ event_key(struct pit_session *p, const struct st_console_event *e)
 		case ST_CONSOLE_EVENT_CODEPAGE_BYTE:
 			return e->data.codepage_byte;
 		case ST_CONSOLE_EVENT_MOUSE:
-			if (p->mouse && p->screen && e->data.mouse.action == ST_CONSOLE_MOUSE_BUTTON
+			if (p->pointer_x != e->data.mouse.pixel_x || p->pointer_y != e->data.mouse.pixel_y) {
+				p->pointer_x = e->data.mouse.pixel_x;
+				p->pointer_y = e->data.mouse.pixel_y;
+				if (p->mouse && p->screen && !p->screen->pointer_hidden) {
+					int status = draw(p, p->screen);
+					if (status)
+						return status;
+				}
+			}
+			if (p->mouse && p->screen && !p->screen->pointer_hidden
+			    && (e->data.mouse.action == ST_CONSOLE_MOUSE_BUTTON || e->data.mouse.action == ST_CONSOLE_MOUSE_MOVE)
 			    && (e->data.mouse.buttons & ST_CONSOLE_MOUSE_BUTTON_LEFT)) {
 				int key = pit_mouse_key(p->screen, e->data.mouse.pixel_x, e->data.mouse.pixel_y);
 				if (key)
@@ -172,7 +195,12 @@ next(void *ctx, const struct pit_screen *s, bool mouse)
 {
 	struct pit_session *p = ctx;
 	p->screen             = s;
-	p->mouse              = mouse;
+	if (p->mouse != mouse) {
+		p->mouse = mouse;
+		int status = draw(p, s);
+		if (status)
+			return status;
+	}
 	for (;;) {
 		size_t available;
 		int    status = st_term_session_wire_available(p->session, p, &available);
@@ -189,7 +217,7 @@ next(void *ctx, const struct pit_screen *s, bool mouse)
 			int key = p->keys[p->head];
 			p->head = (p->head + 1) % 64;
 			p->count--;
-			if (mouse || !(key & PIT_MOUSE_KEY))
+			if ((mouse && !s->pointer_hidden) || !(key & PIT_MOUSE_KEY))
 				return key;
 		}
 		status = wait_ready(p, UINT64_MAX);
@@ -281,7 +309,9 @@ st_term_pit_run(st_term_session_t *session, const struct st_term_config *config)
 		status = st_console_get_config(config->console, &original);
 	if (!status)
 		status = st_console_snapshot_create(&snapshot, config->console);
-	bool installed = false;
+	bool installed = false, pointer_saved = false, pointer_visible = false;
+	if (!status)
+		status = pit_load_pointer(&p.pointer);
 	if (!status) {
 		page                      = original;
 		page.columns              = 80;
@@ -297,6 +327,15 @@ st_term_pit_run(st_term_session_t *session, const struct st_term_config *config)
 	}
 	if (!status)
 		status = st_console_set_cursor(config->console, false, ST_CONSOLE_CURSOR_BLOCK);
+	if (!status) {
+		status = st_console_get_pointer_visible(config->console, &pointer_visible);
+		if (!status) {
+			pointer_saved = true;
+			status = st_console_set_pointer_visible(config->console, false);
+			if (status == IO_ERROR_NOT_SUPPORTED)
+				status = 0;
+		}
+	}
 	if (!status) {
 		const struct pit_host host = {
 		    .wire  = {&p, read_byte, send_bytes},
@@ -315,6 +354,11 @@ st_term_pit_run(st_term_session_t *session, const struct st_term_config *config)
 		if (!restore)
 			restore = st_console_snapshot_restore(config->console, snapshot, NULL);
 		if (restore)
+			status = restore;
+	}
+	if (pointer_saved) {
+		int restore = st_console_set_pointer_visible(config->console, pointer_visible);
+		if (!status && restore != IO_ERROR_NOT_SUPPORTED)
 			status = restore;
 	}
 	audio_stream_destroy(p.effects);

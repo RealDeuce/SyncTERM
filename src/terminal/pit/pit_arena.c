@@ -380,6 +380,7 @@ static void
 draw_combat(struct game *g, const struct battle *b)
 {
 	g->screen.menu = 36;
+	g->screen.pointer_hidden = true;
 	pit_draw_scene(g, 64);
 	pit_draw_scene(g, 65);
 	bool blind = g->player[0x7d] != 0;
@@ -424,6 +425,7 @@ defeat(struct game *g)
 	unsigned menu  = pit_number(g, 1);
 	g->screen.menu = menu;
 	pit_draw_scene(g, 70);
+	g->screen.pointer_hidden = false;
 	pit_input(g, NULL, true);
 	pit_leave(g, 0);
 }
@@ -446,6 +448,7 @@ take_offer(struct game *g, enum pit_offer_type type, const uint8_t *found, const
 	/* Scene 69 draws onto page zero over a copy of the arena. */
 	memcpy(s->pixels[0], s->pixels[1], sizeof(s->pixels[0]));
 	pit_draw_scene(g, 69);
+	s->pointer_hidden = false;
 	pit_offer_details(s, type, found, owned);
 	s->visible = 0;
 	int key    = pit_input(g, "tl", true);
@@ -1036,6 +1039,7 @@ pit_arena(struct game *g, bool resume)
 	/* Mercy and escape both count the opponents still in the arena as losses. */
 	pit_set_dword(g->player + 0x6f, pit_dword(g->player + 0x6f) + b.count);
 	g->in_arena = false;
+	g->screen.pointer_hidden = false;
 	pit_set_word(g->player + 0x4d, b.max_hp);
 	pit_set_word(g->player + 0x4f, b.hp);
 	return b.count == 0;
@@ -1088,6 +1092,7 @@ duel_loss(struct game *g, struct battle *b)
 {
 	b->hp = b->max_hp / 2;
 	pit_draw_scene(g, 70);
+	g->screen.pointer_hidden = false;
 	while (peer_ready(g)) {
 		pit_number(g, 2);
 		if (pit_number(g, 1) != 'E')
@@ -1267,4 +1272,5 @@ pit_duel(struct game *g, bool incoming)
 	pit_set_word(g->player + 0x4d, b.max_hp);
 	g->duel     = false;
 	g->in_arena = false;
+	g->screen.pointer_hidden = false;
 }

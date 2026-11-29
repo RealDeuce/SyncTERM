@@ -297,6 +297,9 @@ sysop_dialog(struct game *g, unsigned event)
 void
 pit_edit(struct game *g, int x, int y, char *value, size_t cap, bool numeric)
 {
+	bool hidden = g->screen.pointer_hidden;
+	if (g->screen.menu == 7)
+		g->screen.pointer_hidden = true;
 	size_t n         = strlen(value);
 	g->editing       = true;
 	g->editor_framed = false;
@@ -304,6 +307,7 @@ pit_edit(struct game *g, int x, int y, char *value, size_t cap, bool numeric)
 		pit_label(g, x, y, value);
 		int key = pit_input(g, numeric ? "0123456789\b\r" : NULL, false);
 		if (key == '\r') {
+			g->screen.pointer_hidden = hidden;
 			g->editing       = false;
 			g->editor_framed = false;
 			return;

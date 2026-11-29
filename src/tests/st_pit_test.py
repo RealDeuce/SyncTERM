@@ -61,12 +61,18 @@ def village(frame):
     return region(frame, (160, 0, 240, 100), VILLAGE)
 
 
-def click(client, frame, x, y, buttons=1):
+def point(client, frame, x, y, action, buttons):
     m = frame.metadata
     px = m["destination_x"] + (2*x+1) * m["destination_width"] // (2*m["plane_width"])
     py = m["destination_y"] + (2*y+1) * m["destination_height"] // (2*m["plane_height"])
-    client.mouse(px, py, action=1, buttons=buttons)
-    client.mouse(px, py, action=1, buttons=0)
+    client.mouse(px, py, action=action, buttons=buttons)
+
+
+def click(client, frame, x, y, buttons=1):
+    point(client, frame, x, y, 1, buttons)
+    point(client, frame, x, y, 1, 0)
+    # Park the software cursor outside the next reference crop.
+    point(client, frame, 639, 199, 0, 0)
 
 
 def catalog(frame, selection):
@@ -99,7 +105,20 @@ def pointer_reply(client, peer, chunk, actions):
     if key == "W":
         click(client, frame, 630, 197)
         click(client, frame, *position, buttons=4)
-    click(client, frame, *position)
+        # Original mouse-cursor-near and mouse-cursor-far PTERM captures.
+        near, far = (60, 15, 76, 23), (370, 80, 386, 88)
+        point(client, frame, *near[:2], 0, 0)
+        client.wait_for(lambda f: region(f, near, "d900f5d1d543a6a9930f0ec6cc20008e3b0ef915d8a911af642cacc496e99a07"))
+        point(client, frame, *far[:2], 0, 0)
+        client.wait_for(lambda f: region(f, near, "62657cf869dbd582248b36a268eb691425839a51a3f29ab68e722ff85581957a")
+                        and region(f, far, "1f49bc2a509f4acc287106c28886d8db8f2fe9d180108be3e048ba5daa95ba8e"))
+        # PIT's hold control enters Weapon Shop by dragging onto its hitbox.
+        point(client, frame, 4, 118, 1, 1)
+        point(client, frame, *position, 0, 1)
+        point(client, frame, *position, 1, 0)
+        point(client, frame, 639, 199, 0, 0)
+    else:
+        click(client, frame, *position)
     # The original recording used the keyboard for Fast Login. Clicking Yes
     # sends its uppercase shortcut, as in the later native PIT.MNU clicks.
     expected = bytes.fromhex("05 18 01 00 59 56 1e 04") if key == "y" else chunk[begin:]
@@ -206,7 +225,7 @@ SCREEN_CHECKS = {
 }
 
 
-def screen_reply(client, peer, chunk, keys, checks, clicks):
+def screen_reply(client, peer, chunk, keys, checks, clicks, capture):
     marker = chunk.find(b"\x05\x18\x01\x00")
     if chunk == b"2\r":
         # PTERM's mouse-multiline-node1 recording clicks Quit through the
@@ -229,6 +248,10 @@ def screen_reply(client, peer, chunk, keys, checks, clicks):
                 frame = client.wait_for(lambda f: region(f, *check))
             except TimeoutError as exc:
                 raise AssertionError(f"Unexpected PIT screen after {keys} keys: {check}") from exc
+        if capture == "arena-ranged-native-depletion" and keys == 3:
+            # The Fire direction poll hides the pointer. Clicking the underlying
+            # Attack hitbox sends nothing before the recorded keypad 5.
+            click(client, frame, 265, 153)
         key = chr(chunk[4])
         if keys in clicks:
             assert check, "A click must wait for its recorded screen"
@@ -287,7 +310,7 @@ def run(args, encoding, manual=False, capture="bbs-handoff-village-exit"):
                     else:
                         if capture in SCREEN_CHECKS:
                             keys = screen_reply(client, peer, chunk, keys, checks,
-                                                SCREEN_CLICKS.get(capture, {}))
+                                                SCREEN_CLICKS.get(capture, {}), capture)
                             continue
                         if loot:
                             offer_reply(client, peer, chunk, offers)

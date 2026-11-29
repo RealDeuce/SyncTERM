@@ -23,13 +23,17 @@ struct pit_shop_item {
 	bool     haggled;
 };
 
+struct pit_pointer {
+	uint8_t mask[8][16], arrow[8][16];
+};
+
 struct pit_screen {
 	uint8_t  pixels[4][PIT_HEIGHT][PIT_WIDTH];
 	unsigned visible, drawing, menu;
 	/* GLF buttons refer to immutable arguments in the current scene. */
 	const uint8_t  *buttons[16];
 	unsigned        button_count;
-	bool            menu_hits, dismiss_on_click;
+	bool            menu_hits, dismiss_on_click, pointer_hidden;
 	struct pit_data font;
 	unsigned        text_mode, shadow_fg, shadow_bg;
 	int             shadow_depth;
@@ -38,6 +42,7 @@ struct pit_data pit_entry_index(struct pit_data library, unsigned index);
 struct pit_data pit_entry(struct pit_data library, const char *name);
 void pit_sprite(struct pit_screen *, int x, int y, struct pit_data library, unsigned index, unsigned cell);
 int  pit_scene(struct pit_screen *, struct pit_data library, unsigned scene);
+int  pit_load_pointer(struct pit_pointer *);
 int  pit_image(struct pit_screen *, unsigned page, int x, int y, struct pit_data image, unsigned operation);
 void pit_text(struct pit_screen *, unsigned page, int x, int y, const uint8_t *, size_t, unsigned fg, unsigned bg);
 void pit_aligned_text(struct pit_screen *, unsigned page, int x, int y, int width, bool right, const uint8_t *,
