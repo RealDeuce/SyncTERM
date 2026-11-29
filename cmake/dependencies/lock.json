@@ -3,9 +3,9 @@
   "provenance": "Upstream release archives; initial checksums from Homebrew formula metadata or upstream release metadata. ADLMIDI tag archive hash verified locally.",
   "dependencies": {
     "LIBDOSBOX": {
-      "version": "28ccb69fa91a7900588c47b9a32696c99eb04996",
-      "url": "https://gitlab.synchro.net/Deuce/libdosbox/-/archive/28ccb69fa91a7900588c47b9a32696c99eb04996/libdosbox-28ccb69fa91a7900588c47b9a32696c99eb04996.tar.gz",
-      "sha256": "193aeb056112b6583b282179a2436f2102f0d21e95f1e56ffa24c1b6a543f266",
+      "version": "cfbdcdcc3a82215e798da3e6634eab898dbf0f52",
+      "url": "https://gitlab.synchro.net/Deuce/libdosbox/-/archive/cfbdcdcc3a82215e798da3e6634eab898dbf0f52/libdosbox-cfbdcdcc3a82215e798da3e6634eab898dbf0f52.tar.gz",
+      "sha256": "be2534f183ac085c7aa026ca135eea973c68d4499e9d9bd9b21be1e84b0e92c4",
       "license": "GPL-2.0-or-later"
     },
     "LIBRASHADER": {
