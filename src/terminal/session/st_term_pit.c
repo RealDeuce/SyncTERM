@@ -1,0 +1,324 @@
+/* Own the decoded channel and a temporary EGA page for one PIT session.
+ * Copyright (c) 2026 Stephen Hurd; SPDX-License-Identifier: BSD-2-Clause */
+#include <stdlib.h>
+#include <string.h>
+
+#include "io_error.h"
+#include "pit_client.h"
+#include "st_music.h"
+#include "st_term_pit.h"
+#include "st_threads.h"
+#include "st_time.h"
+
+struct pit_session {
+	st_term_session_t           *session;
+	const struct st_term_config *config;
+	const struct pit_screen     *screen;
+	int                          keys[64];
+	unsigned                     head, count;
+	bool                         close, mouse;
+	audio_stream_t              *effects;
+};
+
+static int
+paint(void *ctx, const struct st_pixel_buffer *pixels, struct st_console_rect *damage)
+{
+	const struct pit_screen *s     = ctx;
+	static const uint32_t    ega[] = {0, 0x0000aa, 0x00aa00, 0x00aaaa, 0xaa0000, 0xaa00aa, 0xaa5500, 0xaaaaaa,
+	       0x555555, 0x5555ff, 0x55ff55, 0x55ffff, 0xff5555, 0xff55ff, 0xffff55, 0xffffff};
+	if (pixels->width != PIT_WIDTH || pixels->height != PIT_HEIGHT)
+		return IO_ERROR_INVALID_ARGUMENT;
+	for (unsigned y = 0; y < PIT_HEIGHT; ++y)
+		for (unsigned x = 0; x < PIT_WIDTH; ++x)
+			st_pixel_buffer_set_solid(pixels, (size_t)y * PIT_WIDTH + x,
+			    ST_PIXEL_COLOR_RGB_TAG | ega[s->pixels[s->visible][y][x]]);
+	*damage = (struct st_console_rect) {0, 0, PIT_WIDTH, PIT_HEIGHT};
+	return 0;
+}
+
+static int
+draw(void *ctx, const struct pit_screen *screen)
+{
+	struct pit_session *p = ctx;
+	p->screen             = screen;
+	int status            = st_console_modify_pixels(p->config->console, paint, (void *)screen);
+	return status ? status : st_console_present(p->config->console);
+}
+
+static int
+display_frame(void *ctx, const struct pit_screen *s, unsigned milliseconds)
+{
+	int status = draw(ctx, s);
+	if (!status)
+		st_thread_sleep(&(struct timespec) {0, (long)milliseconds * 1000000L}, NULL);
+	return status;
+}
+
+static int
+event_key(struct pit_session *p, const struct st_console_event *e)
+{
+	switch (e->type) {
+		case ST_CONSOLE_EVENT_CLOSE:
+			p->close = true;
+			return IO_ERROR_CANCELLED;
+		case ST_CONSOLE_EVENT_KEY_CODE:
+			if (e->data.key.code == 27 && (e->data.key.modifiers & ST_CONSOLE_MODIFIER_CONTROL))
+				return IO_ERROR_CANCELLED;
+			switch (e->data.key.code) {
+				case ST_CONSOLE_KEY_UP:
+					return '8';
+				case ST_CONSOLE_KEY_DOWN:
+					return '2';
+				case ST_CONSOLE_KEY_RIGHT:
+					return '6';
+				case ST_CONSOLE_KEY_LEFT:
+					return '4';
+				case ST_CONSOLE_KEY_HOME:
+					return '7';
+				case ST_CONSOLE_KEY_END:
+					return '1';
+				case ST_CONSOLE_KEY_PAGE_UP:
+					return '9';
+				case ST_CONSOLE_KEY_PAGE_DOWN:
+					return '3';
+				default:
+					return e->data.key.code < 128 ? e->data.key.code : 0;
+			}
+		case ST_CONSOLE_EVENT_TEXT:
+			return e->data.text.codepoint < 128 ? (int)e->data.text.codepoint : 0;
+		case ST_CONSOLE_EVENT_CODEPAGE_BYTE:
+			return e->data.codepage_byte;
+		case ST_CONSOLE_EVENT_MOUSE:
+			if (p->mouse && p->screen && e->data.mouse.action == ST_CONSOLE_MOUSE_BUTTON
+			    && (e->data.mouse.buttons & ST_CONSOLE_MOUSE_BUTTON_LEFT))
+				return pit_mouse_key(p->screen, e->data.mouse.pixel_x, e->data.mouse.pixel_y);
+			return 0;
+		default:
+			return 0;
+	}
+}
+
+static int
+events(struct pit_session *p)
+{
+	struct st_console_event e;
+	int                     status;
+	while (!(status = st_console_event_try(p->config->console, &e))) {
+		int key = event_key(p, &e);
+		if (key < 0)
+			return key;
+		if (key && p->count < 64)
+			p->keys[(p->head + p->count++) % 64] = key;
+	}
+	return status == IO_ERROR_WOULD_BLOCK ? 0 : status;
+}
+
+static int
+wait_ready(struct pit_session *p, uint64_t end)
+{
+	uint64_t now;
+	int      status = st_time_monotonic_ms(&now);
+	if (status || now >= end)
+		return status ? status : IO_ERROR_TIMED_OUT;
+	/* A short cap lets transports that signal EOF without a queued byte
+	 * interrupt both an input prompt and an incomplete record. */
+	struct timespec deadline;
+	status = st_time_utc_deadline_after_ms(&deadline, end - now > 100 ? 100 : (int64_t)(end - now));
+	if (!status)
+		status = st_console_wait_activity(p->config->console,
+		    st_connection_activity(p->config->connection), &deadline);
+	return status == IO_ERROR_TIMED_OUT ? 0 : status;
+}
+
+static int
+read_byte(void *ctx, uint8_t *byte, uint64_t end)
+{
+	struct pit_session *p = ctx;
+	for (;;) {
+		ssize_t n = st_term_session_read_wire(p->session, p, byte, 1, true);
+		if (n == 1)
+			return 0;
+		if (!n)
+			return IO_ERROR_NOT_CONNECTED;
+		if (n != IO_ERROR_WOULD_BLOCK)
+			return (int)n;
+		int status = events(p);
+		if (!status)
+			status = wait_ready(p, end);
+		if (status)
+			return status;
+	}
+}
+
+static int
+send_bytes(void *ctx, const uint8_t *bytes, size_t size)
+{
+	struct pit_session *p = ctx;
+	while (size) {
+		ssize_t n = st_connection_send_bytes(p->config->connection, bytes, size, 10000);
+		if (n <= 0)
+			return n ? (int)n : IO_ERROR_NOT_CONNECTED;
+		size -= (size_t)n;
+		bytes += n;
+	}
+	return 0;
+}
+
+static int
+next(void *ctx, const struct pit_screen *s, bool mouse)
+{
+	struct pit_session *p = ctx;
+	p->screen             = s;
+	p->mouse              = mouse;
+	for (;;) {
+		size_t available;
+		int    status = st_term_session_wire_available(p->session, p, &available);
+		if (status)
+			return status;
+		if (available)
+			return PIT_REMOTE;
+		if (!st_connection_is_connected(p->config->connection))
+			return IO_ERROR_NOT_CONNECTED;
+		status = events(p);
+		if (status)
+			return status;
+		if (p->count) {
+			int key = p->keys[p->head];
+			p->head = (p->head + 1) % 64;
+			p->count--;
+			return key;
+		}
+		status = wait_ready(p, UINT64_MAX);
+		if (status)
+			return status;
+	}
+}
+
+static void
+sound(void *ctx, unsigned index)
+{
+	struct pit_session *p = ctx;
+	if (!p->config->audio)
+		return;
+	if (!p->effects) {
+		audio_engine_t *engine;
+		if (st_audio_runtime_acquire(p->config->audio, &engine)
+		    || audio_stream_create(&p->effects, engine, 0, 0))
+			return;
+	}
+	size_t   count;
+	unsigned rate;
+	int16_t *mono = pit_decode_voice(index, &count, &rate);
+	if (!mono)
+		return;
+	size_t   frames = (size_t)((uint64_t)count * AUDIO_SAMPLE_RATE / rate);
+	int16_t *stereo = malloc(frames * AUDIO_FRAME_SIZE);
+	if (stereo) {
+		for (size_t i = 0; i < frames; ++i) {
+			uint64_t position = (uint64_t)i * rate;
+			size_t   j        = (size_t)(position / AUDIO_SAMPLE_RATE);
+			int      frac     = (int)(position % AUDIO_SAMPLE_RATE);
+			int      a = mono[j], b = j + 1 < count ? mono[j + 1] : a;
+			int16_t  sample = (int16_t)(a + (int64_t)(b - a) * frac / AUDIO_SAMPLE_RATE);
+			stereo[2 * i] = stereo[2 * i + 1] = sample;
+		}
+		audio_stream_clear(p->effects);
+		if (audio_stream_append_take(p->effects, stereo, frames, NULL))
+			free(stereo);
+	}
+	free(mono);
+}
+
+static int
+play(void *ctx, const uint8_t *track, size_t size)
+{
+	struct pit_session *p = ctx;
+	if (size < 4 || size > 512)
+		return IO_ERROR_INVALID_FORMAT;
+	st_music_t *music = st_cterm_music_player(st_term_session_cterm(p->session), true);
+	if (!music)
+		return 0;
+	char text[512];
+	memcpy(text, track + 3, size - 4);
+	text[size - 4] = 0;
+	struct st_music_note      *notes;
+	size_t                     count;
+	bool                       foreground;
+	struct st_ansi_music_state state;
+	st_ansi_music_init(&state);
+	if (!st_ansi_music_parse(text, true, &state, &notes, &count, &foreground)) {
+		if (!count || st_music_queue_notes(music, notes, count))
+			free(notes);
+	}
+	return 0;
+}
+
+int
+st_term_pit_run(st_term_session_t *session, const struct st_term_config *config)
+{
+	struct pit_session       p = {.session = session, .config = config};
+	struct st_console_config original, page;
+	st_console_snapshot_t   *snapshot = NULL;
+	uint32_t                 caps;
+
+	int status = st_console_capabilities(config->console, &caps);
+	if (status || !(caps & ST_CONSOLE_CAP_PIXELS))
+		return status ? status : IO_ERROR_NOT_SUPPORTED;
+	if (!st_connection_is_connected(config->connection))
+		return IO_ERROR_NOT_CONNECTED;
+	status = st_term_session_claim_wire(session, &p);
+	if (status)
+		return status;
+	bool binary = st_connection_binary_mode(config->connection);
+	status      = st_connection_set_binary_mode(config->connection, true);
+	if (!status)
+		status = st_cterm_text_boundary(st_term_session_cterm(session));
+	if (!status)
+		status = st_console_get_config(config->console, &original);
+	if (!status)
+		status = st_console_snapshot_create(&snapshot, config->console);
+	bool installed = false;
+	if (!status) {
+		page                      = original;
+		page.columns              = 80;
+		page.rows                 = 25;
+		page.cell_width           = 8;
+		page.cell_height          = 8;
+		page.pixel_width          = PIT_WIDTH;
+		page.pixel_height         = PIT_HEIGHT;
+		page.aspect_width         = 4;
+		page.aspect_height        = 3;
+		page.preserve_window_size = true;
+		status                    = st_console_replace_page(config->console, &page, &installed);
+	}
+	if (!status)
+		status = st_console_set_cursor(config->console, false, ST_CONSOLE_CURSOR_BLOCK);
+	if (!status) {
+		const struct pit_host host = {
+		    .wire  = {&p, read_byte, send_bytes},
+		    .frame = display_frame,
+		    .draw  = draw,
+		    .next  = next,
+		    .sound = sound,
+		    .music = play
+                };
+		status = pit_client_run(&host);
+		if (status == IO_ERROR_CANCELLED)
+			status = 0;
+	}
+	if (installed) {
+		int restore = st_console_replace_page(config->console, &original, NULL);
+		if (!restore)
+			restore = st_console_snapshot_restore(config->console, snapshot, NULL);
+		if (restore)
+			status = restore;
+	}
+	audio_stream_destroy(p.effects);
+	st_console_snapshot_destroy(snapshot);
+	int restore = st_connection_set_binary_mode(config->connection, binary);
+	st_term_session_release_wire(session, &p);
+	if (p.close)
+		st_console_post_event(config->console,
+		    &(struct st_console_event) {.type = ST_CONSOLE_EVENT_CLOSE});
+	return status ? status : restore;
+}

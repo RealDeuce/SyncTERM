@@ -1,0 +1,11 @@
+file(READ "${INPUT}" hex HEX)
+# Limit generated line lengths for the Windows compiler.
+file(WRITE "${OUTPUT}" "#include \"pit_resources.h\"\nstatic const uint8_t data[] = {\n")
+string(LENGTH "${hex}" length)
+math(EXPR last "${length}-1")
+foreach(start RANGE 0 ${last} 1024)
+	string(SUBSTRING "${hex}" ${start} 1024 block)
+	string(REGEX REPLACE "(..)" "0x\\1," block "${block}")
+	file(APPEND "${OUTPUT}" "${block}\n")
+endforeach()
+file(APPEND "${OUTPUT}" "};\nconst struct pit_data ${SYMBOL} = {data, sizeof(data)};\n")

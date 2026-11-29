@@ -1,0 +1,407 @@
+/* Copyright (c) 2026 Stephen Hurd; SPDX-License-Identifier: BSD-2-Clause */
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+#include "pit_game.h"
+
+static bool
+owns(struct game *g, unsigned id)
+{
+	return id < 96 && (g->player[0x5b + id / 8] & (1u << (id % 8)));
+}
+
+static void
+own(struct game *g, unsigned id, bool owned)
+{
+	if (id >= 96)
+		pit_leave(g, IO_ERROR_PROTOCOL);
+	uint8_t mask = (uint8_t)(1u << (id % 8));
+	if (owned)
+		g->player[0x5b + id / 8] |= mask;
+	else
+		g->player[0x5b + id / 8] &= (uint8_t)~mask;
+}
+
+static void
+message(struct game *g, const char *text)
+{
+	pit_label(g, 100, 120, text);
+	pit_input(g, NULL, true);
+}
+
+static void
+line(struct game *g, int row, bool selected, const char *name, uint32_t price)
+{
+	char text[110];
+	snprintf(text, sizeof(text), "%c %-24.24s %u %s", selected ? '>' : ' ', name, (unsigned)price,
+	    g->abbreviation);
+	pit_label(g, 110, 48 + 12 * row, text);
+}
+
+void
+pit_healer(struct game *g)
+{
+	for (;;) {
+		pit_draw_scene(g, 39);
+		unsigned level = pit_word(g->player + 0x4b), hp = pit_word(g->player + 0x4f),
+			 maximum = pit_word(g->player + 0x4d);
+		int key          = pit_input(g, "aspdbhq", true);
+		if (key == 'q')
+			return;
+		if (key == 'a' || key == 's') {
+			unsigned amount = maximum > hp ? maximum - hp : 0;
+			if (key == 's') {
+				char str[9] = "";
+				pit_edit(g, 390, 115, str, sizeof(str), true);
+				unsigned long v = strtoul(str, NULL, 10);
+				amount          = v <= amount ? (unsigned)v : 0;
+			}
+			uint64_t price = (uint64_t)amount * 2 * level;
+			if (price <= g->cash) {
+				pit_set_word(g->player + 0x4f, hp + amount);
+				g->cash -= (uint32_t)price;
+			}
+		}
+		else if (key == 'h') {
+			unsigned id = g->options[2];
+			if (!owns(g, id) && g->cash >= 100u * level) {
+				own(g, id, true);
+				++g->player[0x5a];
+				g->cash -= 100u * level;
+			}
+		}
+		else {
+			unsigned offset = key == 'p' ? 0x7b : key == 'd' ? 0x7c : 0x7d;
+			if (g->player[offset] && g->cash >= 5u * level) {
+				g->cash -= 5u * level;
+				g->player[offset] = 0;
+			}
+		}
+	}
+}
+
+static void
+catalog(struct game *g, unsigned type)
+{
+	static const unsigned equipped[] = {0x53, 0x54, 0x59};
+	struct pit_catalog   *list       = &g->weapons[type];
+	unsigned              attempts = pit_number(g, 1), row = 0;
+	if (!list->loaded) {
+		memcpy(list->ids, pit_read(g, 7), 7);
+		for (unsigned i = 0; i < 7; ++i) {
+			pit_string(g, list->names[i], sizeof(list->names[i]));
+			list->prices[i] = pit_number(g, 4);
+		}
+		list->loaded = true;
+	}
+	uint32_t prices[7];
+	memcpy(prices, list->prices, sizeof(prices));
+	for (;;) {
+		pit_draw_scene(g, 32);
+		for (unsigned i = 0; i < 7; ++i)
+			line(g, (int)i, i == row, list->names[i], prices[i]);
+		int k = pit_input(g, "82bhq", true);
+		if (k == 'q')
+			return;
+		if (k == '8' && row)
+			--row;
+		if (k == '2' && row < 6)
+			++row;
+		if (k == 'h') {
+			if (!attempts) {
+				message(g, "No more haggling.");
+				return;
+			}
+			--attempts;
+			if (pit_number(g, 1) == 1) {
+				uint32_t price = (uint32_t)((uint64_t)prices[row] * 9 / 10);
+				if (price >= list->prices[row] / 2)
+					prices[row] = price;
+			}
+		}
+		else if (k == 'b') {
+			unsigned result = pit_number(g, 2);
+			if (result != 65535)
+				message(g, result == 2 ? "You already own that item." : "Purchase refused.");
+			else {
+				g->cash                   = pit_number(g, 4);
+				g->player[equipped[type]] = (uint8_t)pit_number(g, 1);
+				pit_equipment(g);
+			}
+		}
+	}
+}
+
+static void
+projectiles(struct game *g)
+{
+	if (!g->projectile_catalog) {
+		memcpy(g->projectiles, pit_read(g, 39), 39);
+		memcpy(g->projectile_codes, pit_read(g, 3), 3);
+		const uint8_t *p = pit_read(g, 12);
+		for (unsigned i = 0; i < 3; ++i)
+			g->projectile_prices[i] = pit_dword(p + 4 * i);
+		g->projectile_catalog = true;
+	}
+	unsigned              tries = pit_number(g, 1), row = 0;
+	static const unsigned quantity[] = {1, 20, 100};
+	uint32_t              original[6], prices[6];
+	for (unsigned i = 0; i < 6; ++i)
+		original[i] = prices[i] = g->projectile_prices[1 + i % 2] * quantity[i / 2];
+	for (;;) {
+		pit_draw_scene(g, 32);
+		for (unsigned i = 0; i < 6; ++i) {
+			char name[40];
+			snprintf(name, sizeof(name), "%u %.13s", quantity[i / 2],
+			    (char *)g->projectiles + 13 * (1 + i % 2));
+			line(g, (int)i, i == row, name, prices[i]);
+		}
+		int k = pit_input(g, "82bhq", true);
+		if (k == 'q')
+			return;
+		if (k == '8' && row)
+			--row;
+		if (k == '2' && row < 5)
+			++row;
+		if (k == 'h') {
+			if (!tries) {
+				message(g, "No more haggling.");
+				return;
+			}
+			--tries;
+			if (pit_number(g, 1) == 1) {
+				uint32_t price = (uint32_t)((uint64_t)prices[row] * 9 / 10);
+				if (price >= original[row] / 2)
+					prices[row] = price;
+			}
+		}
+		if (k == 'b') {
+			uint8_t *ammo  = g->player + 0x55 + 2 * (row % 2);
+			unsigned total = pit_word(ammo) + quantity[row / 2];
+			if (g->equipment[1][18] != 2 + row % 2 || total > 999 || prices[row] > g->cash)
+				message(g, "You cannot buy those projectiles.");
+			else {
+				g->cash -= prices[row];
+				pit_set_word(ammo, total);
+			}
+		}
+	}
+}
+
+void
+pit_weapons(struct game *g)
+{
+	for (;;) {
+		pit_draw_scene(g, 31);
+		int k = pit_input(g, "hrapsmd+-q", true);
+		switch (k) {
+			case 'q':
+				return;
+			case '+':
+			case '-':
+				pit_bank(g, k == '+');
+				break;
+			case 'h':
+			case 'r':
+			case 'a':
+				catalog(g, k == 'h' ? 0 : k == 'r' ? 1 : 2);
+				break;
+			case 'p':
+				projectiles(g);
+				break;
+			default:
+			{
+				unsigned       type      = k == 's' ? 0 : k == 'm' ? 1 : 2;
+				const unsigned offsets[] = {39, 44, 28};
+				uint32_t       offer     = pit_dword(g->equipment[type] + offsets[type]) / 2;
+				pit_draw_scene(g, 35);
+				for (;;) {
+					line(g, 1, true, (const char *)g->equipment[type], offer);
+					int choice = pit_input(g, "ahr", true);
+					if (choice == 'r')
+						break;
+					if (choice == 'a') {
+						g->cash += offer;
+						g->player[type == 2 ? 0x59 : 0x53 + type] = 0;
+						pit_equipment(g);
+						break;
+					}
+					if (pit_number(g, 1) == 1)
+						offer += offer / 10;
+				}
+			}
+		}
+	}
+}
+
+static void
+buy_magic(struct game *g)
+{
+	pit_draw_scene(g, 52);
+	int key = pit_input(g, "12345c", true);
+	if (key == 'c')
+		return;
+	unsigned cat = (unsigned)(key - '1'), count = pit_number(g, 1), row = 0;
+	if (count > 4 || !count)
+		pit_leave(g, IO_ERROR_PROTOCOL);
+	uint8_t items[4][30];
+	for (unsigned i = 0; i < count; ++i)
+		memcpy(items[i], pit_read(g, 30), 30);
+	for (;;) {
+		pit_draw_scene(g, 53);
+		for (unsigned i = 0; i < count; ++i) {
+			char name[20];
+			memcpy(name, items[i] + 1, 18);
+			name[18] = 0;
+			line(g, (int)i, i == row, name, pit_dword(items[i] + 22));
+		}
+		key = pit_input(g, "82bq", true);
+		if (key == 'q')
+			return;
+		if (key == '8' && row)
+			--row;
+		if (key == '2' && row + 1 < count)
+			++row;
+		if (key == 'b') {
+			unsigned id    = g->item_map[4 * cat + row];
+			uint32_t price = pit_dword(items[row] + 22);
+			if (owns(g, id) || price > g->cash)
+				message(g, "You cannot buy this item.");
+			else {
+				g->cash -= price;
+				own(g, id, true);
+				++g->player[0x5a];
+				pit_equipment(g);
+			}
+		}
+	}
+}
+
+static void
+trade_magic(struct game *g, bool identify)
+{
+	pit_draw_scene(g, identify ? 61 : 55);
+	int k = pit_input(g, "123456c", true);
+	if (k == 'c')
+		return;
+	unsigned base          = (unsigned)(k - '1') * 16;
+	char     names[16][48] = {{0}};
+	pit_draw_scene(g, identify ? 62 : 56);
+	for (unsigned i = 0; i < 16; ++i) {
+		if (!owns(g, base + i))
+			continue;
+		pit_string(g, names[i], sizeof(names[i]));
+		pit_label(g, 100 + (int)(i / 8) * 245, 48 + (int)(i % 8) * 12, names[i]);
+	}
+	for (;;) {
+		k = pit_input(g, "abcdefghijklmnopq", true);
+		if (k == 'q')
+			return;
+		unsigned id = base + (unsigned)(k - 'a');
+		if (!owns(g, id))
+			continue;
+		char     name[80];
+		uint8_t  description[102] = {0};
+		uint32_t price;
+		if (identify) {
+			memcpy(description, pit_read(g, 102), 102);
+			price = pit_dword(description + 98) / 10;
+		}
+		else {
+			pit_string(g, name, sizeof(name));
+			price = pit_number(g, 4) / 2;
+			if (id == g->options[2])
+				price = 50 * pit_word(g->player + 0x4b);
+		}
+		if (!price)
+			price = 1;
+		pit_draw_scene(g, identify ? 63 : 57);
+		line(g, 3, true, names[id - base], price);
+		if (pit_input(g, "ar", true) == 'a') {
+			if (identify) {
+				if (price <= g->cash) {
+					g->cash -= price;
+					pit_text(&g->screen, 1, 110, 130, description + 61, 37, 15, 0);
+					pit_input(g, NULL, true);
+				}
+				else
+					message(g, "Insufficient funds.");
+			}
+			else {
+				g->cash += price;
+				own(g, id, false);
+			}
+		}
+		return;
+	}
+}
+
+void
+pit_magic_shop(struct game *g)
+{
+	for (;;) {
+		pit_draw_scene(g, 51);
+		int k = pit_input(g, "bsihra+-q", true);
+		switch (k) {
+			case 'q':
+				return;
+			case '+':
+			case '-':
+				pit_bank(g, k == '+');
+				break;
+			case 'b':
+				buy_magic(g);
+				break;
+			case 's':
+			case 'i':
+				trade_magic(g, k == 'i');
+				break;
+			default:
+			{
+				unsigned       type    = k == 'h' ? 0 : k == 'r' ? 1 : 2;
+				const size_t   sizes[] = {43, 48, 32};
+				const uint8_t *item    = pit_read(g, sizes[type]);
+				pit_draw_scene(g, 58 + type);
+				pit_text(&g->screen, 1, 250, 50, item, 18, 15, 0);
+				pit_input(g, NULL, true);
+			}
+		}
+	}
+}
+
+static bool
+log_line(struct game *g, unsigned index, int row)
+{
+	if (!pit_number(g, 1))
+		return false;
+	int count = (int16_t)pit_number(g, 2);
+	if ((int)index >= count || !pit_number(g, 1))
+		return false;
+	char text[90];
+	pit_string(g, text, sizeof(text));
+	unsigned color = pit_number(g, 1) & 15;
+	if (row >= 0)
+		pit_text(&g->screen, 1, 16, 30 + row * 12, (const uint8_t *)text, strlen(text), color, 0);
+	return true;
+}
+
+void
+pit_log(struct game *g)
+{
+	unsigned first = 0;
+	for (;;) {
+		pit_draw_scene(g, 79);
+		unsigned shown = 0;
+		while (shown < 11 && log_line(g, first + shown, (int)shown))
+			++shown;
+		bool more = log_line(g, first + shown, -1);
+		int  k;
+		do {
+			k = pit_input(g, "tynq", true);
+		} while (k == 'n' && !more);
+		if (k == 'q')
+			return;
+		first = k == 'n' ? first + 11 : 0;
+	}
+}

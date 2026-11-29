@@ -1,0 +1,73 @@
+/* Copyright (c) 2026 Stephen Hurd; SPDX-License-Identifier: BSD-2-Clause */
+#ifndef ST_PIT_GAME_H
+#define ST_PIT_GAME_H
+#include <setjmp.h>
+
+#include "io_error.h"
+#include "pit_client.h"
+
+struct game {
+	const struct pit_host *host;
+	struct pit_screen      screen;
+	struct pit_record      record;
+	/* One synchronous protocol stack owns the session. All its storage is
+	 * here, so a carrier loss at any nested prompt can unwind directly. */
+	jmp_buf            exit;
+	int                result;
+	struct pit_screen *saved_dialog;
+	bool               chat, duel, editing, editor_framed, sysop_chat;
+	unsigned           node, channels, page_max, chat_line;
+	bool               mouse, multiline, suspended, in_arena;
+	uint8_t            player[293], header[27], equipment[3][48], classes[180], item_map[24], options[4];
+	char               currency[64], abbreviation[32];
+	uint32_t           cash, bank, seconds, starting_cash;
+
+	struct pit_catalog {
+		bool     loaded;
+		uint8_t  ids[7];
+		char     names[7][64];
+		uint32_t prices[7];
+	} weapons[3];
+
+	bool     projectile_catalog, drinks_loaded;
+	uint8_t  projectiles[39], projectile_codes[3], drinks[52];
+	uint32_t projectile_prices[3], drink_prices[4];
+};
+
+void           pit_leave(struct game *, int);
+void           pit_check(struct game *, int);
+const uint8_t *pit_read(struct game *, size_t);
+unsigned       pit_number(struct game *, size_t);
+void           pit_string(struct game *, char *, size_t);
+void           pit_draw_scene(struct game *, unsigned);
+void           pit_sound(struct game *, unsigned);
+void           pit_label(struct game *, int, int, const char *);
+int            pit_input(struct game *, const char *, bool);
+void           pit_edit(struct game *, int, int, char *, size_t, bool);
+void           pit_equipment(struct game *);
+
+enum {
+	PIT_CHALLENGE = 257,
+	PIT_DUEL_READY,
+	PIT_CHALLENGE_STATUS
+};
+
+int     pit_event_input(struct game *, const char *allowed, int event);
+uint8_t pit_read_byte(struct game *);
+void    pit_chat(struct game *);
+void    pit_page_check(struct game *);
+void    pit_message_event(struct game *, unsigned);
+void    pit_duel(struct game *, bool);
+void    pit_options(struct game *);
+void    pit_arena_menu(struct game *);
+bool    pit_arena(struct game *, bool resume);
+void    pit_village_events(struct game *);
+void    pit_tavern(struct game *);
+void    pit_rankings(struct game *);
+void    pit_bank(struct game *, bool);
+void    pit_healer(struct game *);
+void    pit_weapons(struct game *);
+void    pit_magic_shop(struct game *);
+void    pit_log(struct game *);
+void    pit_gambling(struct game *);
+#endif

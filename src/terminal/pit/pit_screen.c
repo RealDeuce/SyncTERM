@@ -1,0 +1,450 @@
+/* The PIT! native four-page EGA graphics interpreter.
+ * Copyright (c) 2026 Stephen Hurd; SPDX-License-Identifier: BSD-2-Clause */
+#include <stdio.h>
+#include <string.h>
+
+#include "io_error.h"
+#include "pit_screen.h"
+
+static const struct pit_data empty = {NULL, 0};
+
+static struct pit_data
+slice(struct pit_data d, size_t offset, size_t size)
+{
+	return offset <= d.size && size <= d.size - offset ? (struct pit_data) {d.data + offset, size} : empty;
+}
+
+struct pit_data
+pit_entry(struct pit_data lib, const char *name)
+{
+	if (lib.size < 10)
+		return empty;
+	unsigned count = pit_word(lib.data + 8);
+	for (unsigned i = 0; i < count; ++i) {
+		struct pit_data entry = slice(lib, 10 + i * 23, 23);
+		if (!entry.size)
+			break;
+		if (!strncmp((const char *)entry.data, name, 13))
+			return slice(lib, pit_dword(entry.data + 17), pit_dword(entry.data + 13));
+	}
+	return empty;
+}
+
+static void
+pixel(struct pit_screen *s, unsigned p, int x, int y, unsigned c)
+{
+	if ((unsigned)x < PIT_WIDTH && (unsigned)y < PIT_HEIGHT && c < 16)
+		s->pixels[p & 3][y][x] = (uint8_t)c;
+}
+
+static int
+min(int a, int b)
+{
+	return a < b ? a : b;
+}
+
+static int
+max(int a, int b)
+{
+	return a > b ? a : b;
+}
+
+static void
+rectangle(struct pit_screen *s, unsigned p, int x, int y, int x2, int y2, unsigned c, bool fill)
+{
+	if (x2 < 0 || y2 < 0 || x >= PIT_WIDTH || y >= PIT_HEIGHT || c >= 16)
+		return;
+	int left = max(0, min(x, x2)), right = min(PIT_WIDTH - 1, max(x, x2));
+	int top = max(0, min(y, y2)), bottom = min(PIT_HEIGHT - 1, max(y, y2));
+	for (int row = top; row <= bottom; ++row) {
+		uint8_t *dest = s->pixels[p & 3][row];
+		if (fill || row == top || row == bottom)
+			memset(dest + left, c, (size_t)(right - left + 1));
+		else
+			dest[left] = dest[right] = (uint8_t)c;
+	}
+}
+
+int
+pit_image(struct pit_screen *s, unsigned p, int x, int y, struct pit_data image, unsigned op)
+{
+	const uint8_t *d = image.data;
+	if (image.size < 128 || d[0] != 10 || d[2] != 1 || d[3] != 1 || d[65] != 4)
+		return IO_ERROR_INVALID_FORMAT;
+	int      width  = (int)pit_word(d + 8) - (int)pit_word(d + 4) + 1;
+	int      height = (int)pit_word(d + 10) - (int)pit_word(d + 6) + 1;
+	unsigned stride = pit_word(d + 66);
+	if (!stride || stride > 256 || width <= 0 || width > (int)stride * 8 || height <= 0 || height > 1024)
+		return IO_ERROR_INVALID_FORMAT;
+	size_t  pos = 128;
+	uint8_t row[4 * 256];
+	for (int iy = 0; iy < height; ++iy) {
+		for (size_t n = 0; n < 4 * stride;) {
+			if (pos >= image.size)
+				return IO_ERROR_INVALID_FORMAT;
+			unsigned v = d[pos++], count = 1;
+			if (v >= 192) {
+				count = v & 63;
+				if (!count || pos >= image.size || count > 4 * stride - n)
+					return IO_ERROR_INVALID_FORMAT;
+				v = d[pos++];
+			}
+			memset(row + n, v, count);
+			n += count;
+		}
+		if ((unsigned)(y + iy) >= PIT_HEIGHT)
+			continue;
+		for (int ix = max(0, -x); ix < min(width, PIT_WIDTH - x); ++ix) {
+			unsigned c = 0;
+			for (unsigned plane = 0; plane < 4; ++plane)
+				if (row[plane * stride + (unsigned)ix / 8] & (128u >> (ix & 7)))
+					c |= 1u << plane;
+			uint8_t *dst = &s->pixels[p & 3][y + iy][x + ix];
+			switch (op & 3) {
+				case 0:
+					*dst = (uint8_t)c;
+					break;
+				case 1:
+					*dst &= (uint8_t)c;
+					break;
+				case 2:
+					*dst |= (uint8_t)c;
+					break;
+				case 3:
+					*dst ^= (uint8_t)c;
+					break;
+			}
+		}
+	}
+	return 0;
+}
+
+static bool
+font_ready(struct pit_screen *s)
+{
+	if (s->font.size < 258)
+		s->font = pit_entry(pit_PITFNT_NDF, "MENU9.FNT");
+	return s->font.size >= 258 && 256u * s->font.data[1] <= s->font.size - 258;
+}
+
+static void
+stamp(struct pit_screen *s, unsigned p, int x, int y, uint8_t ch, unsigned fg, unsigned bg)
+{
+	const uint8_t *f      = s->font.data;
+	unsigned       height = f[1], width = f[2 + ch];
+	for (unsigned row = 0; row < height; ++row) {
+		unsigned bits = f[258 + ch * height + row];
+		for (unsigned col = 0; col < width && col < 8; ++col)
+			pixel(s, p, x + (int)col, y + (int)row, bits & (128u >> col) ? fg : bg);
+	}
+}
+
+static void
+text_run(struct pit_screen *s, unsigned p, int x, int y, const uint8_t *text, size_t n, unsigned fg, unsigned bg,
+    int hotkey, unsigned highlight)
+{
+	if (!font_ready(s))
+		return;
+	const uint8_t *f = s->font.data;
+	for (size_t i = 0; i < n && text[i]; ++i) {
+		unsigned width  = f[2 + text[i]];
+		bool     button = hotkey >= 0;
+		bool     hit    = hotkey == text[i];
+		if (s->text_mode == 1 && width) {
+			int depth = button && !hit ? 2 : s->shadow_depth;
+			for (int dx = depth; dx > 0; --dx)
+				stamp(s, p, x + dx, y, text[i], s->shadow_fg, s->shadow_bg);
+		}
+		stamp(s, p, x, y, text[i], s->text_mode == 1 && hit ? highlight : fg,
+		    s->text_mode == 1 && button ? 255 : bg);
+		if (hit && width)
+			hotkey = 256;
+		x += (int)width + 1;
+		if (width < ((f[0] + 0x60u) & 255)) {
+			int      col   = x - (s->text_mode == 1 && !button);
+			unsigned extra = s->text_mode == 1 ? s->shadow_bg : bg;
+			rectangle(s, p, col, y, col, y + f[1] - 1, extra, true);
+		}
+	}
+}
+
+void
+pit_text(struct pit_screen *s, unsigned p, int x, int y, const uint8_t *text, size_t n, unsigned fg, unsigned bg)
+{
+	text_run(s, p, x, y, text, n, fg, bg, -1, 0);
+}
+
+static int
+text_width(struct pit_screen *s, const uint8_t *t, size_t n)
+{
+	int width = s->text_mode == 1 ? s->shadow_depth : 0;
+	for (size_t i = 0; i < n; ++i)
+		width += 1 + s->font.data[2 + t[i]];
+	return width;
+}
+
+static struct pit_data
+menu_row(unsigned menu, unsigned index, bool option)
+{
+	struct pit_data slot = slice(pit_PIT_MNU, 2 + 6 * menu, 6);
+	if (!slot.size || menu >= pit_word(pit_PIT_MNU.data) || index >= slot.data[option ? 5 : 4])
+		return empty;
+	size_t start = pit_dword(slot.data);
+	return option ? slice(pit_PIT_MNU, start + 57u * slot.data[4] + 41u * index, 41)
+	              : slice(pit_PIT_MNU, start + 57u * index, 57);
+}
+
+int
+pit_mouse_key(const struct pit_screen *s, int x, int y)
+{
+	for (unsigned i = 0;; ++i) {
+		struct pit_data row = menu_row(s->menu, i, true);
+		if (!row.size)
+			return 0;
+		const uint8_t *r = row.data;
+		if (r[10] && x >= (int)pit_word(r + 2) && x <= (int)pit_word(r + 6) && y >= (int)pit_word(r + 4)
+		    && y <= (int)pit_word(r + 8))
+			return r[10];
+	}
+}
+
+static unsigned
+fill_color(unsigned style)
+{
+	return style < 15 ? style : 7;
+}
+
+static void
+shape(struct pit_screen *s, unsigned op, unsigned p, int x, int y, int r, int b, unsigned t, unsigned style)
+{
+	unsigned fill  = fill_color(style);
+	unsigned light = style == 16 ? 8 : (style > 0 && style < 8 ? style + 8 : 15);
+	unsigned dark  = style == 16 ? 15 : (style == 8 ? 0 : 8);
+	if (op == 0x14) {
+		for (unsigned side = 0; side < 4; ++side) {
+			bool vertical = side > 1;
+			for (int k = 0; k < (int)(vertical ? 2 * t : t); ++k) {
+				int x1 = vertical && side == 3 ? r - k : x + k;
+				int x2 = vertical ? x1 : r - k;
+				int y1 = vertical ? y + k / 2 : side == 1 ? b - k : y + k;
+				int y2 = vertical ? b - k / 2 : y1;
+				rectangle(s, p, x1, y1, x2, y2, side & 1 ? dark : light, true);
+				pixel(s, p, x1, y1, 0);
+				pixel(s, p, x2, y2, 0);
+			}
+		}
+		int thick = (int)t;
+		rectangle(s, p, x + 2 * thick, y + thick, r - 2 * thick, b - thick, fill, true);
+	}
+	else if (op == 0x15) {
+		int thick = (int)t, e = thick + thick / 2;
+		for (int i = r + 2; i <= r + e + 1; i += 2)
+			rectangle(s, p, i, y + thick, i, b + thick, 0, true);
+		for (int i = r; i >= x + e + 1; i -= 2)
+			rectangle(s, p, i, b + 1, i, b + thick, 0, true);
+	}
+	else if (op == 0x16) {
+		rectangle(s, p, x, y, x + 1, b, dark, true);
+		rectangle(s, p, x, y, r, y, dark, true);
+		rectangle(s, p, x + 2, y + 1, r, b, fill, true);
+	}
+	else {
+		if (op == 0x1a)
+			light = dark = 7;
+		rectangle(s, p, x + 1, y, r - 1, y, light, true);
+		rectangle(s, p, x, y, x, b, light, true);
+		rectangle(s, p, x + 1, y + 1, x + 1, b - 1, light, true);
+		rectangle(s, p, x + 1, b, r - 1, b, dark, true);
+		rectangle(s, p, r, y, r, b, dark, true);
+		rectangle(s, p, r - 1, y + 1, r - 1, b, dark, true);
+		if (op == 0x18)
+			rectangle(s, p, x + 2, y + 1, r - 2, b - 1, fill, true);
+	}
+}
+
+static void
+button(struct pit_screen *s, unsigned p, int x, int y, int r, int b, unsigned key, unsigned hi, unsigned fg,
+    unsigned style, const uint8_t *text, size_t length)
+{
+	uint8_t label[258];
+	if (!font_ready(s))
+		return;
+	size_t n = 0;
+	while (n < length && text[n] && n < 255)
+		++n;
+	if (key && !memchr(text, (int)key, n)) {
+		label[0] = (uint8_t)key;
+		label[1] = ' ';
+		memcpy(label + 2, text, n);
+		text = label;
+		n += 2;
+	}
+	shape(s, 0x18, p, x, y, r, b, 0, style);
+	int left = x + 2 + max(0, (r - x - 3 - text_width(s, text, n)) / 2);
+	int top  = y + 1 + max(0, (b - y - 1 - s->font.data[1]) / 2);
+	text_run(s, p, left, top, text, n, fg, fill_color(style), (int)key, hi);
+	shape(s, 0x19, p, x, y, r, b, 0, style);
+}
+
+static int
+coord(const uint8_t *a)
+{
+	unsigned value = pit_word(a);
+	return value < 0x8000 ? (int)value : (int)value - 65536;
+}
+
+int
+pit_scene(struct pit_screen *s, struct pit_data lib, unsigned scene)
+{
+	static const unsigned lengths[] = {6, 10, 10, 10, 10, 2, 1, 1, 2, 14, 14, 8, 2, 1, 1, 3, 2, 9, 11, 11, 12,
+	    12, 10, 15, 10, 10, 10, 1, 1, 9, 11, 15, 8};
+	struct pit_data       slot      = slice(lib, 2 + 6 * scene, 12);
+	if (!slot.size || scene + 1 >= pit_word(lib.data))
+		return IO_ERROR_OUT_OF_RANGE;
+	size_t at = pit_dword(slot.data + 2), end = pit_dword(slot.data + 8);
+	if (end > lib.size || at > end)
+		return IO_ERROR_INVALID_FORMAT;
+	while (at < end) {
+		unsigned op = lib.data[at++];
+		if (op >= sizeof(lengths) / sizeof(*lengths) || lengths[op] > end - at)
+			return IO_ERROR_INVALID_FORMAT;
+		const uint8_t *a = lib.data + at;
+		at += lengths[op];
+		unsigned n = 0;
+		switch (op) {
+			case 0x0b:
+			case 0x11:
+				n = pit_word(a + 5);
+				break;
+			case 0x0c:
+				n = pit_word(a);
+				break;
+			case 0x12:
+			case 0x13:
+				n = pit_word(a + 7);
+				break;
+			case 0x17:
+				n = pit_word(a + 11);
+				break;
+		}
+		if (n > end - at || (n && lib.data[at + n - 1]))
+			return IO_ERROR_INVALID_FORMAT;
+		const uint8_t *t = lib.data + at;
+		at += n;
+		unsigned p = a[0] & 3;
+		int      x = lengths[op] >= 3 ? coord(a + 1) : 0;
+		int      y = lengths[op] >= 5 ? coord(a + 3) : 0;
+		int      r = lengths[op] >= 7 ? coord(a + 5) : 0;
+		int      b = lengths[op] >= 9 ? coord(a + 7) : 0;
+		if (op == 0)
+			pixel(s, p, x, y, a[5] & 15);
+		else if (op <= 4)
+			rectangle(s, p, x, y, op == 2 ? x : r, op == 1 ? y : b, a[9] & 15, op != 3);
+		else if (op == 5)
+			memset(s->pixels[p], a[1] & 15, sizeof(s->pixels[p]));
+		else if (op == 6)
+			s->drawing = p;
+		else if (op == 7)
+			s->visible = p;
+		else if (op == 8 && p != (a[1] & 3))
+			memcpy(s->pixels[a[1] & 3], s->pixels[p], sizeof(s->pixels[p]));
+		else if (op == 0x0b && n) {
+			int status = pit_image(s, p, x, y, pit_entry(pit_PITPCX_NDF, (const char *)t), a[7]);
+			if (status)
+				return status;
+		}
+		else if (op == 0x0c && n)
+			s->font = pit_entry(pit_PITFNT_NDF, (const char *)t);
+		else if (op == 0x0d)
+			s->text_mode = a[0];
+		else if (op == 0x0f) {
+			s->shadow_fg    = a[0];
+			s->shadow_bg    = a[1];
+			s->shadow_depth = a[2] < 128 ? a[2] : (int)a[2] - 256;
+		}
+		else if ((op >= 0x11 && op <= 0x13) || op == 0x1d || op == 0x1e) {
+			bool aligned = op == 0x12 || op == 0x13 || op == 0x1e;
+			if (op >= 0x1d) {
+				struct pit_data row = menu_row(s->menu, pit_word(a + (aligned ? 7 : 5)), false);
+				if (!row.size)
+					continue;
+				t = row.data;
+				n = 55;
+			}
+			size_t used = 0;
+			while (used < n && t[used])
+				++used;
+			if (aligned && font_ready(s)) {
+				int width = pit_word(a + 5);
+				while (used && text_width(s, t, used) > width)
+					--used;
+				int pad = width - text_width(s, t, used);
+				x += op == 0x13 ? pad : pad / 2;
+			}
+			pit_text(s, p, x, y, t, used, a[aligned ? 9 : 7], a[aligned ? 10 : 8]);
+		}
+		else if (op == 0x14 || op == 0x15)
+			shape(s, op, p, x, y, r, b, pit_word(a + 9), a[11]);
+		else if (op == 0x16 || (op >= 0x18 && op <= 0x1a))
+			shape(s, op, p, x, y, r, b, 0, a[9]);
+		else if (op == 0x17)
+			button(s, p, x, y, r, b, a[9], a[10], a[13], a[14], t, n);
+		else if (op == 0x1c)
+			s->menu = a[0];
+		else if (op == 0x1f && pit_word(a + 11)) {
+			struct pit_data row = menu_row(s->menu, a[9], true);
+			if (!row.size)
+				continue;
+			const uint8_t *m = row.data;
+			button(s, p, coord(m + 2), coord(m + 4), coord(m + 6), coord(m + 8), m[10], a[10], a[13],
+			    pit_word(m + 39), m + 12, 25);
+		}
+		else if (op == 0x20) {
+			char name[16];
+			snprintf(name, sizeof(name), "FACE%02u.PCC", pit_word(a + 5));
+			struct pit_data portrait = pit_entry(pit_PITFAC_NDF, name);
+			if (portrait.size) {
+				int status = pit_image(s, p, x, y, portrait, 0);
+				if (status)
+					return status;
+			}
+		}
+	}
+	return 0;
+}
+
+struct pit_data
+pit_entry_index(struct pit_data lib, unsigned index)
+{
+	if (lib.size < 10 || index >= pit_word(lib.data + 8))
+		return empty;
+	struct pit_data entry = slice(lib, 10 + 23 * index, 23);
+	if (!entry.size)
+		return empty;
+	return slice(lib, pit_dword(entry.data + 17), pit_dword(entry.data + 13));
+}
+
+void
+pit_sprite(struct pit_screen *s, int x, int y, struct pit_data lib, unsigned index, unsigned cell)
+{
+	struct pit_data sprite = pit_entry_index(lib, index);
+	if (cell >= sprite.size / 248)
+		return;
+	const uint8_t *frame = sprite.data + 248 * cell;
+	if (pit_word(frame) != 20 || pit_word(frame + 2) != 10)
+		return;
+	for (int dy = 0; dy < 10; ++dy)
+		for (int dx = 0; dx < 20; ++dx) {
+			if ((unsigned)(x + dx) >= PIT_WIDTH || (unsigned)(y + dy) >= PIT_HEIGHT)
+				continue;
+			uint8_t *out = &s->pixels[1][y + dy][x + dx];
+			for (unsigned plane = 0; plane < 4; ++plane) {
+				size_t   off = 4 + 30 * plane + 3 * dy + dx / 8;
+				unsigned bit = 128u >> (dx % 8);
+				if (!(frame[off] & bit))
+					*out &= (uint8_t)~(1u << plane);
+				if (frame[off + 120] & bit)
+					*out |= 1u << plane;
+			}
+		}
+}

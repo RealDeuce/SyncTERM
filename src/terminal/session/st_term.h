@@ -296,6 +296,8 @@ int st_term_prepare_paste(char **result, size_t *result_size, const char *utf8, 
 int st_term_rip_wire_to_utf8(char *result, size_t capacity, size_t *result_size, const uint8_t *wire, size_t size,
     enum st_codepage codepage);
 
+int st_term_session_run_pit(st_term_session_t *session);
+
 /* Synchronous local launch with COM1 on the active session. */
 int st_term_session_run_dos(st_term_session_t *session, const char *path, const char *arguments);
 

@@ -38,6 +38,8 @@ st_embed_license("XMODEM / YMODEM (BSD 2-Clause)" "${_st_license_root}/src/net/t
 st_embed_license("ZMODEM (BSD 2-Clause)" "${_st_license_root}/src/net/transfer/LICENSE.ZMODEM")
 st_embed_license("Thieves' Guild Emulator V2.0 (original release notice)"
 	"${_st_license_root}/src/terminal/thieves_guild/READ_ME.DOC")
+st_embed_license("The PIT! 4.17 terminal resources (original copyright)"
+	"${_st_license_root}/src/terminal/pit/assets/NOTICE.txt")
 st_embed_license("Native Amiga bitmap fonts (provenance)" "${_st_license_root}/src/fonts/amiga/data/NOTICE.txt")
 st_embed_license("RIPtel BGI, FastFont and MicroANSI (provenance)" "${_st_license_root}/src/terminal/rip3/assets/fonts/NOTICE.txt")
 if(TARGET st_dosbox)

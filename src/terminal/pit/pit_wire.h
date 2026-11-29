@@ -1,0 +1,30 @@
+/* Copyright (c) 2026 Stephen Hurd; SPDX-License-Identifier: BSD-2-Clause */
+#ifndef ST_PIT_WIRE_H
+#define ST_PIT_WIRE_H
+
+#include <stdbool.h>
+#include <stddef.h>
+#include <stdint.h>
+
+#define PIT_MAX_RECORD 512
+
+/* The host retains read-ahead. Reads consume exactly one byte and service
+ * local cancellation up to an absolute monotonic deadline in milliseconds. */
+struct pit_wire {
+	void *context;
+	int   (*read)(void *, uint8_t *, uint64_t deadline);
+	int   (*write)(void *, const uint8_t *, size_t);
+};
+
+struct pit_record {
+	uint8_t bytes[PIT_MAX_RECORD];
+	size_t  size;
+};
+
+int pit_send(const struct pit_wire *, const uint8_t *, size_t);
+int pit_key(const struct pit_wire *, uint8_t);
+int pit_receive_record(const struct pit_wire *, size_t, struct pit_record *, bool started);
+int pit_receive(const struct pit_wire *, size_t expected, struct pit_record *);
+int pit_activate(const struct pit_wire *, struct pit_record *);
+
+#endif

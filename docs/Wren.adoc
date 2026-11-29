@@ -4169,8 +4169,7 @@ read-only as `S:`. Configure clients that save settings there from
 a bitmap display when libdosbox is available and safe mode is off.
 
 To enable automatic launch for a particular BBS, manually copy the
-corresponding add-on from the source tree (`addons/lod_gterm.wren` or
-`addons/pit_terminal.wren`) into the SyncTERM data directory's `scripts/`
+corresponding DOS add-on from the source tree (such as `addons/lod_gterm.wren`) into the SyncTERM data directory's `scripts/`
 subdirectory, then select it for that personal dialing entry.
 
 For Land of Devastation 5.11, install GTERM and its data files in
@@ -4190,15 +4189,11 @@ var door = Session.current
 door.runDos("S:\\LOD\\GTERM.EXE", "COM 1 BAUD 9600")
 ----
 
-For The PIT! 4.17, extract the terminal archive
-link:https://discmaster.textfiles.com/browse/7514/thebbsorg.tar/thebbsorg/doors/adventure_doors/pit417_t.zip[PIT417_T.ZIP] into
-`dosbox-x/PIT417` so it contains `PTERM.EXE`, its configuration and its
-data files. Set `WrenScripts = pit_terminal` in the personal dialing
-entry's INI section to enable the add-on.
-It watches for the door's graphics terminal invitation and launches PTERM
-on COM1 at the session baud rate. Press any key at PTERM's startup screen
-to connect to the door. To start it manually, use
-`door.runDos("S:\\PIT417\\PTERM.EXE", "1 9600")`.
+The PIT! 4.17 starts its built-in terminal automatically on bitmap ANSI-BBS
+connections. The *Start The PIT! Terminal* action in the Online Menu also
+starts it manually. If upgrading from the DOS add-on, remove the installed
+`pit_terminal.wren` script and its `WrenScripts` entry to avoid launching
+PTERM after the native session ends.
 
 While DOS owns COM1, SyncTERM pauses terminal parsing. Unread bytes remain
 available when the terminal resumes. A wire or input hook runs during byte
@@ -4565,6 +4560,13 @@ assignment when selecting an existing font; loading only registers a new font.
 | `CTerm.keyboardLocked`
 | Bool. Reports whether the active RIP3 or DDO F/X scene has locked keyboard input.
   A shortcut that submits terminal data directly can check this before sending.
+
+| `CTerm.startPit()`
+| Enter the native The PIT! 4.17 terminal while the connected door is waiting
+  at its graphics invitation. The call owns the wire until the game returns to
+  the BBS. It returns null on success or a `CTermError` on failure. On bitmap
+  displays, ANSI-BBS sessions also recognize the invitation automatically.
+  The Online Menu provides the same manual action.
 
 | `CTerm.setThievesGuild(enabled)`, `CTerm.thievesGuild`
 | Enable or disable the Thieves' Guild front end for the current Atari ST

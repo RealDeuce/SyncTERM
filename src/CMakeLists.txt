@@ -179,6 +179,10 @@ if(BUILD_TESTING)
 					$<TARGET_FILE:syncterm_app> ${_case})
 				set_tests_properties(syncterm_controller_${_case} PROPERTIES TIMEOUT 90 LABELS "terminal;conformance;input")
 			endforeach()
+			add_test(NAME syncterm_pit
+				COMMAND Python3::Interpreter -B ${CMAKE_CURRENT_SOURCE_DIR}/tests/st_pit_test.py
+				$<TARGET_FILE:syncterm_app> --reports ${CMAKE_BINARY_DIR}/reports/test-control)
+			set_tests_properties(syncterm_pit PROPERTIES TIMEOUT 90 LABELS "terminal;conformance")
 			add_test(NAME syncterm_thieves_guild
 				COMMAND Python3::Interpreter -B ${CMAKE_CURRENT_SOURCE_DIR}/tests/st_thieves_guild_test.py
 				$<TARGET_FILE:syncterm_app> --reports ${CMAKE_BINARY_DIR}/reports/test-control)

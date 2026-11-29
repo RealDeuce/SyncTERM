@@ -1,0 +1,125 @@
+/* Copyright (c) 2026 Stephen Hurd; SPDX-License-Identifier: BSD-2-Clause */
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+#include "io_error.h"
+#include "pit_client.h"
+
+struct serial {
+	const uint8_t *input;
+	size_t         size, pos, written;
+	uint8_t        output[32];
+};
+
+static int
+read_byte(void *context, uint8_t *value, uint64_t deadline)
+{
+	struct serial *s = context;
+	(void)deadline;
+	if (s->pos == s->size)
+		return IO_ERROR_NOT_CONNECTED;
+	*value = s->input[s->pos++];
+	return 0;
+}
+
+static int
+write_bytes(void *context, const uint8_t *data, size_t size)
+{
+	struct serial *s = context;
+	if (size > sizeof(s->output) - s->written)
+		return IO_ERROR_MESSAGE_TOO_LARGE;
+	memcpy(s->output + s->written, data, size);
+	s->written += size;
+	return 0;
+}
+
+static bool
+wire_test(void)
+{
+	/* Independent frame for FE, including PTERM's signed-octet checksum. */
+	static const uint8_t  frame[]                  = {24, 1, 0, 254, 0xf1, 0xe1, 4};
+	static const uint8_t  rejected_then_accepted[] = {21, 21, 6, 6};
+	struct serial         s    = {.input = rejected_then_accepted, .size = sizeof(rejected_then_accepted)};
+	const struct pit_wire wire = {&s, read_byte, write_bytes};
+	if (pit_send(&wire, frame + 3, 1) || s.written != 2 * sizeof(frame)
+	    || memcmp(s.output, frame, sizeof(frame)) || memcmp(s.output + sizeof(frame), frame, sizeof(frame)))
+		return false;
+	static const uint8_t inbound[] = {
+	    24, 1, 0, 254, 0, 0, 4,           /* corrupt */
+	    24, 1, 0, 254, 0xf1, 0xe1, 4, 'B' /* good, with the next protocol byte attached */
+	};
+	static const uint8_t replies[] = {21, 21, 6, 6};
+	s                              = (struct serial) {.input = inbound, .size = sizeof(inbound)};
+	struct pit_record record;
+	if (pit_receive(&wire, 1, &record) || record.size != 1 || record.bytes[0] != 254
+	    || s.pos != sizeof(inbound) - 1 || s.written != sizeof(replies)
+	    || memcmp(s.output, replies, sizeof(replies)))
+		return false;
+	s = (struct serial) {.input = frame, .size = sizeof(frame) - 1};
+	return pit_receive(&wire, 1, &record) == IO_ERROR_NOT_CONNECTED && !record.size && !s.written;
+}
+
+static uint32_t
+hash_byte(uint32_t hash, uint8_t byte)
+{
+	return (hash ^ byte) * UINT32_C(16777619);
+}
+
+static bool
+arena_image(void)
+{
+	struct pit_screen *s = calloc(1, sizeof(*s));
+	if (!s)
+		return false;
+	s->menu    = 36;
+	int status = pit_scene(s, pit_PIT_GLF, 64);
+	if (!status)
+		status = pit_scene(s, pit_PIT_GLF, 65);
+	if (!status)
+		status = pit_image(s, 1, 614, 50, pit_entry(pit_PITPCX_NDF, "OPEN06.PCC"), 0);
+	pit_sprite(s, 300, 50, pit_PITICN_NDF, 67, 3);
+	uint32_t hash = UINT32_C(2166136261);
+	for (unsigned y = 0; y < 101; ++y)
+		for (unsigned x = 0; x < PIT_WIDTH; ++x)
+			hash = hash_byte(hash, s->pixels[1][y][x]);
+	free(s);
+	/* Original PTERM arena-wall-06-pterm.png, one of each doubled
+	 * scanline through logical row 100, converted to EGA indices. */
+	return !status && hash == UINT32_C(0xc54cdf1c);
+}
+
+static bool
+voices(void)
+{
+	uint32_t hash = UINT32_C(2166136261);
+	for (unsigned id = 0; id < 66; ++id) {
+		size_t   count;
+		unsigned rate;
+		int16_t *pcm = pit_decode_voice(id, &count, &rate);
+		if (!pcm)
+			return false;
+		uint32_t header[] = {rate, (uint32_t)count};
+		for (unsigned i = 0; i < 2; ++i)
+			for (unsigned shift = 0; shift < 32; shift += 8)
+				hash = hash_byte(hash, (uint8_t)(header[i] >> shift));
+		for (size_t i = 0; i < count; ++i) {
+			hash = hash_byte(hash, (uint8_t)pcm[i]);
+			hash = hash_byte(hash, (uint8_t)((uint16_t)pcm[i] >> 8));
+		}
+		free(pcm);
+	}
+	/* FNV-1a of the independently extracted PITVOC WAVs in archive order.
+	 * Each little-endian rate and frame count precedes the mono PCM. */
+	if (hash != UINT32_C(0xed2906db)) {
+		fprintf(stderr, "PIT voice digest %08x\n", (unsigned)hash);
+		return false;
+	}
+	return true;
+}
+
+int
+main(void)
+{
+	return wire_test() && arena_image() && voices() ? EXIT_SUCCESS : EXIT_FAILURE;
+}

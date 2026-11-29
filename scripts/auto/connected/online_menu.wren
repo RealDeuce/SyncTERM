@@ -63,6 +63,9 @@ class OnlineMenu {
       ["Edit Dialing Directory", Fn.new { Host.editBBSList() }],
       ["Exit", Fn.new { Conn.endSession(true) }],
     ]
+    if (!Screen.checked_(Host.textTerminal) && CTerm.emulation == Emulation.ansiBbs) {
+      entries.insert(6, ["Start The PIT! Terminal", Fn.new { Screen.checked_(CTerm.startPit()) }])
+    }
     if (CTerm.emulation == Emulation.atariVt52) {
       var action = CTerm.thievesGuild ? "Disable" : "Enable"
       entries.insert(6, ["%(action) Thieves' Guild", Fn.new {

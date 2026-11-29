@@ -1,0 +1,8 @@
+The PIT! Graphics Terminal, version 4.17
+Written by James Berry
+Copyright 1990-95 by MIDAS TOUCH SOFTWARE, all rights reserved.
+
+The original GLF scenes, PIT.MNU, NDF libraries and roulette data come
+from PIT417_T.ZIP (SHA-256
+9f56540cea0ab5a2bac4d908cc6091e2d43d6caeff035551b72d22a89d026239).
+The new-player music cue was extracted from that release of PTERM.EXE.

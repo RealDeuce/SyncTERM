@@ -1,0 +1,186 @@
+/* The PIT! 4.17 serial record protocol.
+ * Copyright (c) 2026 Stephen Hurd; SPDX-License-Identifier: BSD-2-Clause */
+#include <string.h>
+
+#include "io_error.h"
+#include "pit_wire.h"
+#include "st_time.h"
+
+enum {
+	ENQ     = 5,
+	ACK     = 6,
+	NAK     = 21,
+	START   = 24,
+	END     = 4,
+	TIMEOUT = 10000
+};
+
+static uint16_t
+checksum(const uint8_t *data, size_t size)
+{
+	uint16_t crc = 0xffff;
+	while (size--) {
+		uint8_t byte = *data++;
+		for (unsigned i = 0; i < 8; ++i)
+			crc = (uint16_t)((crc << 1) ^ ((crc & 0x8000) ? 0x1021 : 0));
+		/* PTERM sign-extends the payload byte before XORing it in. */
+		crc ^= byte < 128 ? byte : 0xff00u | byte;
+	}
+	return (uint16_t)~crc;
+}
+
+static int
+reply(const struct pit_wire *wire, uint8_t byte)
+{
+	const uint8_t pair[] = {byte, byte};
+	return wire->write(wire->context, pair, sizeof(pair));
+}
+
+static int
+read_reply(const struct pit_wire *wire)
+{
+	struct st_deadline until;
+	int                clock_status = st_deadline_start(&until, TIMEOUT);
+	if (clock_status)
+		return clock_status;
+	uint64_t deadline = until.end_ms;
+	for (;;) {
+		uint8_t first, second;
+		int     status = wire->read(wire->context, &first, deadline);
+		if (status)
+			return status;
+		if (first != ACK && first != NAK)
+			continue;
+		status = wire->read(wire->context, &second, deadline);
+		if (status)
+			return status;
+		if (second == first)
+			return first == ACK ? 0 : IO_ERROR_PROTOCOL;
+	}
+}
+
+int
+pit_send(const struct pit_wire *wire, const uint8_t *data, size_t size)
+{
+	if (size > PIT_MAX_RECORD)
+		return IO_ERROR_MESSAGE_TOO_LARGE;
+	uint16_t crc                       = checksum(data, size);
+	uint8_t  frame[PIT_MAX_RECORD + 6] = {START, (uint8_t)size, (uint8_t)(size >> 8)};
+	if (size)
+		memcpy(frame + 3, data, size);
+	frame[3 + size] = (uint8_t)crc;
+	frame[4 + size] = (uint8_t)(crc >> 8);
+	frame[5 + size] = END;
+	for (unsigned attempt = 0; attempt < 3; ++attempt) {
+		int status = wire->write(wire->context, frame, size + 6);
+		if (status)
+			return status;
+		status = read_reply(wire);
+		if (status != IO_ERROR_TIMED_OUT && status != IO_ERROR_PROTOCOL)
+			return status;
+	}
+	return IO_ERROR_PROTOCOL;
+}
+
+int
+pit_key(const struct pit_wire *wire, uint8_t key)
+{
+	const uint8_t enq    = ENQ;
+	int           status = wire->write(wire->context, &enq, 1);
+	return status ? status : pit_send(wire, &key, 1);
+}
+
+static int
+find_byte(const struct pit_wire *wire, uint8_t marker)
+{
+	struct st_deadline until;
+	int                clock_status = st_deadline_start(&until, TIMEOUT);
+	if (clock_status)
+		return clock_status;
+	uint64_t deadline = until.end_ms;
+	uint8_t  byte;
+	do {
+		int status = wire->read(wire->context, &byte, deadline);
+		if (status)
+			return status;
+	} while (byte != marker);
+	return 0;
+}
+
+int
+pit_receive_record(const struct pit_wire *wire, size_t expected, struct pit_record *rec, bool started)
+{
+	rec->size = 0;
+	for (unsigned failures = 0; failures < 3; ++failures) {
+		uint8_t lo = 0, hi = 0, tail[3];
+		int     status = started ? 0 : find_byte(wire, START);
+		started        = false;
+		struct st_deadline until;
+		int                clock_status = st_deadline_start(&until, TIMEOUT);
+		if (clock_status)
+			return clock_status;
+		uint64_t deadline = until.end_ms;
+		if (!status)
+			status = wire->read(wire->context, &lo, deadline);
+		if (!status)
+			status = wire->read(wire->context, &hi, deadline);
+		size_t size = lo | ((unsigned)hi << 8);
+		if ((!status || status == IO_ERROR_TIMED_OUT)
+		    && (size > PIT_MAX_RECORD || (expected && size != expected))) {
+			/* PTERM charges a length mismatch twice against its retry budget. */
+			++failures;
+			status = find_byte(wire, END);
+		}
+		else {
+			for (size_t i = 0; !status && i < size; ++i)
+				status = wire->read(wire->context, &rec->bytes[i], deadline);
+			for (size_t i = 0; !status && i < sizeof(tail); ++i)
+				status = wire->read(wire->context, &tail[i], deadline);
+			if (!status && tail[2] == END
+			    && checksum(rec->bytes, size) == (tail[0] | ((unsigned)tail[1] << 8))) {
+				status = reply(wire, ACK);
+				if (!status)
+					rec->size = size;
+				return status;
+			}
+		}
+		if (status && status != IO_ERROR_TIMED_OUT)
+			return status;
+		status = reply(wire, NAK);
+		if (status)
+			return status;
+	}
+	return IO_ERROR_PROTOCOL;
+}
+
+int
+pit_receive(const struct pit_wire *wire, size_t expected, struct pit_record *rec)
+{
+	return pit_receive_record(wire, expected, rec, false);
+}
+
+int
+pit_activate(const struct pit_wire *wire, struct pit_record *rec)
+{
+	static const uint8_t one[] = {1, 0}, id[] = {'P', 0}, version[] = {0x9f, 1};
+	int                  status = pit_key(wire, ENQ);
+	if (!status)
+		status = pit_send(wire, one, sizeof(one));
+	if (!status)
+		status = pit_send(wire, id, sizeof(id));
+	if (!status)
+		status = pit_receive(wire, 1, rec);
+	if (!status && rec->bytes[0] == 'N')
+		return IO_ERROR_NOT_SUPPORTED;
+	if (!status)
+		status = pit_receive(wire, 1, rec);
+	if (!status)
+		status = pit_send(wire, version, sizeof(version));
+	if (!status)
+		status = pit_receive(wire, 1, rec);
+	if (!status && rec->bytes[0] != 'Y') {
+		status = pit_key(wire, '\r');
+		return status ? status : IO_ERROR_NOT_SUPPORTED;
+	}
+	return status;
+}

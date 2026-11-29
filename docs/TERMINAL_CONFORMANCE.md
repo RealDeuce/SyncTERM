@@ -11,6 +11,20 @@ the meaning of terminal controls. Graphics adapters may observe terminal state
 and use existing terminal operations. Received ANSI BS moves the cursor back
 one position on the line and preserves the cell, including its rendition.
 
+The PIT! 4.17 application test replays a returning player's original door
+conversation through a bitmap TCP session. It checks automatic entry in
+CP437, manual Online Menu entry in UTF-8, the village artwork in both pixel
+planes, and the ANSI prompt immediately after the last graphics acknowledgment.
+The native serial replays cover combat through defeat and victory, a saved
+battle on expiration, offline challenge loot, banking, poker and hiring an
+assassin. Two simultaneous node recordings cover both sides of a player duel.
+A raw input replay interleaves the clock and sysop chat with an amount prompt.
+The saved-arena pixel check uses the original PTERM right-wall capture,
+including the player sprite, across all 640 × 101 playfield pixels.
+A PCM digest checks all 66 voices against independent WAV extractions.
+The recordings under `src/terminal/pit/tests` were captured from
+the original 4.17 door using PTERM or an independent protocol client.
+
 The Thieves' Guild tests replay the Atari v2.5b door protocol. The native test
 splits the identification and mixed command stream at every byte boundary and
 checks both startup clips, their interruption by host output, the login
