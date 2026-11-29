@@ -365,6 +365,20 @@ level(struct game *g, struct battle *b, unsigned next)
 	pit_set_word(g->player + 0x4b, next);
 }
 
+static bool
+take_offer(struct game *g, enum pit_offer_type type, const uint8_t *found, const uint8_t *owned)
+{
+	struct pit_screen *s = &g->screen;
+	/* Scene 69 draws onto page zero over a copy of the arena. */
+	memcpy(s->pixels[0], s->pixels[1], sizeof(s->pixels[0]));
+	pit_draw_scene(g, 69);
+	pit_offer_details(s, type, found, owned);
+	s->visible = 0;
+	int key    = pit_input(g, "tl", true);
+	s->visible = 1;
+	return key == 't';
+}
+
 static void
 reward(struct game *g, struct battle *b, struct actor *a, bool retreat)
 {
@@ -386,15 +400,13 @@ reward(struct game *g, struct battle *b, struct actor *a, bool retreat)
 		static const size_t   sizes[]   = {43, 48, 32};
 		static const unsigned offsets[] = {0x53, 0x54, 0x59};
 		bool                  offered   = false;
-		for (unsigned i = 0; i < 3; ++i) {
+		for (enum pit_offer_type i = PIT_OFFER_MELEE; i <= PIT_OFFER_ARMOR; ++i) {
 			if (!pit_number(g, 1))
 				continue;
 			offered           = true;
 			unsigned       id = i == 0 ? pit_number(g, 1) : a->descriptor[i == 1 ? 0x27 : 0x28];
 			const uint8_t *p  = pit_read(g, sizes[i]);
-			pit_draw_scene(g, 69);
-			pit_text(&g->screen, 1, 260, 95, p, 18, 15, 0);
-			if (pit_input(g, "tl", true) == 't') {
+			if (take_offer(g, i, p, g->equipment[i])) {
 				g->player[offsets[i]] = (uint8_t)id;
 				memcpy(g->equipment[i], pit_read(g, sizes[i]), sizes[i]);
 			}
@@ -407,9 +419,7 @@ reward(struct game *g, struct battle *b, struct actor *a, bool retreat)
 				pit_leave(g, IO_ERROR_PROTOCOL);
 			offered          = true;
 			const uint8_t *p = pit_read(g, 102);
-			pit_draw_scene(g, 69);
-			pit_text(&g->screen, 1, 260, 95, p, 18, 15, 0);
-			if (pit_input(g, "tl", true) == 't')
+			if (take_offer(g, PIT_OFFER_MAGIC, p, NULL))
 				g->player[0x5b + id / 8] |= 1u << (id % 8);
 		}
 		if (offered)

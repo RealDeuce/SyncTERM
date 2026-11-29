@@ -107,9 +107,43 @@ def pointer_reply(client, peer, chunk, actions):
     return True
 
 
-def run(args, encoding, manual, pointer=False):
+# PTERM 4.17 offline challenge, in offer order. Each digest covers the whole
+# opaque dialog, including the comparison fields and both action buttons.
+OFFERS = (
+    ("T", "94db93ead085ae2c304022c63cb584f42df2f9d12b7c8eaf645e64f1f7a79eed"),
+    ("L", "3c78140442f39b9240ede2e86c943fdf76d658b4810a19caa4132795b42f119e"),
+    ("L", "85c7a95b518d8715b4f6eb56f338e23d17d9bec1a82d11128953cadfd34bccd4"),
+    ("T", "055919d8c6f27ad85f324d8ea6333a1d010cd7b0dd7970493e931a81980aaa3c"),
+)
+
+
+def offer_reply(client, peer, chunk, offers):
+    # The fixture's raw entries are the rank and the empty victory comment.
+    prefix = len(chunk) - len(chunk.lstrip(b"\x06"))
+    receive(peer, chunk[:prefix])
+    data = chunk[prefix:]
+    if data in (b"1\r", b"\r"):
+        if data.startswith(b"1"):
+            client.text("1")
+        client.key("enter")
+    elif data.startswith(b"\x05\x18\x01\x00") and data[4] >= 32:
+        key = chr(data[4])
+        if key in ("T", "L"):
+            expected, digest = next(offers)
+            assert key == expected
+            frame = client.wait_for(lambda f: region(f, (11, 45, 627, 153), digest))
+            click(client, frame, 175 if key == "T" else 460, 133)
+        else:
+            client.text(key)
+    receive(peer, data)
+
+
+def run(args, encoding, manual=False, capture="bbs-handoff-village-exit"):
+    pointer = capture == "multiline-weapon-shop"
+    loot = capture == "victory-equipment-offers"
+    offers = iter(OFFERS)
     root = Path(__file__).resolve().parents[1] / "terminal/pit/tests"
-    path = root / ("multiline-weapon-shop.jsonl" if pointer else "bbs-handoff-village-exit.jsonl")
+    path = root / (capture + ".jsonl")
     actions = [
         ("y", (381, 136), lambda f: region(f, (332, 131, 433, 142), FAST_LOGIN)),
         ("W", (52, 122), village_menu),
@@ -145,6 +179,9 @@ def run(args, encoding, manual, pointer=False):
                                 chunk = chunk[-3:]
                             peer.sendall(chunk)
                     else:
+                        if loot:
+                            offer_reply(client, peer, chunk, offers)
+                            continue
                         if pointer:
                             if not pointer_reply(client, peer, chunk, actions):
                                 receive(peer, chunk)
@@ -159,11 +196,12 @@ def run(args, encoding, manual, pointer=False):
                                 client.text(chr(key))
                                 chunk = chunk[split:]
                         receive(peer, chunk)
-                if pointer:
-                    assert not actions
+                if pointer or loot:
+                    assert not pointer or not actions
+                    assert not loot or next(offers, None) is None
                     peer.sendall(b"\r\nBBS-PROMPT>")
                 prompt = client.wait_text("BBS-PROMPT>")
-                if not manual and not pointer:
+                if not manual and not pointer and not loot:
                     # Cancel a second session while it is waiting for its first ACK.
                     invitation = b"".join(bytes.fromhex(r[2]) for r in
                                          itertools.takewhile(lambda r: r[1] == "host", rows))
@@ -182,4 +220,5 @@ if __name__ == "__main__":
     args = parser.parse_args()
     run(args, "CP437", False)
     run(args, "UTF-8", True)
-    run(args, "CP437", False, pointer=True)
+    run(args, "CP437", capture="multiline-weapon-shop")
+    run(args, "UTF-8", capture="victory-equipment-offers")

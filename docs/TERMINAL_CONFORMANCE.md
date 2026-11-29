@@ -26,6 +26,12 @@ accepting the shop Quit key. The bitmap test clicks through the recording
 and compares the catalog title, scroll buttons, seven name/price rows and
 selection with original PTERM pixels. It also checks the shop and village
 menus on return.
+
+The offline victory bitmap test compares all four trade dialogs with captures
+from PTERM 4.17. The original door offered a Short Sword, Short Bow, Padded
+Cloth and Healing Elixir in order. Each pixel check covers the opaque dialog,
+including both item columns and the action buttons. The test clicks Take or
+Leave, verifies each reply, and follows the session back to the BBS.
 The saved-arena pixel check uses the original PTERM right-wall capture,
 including the player sprite, across all 640 × 101 playfield pixels.
 A PCM digest checks all 66 voices against independent WAV extractions.

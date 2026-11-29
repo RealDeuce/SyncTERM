@@ -300,6 +300,69 @@ button(struct pit_screen *s, unsigned p, int x, int y, int r, int b, unsigned ke
 	shape(s, 0x19, p, x, y, r, b, 0, style);
 }
 
+static void
+offer_label(struct pit_screen *s, int x, int y, int right, const char *text)
+{
+	button(s, 0, x, y, right, y + 10, 0, 14, 14, 7, (const uint8_t *)text, strlen(text));
+}
+
+static void
+offer_field(struct pit_screen *s, bool owned, int row, const char *label, const char *value)
+{
+	int x = owned ? 330 : 39;
+	int y = 73 + row * 11;
+	offer_label(s, x, y, x + 109, label);
+	x += 114;
+	shape(s, 0x16, 0, x, y, x + 154, y + 10, 0, 0);
+	pit_text(s, 0, x + 3, y + 1, (const uint8_t *)value, strlen(value), 15, 255);
+}
+
+static void
+offer_column(struct pit_screen *s, enum pit_offer_type type, bool owned, const uint8_t *item)
+{
+	char value[48];
+	if (item)
+		snprintf(value, sizeof(value), "%.18s", (const char *)item);
+	offer_field(s, owned, 0, owned ? "YOU OWN" : "YOU FOUND", item ? value : "NO");
+	if (type == PIT_OFFER_MAGIC) {
+		offer_field(s, owned, 1, "SPECIAL EFFECT", owned ? "None" : "Unknown");
+		offer_field(s, owned, 2, "ITEM VALUE", owned ? "None" : "Unknown");
+		return;
+	}
+	int  row = 1;
+	bool special;
+	if (type == PIT_OFFER_ARMOR) {
+		snprintf(value, sizeof(value), "%d%%", (int)(int16_t)pit_word(item + 0x17));
+		offer_field(s, owned, row++, "ARMOR DEFENSE", value);
+		special = item[0x12] || pit_word(item + 0x19);
+	}
+	else {
+		/* The ranged descriptor has three projectile bytes after the name. */
+		const uint8_t *weapon = item + (type == PIT_OFFER_RANGED ? 3 : 0);
+		unsigned       bonus  = pit_word(weapon + 0x21);
+		int            lo     = (int16_t)(pit_word(weapon + 0x13) + bonus);
+		int            hi     = (int16_t)(pit_word(weapon + 0x15) + bonus);
+		snprintf(value, sizeof(value), "%d to %d Health", lo, hi);
+		offer_field(s, owned, row++, "WEAPON DAMAGE", value);
+		if (type == PIT_OFFER_RANGED) {
+			snprintf(value, sizeof(value), "%u Square(s)", (unsigned)item[0x13]);
+			offer_field(s, owned, row++, "WEAPON RANGE", value);
+		}
+		special = weapon[0x12] || pit_word(weapon + 0x23);
+	}
+	offer_field(s, owned, row, "SPECIAL EFFECTS", special ? "YES" : "NO");
+}
+
+void
+pit_offer_details(struct pit_screen *s, enum pit_offer_type type, const uint8_t *found, const uint8_t *owned)
+{
+	static const char *const titles[] = {"TRADE HAND WEAPON", "TRADE RANGE WEAPON", "TRADE ARMOR",
+	    "TRADE MAGIC/TECH"};
+	offer_label(s, type == PIT_OFFER_MELEE ? 31 : 152, 55, type == PIT_OFFER_MELEE ? 606 : 485, titles[type]);
+	offer_column(s, type, false, found);
+	offer_column(s, type, true, owned);
+}
+
 void
 pit_catalog_controls(struct pit_screen *s, const char *title)
 {
