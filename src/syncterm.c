@@ -1389,7 +1389,7 @@ run_selected(st_wren_host_t *host, st_console_display_t *display, st_console_t *
 	if (profile->graphics_mode == ST_GRAPHICS_RIP_3
 	    && !st_wren_host_mode_has_square_pixels(host, profile->screen_mode, &profile->custom_screen_mode))
 		profile->screen_mode = ST_SCREEN_MODE_80X30;
-	status = st_wren_host_begin_session_mode(host, st_term_profile_screen_mode(profile), &profile->custom_screen_mode);
+	status = st_wren_host_begin_session_mode(host, st_term_profile_screen_mode(profile), profile);
 	int restore_status;
 
 	if (status == 0)

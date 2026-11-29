@@ -154,6 +154,7 @@ st_bbs_decode_profile(struct st_profile *profile, const ini_section_t *section, 
 		ENUM_NAMES(graphics_modes), ST_GRAPHICS_NONE);
 	copy_fixed(profile->amiga_font, sizeof(profile->amiga_font), section, "AmigaFont", "Pearl.font");
 	profile->amiga_font_size  = (uint16_t)bounded_int(section, "AmigaFontSize", 8, 1, UINT16_MAX);
+	profile->no_aspect_correction = ini_section_get_bool(section, "NoAspectCorrection", false);
 	profile->force_lcf        = ini_section_get_bool(section, "ForceLCF", false);
 	profile->yellow_is_yellow = ini_section_get_bool(section, "YellowIsYellow", false);
 	profile->expand_lf        = ini_section_get_bool(section, "LFExpand", false);
@@ -316,6 +317,7 @@ st_bbs_encode_profile(ini_section_t *section, const struct st_profile *profile, 
 	    (size_t)profile->graphics_mode, &ini_default_style));
 	ENCODE(ini_section_set_string(section, "AmigaFont", profile->amiga_font, &ini_default_style));
 	ENCODE(ini_section_set_uint64(section, "AmigaFontSize", profile->amiga_font_size, &ini_default_style));
+	ENCODE(ini_section_set_bool(section, "NoAspectCorrection", profile->no_aspect_correction, &ini_default_style));
 	ENCODE(ini_section_set_bool(section, "ForceLCF", profile->force_lcf, &ini_default_style));
 	ENCODE(ini_section_set_bool(section, "YellowIsYellow", profile->yellow_is_yellow, &ini_default_style));
 	ENCODE(ini_section_set_string(section, "TerminalType", profile->terminal_name, &ini_default_style));

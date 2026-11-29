@@ -315,7 +315,7 @@ st_app_session_mode_test_main(void)
 	CHECK(st_wren_host_run_menu(host, &selected, &has_selection) == 0);
 	CHECK(has_selection && strcmp(selected.name, "Test") == 0);
 	st_profile_dispose(&selected);
-	CHECK(st_wren_host_begin_session_mode(host, profile.screen_mode, &profile.custom_screen_mode) == 0);
+	CHECK(st_wren_host_begin_session_mode(host, profile.screen_mode, &profile) == 0);
 	CHECK(st_wren_host_end_session_mode(host) == 0);
 	CHECK(check_mode(host, console, picker, ST_SCREEN_MODE_CURRENT, 93, 31, 14) == 0);
 	st_settings.custom_columns       = 91;
@@ -326,13 +326,34 @@ st_app_session_mode_test_main(void)
 	CHECK(st_wren_host_set_screen_mode(host, ST_SCREEN_MODE_CUSTOM) == 0);
 	profile.screen_mode = ST_SCREEN_MODE_CUSTOM;
 	profile.custom_screen_mode = (struct st_custom_screen_mode) {92, 37, 14, 7, 4};
-	CHECK(st_wren_host_begin_session_mode(host, profile.screen_mode, &profile.custom_screen_mode) == 0);
+	CHECK(st_wren_host_begin_session_mode(host, profile.screen_mode, &profile) == 0);
 	CHECK(check_mode(host, console, picker, ST_SCREEN_MODE_CUSTOM, 92, 37, 14) == 0);
 	uint32_t aspect_width, aspect_height;
 	CHECK(st_console_get_aspect_ratio(console, &aspect_width, &aspect_height) == 0);
 	CHECK(aspect_width == 7 && aspect_height == 4);
 	CHECK(st_wren_host_end_session_mode(host) == 0);
 	CHECK(check_mode(host, console, picker, ST_SCREEN_MODE_CUSTOM, 91, 27, 8) == 0);
+	/* A BBS can suppress both the current and subsequent modes' display
+	 * ratios, while the protocol still sees the mode it requested. */
+	profile.no_aspect_correction = true;
+	for (size_t i = 0; i < 2; ++i) {
+		enum st_screen_mode selected_mode = i == 0 ? ST_SCREEN_MODE_CURRENT : ST_SCREEN_MODE_CUSTOM;
+		CHECK(st_wren_host_begin_session_mode(host, selected_mode, &profile) == 0);
+		CHECK(st_console_get_aspect_ratio(console, &aspect_width, &aspect_height) == 0);
+		CHECK(aspect_width == 0 && aspect_height == 0);
+		CHECK(st_console_get_aspect_ratio(picker, &aspect_width, &aspect_height) == 0);
+		CHECK(aspect_width == 0 && aspect_height == 0);
+		CHECK(st_console_reconfigure(console, &mode->console) == 0);
+		CHECK(st_console_set_aspect_ratio(console, 16, 9) == 0);
+		struct st_console_config requested;
+		CHECK(st_console_get_config(console, &requested) == 0);
+		CHECK(requested.aspect_width == 16 && requested.aspect_height == 9);
+		CHECK(st_console_get_aspect_ratio(console, &aspect_width, &aspect_height) == 0);
+		CHECK(aspect_width == 0 && aspect_height == 0);
+		CHECK(st_wren_host_end_session_mode(host) == 0);
+		CHECK(st_console_get_aspect_ratio(console, &aspect_width, &aspect_height) == 0);
+		CHECK(aspect_width == 5 && aspect_height == 4);
+	}
 	/* Failed connection setup must also restore the directory's Custom mode. */
 	CHECK(run_selected(host, display, console, &profile, &paths, NULL, hyperlinks, NULL, &disposition, NULL) != 0);
 	CHECK(check_mode(host, console, picker, ST_SCREEN_MODE_CUSTOM, 91, 27, 8) == 0);

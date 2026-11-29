@@ -20,11 +20,11 @@ def result(start=ANSI_APC, engine=0, ok=1):
 
 
 @contextmanager
-def connected(args, encoding='CP437', status=False, screen_mode='80x25'):
+def connected(args, encoding='CP437', status=False, screen_mode='80x25', options=''):
     with listener() as server:
         entry = ('[Mode test]\nConnectionType=Raw\nAddress=127.0.0.1\n'
                  f'Port={server.getsockname()[1]}\nScreenMode={screen_mode}\nEncoding={encoding}\n'
-                 f'NoStatus={"false" if status else "true"}\n')
+                 f'NoStatus={"false" if status else "true"}\n{options}')
         with fixture(args.exe, entries=entry, reports=args.reports, settings='ScrollBackLines=128\n') as (client, _):
             client.wait_text('Mode test')
             client.key('enter')
@@ -102,6 +102,19 @@ def reversible(args, encoding):
         check(peer, b'', 'é'.encode() if encoding == 'UTF-8' else b'\x82')
 
 
+def square_pixels(args):
+    with connected(args, options='NoAspectCorrection=true\n') as (client, peer):
+        for wire, marker, width, height in ((b'', b'SQUARE', 640, 400),
+                                            (request('0;640;350;14;2;5;4'), b'REMOTE', 640, 350)):
+            peer.sendall(wire + marker)
+            if wire:
+                assert read_frame(peer) == result()
+            frame = client.wait_text(marker.decode())
+            geometry(frame, 80, 25, width, height)
+            m = frame.metadata
+            assert m['destination_width'] * height == m['destination_height'] * width
+
+
 def one_way(args, code, dims, wire, marker):
     start = VT52_APC if code == 51 else ANSI_APC
     with connected(args, 'UTF-8', screen_mode='AtariST40x25' if code == 51 else '80x25') as (client, peer):
@@ -150,6 +163,7 @@ if __name__ == '__main__':
     args = parser.parse_args()
     for encoding in ('CP437', 'UTF-8'):
         reversible(args, encoding)
+    square_pixels(args)
     graphics(args)
     for code in (30, 31, 32):
         cols = 80 if code == 32 else 40

@@ -3535,7 +3535,7 @@
         },
         {
           "path": "docs/api/bbs-entry-fields.adoc",
-          "anchor": "53 canonical keys and 59 profile members"
+          "anchor": "BBS entry field coverage"
         }
       ],
       "status": "resolved"

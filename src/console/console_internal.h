@@ -225,6 +225,9 @@ struct st_console {
 	bool                            blocky_scaling;
 	bool                            preserve_window_size;
 	bool                            color_emoji;
+	/* Mode requests survive a temporary square-pixel presentation override. */
+	bool                            no_aspect_correction;
+	uint32_t                        mode_aspect_width, mode_aspect_height;
 	uint32_t                        aspect_width;
 	uint32_t                        aspect_height;
 	bool                            changed;

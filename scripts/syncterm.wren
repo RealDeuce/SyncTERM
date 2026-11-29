@@ -1468,6 +1468,8 @@ foreign class Profile {
   foreign hidePopups=(value)
   foreign yellowIsYellow
   foreign yellowIsYellow=(value)
+  foreign noAspectCorrection
+  foreign noAspectCorrection=(value)
   foreign forceLcf
   foreign forceLcf=(value)
   foreign dlDir

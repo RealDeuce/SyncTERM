@@ -386,7 +386,9 @@ run_mapped(const struct st_dosbox_host *host, st_term_session_t *session, const 
 	g.text.display = host->display;
 	g.text.guest   = g.console;
 	g.text.limit = st_settings.scrollback_lines > 0 ? (size_t)st_settings.scrollback_lines : 0;
-	if (session)
+	if (session && host->profile->no_aspect_correction)
+		status = st_console_set_aspect_correction(g.console, false);
+	if (!status && session)
 		status = st_term_session_claim_wire(session, &g);
 	if (!status)
 		status = st_console_display_activate(host->display, g.console);

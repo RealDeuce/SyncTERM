@@ -5009,6 +5009,7 @@ BBS_NUM_PROPERTY(sort_order, sort_order, int32_t, INT32_MIN, INT32_MAX)
 BBS_BOOL_PROPERTY(no_status, hide_status)
 BBS_BOOL_PROPERTY(hide_popups, hide_popups)
 BBS_BOOL_PROPERTY(yellow_is_yellow, yellow_is_yellow)
+BBS_BOOL_PROPERTY(no_aspect_correction, no_aspect_correction)
 BBS_BOOL_PROPERTY(force_lcf, force_lcf)
 BBS_BOOL_PROPERTY(append_log_file, append_log)
 BBS_BOOL_PROPERTY(telnet_no_binary, telnet_no_binary)
@@ -5938,6 +5939,7 @@ static const struct binding bindings[] = {
     BIND_GETSET("Profile", "noStatus", bbs_no_status),
     BIND_GETSET("Profile", "hidePopups", bbs_hide_popups),
     BIND_GETSET("Profile", "yellowIsYellow", bbs_yellow_is_yellow),
+    BIND_GETSET("Profile", "noAspectCorrection", bbs_no_aspect_correction),
     BIND_GETSET("Profile", "forceLcf", bbs_force_lcf),
     BIND_GETSET("Profile", "dlDir", bbs_dl_dir),
     BIND_GETSET("Profile", "ulDir", bbs_ul_dir),

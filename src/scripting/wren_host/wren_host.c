@@ -346,9 +346,18 @@ st_wren_host_set_screen_mode(struct st_wren_host *host, enum st_screen_mode sele
 	return status;
 }
 
+static int
+set_session_aspect_correction(st_wren_host_t *host, bool enabled)
+{
+	int status = st_console_set_aspect_correction(host->menu.console, enabled);
+	if (status == 0 && host->picker.console != host->menu.console)
+		status = st_console_set_aspect_correction(host->picker.console, enabled);
+	return status;
+}
+
 int
 st_wren_host_begin_session_mode(st_wren_host_t *host, enum st_screen_mode selected,
-    const struct st_custom_screen_mode *custom_mode)
+    const struct st_profile *profile)
 {
 	struct st_console_config *config;
 	int                       status;
@@ -375,11 +384,13 @@ st_wren_host_begin_session_mode(st_wren_host_t *host, enum st_screen_mode select
 	if (status != 0)
 		return status;
 	host->session_mode_active = true;
-	if (selected == ST_SCREEN_MODE_CUSTOM && custom_mode != NULL)
-		host->session_custom_mode = *custom_mode;
-	if (selected == ST_SCREEN_MODE_CURRENT)
-		return 0;
-	status = st_wren_host_set_screen_mode(host, selected);
+	if (selected == ST_SCREEN_MODE_CUSTOM && profile != NULL)
+		host->session_custom_mode = profile->custom_screen_mode;
+	host->session_no_aspect_correction = profile != NULL && profile->no_aspect_correction;
+	if (host->session_no_aspect_correction)
+		status = set_session_aspect_correction(host, false);
+	if (status == 0 && selected != ST_SCREEN_MODE_CURRENT)
+		status = st_wren_host_set_screen_mode(host, selected);
 	if (status != 0)
 		(void)st_wren_host_end_session_mode(host);
 	return status;
@@ -442,7 +453,13 @@ st_wren_host_end_session_mode(st_wren_host_t *host)
 		status = install_mode_state(&host->picker, &host->menu_mode, true);
 	else if (status == 0)
 		host->picker.fonts = host->menu.fonts;
+	if (host->session_no_aspect_correction) {
+		int restore_status = set_session_aspect_correction(host, true);
+		if (status == 0)
+			status = restore_status;
+	}
 	if (status == 0) {
+		host->session_no_aspect_correction = false;
 		host->current_mode        = host->menu_mode;
 		host->current_screen_mode = host->menu_mode_identity;
 		host->session_mode_active = false;

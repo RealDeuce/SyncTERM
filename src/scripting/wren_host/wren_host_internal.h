@@ -303,6 +303,7 @@ struct st_wren_host {
 	enum st_screen_mode              menu_mode_identity;
 	struct st_custom_screen_mode     session_custom_mode;
 	bool                             session_mode_active;
+	bool                             session_no_aspect_correction;
 	bool                             offline_history_mode_active;
 	struct st_wren_context           menu;
 	struct st_wren_context           picker;

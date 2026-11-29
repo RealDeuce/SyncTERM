@@ -636,6 +636,8 @@ create_console(st_console_t **result, st_console_display_t *display, const struc
 	console->scaling_mode         = config->scaling_mode;
 	console->color_emoji          = config->color_emoji;
 	console->blocky_scaling       = config->scaling_policy == ST_PIXEL_SCALING_BLOCKY;
+	console->mode_aspect_width    = config->aspect_width;
+	console->mode_aspect_height   = config->aspect_height;
 	console->aspect_width         = config->aspect_width;
 	console->aspect_height        = config->aspect_height;
 	console->preserve_window_size = config->preserve_window_size;
@@ -1857,8 +1859,8 @@ st_console_get_config(st_console_t *console, struct st_console_config *config)
 	    .scaling_mode         = console->scaling_mode,
 	    .scaling_policy       = console->blocky_scaling ? ST_PIXEL_SCALING_BLOCKY : ST_PIXEL_SCALING_POINTY,
 	    .color_emoji          = console->color_emoji,
-	    .aspect_width         = console->aspect_width,
-	    .aspect_height        = console->aspect_height,
+	    .aspect_width         = console->mode_aspect_width,
+	    .aspect_height        = console->mode_aspect_height,
 	    .preserve_window_size = console->preserve_window_size,
 	};
 	(void)st_rwlock_unlock(st_console_state_lock(console));
@@ -2361,8 +2363,8 @@ reconfigure(st_console_t *console, const struct st_console_config *config, bool 
 	console->cell_height          = config->cell_height;
 	console->pixel_extra_width    = pixel_extra_width;
 	console->pixel_extra_height   = pixel_extra_height;
-	console->aspect_width         = config->aspect_width;
-	console->aspect_height        = config->aspect_height;
+	console->aspect_width         = console->no_aspect_correction ? 0 : config->aspect_width;
+	console->aspect_height        = console->no_aspect_correction ? 0 : config->aspect_height;
 	console->preserve_window_size = config->preserve_window_size;
 	if (atomic_load_explicit(&console->display->active, memory_order_acquire) == console
 	    && console->display->backend_ops != NULL && console->display->backend_ops->resize != NULL) {
@@ -2391,6 +2393,8 @@ reconfigure(st_console_t *console, const struct st_console_config *config, bool 
 		free(cells);
 		return result;
 	}
+	console->mode_aspect_width  = config->aspect_width;
+	console->mode_aspect_height = config->aspect_height;
 	free(console->cells);
 	free(console->raster_rows);
 	free(console->drawn_cells);

@@ -703,6 +703,10 @@ int st_console_get_color_emoji(st_console_t *console, bool *enabled);
 int st_console_set_blocky_scaling(st_console_t *console, bool blocky);
 int st_console_get_blocky_scaling(st_console_t *console, bool *blocky);
 int st_console_set_aspect_ratio(st_console_t *console, uint32_t width, uint32_t height);
+/* Correction is enabled at creation and persists across page and mode changes.
+ * get_config retains the requested mode ratio. get_aspect_ratio reports the
+ * displayed ratio (0,0 for square pixels). */
+int st_console_set_aspect_correction(st_console_t *console, bool enabled);
 int st_console_get_aspect_ratio(st_console_t *console, uint32_t *width, uint32_t *height);
 int st_console_set_window(st_console_t *console, const struct st_console_rect *window);
 int st_console_get_window(st_console_t *console, struct st_console_rect *window);

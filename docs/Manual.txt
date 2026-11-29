@@ -920,6 +920,10 @@ screen-mode choices. A saved mode with square pixels makes Custom available.
 See <<_current_screen_mode,Current Screen Mode>> and
 <<custom_screen_mode,Custom Screen Mode>> for additional information.
 
+Use Square Pixels::
+Disables aspect ratio correction for this BBS, including when a door changes
+the screen mode. By default, SyncTERM uses the aspect ratio of each mode.
+
 Terminal Type::
 Sets the value send by protocols that support sending this as a string.
 Currently, Telnet, RLogin, SSH, and Shell.

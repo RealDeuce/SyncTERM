@@ -221,6 +221,7 @@ struct st_profile {
 	bool     hide_status;
 	bool     append_log;
 	bool     hide_popups;
+	bool     no_aspect_correction;
 	bool     force_lcf;
 	bool     yellow_is_yellow;
 	bool     sftp_public_key;

@@ -1251,7 +1251,9 @@ prerequisite for [BIG](BIG_CONFORMANCE.md); no BIG commands are claimed yet.
 RIP, IGS and BIG command rejections are nonfatal warnings at the graphics input
 stage. Native recovery tests and `syncterm_behavior_session_modes` verify
 following graphics and ANSI/VT52 handling, continued bidirectional connection
-use, and the normal notice on later remote disconnect.
+use, and the normal notice on later remote disconnect. A separate
+`syncterm_screen_mode_apc` capture checks square-pixel presentation for a BBS
+entry before and after a remote mode change.
 RIPv1 now retains unfinished ANSI prefixes across SOH/STX graphics commands,
 then applies completion suppression before resuming ANSI. Native split/bytewise
 tests and the CP437/UTF-8 RIP wire suites check independent replies, cell colours,

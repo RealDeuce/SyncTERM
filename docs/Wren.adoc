@@ -4838,7 +4838,7 @@ updating another entry's statistics.
 
 | Presentation
 | `music`, `graphics`, `termName`, `screenMode`, `customScreenMode`, `font`, `amigaFont`, `amigaFontSize`, `encoding`,
-  `palette`, `noStatus`, `hidePopups`, `yellowIsYellow`, `forceLcf`, `lfExpand`
+  `palette`, `noAspectCorrection`, `noStatus`, `hidePopups`, `yellowIsYellow`, `forceLcf`, `lfExpand`
 
 | Files and logging
 | `dlDir`, `ulDir`, `logFile`, `appendLogFile`,

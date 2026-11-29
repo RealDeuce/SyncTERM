@@ -218,6 +218,8 @@ dos_text_open(struct dos_text *t, bool transient)
 		return 0;
 	struct st_console_config config;
 	int                      status = st_console_get_config(t->guest, &config);
+	if (!status)
+		status = st_console_get_aspect_ratio(t->guest, &config.aspect_width, &config.aspect_height);
 	if (status)
 		return status;
 	t->view_rows    = t->rows ? t->rows : 25;

@@ -118,6 +118,7 @@ check_complete_profile_roundtrip(void)
 			source.palette[1]           = 0xabcdef;
 			source.ssh_fingerprint_size = 32;
 			memset(source.ssh_fingerprint, 0xa5, 32);
+			source.no_aspect_correction = true;
 			source.hide_status = source.hide_popups = source.force_lcf = true;
 			source.yellow_is_yellow = source.sftp_public_key = true;
 			source.ssh_allow_aes128_cbc = source.ssh_accept_early_data = true;
@@ -158,6 +159,7 @@ check_complete_profile_roundtrip(void)
 		NUMBER(hide_status);
 		NUMBER(append_log);
 		NUMBER(hide_popups);
+		NUMBER(no_aspect_correction);
 		NUMBER(force_lcf);
 		NUMBER(yellow_is_yellow);
 		NUMBER(sftp_public_key);

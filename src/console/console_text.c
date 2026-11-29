@@ -605,27 +605,12 @@ st_console_get_blocky_scaling(st_console_t *console, bool *blocky)
 	return 0;
 }
 
-int
-st_console_set_aspect_ratio(st_console_t *console, uint32_t width, uint32_t height)
+static int
+set_display_aspect_locked(st_console_t *console, uint32_t width, uint32_t height)
 {
-	uint32_t old_width;
-	uint32_t old_height;
-	uint32_t checked_width;
-	uint32_t checked_height;
+	uint32_t old_width, old_height;
 	int      result;
 
-	if (console == NULL || ((width == 0) != (height == 0)))
-		return IO_ERROR_INVALID_ARGUMENT;
-	result = st_rwlock_write_lock(st_console_state_lock(console));
-	if (result != ST_THREAD_SUCCESS)
-		return IO_ERROR_IO;
-	if (console->pixels != NULL
-	    && st_console_aspect_correct_size(console->pixels->width, console->pixels->height, width, height,
-		   &checked_width, &checked_height)
-	           != 0) {
-		(void)st_rwlock_unlock(st_console_state_lock(console));
-		return IO_ERROR_OUT_OF_RANGE;
-	}
 	if (console->aspect_width != width || console->aspect_height != height) {
 		old_width              = console->aspect_width;
 		old_height             = console->aspect_height;
@@ -651,8 +636,52 @@ st_console_set_aspect_ratio(st_console_t *console, uint32_t width, uint32_t heig
 	}
 	else
 		result = 0;
-	if (result == 0)
+	return result;
+}
+
+int
+st_console_set_aspect_ratio(st_console_t *console, uint32_t width, uint32_t height)
+{
+	uint32_t checked_width;
+	uint32_t checked_height;
+	int      result;
+
+	if (console == NULL || ((width == 0) != (height == 0)))
+		return IO_ERROR_INVALID_ARGUMENT;
+	result = st_rwlock_write_lock(st_console_state_lock(console));
+	if (result != ST_THREAD_SUCCESS)
+		return IO_ERROR_IO;
+	if (console->pixels != NULL
+	    && st_console_aspect_correct_size(console->pixels->width, console->pixels->height, width, height,
+		   &checked_width, &checked_height)
+	           != 0) {
+		(void)st_rwlock_unlock(st_console_state_lock(console));
+		return IO_ERROR_OUT_OF_RANGE;
+	}
+	result = set_display_aspect_locked(console, console->no_aspect_correction ? 0 : width,
+	    console->no_aspect_correction ? 0 : height);
+	if (result == 0) {
+		console->mode_aspect_width  = width;
+		console->mode_aspect_height = height;
 		result = st_console_finish_change_locked(console);
+	}
+	(void)st_rwlock_unlock(st_console_state_lock(console));
+	return result;
+}
+
+int
+st_console_set_aspect_correction(st_console_t *console, bool enabled)
+{
+	if (console == NULL)
+		return IO_ERROR_INVALID_ARGUMENT;
+	if (st_rwlock_write_lock(st_console_state_lock(console)) != ST_THREAD_SUCCESS)
+		return IO_ERROR_IO;
+	int result = set_display_aspect_locked(console, enabled ? console->mode_aspect_width : 0,
+	    enabled ? console->mode_aspect_height : 0);
+	if (result == 0) {
+		console->no_aspect_correction = !enabled;
+		result = st_console_finish_change_locked(console);
+	}
 	(void)st_rwlock_unlock(st_console_state_lock(console));
 	return result;
 }

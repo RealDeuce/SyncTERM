@@ -1,7 +1,7 @@
 [[bbs-entry-fields]]
 === BBS entry field coverage
 
-The INI codec covers 53 canonical keys and 59 profile members. `bbs_list`
+The INI codec covers 56 canonical keys and 62 profile members. `bbs_list`
 tests default and non-default encode/decode values for every persisted member,
 including full-width BPS/call counters, optional paths, palettes and fingerprints.
 Six metadata/derived members below are not additional INI keys.
@@ -21,6 +21,7 @@ Six metadata/derived members below are not additional INI keys.
 | connection_type | ConnectionType | connType | Connection dispatch; MQTT response policy
 | flow_control | FlowControl | flowControl | Serial/modem configuration
 | screen_mode | ScreenMode | screenMode | Session geometry/emulation; picker mode restored afterward
+| custom_screen_mode | CustomScreenMode | customScreenMode | Optional per-entry dimensions, font height and mode aspect ratio
 | hide_status | NoStatus | noStatus | Session usable rows and connected status renderer
 | download_directory | DownloadPath | dlDir | Connected/SFTP download destination
 | upload_directory | UploadPath | ulDir | Connected/SFTP upload picker
@@ -40,6 +41,7 @@ Six metadata/derived members below are not additional INI keys.
 | graphics_mode | Graphics | graphics | Independent RIP or SkyPix parser/canvas selection
 | comment | Comment | comment | Directory UI/sort
 | wren_scripts | WrenScripts | wrenScripts | Ordered connected-script imports
+| no_aspect_correction | NoAspectCorrection | noAspectCorrection | Display the session with square pixels
 | force_lcf | ForceLCF | forceLcf | CTerm last-column flag, including reset
 | yellow_is_yellow | YellowIsYellow | yellowIsYellow | Session-local default brown-to-yellow policy; custom palette wins
 | terminal_name | TerminalType | termName | Telnet/RLogin/shell terminal identity

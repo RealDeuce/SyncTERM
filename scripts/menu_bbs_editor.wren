@@ -459,6 +459,7 @@ class BbsEditor {
       "graphics": p.graphics,
       "comment": p.comment,
       "bpsRate": p.bpsRate,
+      "noAspectCorrection": p.noAspectCorrection,
       "noStatus": p.noStatus,
       "hidePopups": p.hidePopups,
       "yellowIsYellow": p.yellowIsYellow,
@@ -708,6 +709,7 @@ class BbsEditor {
           "Exact TLS version used for PSK authentication")
     }
     text = text + helpItem_("Screen Mode", "The display mode to use")
+    text = text + helpItem_("Use Square Pixels", "Display this BBS with square pixels")
     if (d["screenMode"] == ScreenMode.custom || d["graphics"] == 2) {
       text = text + helpItem_("Custom Screen Mode", "Edit this profile's geometry or use Program Settings")
     }
@@ -757,6 +759,7 @@ class BbsEditor {
   }
 
   static fieldHelp_(key, d) {
+    if (key == "noAspectCorrection") return "# Use Square Pixels\n\nDisable aspect ratio correction for this BBS, including when a door changes the screen mode."
     if (key == "name") return nameHelp_()
     if (key == "addr") return addressHelp_()
     if (key == "addressFamily") return addressFamilyHelp_()
@@ -1542,6 +1545,7 @@ class BbsEditor {
       if (value != null) changeScreen_(d, value)
     }))
     if (d["screenMode"] == ScreenMode.custom || d["graphics"] == 2) rows.add(customModeRow_(app, d))
+    rows.add(boolRow_(d, "noAspectCorrection", "Use Square Pixels"))
     rows.add(row_("Encoding", MenuUi.rowName(Menu.encodings, d["encoding"]), Menu.encodings,
         Fn.new {
       var value = MenuUi.choice(app, "Encoding", Menu.encodings,
@@ -1716,6 +1720,7 @@ class BbsEditor {
     p.graphics = d["graphics"]
     p.comment = d["comment"]
     p.bpsRate = d["bpsRate"]
+    p.noAspectCorrection = d["noAspectCorrection"]
     p.noStatus = d["noStatus"]
     p.hidePopups = d["hidePopups"]
     p.yellowIsYellow = d["yellowIsYellow"]

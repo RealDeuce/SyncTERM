@@ -160,7 +160,7 @@ int st_wren_host_capture_history_mode(st_wren_host_t *host);
  * End is harmless without a successful begin. Both return an IO_ERROR on
  * failure; a failed begin also attempts to restore the saved menu mode. */
 int         st_wren_host_begin_session_mode(st_wren_host_t *host, enum st_screen_mode selected,
-    const struct st_custom_screen_mode *custom_mode);
+    const struct st_profile *profile);
 int         st_wren_host_end_session_mode(st_wren_host_t *host);
 const char *st_wren_host_last_error(const st_wren_host_t *host);
 
