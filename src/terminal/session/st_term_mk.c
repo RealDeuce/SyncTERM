@@ -113,7 +113,7 @@ effect(struct mk_terminal *s, const char *name)
 	if (!s->sound || !s->cfg->audio)
 		return;
 	size_t   frames;
-	int16_t *pcm = mk_sound_load(s->cfg->mk_directory, name, AUDIO_SAMPLE_RATE, &frames);
+	int16_t *pcm = mk_sound_load(name, AUDIO_SAMPLE_RATE, &frames);
 	if (!pcm)
 		return;
 	if (!s->effects) {
@@ -148,12 +148,12 @@ artwork(struct mk_terminal *s, const char *name, const char *overlay)
 {
 	if (name && (!s->scene_name || strcmp(name, s->scene_name))) {
 		s->scene_name   = name;
-		s->scene_loaded = mk_picture_load(s->cfg->mk_directory, name, &s->scene_picture);
+		s->scene_loaded = mk_picture_load(name, &s->scene_picture);
 	}
 	s->screen.scene = name && s->scene_loaded ? &s->scene_picture : NULL;
 	if (overlay && (!s->overlay_name || strcmp(overlay, s->overlay_name))) {
 		s->overlay_name   = overlay;
-		s->overlay_loaded = mk_overlay_load(s->cfg->mk_directory, overlay, &s->scene_overlay);
+		s->overlay_loaded = mk_overlay_load(overlay, &s->scene_overlay);
 	}
 	s->screen.overlay = overlay && s->overlay_loaded ? &s->scene_overlay : NULL;
 }
@@ -1557,7 +1557,7 @@ play(struct mk_terminal *s, unsigned id)
 				uint16_t previous_budget = player->budget;
 				unsigned previous_plans  = player->plans[1];
 				if (!wire_ok(s, mk_travel(&s->battle, g, &s->map, s->active, (unsigned)x,
-						    (unsigned)y, s->cfg->mk_directory, &visit))
+						    (unsigned)y, &visit))
 				    || u->x != x || u->y != y)
 					continue;
 				if (wreck) {
@@ -1837,9 +1837,9 @@ st_term_mk_run(st_term_session_t *session, const struct st_term_config *cfg)
 		enum mk_result r = mk_handshake(&s->wire, &s->caller);
 		if (r == MK_OK) {
 			mk_cache_prepare(cfg->mk_directory);
-			if (mk_picture_load(cfg->mk_directory, "DATA.PIC", &s->atlas))
+			if (mk_picture_load("DATA.PIC", &s->atlas))
 				s->screen.atlas = &s->atlas;
-			if (mk_picture_load(cfg->mk_directory, "ECRAN.PIC", &s->frame))
+			if (mk_picture_load("ECRAN.PIC", &s->frame))
 				s->screen.frame = &s->frame;
 			effect(s, "METAL.SND");
 			lobby(s);

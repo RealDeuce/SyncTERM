@@ -112,7 +112,9 @@ a split invitation, plays a first turn, checks the map in the connected
 entry's cache, and returns to an ANSI status query in both CP437 and UTF-8.
 It also checks
 password rejection and enrollment, mail composition, preview downloads and
-cache reuse, per-entry artwork isolation, timeouts, and buying a Soldier by mouse.
+cache reuse, built-in title and battlefield pixels in both render planes,
+timeouts, and buying a Soldier by mouse. Cached PIC files in the connected
+entry or a neighboring entry do not change the stock artwork.
 Separate member and guest sessions order Ground research through the city
 menu and check the saved price, queue and project against the documented rules.
 The guest also reaches the door's one-game enrollment limit. University tests
@@ -122,16 +124,16 @@ last opposing base and verifies the defeat mail, victory score, final
 unit records and return to the BBS. The binary replay tests compare the
 turn header, player records, unit batches, checksums, map edits, and score
 with the DOS traffic. Cases cover daily city budgets, research completion,
-all 33 unit purchases, roads, resource claims, freight, wrecks, transports, combat, treaties,
-and base conquest. The conquest uploads send explicit dead slots beyond
+all 33 unit purchases, the first city named from the built-in city list, roads,
+resource claims, freight, wrecks, transports, combat, treaties, and base conquest. The conquest uploads send explicit dead slots beyond
 the DOS client's shortened batch because the original door retains old
 records in those positions. Recovery tests cover damaged records, retries,
 map block boundaries, and a carrier cut before the final save acknowledgment.
 
 Set `ST_MK_REFERENCE_DIRECTORY` to the original Metal Knights reference
 directory when configuring a control-backend test build. With Pillow, the
-art test compares battlefield sprites, inspection panels, radar and satellite
-overviews with DOS screenshots. The audio test compares all ten synthesized
+art test starts with an empty cache and compares battlefield sprites, inspection
+panels, radar and satellite overviews with DOS screenshots. The audio test compares all ten synthesized
 effects with independent WAV extractions. Bitmap fixtures disable physical
 audio output. With NASM and DOSBox, the door test runs a disposable copy of
 MK.EXE, creates a game, joins two other players, buys a unit and saves.

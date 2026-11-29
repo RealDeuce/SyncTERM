@@ -40,6 +40,8 @@ st_embed_license("Thieves' Guild Emulator V2.0 (original release notice)"
 	"${_st_license_root}/src/terminal/thieves_guild/READ_ME.DOC")
 st_embed_license("Land of Devastation 5.11 artwork (original copyright)"
 	"${_st_license_root}/src/terminal/lod/assets/NOTICE.txt")
+st_embed_license("Metal Knights VGA 0.83 beta resources (original copyright)"
+	"${_st_license_root}/src/terminal/mk/assets/NOTICE.txt")
 st_embed_license("The PIT! 4.17 terminal resources (original copyright)"
 	"${_st_license_root}/src/terminal/pit/assets/NOTICE.txt")
 st_embed_license("Native Amiga bitmap fonts (provenance)" "${_st_license_root}/src/fonts/amiga/data/NOTICE.txt")

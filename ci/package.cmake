@@ -13,6 +13,8 @@ set(_stage "${CI_BUILD_DIR}/packages/${PACKAGE_NAME}")
 file(REMOVE_RECURSE "${_stage}")
 file(MAKE_DIRECTORY "${_stage}")
 file(COPY ${_products} DESTINATION "${_stage}")
+# Include the intact shareware distribution alongside the products using its resources.
+file(COPY "${CMAKE_CURRENT_LIST_DIR}/../src/terminal/mk/assets/METAL83.ZIP" DESTINATION "${_stage}")
 file(GLOB _entries RELATIVE "${_stage}" "${_stage}/*")
 # Both CI services use this layout. libarchive retains executable permissions
 # and the complete macOS bundle.

@@ -1,0 +1,20 @@
+// SPDX-License-Identifier: BSD-2-Clause
+#include <string.h>
+
+#include "mk_stock.h"
+
+@stock_declarations@
+static const struct {
+	const char *name;
+	const struct mk_resource *resource;
+} resources[] = {
+@stock_entries@};
+
+const struct mk_resource *
+mk_stock_resource(const char *name)
+{
+	for (size_t i = 0; i < sizeof(resources) / sizeof(*resources); ++i)
+		if (!strcmp(name, resources[i].name))
+			return resources[i].resource;
+	return NULL;
+}

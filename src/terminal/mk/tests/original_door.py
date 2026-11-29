@@ -81,14 +81,11 @@ exit
             proc.wait(timeout=5)
 
 
-def visit(root, exe, reports, art, caller, task):
+def visit(root, exe, reports, caller, task):
     with door(root, caller) as dos, connection(exe, reports, settings="AudioModes=0\n") as (ui, profile, peer, _):
         marker, = (profile / "cache").glob("*/syncterm-cache-name.txt")
         cache = marker.parent / "MK"
-        cache.mkdir()
-        for path in art.iterdir():
-            if path.suffix in (".PIC", ".SND") or path.name == "VILLE.DAT":
-                shutil.copyfile(path, cache / path.name)
+        assert not cache.exists()
         outgoing, incoming = bytearray(), bytearray()
         stop, cut = threading.Event(), threading.Event()
 
@@ -239,16 +236,15 @@ def main(exe, reports, reference):
     with tempfile.TemporaryDirectory(prefix="st-mk-door-") as tmp:
         root = Path(tmp)
         prepare(root, release)
-        art = release / "metal/METAL"
         for caller, task in (("ALICE", "create"), ("BOB", "join"), ("CAROL", "join"), ("ALICE", "play")):
-            visit(root, exe, reports, art, caller, task)
+            visit(root, exe, reports, caller, task)
         with door(root, "ALICE") as sock:
             readback = Readback(sock)
             assert [bytes(u[:-20]) for u in readback.pieces] == [b"Base", b"Soldier"]
             assert readback.header[46:48] == b"\0\xae"
             readback.prepare_final_battle()
             readback.quit()
-        visit(root, exe, reports, art, "ALICE", "victory")
+        visit(root, exe, reports, "ALICE", "victory")
         with door(root, "BOB") as sock:
             readback = Readback(sock)
             assert readback.header[13+43] == 3 and readback.header[13+51+43] == 2

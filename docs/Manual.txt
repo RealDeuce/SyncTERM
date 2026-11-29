@@ -1602,16 +1602,10 @@ flag. A door may display its BBS registration name as a credit.
 Native play offers universities to members and guests and uses the
 supplied DOS client's population growth limit.
 
-SyncTERM keeps battlefield previews, the last confirmed map and optional
-local artwork under `MK` in the connected entry's cache directory. Its
-parent's `syncterm-cache-name.txt` identifies the dialing-directory entry.
-To use a BBS's artwork, put its extracted Metal Knights client `.PIC`
-and `.SND` files and `VILLE.DAT` in that entry's `MK` directory. Use
-uppercase filenames on case-sensitive filesystems. DATA.PIC supplies
-terrain and unit sprites, ECRAN.PIC supplies the battlefield frame,
-and VILLE.DAT supplies the names for newly established cities. The
-client draws a labeled battlefield when the original artwork is absent.
-X toggles sound during play.
+SyncTERM includes the original VGA artwork, sounds and city names. X toggles
+sound during play. The door supplies the battlefield maps. SyncTERM keeps
+previews and the last confirmed map under `MK` in the connected entry's
+cache directory. Its parent's `syncterm-cache-name.txt` identifies the entry.
 
 === Online Menu
 

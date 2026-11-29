@@ -5,10 +5,11 @@
 
 #include "filesystem.h"
 #include "mk_assets.h"
+#include "mk_stock.h"
 #include "path.h"
 
 static FILE *
-open_asset(const char *directory, const char *name)
+open_cached_map(const char *directory, const char *name)
 {
 	char          *path;
 	FILE          *file = NULL;
@@ -23,61 +24,54 @@ open_asset(const char *directory, const char *name)
 }
 
 bool
-mk_picture_load(const char *directory, const char *name, struct mk_picture *pic)
+mk_picture_load(const char *name, struct mk_picture *pic)
 {
-	FILE *file = open_asset(directory, name);
-	if (!file)
+	const struct mk_resource *r = mk_stock_resource(name);
+	if (!r || r->size < 128 + 769 || memcmp(r->bytes, "Metal Knights PIC File", 22))
 		return false;
-	uint8_t header[128];
-	bool    ok = fread(header, 1, sizeof(header), file) == sizeof(header)
-	             && memcmp(header, "Metal Knights PIC File", 22) == 0;
-	for (size_t i = 0; ok && i < sizeof(pic->pixels);) {
-		int    value = fgetc(file);
-		size_t n     = 1;
+	const uint8_t *p       = r->bytes + 128;
+	const uint8_t *palette = r->bytes + r->size - 769;
+	if (*palette != 12)
+		return false;
+	for (size_t i = 0; i < sizeof(pic->pixels);) {
+		if (p == palette)
+			return false;
+		uint8_t value = *p++;
+		size_t  n     = 1;
 		if (value >= 192) {
-			n     = (size_t)value - 192;
-			value = fgetc(file);
+			n = value - 192;
+			if (!n || n > sizeof(pic->pixels) - i || p == palette)
+				return false;
+			value = *p++;
 		}
-		ok = value != EOF && n && n <= sizeof(pic->pixels) - i;
-		if (ok) {
-			memset(pic->pixels + i, value, n);
-			i += n;
-		}
+		memset(pic->pixels + i, value, n);
+		i += n;
 	}
-	ok = ok && fgetc(file) == 12;
-	for (unsigned i = 0; ok && i < 256; ++i) {
-		uint8_t rgb[3];
-		ok = fread(rgb, 1, 3, file) == 3;
-		if (ok)
-			pic->palette[i] = (uint32_t)rgb[0] << 16 | (uint32_t)rgb[1] << 8 | rgb[2];
-	}
-	ok = ok && fgetc(file) == EOF && !ferror(file);
-	fclose(file);
-	return ok;
+	if (p != palette)
+		return false;
+	const uint8_t *rgb = palette + 1;
+	for (size_t i = 0; i < 256; ++i, rgb += 3)
+		pic->palette[i] = (uint32_t)rgb[0] << 16 | (uint32_t)rgb[1] << 8 | rgb[2];
+	return true;
 }
 
 bool
-mk_overlay_load(const char *directory, const char *name, struct mk_overlay *overlay)
+mk_overlay_load(const char *name, struct mk_overlay *overlay)
 {
-	FILE *file = open_asset(directory, name);
-	if (!file)
+	const struct mk_resource *r = mk_stock_resource(name);
+	if (!r || r->size < 5)
 		return false;
-	uint8_t header[4];
-	bool    ok = fread(header, 1, 4, file) == 4;
-	if (ok) {
-		unsigned bits   = header[0] + 256u * header[1];
-		unsigned rows   = header[2] + 256u * header[3];
-		size_t   pixels = bits / 8 * rows;
-		ok = bits && bits <= 209 * 8 && bits % 8 == 0 && rows && rows <= 114
-		     && fread(overlay->pixels, 1, pixels, file) == pixels && fgetc(file) == 0 && fgetc(file) == EOF
-		     && !ferror(file);
-		if (ok) {
-			overlay->width  = bits / 8;
-			overlay->height = rows;
-		}
-	}
-	fclose(file);
-	return ok;
+	const uint8_t *p    = r->bytes;
+	unsigned       bits = p[0] + 256u * p[1], rows = p[2] + 256u * p[3];
+	if (!bits || bits > 209 * 8 || bits % 8 || !rows || rows > 114)
+		return false;
+	size_t pixels = bits / 8 * rows;
+	if (r->size != pixels + 5 || p[r->size - 1] != 0)
+		return false;
+	overlay->width  = bits / 8;
+	overlay->height = rows;
+	memcpy(overlay->pixels, p + 4, pixels);
+	return true;
 }
 
 static void
@@ -103,7 +97,7 @@ mk_map_cached(const char *directory, const uint8_t name[12], struct mk_map *map)
 {
 	char file_name[40];
 	map_filename(file_name, name, 0);
-	FILE *file = open_asset(directory, file_name);
+	FILE *file = open_cached_map(directory, file_name);
 	if (!file)
 		return false;
 	uint8_t header[5];
@@ -176,63 +170,60 @@ mk_cache_map(const char *directory, const uint8_t name[12], unsigned game, const
 }
 
 void
-mk_city_name(const char *directory, unsigned index, uint8_t name[14])
+mk_city_name(unsigned index, uint8_t name[14])
 {
-	FILE  *file = open_asset(directory, "VILLE.DAT");
-	size_t n    = 0;
-	if (file) {
-		for (unsigned line = 0; line <= index; ++line) {
-			int b;
-			n = 0;
-			while ((b = fgetc(file)) != EOF && b != '\n')
-				if (b >= 32 && n < 12)
-					name[n++] = (uint8_t)b;
-			if (b == EOF && line < index) {
-				n = 0;
-				break;
+	const struct mk_resource *r = mk_stock_resource("VILLE.DAT");
+	if (r) {
+		const uint8_t *p = r->bytes, *end = p + r->size;
+		for (unsigned line = 0; p < end; ++line) {
+			size_t n = 0;
+			while (p < end && *p != '\n') {
+				if (line == index && *p >= 32 && n < 12)
+					name[n++] = *p;
+				++p;
 			}
+			if (line == index) {
+				if (!n)
+					break;
+				name[n] = 0;
+				return;
+			}
+			if (p < end)
+				++p;
 		}
-		fclose(file);
 	}
-	if (n)
-		name[n] = 0;
-	else
-		snprintf((char *)name, 14, "City %u", index + 1);
+	snprintf((char *)name, 14, "City %u", index + 1);
 }
 
 int16_t *
-mk_sound_load(const char *directory, const char *name, unsigned output_rate, size_t *frames)
+mk_sound_decode(const uint8_t *data, size_t length, unsigned output_rate, size_t *frames)
 {
-	FILE *file = open_asset(directory, name);
-	if (!file)
+	if (length <= 2 || length > 1024 * 1024 || data[1] != 0)
 		return NULL;
-	long     length = fseek(file, 0, SEEK_END) ? -1 : ftell(file);
-	uint8_t *data   = NULL;
-	if (length > 2 && length <= 1024 * 1024 && !fseek(file, 0, SEEK_SET))
-		data = malloc((size_t)length);
-	bool ok = data && fread(data, 1, (size_t)length, file) == (size_t)length && data[1] == 0;
-	fclose(file);
-	int16_t *stereo = NULL;
-	if (ok) {
-		unsigned rate  = 1000000u / (256u - data[0]);
-		size_t   count = (size_t)length - 2;
-		uint64_t n     = (uint64_t)count * output_rate / rate;
-		if (n && n <= SIZE_MAX / (2 * sizeof(*stereo)))
-			stereo = malloc((size_t)n * 2 * sizeof(*stereo));
-		if (stereo) {
-			*frames = (size_t)n;
-			for (size_t i = 0; i < *frames; ++i) {
-				uint64_t position = (uint64_t)i * rate;
-				size_t   j        = (size_t)(position / output_rate);
-				int      a        = ((int)data[2 + j] - 128) * 256;
-				int      b        = j + 1 < count ? ((int)data[3 + j] - 128) * 256 : a;
-				int16_t  sample = (int16_t)(a
-							    + (int64_t)(b - a) * (int64_t)(position % output_rate)
-								  / output_rate);
-				stereo[2 * i] = stereo[2 * i + 1] = sample;
-			}
+	unsigned rate  = 1000000u / (256u - data[0]);
+	size_t   count = (size_t)length - 2;
+	uint64_t n     = (uint64_t)count * output_rate / rate;
+	if (!n || n > SIZE_MAX / (2 * sizeof(int16_t)))
+		return NULL;
+	int16_t *stereo = malloc((size_t)n * 2 * sizeof(*stereo));
+	if (stereo) {
+		*frames = (size_t)n;
+		for (size_t i = 0; i < *frames; ++i) {
+			uint64_t position = (uint64_t)i * rate;
+			size_t   j        = (size_t)(position / output_rate);
+			int      a        = ((int)data[2 + j] - 128) * 256;
+			int      b        = j + 1 < count ? ((int)data[3 + j] - 128) * 256 : a;
+			int16_t  sample =
+			    (int16_t)(a + (int64_t)(b - a) * (int64_t)(position % output_rate) / output_rate);
+			stereo[2 * i] = stereo[2 * i + 1] = sample;
 		}
 	}
-	free(data);
 	return stereo;
+}
+
+int16_t *
+mk_sound_load(const char *name, unsigned output_rate, size_t *frames)
+{
+	const struct mk_resource *r = mk_stock_resource(name);
+	return r ? mk_sound_decode(r->bytes, r->size, output_rate, frames) : NULL;
 }

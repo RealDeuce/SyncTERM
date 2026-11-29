@@ -32,10 +32,15 @@ file(MAKE_DIRECTORY "${_extract}")
 execute_process(COMMAND "${CMAKE_COMMAND}" -E tar xf "${_build}/packages/syncterm-fixture.zip"
 	WORKING_DIRECTORY "${_extract}" COMMAND_ERROR_IS_FATAL ANY)
 set(_expected
+	METAL83.ZIP
 	SyncTERM.app SyncTERM.app/Contents SyncTERM.app/Contents/MacOS SyncTERM.app/Contents/Resources
 	SyncTERM.app/Contents/MacOS/SyncTERM SyncTERM.app/Contents/Info.plist
 	SyncTERM.app/Contents/Resources/SyncTERM.icns syncterm syncterm_libretro.so)
 file(GLOB_RECURSE _contents LIST_DIRECTORIES TRUE RELATIVE "${_extract}" "${_extract}/*")
+file(SHA256 "${_extract}/METAL83.ZIP" _mk_digest)
+if(NOT _mk_digest STREQUAL "a540c4d7e948c2b03fd44ce39e14324946e7bba496966ba99ddfb0136718dbce")
+	message(FATAL_ERROR "Packaged Metal Knights archive differs from the original release")
+endif()
 list(SORT _expected)
 list(SORT _contents)
 if(NOT _contents STREQUAL _expected)

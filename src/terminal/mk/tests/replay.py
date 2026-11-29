@@ -126,6 +126,8 @@ if __name__ == "__main__":
                     replace_final_units(chunks, saved + before[2:])
                 run(exe, "moves " + script, chunks, f"{name}/{channel} case {index + 1}")
 
+        # The DOS save names the first new city Shanghai and gives it 1,100 residents.
+        replay_moves("client-turns", None, {-1: "select2 seed3333 east visit-city"})
         replay_moves("movement", None, dict(enumerate((
             "select2 east east", "select2 northwest north southeast", "select2 hold"))))
         replay_moves("unit-sales", None, dict(enumerate((

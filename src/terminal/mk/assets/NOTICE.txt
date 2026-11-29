@@ -1,0 +1,13 @@
+Metal Knights VGA 0.83 beta
+Copyright (C) 1993-94 David Vincent
+
+METAL83.ZIP is the unchanged METAL.ZIP terminal distribution from
+MKDOOR83.ZIP. SyncTERM builds its stock pictures, sounds and city names
+from the METAL.DAT member. The original distribution accompanies releases.
+
+The author's distribution notice in SYSOP.DOC reads:
+
+     Metal Knights is distributed as a SHAREWARE  product and can
+be copied freely as long as it stays in it's original form which is
+MKDOOR??.ZIP or METAL??.ZIP file.  No file included in MKDOOR??.ZIP
+or METAL??.ZIP can be removed, modified, and no file can be added.

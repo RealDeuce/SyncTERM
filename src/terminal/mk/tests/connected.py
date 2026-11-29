@@ -42,7 +42,13 @@ def run(exe, reports, codec):
         replay(1, 9)
         # Three callers joined between inspections on the DOS door. Open as Alice.
         send(b"\xfe\x01\xfe\xfe\x01\xfe\x01\xfe\x01")
-        client.wait_for(lambda f: f.metadata["plane_width"] == 320)
+        # Original INTRO.PIC pixels in the lobby, clear of the menu labels.
+        def lobby_art(f):
+            return f.metadata["plane_width"] == 320 and all(
+                (plane[y*320+x] & 0xffffff) == color
+                for plane in (f.primary, f.alternate)
+                for x, y, color in ((160, 88, 0x202020), (158, 119, 0xcacaca), (190, 101, 0x202020)))
+        client.wait_for(lobby_art)
         if codec == "CP437":
             client.text("m")
             expect(b"M")
@@ -77,7 +83,7 @@ def run(exe, reports, codec):
         frame = client.wait_for(field)
         for plane in (frame.primary, frame.alternate):
             frame_color = plane[184 * 320 + 319] & 0xffffff
-            assert frame_color == (0x285078 if codec == "UTF-8" else 0x101820), hex(frame_color)
+            assert frame_color == 0x6f6f6f, hex(frame_color)  # Original ECRAN.PIC, even with a cached PIC.
         assert not (other / "game-1.map").exists()
         def click(x, y):
             m = frame.metadata

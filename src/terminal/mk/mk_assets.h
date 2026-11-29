@@ -8,18 +8,18 @@ struct mk_picture {
 	uint32_t palette[256];
 };
 
-/* directory is the connected BBS's MK subdirectory. */
-int16_t *mk_sound_load(const char *directory, const char *name, unsigned output_rate, size_t *frames);
+int16_t *mk_sound_decode(const uint8_t *data, size_t length, unsigned output_rate, size_t *frames);
+int16_t *mk_sound_load(const char *name, unsigned output_rate, size_t *frames);
 bool     mk_cache_prepare(const char *directory);
-void     mk_city_name(const char *directory, unsigned index, uint8_t name[14]);
+void     mk_city_name(unsigned index, uint8_t name[14]);
 
 struct mk_overlay {
 	unsigned width, height;
 	uint8_t  pixels[209 * 114];
 };
 
-bool mk_overlay_load(const char *directory, const char *name, struct mk_overlay *);
-bool mk_picture_load(const char *directory, const char *name, struct mk_picture *);
+bool mk_overlay_load(const char *name, struct mk_overlay *);
+bool mk_picture_load(const char *name, struct mk_picture *);
 bool mk_map_cached(const char *directory, const uint8_t catalogue_name[12], struct mk_map *);
 bool mk_cache_map(const char *directory, const uint8_t catalogue_name[12], unsigned game, const struct mk_map *);
 #endif

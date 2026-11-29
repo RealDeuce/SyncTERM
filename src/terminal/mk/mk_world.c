@@ -244,7 +244,7 @@ arrive(struct mk_unit *u, unsigned x, unsigned y, unsigned cost)
 
 bool
 mk_travel(struct mk_battle *b, struct mk_game *g, struct mk_map *m, unsigned slot, unsigned x, unsigned y,
-    const char *directory, unsigned *visit)
+    unsigned *visit)
 {
 	struct mk_unit   *u = &g->unit[slot];
 	struct mk_player *p = &g->player[g->slot];
@@ -306,7 +306,7 @@ mk_travel(struct mk_battle *b, struct mk_game *g, struct mk_map *m, unsigned slo
 				new->ground     = (uint16_t)(100 + mk_roll(&b->random_state, 30));
 				new->strength   = 8;
 				new->experience = 4;
-				mk_city_name(directory, g->next_city, new->name);
+				mk_city_name(g->next_city, new->name);
 				g->next_city = (uint16_t)((g->next_city + 1) % 478);
 			}
 			if (index > g->last)

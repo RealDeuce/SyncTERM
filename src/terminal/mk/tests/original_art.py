@@ -1,5 +1,4 @@
 """Compare native bitmap captures with the original DOS reference materials in ~/MK."""
-import shutil
 import sys
 from pathlib import Path
 
@@ -26,12 +25,6 @@ def run(exe, reports, reference, capture):
     pieces = units(packets[16][1])
     positions = {tuple(r[-11:-9]) for r in pieces}
     with connection(exe, reports, settings="AudioModes=0\n") as (client, profile, peer, send):
-        owner, = (profile / "cache").glob("*/syncterm-cache-name.txt")
-        assets = owner.parent / "MK"
-        assets.mkdir()
-        for name in ("DATA.PIC", "ECRAN.PIC"):
-            shutil.copyfile(reference / "mkdoor/metal/METAL" / name, assets / name)
-
         def playback(first, end):
             for who, chunk in packets[first:end]:
                 if who == b"D":

@@ -157,10 +157,11 @@ moves(struct mk_wire *w, struct mk_game *g, struct mk_map *m, const char *comman
 			g->unit[visit].air = 1;
 			g->player[g->slot].budget -= site->price;
 		}
-		else if (!strcmp(cmd, "city-sale")) {
+		else if (!strcmp(cmd, "visit-city") || !strcmp(cmd, "city-sale")) {
 			CHECK(visit && mk_city(g->unit[visit].piece) && mk_notify(w, 'V'));
 			g->unit[visit].special = (uint16_t)mk_farm_count(&g->unit[visit], m);
-			mk_sell_freight(g, visit);
+			if (!strcmp(cmd, "city-sale"))
+				mk_sell_freight(g, visit);
 		}
 		else if (!strcmp(cmd, "load") || !strcmp(cmd, "unload")) {
 			CHECK(visit && mk_site(g->unit[visit].piece));
@@ -190,7 +191,7 @@ moves(struct mk_wire *w, struct mk_game *g, struct mk_map *m, const char *comman
 				visit = battle.freight;
 			}
 			else
-				CHECK(mk_travel(&battle, g, m, slot, x, y, NULL, &visit));
+				CHECK(mk_travel(&battle, g, m, slot, x, y, &visit));
 		}
 	}
 	return 0;
@@ -269,7 +270,7 @@ turn(struct playback *source, const char *action)
 		struct mk_battle battle = {.wire = &w};
 		unsigned         visit;
 		CHECK(mk_notify(&w, 'P'));
-		CHECK(mk_travel(&battle, &g, &m, 2, 41, 32, NULL, &visit));
+		CHECK(mk_travel(&battle, &g, &m, 2, 41, 32, &visit));
 		if (!strcmp(action, "claim")) {
 			CHECK(visit && mk_site(g.unit[visit].piece));
 			CHECK(mk_notify(&w, 'P'));

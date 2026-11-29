@@ -1,5 +1,33 @@
 # SPDX-License-Identifier: BSD-2-Clause
-add_library(st_mk STATIC mk_wire.c mk_game.c mk_day.c mk_combat.c mk_world.c mk_assets.c mk_screen.c)
+# Build from the unchanged shareware terminal archive. METAL.DAT is its self-extracting ZIP.
+set(archive "${CMAKE_CURRENT_SOURCE_DIR}/assets/METAL83.ZIP")
+set(embed "${CMAKE_CURRENT_SOURCE_DIR}/../../../cmake/EmbedTerminalResource.cmake")
+set(resources INTRO.PIC FOND.PIC DATA.PIC ECRAN.PIC VILLE.PIC BASE.PIC PAIX.PIC TEMPLE.PIC FIN.PIC
+	BOIS.PIC MINE.PIC PETROLE.PIC PTRLUSIN.PIC OR.PIC ORUSINE.PIC VILLE.DAT
+	METAL.SND FRIC.SND CONQUETE.SND EXPLSN.SND FIN.SND FINTOUR.SND ETABLIR.SND PINPON.SND
+	SPOUITCH.SND UNIVERS.SND)
+add_custom_command(OUTPUT ${resources}
+	COMMAND "${CMAKE_COMMAND}" -E tar xf "${archive}" METAL.DAT
+	COMMAND "${CMAKE_COMMAND}" -E tar xf METAL.DAT ${resources}
+	COMMAND "${CMAKE_COMMAND}" -E touch_nocreate ${resources}
+	WORKING_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}" DEPENDS "${archive}" BYPRODUCTS METAL.DAT VERBATIM)
+set(stock_sources)
+set(stock_entries "")
+set(stock_declarations "")
+foreach(resource IN LISTS resources)
+	string(MAKE_C_IDENTIFIER "mk_${resource}" symbol)
+	set(input "${CMAKE_CURRENT_BINARY_DIR}/${resource}")
+	set(output "${CMAKE_CURRENT_BINARY_DIR}/${symbol}.c")
+	add_custom_command(OUTPUT "${output}" COMMAND "${CMAKE_COMMAND}" "-DINPUT=${input}"
+		"-DOUTPUT=${output}" "-DSYMBOL=${symbol}" -DHEADER=mk_stock.h -DTYPE=mk_resource -P "${embed}"
+		DEPENDS "${input}" "${embed}" VERBATIM)
+	list(APPEND stock_sources "${output}")
+	string(APPEND stock_declarations "extern const struct mk_resource ${symbol};\n")
+	string(APPEND stock_entries "\t{\"${resource}\", &${symbol}},\n")
+endforeach()
+configure_file(mk_stock.c.in mk_stock.c @ONLY)
+add_library(st_mk STATIC mk_wire.c mk_game.c mk_day.c mk_combat.c mk_world.c mk_assets.c mk_screen.c
+	"${CMAKE_CURRENT_BINARY_DIR}/mk_stock.c" ${stock_sources})
 target_link_libraries(st_mk PUBLIC st_console PRIVATE syncterm_filesystem syncterm_path)
 target_include_directories(st_mk PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}")
 set_target_properties(st_mk PROPERTIES C_STANDARD 17 C_STANDARD_REQUIRED YES C_EXTENSIONS NO)

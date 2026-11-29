@@ -17,5 +17,5 @@ unsigned                   mk_sale_value(const struct mk_unit *);
 void                       mk_disband(struct mk_game *, unsigned slot);
 /* Returns false on a wire failure. A refused step leaves coordinates unchanged. */
 bool mk_travel(struct mk_battle *, struct mk_game *, struct mk_map *, unsigned slot, unsigned x, unsigned y,
-    const char *directory, unsigned *visit);
+    unsigned *visit);
 #endif
