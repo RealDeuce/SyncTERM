@@ -405,18 +405,19 @@ pit_catalog_controls(struct pit_screen *s, const char *title)
 }
 
 void
-pit_catalog_row(struct pit_screen *s, unsigned row, bool selected, const char *name, uint32_t price,
+pit_catalog_row(struct pit_screen *s, unsigned row, bool selected, const struct pit_shop_item *item,
     const char *currency)
 {
 	int      top = 29 + 10 * (int)row;
+	unsigned fg  = item->haggled ? 11 : 14;
 	unsigned bg  = selected ? 4 : 0;
 	rectangle(s, 1, 256, top, 538, top + 10, bg, true);
 	char amount[32];
-	snprintf(amount, sizeof(amount), "%8u %-3.12s", (unsigned)price, currency);
+	snprintf(amount, sizeof(amount), "%8u %-3.12s", (unsigned)item->price, currency);
 	unsigned mode = s->text_mode;
 	s->text_mode  = 0;
-	pit_text(s, 1, 259, top + 1, (const uint8_t *)name, 20, 14, bg);
-	pit_text(s, 1, 428, top + 1, (const uint8_t *)amount, strlen(amount), 14, bg);
+	pit_text(s, 1, 259, top + 1, (const uint8_t *)item->name, 20, fg, bg);
+	pit_text(s, 1, 428, top + 1, (const uint8_t *)amount, strlen(amount), fg, bg);
 	s->text_mode = mode;
 }
 

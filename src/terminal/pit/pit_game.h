@@ -6,11 +6,6 @@
 #include "io_error.h"
 #include "pit_client.h"
 
-struct pit_shop_item {
-	char     name[64];
-	uint32_t price;
-};
-
 struct game {
 	const struct pit_host *host;
 	struct pit_screen      screen;

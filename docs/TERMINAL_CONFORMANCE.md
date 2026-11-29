@@ -28,6 +28,16 @@ selection with original PTERM pixels. It also checks the shop and village
 menus and their complete player stats panel on entry and return. The panel
 comparison covers the CHG9 glyphs, field positions and colours, and portrait.
 
+Four original PIT/PTERM recordings cover equipment purchases, ordinary sales,
+the special Hands sale and projectiles. After three sale haggles the fourth
+opens a dismissal without a price frame. Selling Hands for the first time
+ends graphics mode after the dismissal ACK. The bitmap test compares the 50
+and 55 gold offers, the troll portrait and the return to ANSI. The ordinary
+sale recording finishes with 1,223 gold and all three equipment slots cleared.
+The projectile recording checks both highlighted quotes, all six lot sizes,
+three refusal messages, and the final shop panel with 999 bullets and zero gold.
+The expected pixels come from PTERM 4.17 at the corresponding user inputs.
+
 The offline victory bitmap test compares all four trade dialogs with captures
 from PTERM 4.17. The original door offered a Short Sword, Short Bow, Padded
 Cloth and Healing Elixir in order. Each pixel check covers the opaque dialog,

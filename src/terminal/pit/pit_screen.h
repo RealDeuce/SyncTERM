@@ -17,6 +17,12 @@ enum pit_offer_type {
 	PIT_OFFER_MAGIC
 };
 
+struct pit_shop_item {
+	char     name[64];
+	uint32_t price;
+	bool     haggled;
+};
+
 struct pit_screen {
 	uint8_t  pixels[4][PIT_HEIGHT][PIT_WIDTH];
 	unsigned visible, drawing, menu;
@@ -37,7 +43,7 @@ void pit_text(struct pit_screen *, unsigned page, int x, int y, const uint8_t *,
 void pit_aligned_text(struct pit_screen *, unsigned page, int x, int y, int width, bool right, const uint8_t *,
     size_t length, unsigned fg, unsigned bg);
 void pit_catalog_controls(struct pit_screen *, const char *title);
-void pit_catalog_row(struct pit_screen *, unsigned row, bool selected, const char *name, uint32_t price,
+void pit_catalog_row(struct pit_screen *, unsigned row, bool selected, const struct pit_shop_item *,
     const char *currency);
 void pit_offer_details(struct pit_screen *, enum pit_offer_type, const uint8_t *found, const uint8_t *owned);
 int  pit_mouse_key(const struct pit_screen *, int x, int y);

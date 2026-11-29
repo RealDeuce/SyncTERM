@@ -139,7 +139,56 @@ def offer_reply(client, peer, chunk, offers):
     receive(peer, data)
 
 
+# Original PTERM 4.17 screens after the indicated keystrokes. The sale dialogs
+# include the quote, both lines of prose, buttons and (for Hands) the portrait.
+SALE_DIALOG = (147, 53, 491, 146)
+SHOP_STATS = (283, 101, 640, 188)
+REFUSAL = (119, 29, 519, 86)
+SHOP_CHECKS = {
+    "equipment-shop-native-hands": {
+        3: (SALE_DIALOG, "a63d17d3afba193f7bfbde0a282e17a359bb2950297c2fd3719fc2ed42fbf797"),  # offer 50
+        4: (SALE_DIALOG, "475e36d3c7cb8af381414a6b3e62dbd505db51644008de9eea50d410c01f396d"),  # offer 55
+        5: ((147, 39, 491, 160), "f88ae551210f9b6fd2145d0416123e28c51cb492b5c89bc3d3cc8c564e3eb3de"),  # troll
+    },
+    "equipment-shop-native-sell": {
+        7: (SALE_DIALOG, "fd1286e4d12a027dfa5e151a63a211b7fb1a3404d59b1ef26738e3c955acbe6a"),  # fourth haggle
+        18: (SHOP_STATS, "05bd460f1ce2017d62af3f966bacca0946f02805a4b10a2e7114a81abc39facd"),  # 1223 gp.
+    },
+    "equipment-shop-native-projectiles": {
+        10: (REFUSAL, "b4bcbc1785450d93d5e279d6a0c20f68dbc735cd8d3db08ae529c29ced1034ce"),  # wrong ammo
+        13: (REFUSAL, "184278a2743193c2fb37da97f631b52c7edd19b2447c11d595e08dc462828faa"),  # cost
+        19: ((256, 29, 539, 89), "6a2eb7f4191de739c8af84bc68f0ecc0abe07a456f8932c53b45a9864c6435e7"),  # six lots
+        21: (REFUSAL, "ff692ff17631bb220af3d770d5db767593992c32d809e7c9dddc5c48be43cd7e"),  # 999 cap
+        23: (SALE_DIALOG, "e28ab44b8d254862e5a894a7284f6ea9e82d97f85a154b24ac29dd657a1a5808"),  # no haggles
+        24: (SHOP_STATS, "cd5912505d6d8cec5c0908fd4f0bbb1e11a12efea64c2fd7144d30f62b999ca5"),  # 999B, 0 gp.
+    },
+}
+
+
+def shop_reply(client, peer, chunk, keys, checks):
+    marker = chunk.find(b"\x05\x18\x01\x00")
+    if marker >= 0 and chunk[marker + 4] in b"ywsahrmdqp28bx\r":
+        receive(peer, chunk[:marker])
+        chunk = chunk[marker:]
+        check = checks.pop(keys, None)
+        if check:
+            try:
+                client.wait_for(lambda f: region(f, *check))
+            except TimeoutError as exc:
+                raise AssertionError(f"Unexpected shop screen after {keys} keys: {check}") from exc
+        key = chr(chunk[4])
+        if key == "\r":
+            client.key("enter")
+        else:
+            client.text(key)
+        keys += 1
+    receive(peer, chunk)
+    return keys
+
+
 def run(args, encoding, manual=False, capture="bbs-handoff-village-exit"):
+    checks = SHOP_CHECKS.get(capture, {}).copy()
+    keys = 0
     pointer = capture == "multiline-weapon-shop"
     loot = capture == "victory-equipment-offers"
     offers = iter(OFFERS)
@@ -180,6 +229,9 @@ def run(args, encoding, manual=False, capture="bbs-handoff-village-exit"):
                                 chunk = chunk[-3:]
                             peer.sendall(chunk)
                     else:
+                        if capture in SHOP_CHECKS:
+                            keys = shop_reply(client, peer, chunk, keys, checks)
+                            continue
                         if loot:
                             offer_reply(client, peer, chunk, offers)
                             continue
@@ -202,7 +254,8 @@ def run(args, encoding, manual=False, capture="bbs-handoff-village-exit"):
                     assert not loot or next(offers, None) is None
                     peer.sendall(b"\r\nBBS-PROMPT>")
                 prompt = client.wait_text("BBS-PROMPT>")
-                if not manual and not pointer and not loot:
+                assert not checks, checks
+                if capture == "bbs-handoff-village-exit" and not manual:
                     # Cancel a second session while it is waiting for its first ACK.
                     invitation = b"".join(bytes.fromhex(r[2]) for r in
                                          itertools.takewhile(lambda r: r[1] == "host", rows))
@@ -223,3 +276,5 @@ if __name__ == "__main__":
     run(args, "UTF-8", True)
     run(args, "CP437", capture="multiline-weapon-shop")
     run(args, "UTF-8", capture="victory-equipment-offers")
+    for capture in SHOP_CHECKS:
+        run(args, "CP437", capture=capture)
