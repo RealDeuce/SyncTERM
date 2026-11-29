@@ -1,0 +1,22 @@
+/* SPDX-License-Identifier: BSD-2-Clause */
+#ifndef ST_LOD_SCREEN_H
+#define ST_LOD_SCREEN_H
+#include "lod_assets.h"
+#include "st_console.h"
+
+enum {
+	LOD_WIDTH  = 800,
+	LOD_HEIGHT = 600,
+	LOD_TEXT_Y = 204
+};
+
+struct lod_screen {
+	struct lod_state  *state;
+	struct lod_assets *assets;
+	const uint8_t     *font;
+	unsigned           panel;
+};
+
+int     lod_paint(void *, const struct st_pixel_buffer *, struct st_console_rect *);
+uint8_t lod_mouse(int x, int y);
+#endif

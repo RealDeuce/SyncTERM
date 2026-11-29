@@ -58,6 +58,7 @@ st_app_paths_platform_init(struct st_app_paths *paths)
 		paths->themes_directory   = st_app_path_join(personal, "themes");
 		paths->dosbox_directory = st_app_path_join(personal, "dosbox-x");
 		paths->rip_data_directory = st_app_path_join(personal, "RIP");
+		paths->lod_directory = st_app_path_join(personal, "LOD");
 	}
 	if (shared != NULL)
 		paths->shared_list = st_app_path_join(shared, "syncterm.lst");

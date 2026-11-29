@@ -274,7 +274,7 @@ application_paths(struct st_app_paths *paths, const struct st_command_line *comm
     const struct st_application_host *frontend)
 {
 	struct st_app_path_overrides overrides = {0};
-	char                        *files[11] = {0};
+	char                        *files[12] = {0};
 	int                          status    = 0;
 	const char                  *directory = frontend == NULL ? NULL : frontend->directory;
 #if ST_CONSOLE_TEST
@@ -283,7 +283,7 @@ application_paths(struct st_app_paths *paths, const struct st_command_line *comm
 #endif
 	if (directory != NULL) {
 		const char *names[] = {"syncterm.ini", "syncterm.lst", "shared.lst", "cache", "downloads",
-		    "keys.ini", "scripts", "themes", "RIP", "scalers", "dosbox-x"};
+		    "keys.ini", "scripts", "themes", "RIP", "scalers", "dosbox-x", "LOD"};
 		for (size_t i = 0; i < sizeof(names) / sizeof(*names) && status == 0; ++i)
 			status = path_join_alloc(&files[i], directory, names[i]);
 		overrides = (struct st_app_path_overrides) {
@@ -298,6 +298,7 @@ application_paths(struct st_app_paths *paths, const struct st_command_line *comm
 		    .rip_data_directory = files[8],
 		    .scalers_directory  = files[9],
 		    .dosbox_directory   = files[10],
+		    .lod_directory      = files[11],
 		};
 	}
 	if (command->settings_path != NULL)
@@ -1156,6 +1157,7 @@ run_session(st_wren_host_t *host, st_console_display_t *display, st_console_t *c
 	    .graphics_mode           = st_term_profile_graphics_mode(profile),
 	    .rip_directory           = rip_directory,
 	    .ddofx_directory         = ddofx_directory,
+	    .lod_directory           = paths->lod_directory,
 	    .rip3_data_directory     = paths->rip_data_directory,
 	    .graphics_alert          = connection_alert,
 	    .graphics_edit_text      = connection_edit_text,

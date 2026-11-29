@@ -35,6 +35,7 @@ st_app_paths_platform_init(struct st_app_paths *paths)
 	paths->themes_directory   = st_app_path_join(support, "themes");
 	paths->dosbox_directory = st_app_path_join(support, "dosbox-x");
 	paths->rip_data_directory = st_app_path_join(support, "RIP");
+	paths->lod_directory = st_app_path_join(support, "LOD");
 	free(support);
 	if (paths->settings_file == NULL || paths->personal_list == NULL || paths->keys_file == NULL
 	    || paths->scripts_directory == NULL || paths->scalers_directory == NULL

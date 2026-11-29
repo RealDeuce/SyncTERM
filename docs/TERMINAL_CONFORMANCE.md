@@ -49,6 +49,17 @@ A PCM digest checks all 66 voices against independent WAV extractions.
 The recordings under `src/terminal/pit/tests` were captured from
 the original 4.17 door using PTERM or an independent protocol client.
 
+The LoD tests cover the 5.11 GTERM stream. The fixture in
+`src/terminal/lod/tests/dos-client-probe.json` records serial exchanges
+with the original DOS GTERM.EXE, including its executable hash. The bitmap
+test replays that conversation in CP437 and UTF-8, then checks local input,
+a partial-frame timeout, F10 restoration, and a second door visit.
+Independent synthetic resources exercise local ANSI checksum negotiation,
+bottom-up sprite rows, palette colors, mapper packing, status text and local
+panels. A pull-mixer test checks PCM and stop behavior from a one-note GDM
+module. The bitmap fixture disables physical audio. The decoder test also
+covers malformed RLE, oversized packets, and FULL/NOMAP/COMBAT state merging.
+
 The Thieves' Guild tests replay the Atari v2.5b door protocol. The native test
 splits the identification and mixed command stream at every byte boundary and
 checks both startup clips, their interruption by host output, the login

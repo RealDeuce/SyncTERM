@@ -1529,6 +1529,29 @@ the slowest speed is currently selected, disables character pacing.
 If pacing is currently disabled, selects the fastest pacing speed.
 
 
+=== Land of Devastation
+
+On a bitmap display in an ANSI-BBS connection, press Enter at the Land of
+Devastation 5.11 main or wasteland menu. SyncTERM answers the door's GTERM
+probe and opens an 800x600 display with the map, inventory, and an 80x25
+ANSI window. Arrow keys or clicks on the four cardinal map directions move
+the player. Type game commands normally.
+
+Press F1 for equipment, F2 for the ranking graph, F3 or F4 for the ranking
+lists, and F5 for the last long-range scan. Press the same key again to see
+the current scene or combat portraits. F10 returns to the BBS screen on
+the same connection. Further probes during that visit leave you in ANSI.
+
+For the original artwork, create an `LOD` directory alongside `RIP` in
+SyncTERM's user data directory. Copy `BMPSTD.RES`, `LODVGA.PAL`,
+`FONT8X8.FNT`, and `ANSI.DEF` there from the GTERM 5.11 distribution.
+The optional `BMPBIG.RES`, `BMPBIG1.RES`, and `BMPBIG2.RES` libraries
+supply large pictures and portraits. `BMPUSER.RES` overrides individual
+pictures. Copy the game's `.GDM` files there for music on builds with
+libopenmpt and audio enabled. Use uppercase filenames on case-sensitive
+filesystems. With no local assets, the map shows terrain numbers, status
+and inventory remain visible, and the door supplies its ANSI screens.
+
 === Online Menu
 
 Allows menu-based selection of some of the above options, as well as

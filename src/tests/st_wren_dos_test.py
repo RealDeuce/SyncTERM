@@ -92,13 +92,14 @@ with connection(Path(sys.argv[1]), sys.argv[2], options="WrenScripts=lod_gterm\n
 
     send(b"\\\\G")
     client.wait_text("\\\\G")
-    send(b"E\x08\x08\x08")
+    # The DOS add-on also recognizes the short query after one backspace.
+    send(b"E\x08")
     receive(peer, b"COM 1 BAUD 9600\r")
     send(b"!\x1b[5n")
     assert receive(peer, b"\x1b[0n") == b"!\x1b[0n"
 
     # A menu refresh after DOS exits should keep the user in SyncTERM.
-    send(b"\\GE\x08\x08\x08\x1b[5n")
+    send(b"\\GE\x08\x1b[5n")
     assert receive(peer, b"\x1b[0n") == b"\x1b[0n"
 
     send(welcome.replace(b"Devastation", b"Devasta\x1b[1mtion"))

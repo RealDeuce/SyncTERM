@@ -104,8 +104,8 @@ st_tracker_open(FILE *file)
 	return player;
 }
 
-struct st_tracker *
-st_tracker_play(st_audio_runtime_t *audio, FILE *file, unsigned volume)
+static struct st_tracker *
+play(st_audio_runtime_t *audio, FILE *file, unsigned volume, bool gdm)
 {
 	if (volume > 64 || (!st_audio_runtime_is_pull(audio) && !st_audio_runtime_allowed(audio)))
 		return NULL;
@@ -114,7 +114,8 @@ st_tracker_play(st_audio_runtime_t *audio, FILE *file, unsigned volume)
 		return NULL;
 	atomic_init(&player->volume, volume);
 	const char *type      = mpt.module_get_metadata(player->module, "type");
-	bool        supported = type != NULL && (strcmp(type, "mod") == 0 || strcmp(type, "s3m") == 0);
+	bool        supported = type != NULL && (gdm ? strcmp(type, "gdm") == 0
+	                                             : strcmp(type, "mod") == 0 || strcmp(type, "s3m") == 0);
 	mpt.free_string(type);
 	int32_t channels = mpt.module_get_num_channels(player->module);
 	if (channels > 0)
@@ -131,6 +132,18 @@ st_tracker_play(st_audio_runtime_t *audio, FILE *file, unsigned volume)
 		return player;
 	st_tracker_destroy(player);
 	return NULL;
+}
+
+struct st_tracker *
+st_tracker_play(st_audio_runtime_t *audio, FILE *file, unsigned volume)
+{
+	return play(audio, file, volume, false);
+}
+
+struct st_tracker *
+st_tracker_play_gdm(st_audio_runtime_t *audio, FILE *file, unsigned volume)
+{
+	return play(audio, file, volume, true);
 }
 
 void

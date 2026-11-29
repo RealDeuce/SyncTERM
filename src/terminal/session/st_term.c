@@ -30,6 +30,8 @@
 #include "st_graphics_input.h"
 #include "st_ooii.h"
 #include "st_term_pit.h"
+#include "st_term_lod.h"
+#include "lod.h"
 #include "pit_client.h"
 #include "st_rip154.h"
 #include "st_term.h"
@@ -87,7 +89,8 @@ struct st_term_session {
 	st_ooii_t             *ooii;
 	struct st_thieves_guild *guild;
 	size_t pit_matched;
-	bool pit_capable;
+	struct lod_detector lod_detector;
+	bool door_graphics_capable;
 	struct st_utf8_decoder wire_decoder;
 	struct deferred_event *deferred_head, *deferred_tail;
 	struct local_input     modal_tail;
@@ -1308,7 +1311,7 @@ st_term_session_create(st_term_session_t **result, const struct st_term_config *
 		return IO_ERROR_OUT_OF_MEMORY;
 	session->config = *config;
 	uint32_t caps;
-	session->pit_capable = !config->suppress_responses && !st_console_capabilities(config->console, &caps)
+	session->door_graphics_capable = !config->suppress_responses && !st_console_capabilities(config->console, &caps)
 	    && (caps & ST_CONSOLE_CAP_PIXELS);
 	session->ddofx_saved_status = -1;
 	if (config->graphics_mode == ST_GRAPHICS_DDOFX_20)
@@ -3138,9 +3141,14 @@ st_term_session_service(st_term_session_t *session, enum st_term_disposition *di
 				}
 			}
 		}
-		bool start_pit = false;
-		if (!replay && session->pit_capable && session->text_config.emulation == ST_CTERM_ANSI_BBS) {
+		bool start_pit = false, start_lod = false;
+		if (!replay && session->door_graphics_capable && session->text_config.emulation == ST_CTERM_ANSI_BBS) {
 			for (size_t i = 0; i < count; ++i) {
+				if (lod_invitation(&session->lod_detector, bytes[*position + i])) {
+					count = i + 1;
+					start_lod = true;
+					break;
+				}
 				if (pit_invitation(&session->pit_matched, bytes[*position + i])) {
 					count = i + 1;
 					start_pit = true;
@@ -3158,6 +3166,12 @@ st_term_session_service(st_term_session_t *session, enum st_term_disposition *di
 		if (banner)
 			st_ooii_finish_banner(session->ooii);
 		*position += count;
+		if (start_lod) {
+			status = st_term_lod_run(session, &session->config);
+			if (status && status != IO_ERROR_NOT_CONNECTED && session->config.graphics_alert)
+				session->config.graphics_alert(session->config.graphics_ui_context,
+				    "Land of Devastation", "The GTERM session could not continue.");
+		}
 		if (start_pit) {
 			status = st_term_session_run_pit(session);
 			if (status && session->config.graphics_alert)
@@ -3471,7 +3485,7 @@ st_term_session_run_pit(st_term_session_t *session)
 {
 	if (session == NULL)
 		return IO_ERROR_NOT_CONNECTED;
-	if (!session->pit_capable || session->text_config.emulation != ST_CTERM_ANSI_BBS)
+	if (!session->door_graphics_capable || session->text_config.emulation != ST_CTERM_ANSI_BBS)
 		return IO_ERROR_NOT_SUPPORTED;
 	return st_term_pit_run(session, &session->config);
 }
