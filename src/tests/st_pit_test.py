@@ -33,7 +33,7 @@ FAST_LOGIN = "9ce7276ed1b7a2596436b03a076ef43778f7804d70a58fc9fa192af0c4791702"
 SHOP = "f2765b2a170de8809ada3236cdb57f3cbc77d78598260ccec5e753a0aeebd9d4"
 SHOP_MENU = "2ba6947734110da128366610c583078d9849cf142afb83193a1f9c87d3e86e16"
 VILLAGE_MENU = "28ec3b1766c1abf12357213bd5c688c37597856a733280d89fa4d4c4fbce0b3a"
-STATUS_BORDER = "3888561eef4c2eadfa8801166b515be6612db77dd90e62c9dd6c439953605e2b"
+VILLAGE_STATS = "1813cc0814e1f24e5575edaaf78e1c07117586bec094a104d217e22b90ef75c8"
 CATALOG_TITLE = "7fbfd0ab737ed4f58455e791934487e0fc006deaf19f6fadaa05c1aa82905931"
 CATALOG_SCROLL = "958074a479fdb9624af255ff44d503e972f8b5e61e7c4766cdc1f4f3a7dbf791"
 CATALOG_ROWS = ("1d251d555771543b58c5fc01943000d44870700f2bbd755813f2bfa6111b5bed",
@@ -78,11 +78,12 @@ def catalog(frame, selection):
 def shop(frame):
     return (region(frame, (160, 0, 240, 100), SHOP)
             and region(frame, (6, 130, 264, 185), SHOP_MENU)
-            and region(frame, (283, 101, 345, 118), STATUS_BORDER))
+            and region(frame, (283, 101, 640, 188), VILLAGE_STATS))
 
 
 def village_menu(frame):
-    return village(frame) and region(frame, (6, 116, 264, 185), VILLAGE_MENU)
+    return (village(frame) and region(frame, (6, 116, 264, 185), VILLAGE_MENU)
+            and region(frame, (283, 101, 640, 188), VILLAGE_STATS))
 
 
 def pointer_reply(client, peer, chunk, actions):

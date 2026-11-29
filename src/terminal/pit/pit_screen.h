@@ -34,6 +34,8 @@ void pit_sprite(struct pit_screen *, int x, int y, struct pit_data library, unsi
 int  pit_scene(struct pit_screen *, struct pit_data library, unsigned scene);
 int  pit_image(struct pit_screen *, unsigned page, int x, int y, struct pit_data image, unsigned operation);
 void pit_text(struct pit_screen *, unsigned page, int x, int y, const uint8_t *, size_t, unsigned fg, unsigned bg);
+void pit_aligned_text(struct pit_screen *, unsigned page, int x, int y, int width, bool right, const uint8_t *,
+    size_t length, unsigned fg, unsigned bg);
 void pit_catalog_controls(struct pit_screen *, const char *title);
 void pit_catalog_row(struct pit_screen *, unsigned row, bool selected, const char *name, uint32_t price,
     const char *currency);

@@ -25,7 +25,8 @@ sends the one-byte page status (`#MPT_10`) and waits for its frame ACK before
 accepting the shop Quit key. The bitmap test clicks through the recording
 and compares the catalog title, scroll buttons, seven name/price rows and
 selection with original PTERM pixels. It also checks the shop and village
-menus on return.
+menus and their complete player stats panel on entry and return. The panel
+comparison covers the CHG9 glyphs, field positions and colours, and portrait.
 
 The offline victory bitmap test compares all four trade dialogs with captures
 from PTERM 4.17. The original door offered a Short Sword, Short Bow, Padded

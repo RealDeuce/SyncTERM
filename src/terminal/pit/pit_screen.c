@@ -183,6 +183,18 @@ text_width(struct pit_screen *s, const uint8_t *t, size_t n)
 	return width;
 }
 
+void
+pit_aligned_text(struct pit_screen *s, unsigned page, int x, int y, int width, bool right, const uint8_t *text,
+    size_t length, unsigned fg, unsigned bg)
+{
+	if (!font_ready(s))
+		return;
+	while (length && text_width(s, text, length) > width)
+		--length;
+	int pad = width - text_width(s, text, length);
+	pit_text(s, page, x + (right ? pad : pad / 2), y, text, length, fg, bg);
+}
+
 static struct pit_data
 menu_row(unsigned menu, unsigned index, bool option)
 {
@@ -491,14 +503,10 @@ pit_scene(struct pit_screen *s, struct pit_data lib, unsigned scene)
 			size_t used = 0;
 			while (used < n && t[used])
 				++used;
-			if (aligned && font_ready(s)) {
-				int width = pit_word(a + 5);
-				while (used && text_width(s, t, used) > width)
-					--used;
-				int pad = width - text_width(s, t, used);
-				x += op == 0x13 ? pad : pad / 2;
-			}
-			pit_text(s, p, x, y, t, used, a[aligned ? 9 : 7], a[aligned ? 10 : 8]);
+			if (aligned)
+				pit_aligned_text(s, p, x, y, pit_word(a + 5), op == 0x13, t, used, a[9], a[10]);
+			else
+				pit_text(s, p, x, y, t, used, a[7], a[8]);
 		}
 		else if (op == 0x14 || op == 0x15)
 			shape(s, op, p, x, y, r, b, pit_word(a + 9), a[11]);

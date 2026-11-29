@@ -543,12 +543,20 @@ instructions(struct game *g)
 	}
 }
 
+/* PTERM thickens a status glyph with a one-pixel shadow in the ink colour. */
 static void
-number_label(struct game *g, int x, int y, uint32_t value)
+status_text(struct pit_screen *s, int x, int y, unsigned color, const char *text)
+{
+	s->shadow_fg = color;
+	pit_text(s, 1, x, y, (const uint8_t *)text, strlen(text), color, 255);
+}
+
+static void
+status_number(struct pit_screen *s, int x, int y, unsigned color, int digits, uint32_t value)
 {
 	char text[16];
-	snprintf(text, sizeof(text), "%u", (unsigned)value);
-	pit_label(g, x, y, text);
+	snprintf(text, sizeof(text), "%*u", digits, (unsigned)value);
+	status_text(s, x, y, color, text);
 }
 
 void
@@ -556,24 +564,53 @@ pit_village_screen(struct game *g, unsigned scene)
 {
 	pit_draw_scene(g, 20);
 	pit_draw_scene(g, scene);
+	struct pit_screen *s           = &g->screen;
+	struct pit_data    menu_font   = s->font;
+	unsigned           menu_shadow = s->shadow_fg;
+	s->font                        = pit_entry(pit_PITFNT_NDF, "CHG9.FNT");
+	s->shadow_fg                   = 11;
+	const uint8_t *alias           = g->player + 2;
+	size_t         length          = 0;
+	while (length < 36 && alias[length])
+		++length;
+	pit_aligned_text(s, 1, 291, 107, 231, false, alias, length, 11, 255);
 	for (unsigned i = 0; i < 3; ++i)
-		pit_text(&g->screen, 1, 385, 119 + (int)i * 11, g->equipment[i], 35, 15, 0);
+		pit_text(s, 1, 387, 120 + (int)i * 11, g->equipment[i], 18, 11, 255);
+
+	char     text[32] = "N/A";
+	unsigned ammo     = g->equipment[1][0x12];
+	if (ammo >= 1 && ammo <= 3) {
+		unsigned count = ammo == 1 ? 1 : pit_word(g->player + (ammo == 2 ? 0x55 : 0x57));
+		snprintf(text, sizeof(text), "%-3u%c", count, g->projectile_codes[ammo - 1]);
+	}
+	status_text(s, 375, 153, 11, text);
+	unsigned hp = pit_word(g->player + 0x4f), max_hp = pit_word(g->player + 0x4d);
+	status_number(s, 462, 153, 12, 4, hp);
+	status_number(s, 496, 153, 14, 4, max_hp);
+	status_number(s, 568, 153, 11, 3, pit_word(g->player + 0x4b));
+	status_number(s, 626, 153, 11, 1, g->player[0x51]);
+
 	uint32_t wins = pit_dword(g->player + 0x6b), losses = pit_dword(g->player + 0x6f);
-	char     text[48];
-	snprintf(text, sizeof(text), "%u/%u", pit_word(g->player + 0x4f), pit_word(g->player + 0x4d));
-	pit_label(g, 458, 152, text);
-	number_label(g, 563, 152, pit_word(g->player + 0x4b));
-	number_label(g, 623, 152, g->player[0x51]);
-	unsigned ammo = g->equipment[1][0x12];
-	number_label(g, 374, 152, ammo == 2 || ammo == 3 ? pit_word(g->player + (ammo == 2 ? 0x55 : 0x57)) : 0);
-	number_label(g, 334, 163, pit_dword(g->player + 0x67));
-	number_label(g, 452, 163, wins);
-	number_label(g, 574, 163, losses);
+	status_number(s, 342, 164, 11, 1, pit_dword(g->player + 0x67));
+	status_number(s, 460, 164, 11, 8, wins);
+	status_number(s, 577, 164, 11, 8, losses);
 	uint64_t played = (uint64_t)wins + losses;
-	snprintf(text, sizeof(text), "%u%%", played ? (unsigned)((uint64_t)wins * 100 / played) : 0);
-	pit_label(g, 330, 174, text);
-	number_label(g, 438, 174, g->cash);
-	number_label(g, 575, 174, g->bank);
+	snprintf(text, sizeof(text), "%3.0f%%", played ? 100.0 * wins / played : 0.0);
+	status_text(s, 332, 175, 11, text);
+	status_number(s, 441, 175, 14, 1, g->cash);
+	status_number(s, 578, 175, 14, 1, g->bank);
+
+	static const uint8_t empty_inventory[12] = {0};
+	snprintf(text, sizeof(text), "%c %c %c %c", memcmp(g->player + 0x5b, empty_inventory, 12) ? 'M' : ' ',
+	    g->player[0x7b] ? 'P' : ' ', g->player[0x7c] ? 'D' : ' ', g->player[0x7d] ? 'B' : ' ');
+	status_text(s, 291, 142, 8, text);
+	s->font      = menu_font;
+	s->shadow_fg = menu_shadow;
+
+	bool        armored = (int16_t)pit_word(g->equipment[2] + 0x17) >= 20;
+	const char *portrait =
+	    armored ? (hp == max_hp ? "HERO3.PCC" : "HERO4.PCC") : (hp == max_hp ? "HERO1.PCC" : "HERO2.PCC");
+	pit_check(g, pit_image(s, 1, 534, 107, pit_entry(pit_PITPCX_NDF, portrait), 0));
 }
 
 static void
