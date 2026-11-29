@@ -183,6 +183,23 @@ if(BUILD_TESTING)
 				COMMAND Python3::Interpreter -B ${CMAKE_CURRENT_SOURCE_DIR}/terminal/lod/tests/connected.py
 				$<TARGET_FILE:syncterm_app> ${CMAKE_BINARY_DIR}/reports/test-control)
 			set_tests_properties(syncterm_lod PROPERTIES TIMEOUT 90 LABELS "terminal;conformance")
+			add_test(NAME syncterm_mk
+				COMMAND Python3::Interpreter -B ${CMAKE_CURRENT_SOURCE_DIR}/terminal/mk/tests/connected.py
+				$<TARGET_FILE:syncterm_app> ${CMAKE_BINARY_DIR}/reports/test-control)
+			set_tests_properties(syncterm_mk PROPERTIES TIMEOUT 90 LABELS "terminal;conformance")
+			set(ST_MK_REFERENCE_DIRECTORY "" CACHE PATH "Original Metal Knights reference materials for DOS comparison tests")
+			if(ST_MK_REFERENCE_DIRECTORY)
+				foreach(script original_door original_art)
+					add_test(NAME mk_${script} COMMAND Python3::Interpreter -B
+						"${CMAKE_CURRENT_SOURCE_DIR}/terminal/mk/tests/${script}.py"
+						$<TARGET_FILE:syncterm_app> "${CMAKE_BINARY_DIR}/reports/test-control" "${ST_MK_REFERENCE_DIRECTORY}")
+					set_tests_properties(mk_${script} PROPERTIES TIMEOUT 180 LABELS "terminal;conformance")
+				endforeach()
+				add_test(NAME mk_original_audio COMMAND Python3::Interpreter -B
+					"${CMAKE_CURRENT_SOURCE_DIR}/terminal/mk/tests/sound.py"
+					$<TARGET_FILE:st_mk_sound_test> "${ST_MK_REFERENCE_DIRECTORY}")
+				set_tests_properties(mk_original_audio PROPERTIES TIMEOUT 30 LABELS "terminal;conformance")
+			endif()
 			add_test(NAME syncterm_pit
 				COMMAND Python3::Interpreter -B ${CMAKE_CURRENT_SOURCE_DIR}/tests/st_pit_test.py
 				$<TARGET_FILE:syncterm_app> --reports ${CMAKE_BINARY_DIR}/reports/test-control)

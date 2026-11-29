@@ -31,6 +31,7 @@
 #include "st_ooii.h"
 #include "st_term_pit.h"
 #include "st_term_lod.h"
+#include "st_term_mk.h"
 #include "lod.h"
 #include "pit_client.h"
 #include "st_rip154.h"
@@ -90,6 +91,7 @@ struct st_term_session {
 	struct st_thieves_guild *guild;
 	size_t pit_matched;
 	struct lod_detector lod_detector;
+	unsigned mk_matched;
 	bool door_graphics_capable;
 	struct st_utf8_decoder wire_decoder;
 	struct deferred_event *deferred_head, *deferred_tail;
@@ -3141,9 +3143,14 @@ st_term_session_service(st_term_session_t *session, enum st_term_disposition *di
 				}
 			}
 		}
-		bool start_pit = false, start_lod = false;
+		bool start_pit = false, start_lod = false, start_mk = false;
 		if (!replay && session->door_graphics_capable && session->text_config.emulation == ST_CTERM_ANSI_BBS) {
 			for (size_t i = 0; i < count; ++i) {
+				if (st_term_mk_invitation(&session->mk_matched, bytes[*position + i])) {
+					count = i + 1;
+					start_mk = true;
+					break;
+				}
 				if (lod_invitation(&session->lod_detector, bytes[*position + i])) {
 					count = i + 1;
 					start_lod = true;
@@ -3166,6 +3173,13 @@ st_term_session_service(st_term_session_t *session, enum st_term_disposition *di
 		if (banner)
 			st_ooii_finish_banner(session->ooii);
 		*position += count;
+		if (start_mk) {
+			status = st_term_mk_run(session, &session->config);
+			if (status == IO_ERROR_NOT_CONNECTED && !st_connection_is_connected(session->config.connection))
+				status = 0;
+			if (status)
+				return status;
+		}
 		if (start_lod) {
 			bool door_closed = false;
 			status = st_term_lod_run(session, &session->config, &door_closed);

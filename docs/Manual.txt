@@ -1576,6 +1576,43 @@ You can also supply a custom `LODVGA.PAL`, a matching `FONT8X8.FNT`,
 song. A playable BBS music file takes precedence over the stock track.
 Use uppercase resource filenames on case-sensitive filesystems.
 
+=== Metal Knights
+
+Open the Metal Knights VGA 0.83β door on a bitmap display in an ANSI-BBS
+connection. SyncTERM recognizes the door's invitation and opens the native
+320×200 client. In the lobby, use C to create a game, J to join one,
+P to play an available turn, M to preview battlefields and H for the Hall
+of Fame. The lobby shows the game numbers for your BBS.
+
+Use the arrows to inspect the battlefield and B to place your base. Press
+Enter on your base to open its menus and buy units. N activates the next
+unit, Tab selects among pieces on the same square, the arrows move the
+active piece, and A aims a ranged attack. F1 lists the battlefield
+commands. Escape leaves a menu or an active piece. From the battlefield,
+Escape and Y save the turn to the BBS. Q from the lobby returns to ANSI.
+
+The BBS owns the players, units, terrain and scores. If the line drops
+during a save, reconnect and open the game to see what the door recorded.
+Purchasing radar or sending mail can take effect before the turn is saved.
+In a city's Buildings menu, U orders university research. Ground, Navy
+and Air projects use the city's population and your current and queued
+plans. The next game day can bring new plans and free prototypes.
+The 0.83β door sends BBS membership and game limits. It sends no edition
+flag. A door may display its BBS registration name as a credit.
+Native play offers universities to members and guests and uses the
+supplied DOS client's population growth limit.
+
+SyncTERM keeps battlefield previews, the last confirmed map and optional
+local artwork under `MK` in the connected entry's cache directory. Its
+parent's `syncterm-cache-name.txt` identifies the dialing-directory entry.
+To use a BBS's artwork, put its extracted Metal Knights client `.PIC`
+and `.SND` files and `VILLE.DAT` in that entry's `MK` directory. Use
+uppercase filenames on case-sensitive filesystems. DATA.PIC supplies
+terrain and unit sprites, ECRAN.PIC supplies the battlefield frame,
+and VILLE.DAT supplies the names for newly established cities. The
+client draws a labeled battlefield when the original artwork is absent.
+X toggles sound during play.
+
 === Online Menu
 
 Allows menu-based selection of some of the above options, as well as

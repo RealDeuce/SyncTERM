@@ -1052,6 +1052,7 @@ run_session(st_wren_host_t *host, st_console_display_t *display, st_console_t *c
 	char                      *rip_directory        = NULL;
 	char                      *ddofx_directory      = NULL;
 	char                      *lod_directory        = NULL;
+	char                      *mk_directory         = NULL;
 	char                      *amiga_font_directory = NULL;
 	char                      *disconnect_details   = NULL;
 	bool                       notify_disconnect;
@@ -1131,6 +1132,8 @@ run_session(st_wren_host_t *host, st_console_display_t *display, st_console_t *c
 			status = path_join_alloc(&ddofx_directory, cache_directory, "DDOFX");
 		if (status == 0)
 			status = path_join_alloc(&lod_directory, cache_directory, "LOD");
+		if (!status)
+			status = path_join_alloc(&mk_directory, cache_directory, "MK");
 		if (status != 0)
 			goto finished;
 	}
@@ -1161,6 +1164,7 @@ run_session(st_wren_host_t *host, st_console_display_t *display, st_console_t *c
 	    .ddofx_directory         = ddofx_directory,
 	    .lod_directory           = lod_directory,
 	    .lod_font_height         = st_settings.lod_font_height,
+	    .mk_directory            = mk_directory,
 	    .rip3_data_directory     = paths->rip_data_directory,
 	    .graphics_alert          = connection_alert,
 	    .graphics_edit_text      = connection_edit_text,
@@ -1355,6 +1359,7 @@ finished:
 	free(rip_directory);
 	free(ddofx_directory);
 	free(lod_directory);
+	free(mk_directory);
 	free(amiga_font_directory);
 	return status;
 }

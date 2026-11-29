@@ -105,6 +105,39 @@ and UTF-8. The map digest includes the stock tile frames and center marker.
 The recorded ranking tests cover the flagged player in F2, grouped worth
 in F3 and the door's completion score in F4.
 
+The Metal Knights tests use serial recordings of the DOS 0.83β client
+(METAL.EXE) and door (MK.EXE). The connected bitmap test negotiates from
+a split invitation, plays a first turn, checks the map in the connected
+entry's cache, and returns to an ANSI status query in both CP437 and UTF-8.
+It also checks
+password rejection and enrollment, mail composition, preview downloads and
+cache reuse, per-entry artwork isolation, timeouts, and buying a Soldier by mouse.
+Separate member and guest sessions order Ground research through the city
+menu and check the saved price, queue and project against the documented rules.
+The guest also reaches the door's one-game enrollment limit. University tests
+cover branch caps, insufficient funds, metropolitan queues and the final Air order. A
+second connected replay selects a Commando from a stack, captures the
+last opposing base and verifies the defeat mail, victory score, final
+unit records and return to the BBS. The binary replay tests compare the
+turn header, player records, unit batches, checksums, map edits, and score
+with the DOS traffic. Cases cover daily city budgets, research completion,
+all 33 unit purchases, roads, resource claims, freight, wrecks, transports, combat, treaties,
+and base conquest. The conquest uploads send explicit dead slots beyond
+the DOS client's shortened batch because the original door retains old
+records in those positions. Recovery tests cover damaged records, retries,
+map block boundaries, and a carrier cut before the final save acknowledgment.
+
+Set `ST_MK_REFERENCE_DIRECTORY` to the original Metal Knights reference
+directory when configuring a control-backend test build. With Pillow, the
+art test compares battlefield sprites, inspection panels, radar and satellite
+overviews with DOS screenshots. The audio test compares all ten synthesized
+effects with independent WAV extractions. Bitmap fixtures disable physical
+audio output. With NASM and DOSBox, the door test runs a disposable copy of
+MK.EXE, creates a game, joins two other players, buys a unit and saves.
+It then plays a prepared final battle and drops the carrier during the victory
+acknowledgment. A fresh MK.EXE process confirms both player outcomes, the
+cleared enemy units, the defeat message and the 15-point Hall of Fame entry.
+
 The Thieves' Guild tests replay the Atari v2.5b door protocol. The native test
 splits the identification and mixed command stream at every byte boundary and
 checks both startup clips, their interruption by host output, the login
