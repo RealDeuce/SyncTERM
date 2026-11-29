@@ -3290,7 +3290,8 @@ types 0 and 1 and the preset values for fixed types. When changing from
 For example, `ScreenMode;1;720;400;16;0` selects
 classic VGA 80×25, and `ScreenMode;0;;;;1` selects normal IBM cells and
 square pixels while retaining the raster and font height.
-`ScreenMode;21;;;;2;16;9` displays the Atari ST 640×200 raster at 16:9.
+`ScreenMode;21;;;;1` selects square pixels for the Atari ST 640×200 raster,
+giving a 16:5 display. For a 16:9 display, use `ScreenMode;21;;;;2;16;9`.
 Sending `ScreenMode;21` restores its preset 4:3 aspect.
 
 An effective change retires the page to scrollback, resets the terminal and
