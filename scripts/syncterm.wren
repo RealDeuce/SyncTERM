@@ -1332,6 +1332,8 @@ class CTerm {
   foreign static music
   foreign static music=(b)
   foreign static musicomm
+  foreign static thievesGuild
+  foreign static setThievesGuild(enabled)
   foreign static startMusicomm()
   foreign static started
   foreign static graphicsMode

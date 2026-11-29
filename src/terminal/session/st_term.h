@@ -235,6 +235,8 @@ bool     st_term_session_pointer_shape(const st_term_session_t *session, enum st
 void     st_term_session_set_mouse_disabled(st_term_session_t *session, bool disabled);
 uint32_t st_term_session_throttle_speed(const st_term_session_t *session);
 void     st_term_session_set_throttle_speed(st_term_session_t *session, uint32_t bps);
+bool st_term_session_thieves_guild(const st_term_session_t *session);
+int st_term_session_set_thieves_guild(st_term_session_t *session, bool enable);
 int      st_term_session_ooii_mode(const st_term_session_t *session);
 void     st_term_session_set_ooii_mode(st_term_session_t *session, int mode);
 

@@ -30,6 +30,7 @@ enum cterm_error_operation {
 	CTERM_ERROR_KEY,
 	CTERM_ERROR_RESET,
 	CTERM_ERROR_MUSICOMM,
+	CTERM_ERROR_THIEVES_GUILD,
 };
 
 struct foreign_cterm_error {
@@ -216,6 +217,7 @@ push_cterm_error(WrenVM *vm, int code, enum cterm_error_operation operation, siz
 	(void)snprintf(error->message, sizeof(error->message), "CTerm.%s failed: %s.",
 	    operation == CTERM_ERROR_WRITE      ? "write"
 	    : operation == CTERM_ERROR_KEY      ? "sendKey"
+	    : operation == CTERM_ERROR_THIEVES_GUILD ? "setThievesGuild"
 	    : operation == CTERM_ERROR_MUSICOMM ? "startMusicomm"
 	                                        : "reset",
 	    code <= -1 && code >= -38 ? reasons[-code - 1] : "Native terminal failure");
@@ -1252,6 +1254,26 @@ fn_cterm_musicomm(WrenVM *vm)
 }
 
 static void
+fn_cterm_thieves_guild(WrenVM *vm)
+{
+	wrenSetSlotBool(vm, 0, st_term_session_thieves_guild(st_wren_context_from_vm(vm)->session));
+}
+
+static void
+fn_cterm_set_thieves_guild(WrenVM *vm)
+{
+	if (wrenGetSlotType(vm, 1) != WREN_TYPE_BOOL) {
+		st_wren_abort(vm, "CTerm.setThievesGuild expects a boolean");
+		return;
+	}
+	int status = st_term_session_set_thieves_guild(st_wren_context_from_vm(vm)->session, wrenGetSlotBool(vm, 1));
+	if (status)
+		push_cterm_error(vm, status, CTERM_ERROR_THIEVES_GUILD, 0, false);
+	else
+		wrenSetSlotNull(vm, 0);
+}
+
+static void
 fn_cterm_start_musicomm(WrenVM *vm)
 {
 	st_term_session_t *session = st_wren_context_from_vm(vm)->session;
@@ -1721,6 +1743,8 @@ static const struct session_binding bindings[] = {
     {"CTerm",      "doorwayMode",         fn_cterm_doorway_mode        },
     {"CTerm",      "doorwayMode=(_)",     fn_cterm_doorway_mode_set    },
     {"CTerm",      "music",               fn_cterm_music               },
+    {"CTerm",      "thievesGuild",        fn_cterm_thieves_guild       },
+    {"CTerm",      "setThievesGuild(_)",  fn_cterm_set_thieves_guild   },
     {"CTerm",      "musicomm",            fn_cterm_musicomm            },
     {"CTerm",      "startMusicomm()",     fn_cterm_start_musicomm      },
     {"CTerm",      "music=(_)",           fn_cterm_music_set           },

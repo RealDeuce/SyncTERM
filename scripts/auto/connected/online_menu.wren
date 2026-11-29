@@ -1,7 +1,7 @@
 // Copyright (c) 2026 Stephen Hurd
 // SPDX-License-Identifier: BSD-2-Clause
 
-import "syncterm" for Conn, CTerm, Hook, Host, Input, Key, Screen, Emoji, Mod
+import "syncterm" for Conn, CTerm, Emulation, Hook, Host, Input, Key, Screen, Emoji, Mod
 import "ui_picker" for ListPicker
 import "connected" for Connected
 import "music_menu" for MusicMenu
@@ -63,6 +63,12 @@ class OnlineMenu {
       ["Edit Dialing Directory", Fn.new { Host.editBBSList() }],
       ["Exit", Fn.new { Conn.endSession(true) }],
     ]
+    if (CTerm.emulation == Emulation.atariVt52) {
+      var action = CTerm.thievesGuild ? "Disable" : "Enable"
+      entries.insert(6, ["%(action) Thieves' Guild", Fn.new {
+        Screen.checked_(CTerm.setThievesGuild(!CTerm.thievesGuild))
+      }])
+    }
     if (Emoji.canSend) entries.insert(1, ["Insert Emoji...", Fn.new { EmojiFlow.run() }])
     return entries
   }

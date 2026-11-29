@@ -1564,6 +1564,13 @@ specifying it.  Can be used to recover from broken remote software.
 Toggle Remote Mouse::
 Same as kbd:[Alt+O]
 
+Enable Thieves' Guild / Disable Thieves' Guild::
+Available in the three Atari ST screen modes. Enable it before entering the
+Thieves' Guild door. When the door prints "Reading the Scrolls...", SyncTERM
+identifies itself and uses the built-in artwork, sounds and local menus.
+Press Return when the door asks. Leaving a graphical scene restores the
+previous text screen. The option starts disabled on each connection.
+
 Toggle Operation Overkill ][ Mode::
 Cycles through off, OOTerm, OOTerm1, and OOTerm2 modes.
 Can be used to recover from broken remote software.

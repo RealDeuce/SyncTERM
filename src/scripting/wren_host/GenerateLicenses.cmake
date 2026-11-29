@@ -36,6 +36,8 @@ set(_st_license_root "${CMAKE_CURRENT_LIST_DIR}/../../..")
 st_embed_license("SyncTERM (BSD 2-Clause)" "${_st_license_root}/LICENSE")
 st_embed_license("XMODEM / YMODEM (BSD 2-Clause)" "${_st_license_root}/src/net/transfer/LICENSE.XMODEM")
 st_embed_license("ZMODEM (BSD 2-Clause)" "${_st_license_root}/src/net/transfer/LICENSE.ZMODEM")
+st_embed_license("Thieves' Guild Emulator V2.0 (original release notice)"
+	"${_st_license_root}/src/terminal/thieves_guild/READ_ME.DOC")
 st_embed_license("Native Amiga bitmap fonts (provenance)" "${_st_license_root}/src/fonts/amiga/data/NOTICE.txt")
 st_embed_license("RIPtel BGI, FastFont and MicroANSI (provenance)" "${_st_license_root}/src/terminal/rip3/assets/fonts/NOTICE.txt")
 st_embed_license("libzip (BSD 3-Clause)" "${_st_license_root}/src/terminal/ddofx/LICENSE.LIBZIP")

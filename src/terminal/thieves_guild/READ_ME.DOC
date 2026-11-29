@@ -1,0 +1,72 @@
+                           -=* THIEVES' GUILD *=-
+                          -=(*)=- EMULATOR -=(*)=-
+
+                      Graphics/Program by Herb Flower
+                     Modem routines by Robert Fletcher
+                        Thieves Guild by Paul Witte
+
+                        (C)1989-93  Mythyn Software
+
+The Thieves' Guild Emulator is used while playing Thieves' Guild, an on-line
+game by Mythyn Software.  After loading EMULATOR.PRG,  you can call a BBS by
+pressing "C" on the main menu and simply typing the phone number of the BBS.
+Once you have connected, the Thieves' Guild Emulator will act as an ordinary
+VT52 terminal program.   However,  once you enter the Thieves' Guild on-line
+game, which CAN be played using text only,the Emulator will provide graphics
+& sound  effects to further enhance one of the most impressive on-line games
+ever!  The Emulator will load as much as possible into memory, so  the  more
+memory you have the less disk I/O will be necessary during play.
+
+By  Pressing the  HELP  key at any time,  you  can  return to the Main Menu.
+From the Main Menu,  you can change your BAUD rate, PARITY, and DUPLEX.   To
+call a BBS, press "C".  Then type the number of the BBS.  You can store many
+phone numbers and select them by using the UP and DOWN arrows.   Remember to
+put the phone number first, then the BBS name like this:   801-225-1849  THE
+DARK FORTRESS BBS. To save the BBS numbers as well as the baud rate, parity,
+and duplex to disk,  press "S" at the Main Menu. Pressing "O" will  put  you
+back on-line if you pressed HELP while playing.   Though rare,  at high baud
+rates, you may experience  a  lock-up effect.   Just press  <CTRL Q> and all
+will return to normal.
+
+  NOTE: THIS PROGRAM IS NOT COMPATIBLE WITH WARP 9, so if you use Warp 9, be
+        sure to disable it prior to executing the Emulator.  We are still
+        trying to figure out what the problem is, and may have an update
+        shortly that will work while Warp 9 is active.
+
+If you have a Hard Drive, put this program on it!  It will make things  much
+faster!
+
+If you are using a hard-drive or a double sided floppy,  place all the files
+together in the same folder.  If you are using a single sided floppy drive,
+place the files as follows:
+
+DISK 1                     DISK 2
+____________               ____________
+EMULATOR.PRG               TG_ENEMY.DAT
+TG_SOUND.SND               TG_MENU .DAT
+EM_TOWN .DAT               TG_TITLE.DAT
+TG_1    .DAT               FRAMES  .NEO
+.                          EM_TOWN .DAT
+.                          TG_15   .DAT
+TG_14   .DAT               .
+TG_32   .DAT               .
+                           TG_31   .DAT
+
+We have chosen to make this emulator available as a public domain program.
+As you will no doubt notice, COUNTLESS hours have gone into it's production.
+The only compensation the programmers get, are from Maps & the Sysop
+Registration fee.  If you enjoy this program, please encourage, or even help
+your Sysop Register his copy of Thieves' Guild.  Your continued support will
+make it possible to release future software in this format.
+
+Maps of all travel routes are available for $3.00 US dollars each.  This is a
+SHAREWARE program.  If you would like to send a donation along with your map
+order, please enclose a note stating the amount of the donation.  This will
+help us know how many maps to send you.  We would also like to know what you
+think of THIEVES' GUILD and the EMULATOR.  Send to:
+
+MYTHYN SOFTWARE
+PO BOX 1192
+OREM, UT  84059
+
+Above all, Enjoy the game!

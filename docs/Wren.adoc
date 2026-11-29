@@ -4514,6 +4514,12 @@ assignment when selecting an existing font; loading only registers a new font.
 | Bool. Reports whether the active RIP3 or DDO F/X scene has locked keyboard input.
   A shortcut that submits terminal data directly can check this before sending.
 
+| `CTerm.setThievesGuild(enabled)`, `CTerm.thievesGuild`
+| Enable or disable the Thieves' Guild front end for the current Atari ST
+  session. Pass a Bool. The method returns null on success or a `CTermError`.
+  The getter reports whether detection is enabled, including while waiting for
+  the door's startup banner. The Online Menu uses this same setting.
+
 | `CTerm.startMusicomm()`, `CTerm.musicomm`
 | Locally arm the Musicomm receiver and read whether it still owns received
   bytes (including startup/end drains). Start returns null on success or

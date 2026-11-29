@@ -32,6 +32,7 @@
 #include "st_term_rip3.h"
 #include "st_threads.h"
 #include "st_time.h"
+#include "st_thieves_guild.h"
 #include "st_unicode_text.h"
 #include "st_utf8.h"
 
@@ -79,6 +80,7 @@ struct st_term_session {
 	bool                   enable_engine, previous_wire_escape;
 	st_cterm_t            *cterm;
 	st_ooii_t             *ooii;
+	struct st_thieves_guild *guild;
 	struct st_utf8_decoder wire_decoder;
 	struct deferred_event *deferred_head, *deferred_tail;
 	struct local_input     modal_tail;
@@ -142,7 +144,7 @@ bool
 st_term_session_device_paused(st_term_session_t *session)
 {
 	return session != NULL
-	       && (st_ddofx_busy(&session->ddofx) || cterm_big_paused(session->engines.big)
+	       && (st_tg_waiting(session->guild) || st_ddofx_busy(&session->ddofx) || cterm_big_paused(session->engines.big)
 	           || (session->engines.skypix != NULL && cterm_skypix_paused(session->engines.skypix))
 	           || cterm_igs_paused(session->engines.igs));
 }
@@ -209,6 +211,8 @@ st_term_session_poll_display(st_term_session_t *session)
 		return 0;
 	}
 	int status = session->ddofx.sleeper.warning ? 0 : st_cterm_poll(st_term_session_cterm(session));
+	if (!status && !session->suspended)
+		status = st_tg_poll(session->guild);
 	if (status == 0 && ddofx_can_run(session)) {
 		const struct st_ddofx_sink sink = ddofx_sink(session);
 		status = st_ddofx_poll(&session->ddofx, &sink);
@@ -221,7 +225,7 @@ st_term_session_poll_display(st_term_session_t *session)
 			}
 		}
 	}
-	if (status == 0 && session->engines.igs != NULL)
+	if (status == 0 && session->engines.igs != NULL && !st_tg_graphics(session->guild))
 		status = cterm_igs_poll(session->engines.igs);
 	if (status == 0 && session->engines.big != NULL)
 		status = cterm_big_poll(session->engines.big);
@@ -304,7 +308,11 @@ st_term_session_finish_display(st_term_session_t *session)
 {
 	if (session == NULL)
 		return IO_ERROR_INVALID_ARGUMENT;
-	int pending = release_musicomm(session);
+	if (session->guild && session->input_dispatching)
+		return IO_ERROR_BUSY;
+	int pending = st_tg_close(&session->guild);
+	if (!pending)
+		pending = release_musicomm(session);
 	if (pending == 0)
 		pending = finish_wire_character(session);
 	if (pending != 0)
@@ -328,7 +336,11 @@ st_term_session_reset_display(st_term_session_t *session)
 {
 	if (session == NULL)
 		return IO_ERROR_INVALID_ARGUMENT;
-	int pending = release_musicomm(session);
+	if (session->guild && session->input_dispatching)
+		return IO_ERROR_BUSY;
+	int pending = st_tg_close(&session->guild);
+	if (!pending)
+		pending = release_musicomm(session);
 	if (pending == 0)
 		pending = finish_wire_character(session);
 	if (pending != 0)
@@ -1024,6 +1036,9 @@ same_mode(const st_term_session_t *s, const struct st_console_config *live, cons
 static int
 switch_screen(st_term_session_t *s)
 {
+	int closed = st_tg_leave_page(s->guild);
+	if (closed)
+		return closed;
 	st_console_t                     *console  = s->config.console;
 	struct st_screen_mode_descriptor *mode     = &s->requested_mode;
 	struct st_console_config          dst      = mode->console, original;
@@ -1147,6 +1162,10 @@ switch_screen(st_term_session_t *s)
 		close_engines(&s->engines);
 		s->engines = created;
 		install_text(s, next);
+		if (text.emulation == ST_CTERM_ATARI_ST_VT52)
+			st_tg_set_terminal(s->guild, next);
+		else
+			(void)st_tg_close(&s->guild);
 		memcpy(s->palette_mapping, mapping, sizeof(mapping));
 		s->text_config.palette_mapping = s->palette_mapping;
 		s->live_aspect                 = s->requested_aspect;
@@ -1190,6 +1209,9 @@ apply_screen_request(st_term_session_t *session)
 static int
 change_engine(st_term_session_t *s, enum st_graphics_mode mode)
 {
+	int closed = st_tg_leave_page(s->guild);
+	if (closed)
+		return closed;
 	enum st_graphics_mode old = s->config.graphics_mode;
 	if (old == ST_GRAPHICS_DDOFX_20 || mode == ST_GRAPHICS_DDOFX_20) {
 		st_ddofx_reset(&s->ddofx);
@@ -1226,6 +1248,7 @@ change_engine(st_term_session_t *s, enum st_graphics_mode mode)
 		if (mode == ST_GRAPHICS_NONE)
 			close_engines(&s->engines);
 		install_text(s, next);
+		st_tg_set_terminal(s->guild, next);
 		if (s->output_error == 0)
 			s->output_error = st_cterm_start_text(next);
 	}
@@ -1438,6 +1461,7 @@ st_term_session_destroy(st_term_session_t **session)
 		return;
 	(void)st_term_session_end_transfer(*session);
 	(void)finish(*session);
+	(void)st_tg_close(&(*session)->guild);
 	(void)publish_history(*session);
 	ddofx_lite_layout(*session, 0, false);
 	st_ddofx_reset(&(*session)->ddofx);
@@ -1489,7 +1513,7 @@ st_term_session_has_status_overlay(const st_term_session_t *session)
 bool
 st_term_session_status_visible(const st_term_session_t *session)
 {
-	if (session == NULL || session->ddofx.graphics != NULL)
+	if (session == NULL || session->ddofx.graphics != NULL || st_tg_graphics(session->guild))
 		return false;
 	return session->engines.rip3 != NULL ? st_term_rip3_status_visible(session->engines.rip3)
 	                             : st_cterm_status_display(session->cterm) == 1;
@@ -1998,8 +2022,9 @@ ddofx_sink(st_term_session_t *session)
 }
 
 static int
-write_protocol(st_term_session_t *session, const void *bytes, size_t size, size_t *consumed)
+write_base_protocol(void *context, const uint8_t *bytes, size_t size, size_t *consumed)
 {
+	st_term_session_t *session = context;
 	if (session->config.graphics_mode == ST_GRAPHICS_DDOFX_20) {
 		const struct st_ddofx_sink sink = ddofx_sink(session);
 		return st_ddofx_feed(&session->ddofx, &sink, bytes, size, consumed);
@@ -2018,6 +2043,39 @@ write_protocol(st_term_session_t *session, const void *bytes, size_t size, size_
 	if (session->engines.skypix != NULL)
 		return cterm_skypix_feed(session->engines.skypix, bytes, size, consumed);
 	return st_cterm_write(session->cterm, bytes, size, consumed);
+}
+
+bool
+st_term_session_thieves_guild(const st_term_session_t *session)
+{
+	return session && session->guild;
+}
+
+int
+st_term_session_set_thieves_guild(st_term_session_t *session, bool enable)
+{
+	if (!session || session->cterm->emulation != CTERM_EMULATION_ATARIST_VT52)
+		return IO_ERROR_NOT_SUPPORTED;
+	if (session->input_dispatching)
+		return IO_ERROR_BUSY;
+	if (!enable)
+		return st_tg_close(&session->guild);
+	if (session->guild)
+		return 0;
+	uint32_t capabilities;
+	int status = st_console_capabilities(session->config.console, &capabilities);
+	if (status || !(capabilities & ST_CONSOLE_CAP_PIXELS))
+		return status ? status : IO_ERROR_NOT_SUPPORTED;
+	const struct st_tg_device device = {.config = &session->text_config, .terminal = session->cterm,
+	    .context = session, .pass = write_base_protocol, .reply = ooii_reply};
+	return st_tg_create(&session->guild, &device);
+}
+
+static int
+write_protocol(st_term_session_t *session, const uint8_t *bytes, size_t size, size_t *used)
+{
+	return session->guild ? st_tg_feed(session->guild, bytes, size, used)
+	                      : write_base_protocol(session, bytes, size, used);
 }
 
 static int
@@ -2042,7 +2100,7 @@ write_terminal_chunk(st_term_session_t *session, const uint8_t *bytes, size_t si
 	    st_term_rip_wire_to_utf8(unicode, sizeof(unicode), &converted, bytes, size, session->config.codepage);
 	if (status != 0)
 		return status;
-	status = write_protocol(session, unicode, converted, &consumed);
+	status = write_protocol(session, (const uint8_t *)unicode, converted, &consumed);
 	return status == 0 && consumed != converted ? IO_ERROR_IO : status;
 }
 
@@ -2942,7 +3000,7 @@ st_term_session_service(st_term_session_t *session, enum st_term_disposition *di
 		bool   filtering = session->config.wire_filter != NULL
 		                   && (session->config.wire_filter_active == NULL
 		                       || session->config.wire_filter_active(session->config.wire_filter_context));
-		if (!filtering && !session->config.throttle_supported && session->throttle_bps == 0
+		if (!session->guild && !filtering && !session->config.throttle_supported && session->throttle_bps == 0
 		    && session->config.graphics_mode == ST_GRAPHICS_NONE
 		    && session->config.screen_mode != ST_SCREEN_MODE_PRESTEL && st_ooii_mode(session->ooii) == 0) {
 			/* An APC can hand the suffix to a paced or interactive engine. */
@@ -3080,10 +3138,15 @@ st_term_session_wait(st_term_session_t *session, uint32_t timeout_ms)
 	}
 	if (timeout_ms > 1
 	    && (session->transfer != NULL || session->transfer_reserved
-	        || (paused && !session->ddofx.sleeper.warning && !session->ddofx.slide.due)
+	        || (paused && !st_tg_waiting(session->guild) && !session->ddofx.sleeper.warning && !session->ddofx.slide.due)
 	        || cterm_big_needs_poll(session->engines.big) || cterm_igs_needs_poll(session->engines.igs)
 	        || session->musicomm != NULL || st_cterm_needs_poll(st_term_session_cterm(session))))
 		timeout_ms = 1;
+	if (session->guild && !session->suspended) {
+		uint32_t wait = st_tg_wait_ms(session->guild);
+		if (wait < timeout_ms)
+			timeout_ms = wait;
+	}
 	if (ddofx_can_run(session)) {
 		uint32_t ddofx_wait = st_ddofx_wait_ms(&session->ddofx);
 		if (timeout_ms > ddofx_wait)
