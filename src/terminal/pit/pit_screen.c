@@ -194,9 +194,23 @@ menu_row(unsigned menu, unsigned index, bool option)
 	              : slice(pit_PIT_MNU, start + 57u * index, 57);
 }
 
+static int
+coord(const uint8_t *a)
+{
+	unsigned value = pit_word(a);
+	return value < 0x8000 ? (int)value : (int)value - 65536;
+}
+
 int
 pit_mouse_key(const struct pit_screen *s, int x, int y)
 {
+	for (unsigned i = 0; i < s->button_count; ++i) {
+		const uint8_t *a = s->buttons[i];
+		if (x >= coord(a + 1) && x <= coord(a + 5) && y >= coord(a + 3) && y <= coord(a + 7))
+			return a[9];
+	}
+	if (s->button_count && !s->menu_hits)
+		return 0;
 	for (unsigned i = 0;; ++i) {
 		struct pit_data row = menu_row(s->menu, i, true);
 		if (!row.size)
@@ -286,11 +300,49 @@ button(struct pit_screen *s, unsigned p, int x, int y, int r, int b, unsigned ke
 	shape(s, 0x19, p, x, y, r, b, 0, style);
 }
 
-static int
-coord(const uint8_t *a)
+void
+pit_catalog_controls(struct pit_screen *s, const char *title)
 {
-	unsigned value = pit_word(a);
-	return value < 0x8000 ? (int)value : (int)value - 65536;
+	/* These two shaded arrows are drawn by PTERM over the GLF scroll buttons. */
+	static const char arrow[][11] = {
+		"    +#    ",
+		"   +**#   ",
+		"  +****#  ",
+		" +******# ",
+		"+********#",
+		"###****   ",
+		"  +****#  ",
+		"  +****#  ",
+		"  ######  ",
+	};
+	for (int y = 0; y < 9; ++y) {
+		for (int x = 0; x < 10; ++x) {
+			char c = arrow[y][x];
+			if (c == ' ')
+				continue;
+			unsigned color = c == '+' ? 6 : c == '*' ? 14 : 8;
+			pixel(s, 1, 233 + x, 33 + y, color);
+			pixel(s, 1, 233 + x, 94 - y, color);
+		}
+	}
+	rectangle(s, 1, 240, 89, 242, 89, 8, true);
+	button(s, 1, 92, 10, 546, 20, 0, 7, 14, 7, (const uint8_t *)title, strlen(title));
+}
+
+void
+pit_catalog_row(struct pit_screen *s, unsigned row, bool selected, const char *name, uint32_t price,
+    const char *currency)
+{
+	int      top = 29 + 10 * (int)row;
+	unsigned bg  = selected ? 4 : 0;
+	rectangle(s, 1, 256, top, 538, top + 10, bg, true);
+	char amount[32];
+	snprintf(amount, sizeof(amount), "%8u %-3.12s", (unsigned)price, currency);
+	unsigned mode = s->text_mode;
+	s->text_mode  = 0;
+	pit_text(s, 1, 259, top + 1, (const uint8_t *)name, 20, 14, bg);
+	pit_text(s, 1, 428, top + 1, (const uint8_t *)amount, strlen(amount), 14, bg);
+	s->text_mode = mode;
 }
 
 int
@@ -304,6 +356,8 @@ pit_scene(struct pit_screen *s, struct pit_data lib, unsigned scene)
 	size_t at = pit_dword(slot.data + 2), end = pit_dword(slot.data + 8);
 	if (end > lib.size || at > end)
 		return IO_ERROR_INVALID_FORMAT;
+	s->button_count = 0;
+	s->menu_hits    = false;
 	while (at < end) {
 		unsigned op = lib.data[at++];
 		if (op >= sizeof(lengths) / sizeof(*lengths) || lengths[op] > end - at)
@@ -387,11 +441,20 @@ pit_scene(struct pit_screen *s, struct pit_data lib, unsigned scene)
 			shape(s, op, p, x, y, r, b, pit_word(a + 9), a[11]);
 		else if (op == 0x16 || (op >= 0x18 && op <= 0x1a))
 			shape(s, op, p, x, y, r, b, 0, a[9]);
-		else if (op == 0x17)
+		else if (op == 0x17) {
+			if (a[9]) {
+				if (s->button_count == sizeof(s->buttons) / sizeof(s->buttons[0]))
+					return IO_ERROR_INVALID_FORMAT;
+				s->buttons[s->button_count++] = a;
+			}
 			button(s, p, x, y, r, b, a[9], a[10], a[13], a[14], t, n);
-		else if (op == 0x1c)
-			s->menu = a[0];
+		}
+		else if (op == 0x1c) {
+			s->menu      = a[0];
+			s->menu_hits = true;
+		}
 		else if (op == 0x1f && pit_word(a + 11)) {
+			s->menu_hits        = true;
 			struct pit_data row = menu_row(s->menu, a[9], true);
 			if (!row.size)
 				continue;

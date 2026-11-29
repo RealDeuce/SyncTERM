@@ -551,32 +551,37 @@ number_label(struct game *g, int x, int y, uint32_t value)
 	pit_label(g, x, y, text);
 }
 
+void
+pit_village_screen(struct game *g, unsigned scene)
+{
+	pit_draw_scene(g, 20);
+	pit_draw_scene(g, scene);
+	for (unsigned i = 0; i < 3; ++i)
+		pit_text(&g->screen, 1, 385, 119 + (int)i * 11, g->equipment[i], 35, 15, 0);
+	uint32_t wins = pit_dword(g->player + 0x6b), losses = pit_dword(g->player + 0x6f);
+	char     text[48];
+	snprintf(text, sizeof(text), "%u/%u", pit_word(g->player + 0x4f), pit_word(g->player + 0x4d));
+	pit_label(g, 458, 152, text);
+	number_label(g, 563, 152, pit_word(g->player + 0x4b));
+	number_label(g, 623, 152, g->player[0x51]);
+	unsigned ammo = g->equipment[1][0x12];
+	number_label(g, 374, 152, ammo == 2 || ammo == 3 ? pit_word(g->player + (ammo == 2 ? 0x55 : 0x57)) : 0);
+	number_label(g, 334, 163, pit_dword(g->player + 0x67));
+	number_label(g, 452, 163, wins);
+	number_label(g, 574, 163, losses);
+	uint64_t played = (uint64_t)wins + losses;
+	snprintf(text, sizeof(text), "%u%%", played ? (unsigned)((uint64_t)wins * 100 / played) : 0);
+	pit_label(g, 330, 174, text);
+	number_label(g, 438, 174, g->cash);
+	number_label(g, 575, 174, g->bank);
+}
+
 static void
 village(struct game *g)
 {
 	pit_village_events(g);
 	for (;;) {
-		pit_draw_scene(g, 20);
-		pit_draw_scene(g, 30);
-		for (unsigned i = 0; i < 3; ++i)
-			pit_text(&g->screen, 1, 385, 119 + (int)i * 11, g->equipment[i], 35, 15, 0);
-		uint32_t wins = pit_dword(g->player + 0x6b), losses = pit_dword(g->player + 0x6f);
-		char     text[48];
-		snprintf(text, sizeof(text), "%u/%u", pit_word(g->player + 0x4f), pit_word(g->player + 0x4d));
-		pit_label(g, 458, 152, text);
-		number_label(g, 563, 152, pit_word(g->player + 0x4b));
-		number_label(g, 623, 152, g->player[0x51]);
-		unsigned ammo = g->equipment[1][0x12];
-		number_label(g, 374, 152,
-		    ammo == 2 || ammo == 3 ? pit_word(g->player + (ammo == 2 ? 0x55 : 0x57)) : 0);
-		number_label(g, 334, 163, pit_dword(g->player + 0x67));
-		number_label(g, 452, 163, wins);
-		number_label(g, 574, 163, losses);
-		uint64_t played = (uint64_t)wins + losses;
-		snprintf(text, sizeof(text), "%u%%", played ? (unsigned)((uint64_t)wins * 100 / played) : 0);
-		pit_label(g, 330, 174, text);
-		number_label(g, 438, 174, g->cash);
-		number_label(g, 575, 174, g->bank);
+		pit_village_screen(g, 30);
 		int key = pit_input(g, "x+-iwm*lgaos!ct", true);
 		if (g->multiline && key != 'x' && key != '!')
 			pit_page_check(g);
@@ -645,6 +650,7 @@ pit_client_run(const struct pit_host *host)
 	g->host = host;
 	if (!setjmp(g->exit)) {
 		g->screen.visible = 1;
+		g->mouse          = true; /* New players have no profile until registration finishes. */
 		pit_draw_scene(g, 0);
 		pit_draw_scene(g, 4);
 		show(g);

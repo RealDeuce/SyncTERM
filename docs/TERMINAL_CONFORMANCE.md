@@ -19,6 +19,13 @@ The native serial replays cover combat through defeat and victory, a saved
 battle on expiration, offline challenge loot, banking, poker and hiring an
 assassin. Two simultaneous node recordings cover both sides of a player duel.
 A raw input replay interleaves the clock and sysop chat with an amount prompt.
+The multiline weapon-shop recording follows Fast Login, hand weapons, a row
+change, both Quit actions and village exit. After the catalog closes, the door
+sends the one-byte page status (`#MPT_10`) and waits for its frame ACK before
+accepting the shop Quit key. The bitmap test clicks through the recording
+and compares the catalog title, scroll buttons, seven name/price rows and
+selection with original PTERM pixels. It also checks the shop and village
+menus on return.
 The saved-arena pixel check uses the original PTERM right-wall capture,
 including the player sprite, across all 640 × 101 playfield pixels.
 A PCM digest checks all 66 voices against independent WAV extractions.

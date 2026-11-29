@@ -1582,7 +1582,8 @@ Start The PIT! Terminal::
 On bitmap displays in ANSI-BBS sessions, SyncTERM recognizes The PIT! 4.17
 graphics invitation and starts its built-in terminal automatically. Select
 this action while the door is waiting if the invitation has already scrolled
-past. Use the numeric keypad to move in the arena. Exit from the village to
+past. To use the mouse, set Mouse to Yes in the village Options menu, then
+left-click the on-screen buttons. Use the numeric keypad to move in the arena. Exit from the village to
 return to the BBS on the same connection.
 
 Enable Thieves' Guild / Disable Thieves' Guild::

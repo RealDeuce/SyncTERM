@@ -6,6 +6,11 @@
 #include "io_error.h"
 #include "pit_client.h"
 
+struct pit_shop_item {
+	char     name[64];
+	uint32_t price;
+};
+
 struct game {
 	const struct pit_host *host;
 	struct pit_screen      screen;
@@ -23,10 +28,9 @@ struct game {
 	uint32_t           cash, bank, seconds, starting_cash;
 
 	struct pit_catalog {
-		bool     loaded;
-		uint8_t  ids[7];
-		char     names[7][64];
-		uint32_t prices[7];
+		bool                 loaded;
+		uint8_t              ids[7];
+		struct pit_shop_item items[7];
 	} weapons[3];
 
 	bool     projectile_catalog, drinks_loaded;
@@ -61,6 +65,7 @@ void    pit_duel(struct game *, bool);
 void    pit_options(struct game *);
 void    pit_arena_menu(struct game *);
 bool    pit_arena(struct game *, bool resume);
+void    pit_village_screen(struct game *, unsigned scene);
 void    pit_village_events(struct game *);
 void    pit_tavern(struct game *);
 void    pit_rankings(struct game *);

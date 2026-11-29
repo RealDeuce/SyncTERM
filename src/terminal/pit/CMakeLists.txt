@@ -34,7 +34,7 @@ if(BUILD_TESTING)
 	if(Python3_Interpreter_FOUND)
 		foreach(capture arena arena-victory bbs-handoff-arena-save offline-probe-victory tavern-probe-hire
 		    gambling-poker-settlement village-bank-guards raw-amount-clock-chat
-		    multiline-combat-node1 multiline-combat-node2)
+		    multiline-combat-node1 multiline-combat-node2 multiline-weapon-shop)
 			add_test(NAME st_pit_${capture} COMMAND Python3::Interpreter -B
 				"${CMAKE_CURRENT_SOURCE_DIR}/tests/replay.py" $<TARGET_FILE:st_pit_replay>
 				"${CMAKE_CURRENT_SOURCE_DIR}/tests/${capture}.jsonl")

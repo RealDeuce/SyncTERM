@@ -1,4 +1,4 @@
-"""Replay the original PIT 4.17 returning-player conversation through SyncTERM."""
+"""Replay original PIT 4.17 returning-player sessions through the bitmap console."""
 # Copyright (c) 2026 Stephen Hurd; SPDX-License-Identifier: BSD-2-Clause
 import argparse
 import hashlib
@@ -27,25 +27,98 @@ EGA = (0, 0xaa, 0xaa00, 0xaaaa, 0xaa0000, 0xaa00aa, 0xaa5500, 0xaaaaaa,
        0x555555, 0x5555ff, 0x55ff55, 0x55ffff, 0xff5555, 0xff55ff, 0xffff55, 0xffffff)
 VILLAGE = "c79835196f71ab9b12cfdace0cd3277f4792690d9b3354d1c43b3c467747d081"
 
+# Remaining digests use original PTERM 4.17 screenshots, retaining one logical
+# scanline per doubled EGA pair. The menu crops exclude the DOS mouse cursor.
+FAST_LOGIN = "9ce7276ed1b7a2596436b03a076ef43778f7804d70a58fc9fa192af0c4791702"
+SHOP = "f2765b2a170de8809ada3236cdb57f3cbc77d78598260ccec5e753a0aeebd9d4"
+SHOP_MENU = "2ba6947734110da128366610c583078d9849cf142afb83193a1f9c87d3e86e16"
+VILLAGE_MENU = "28ec3b1766c1abf12357213bd5c688c37597856a733280d89fa4d4c4fbce0b3a"
+STATUS_BORDER = "3888561eef4c2eadfa8801166b515be6612db77dd90e62c9dd6c439953605e2b"
+CATALOG_TITLE = "7fbfd0ab737ed4f58455e791934487e0fc006deaf19f6fadaa05c1aa82905931"
+CATALOG_SCROLL = "958074a479fdb9624af255ff44d503e972f8b5e61e7c4766cdc1f4f3a7dbf791"
+CATALOG_ROWS = ("1d251d555771543b58c5fc01943000d44870700f2bbd755813f2bfa6111b5bed",
+                "7aabd342f3f058f3f3b14f12e750328e164538e4bd533a2acd201409de53540e")
 
-def village(frame):
+
+def region(frame, bounds, digest):
     if (frame.metadata["plane_width"], frame.metadata["plane_height"]) != (640, 200):
         return False
     for plane in (frame.primary, frame.alternate):
         indices = bytearray()
-        for y in range(100):
-            for value in plane[640*y + 160:640*y + 240]:
+        left, top, right, bottom = bounds
+        for y in range(top, bottom):
+            for value in plane[640*y + left:640*y + right]:
                 rgb = (value if value & 0x80000000 else frame.palette[value]) & 0xffffff
                 if rgb not in EGA:
                     return False
                 indices.append(EGA.index(rgb))
-        if hashlib.sha256(indices).hexdigest() != VILLAGE:
+        if hashlib.sha256(indices).hexdigest() != digest:
             return False
     return True
 
 
-def run(args, encoding, manual):
-    path = Path(__file__).resolve().parents[1] / "terminal/pit/tests/bbs-handoff-village-exit.jsonl"
+def village(frame):
+    return region(frame, (160, 0, 240, 100), VILLAGE)
+
+
+def click(client, frame, x, y, buttons=1):
+    m = frame.metadata
+    px = m["destination_x"] + (2*x+1) * m["destination_width"] // (2*m["plane_width"])
+    py = m["destination_y"] + (2*y+1) * m["destination_height"] // (2*m["plane_height"])
+    client.mouse(px, py, action=1, buttons=buttons)
+    client.mouse(px, py, action=1, buttons=0)
+
+
+def catalog(frame, selection):
+    return (region(frame, (92, 10, 547, 21), CATALOG_TITLE)
+            and region(frame, (218, 28, 249, 95), CATALOG_SCROLL)
+            and region(frame, (256, 29, 539, 99), CATALOG_ROWS[selection]))
+
+
+def shop(frame):
+    return (region(frame, (160, 0, 240, 100), SHOP)
+            and region(frame, (6, 130, 264, 185), SHOP_MENU)
+            and region(frame, (283, 101, 345, 118), STATUS_BORDER))
+
+
+def village_menu(frame):
+    return village(frame) and region(frame, (6, 116, 264, 185), VILLAGE_MENU)
+
+
+def pointer_reply(client, peer, chunk, actions):
+    if not actions:
+        return False
+    key, position, ready = actions[0]
+    marker = bytes((5, 24, 1, 0, ord(key)))
+    if marker not in chunk:
+        return False
+    begin = chunk.index(marker)
+    receive(peer, chunk[:begin])
+    frame = client.wait_for(ready)
+    if key == "W":
+        click(client, frame, 630, 197)
+        click(client, frame, *position, buttons=4)
+    click(client, frame, *position)
+    # The original recording used the keyboard for Fast Login. Clicking Yes
+    # sends its uppercase shortcut, as in the later native PIT.MNU clicks.
+    expected = bytes.fromhex("05 18 01 00 59 56 1e 04") if key == "y" else chunk[begin:]
+    receive(peer, expected)
+    actions.pop(0)
+    return True
+
+
+def run(args, encoding, manual, pointer=False):
+    root = Path(__file__).resolve().parents[1] / "terminal/pit/tests"
+    path = root / ("multiline-weapon-shop.jsonl" if pointer else "bbs-handoff-village-exit.jsonl")
+    actions = [
+        ("y", (381, 136), lambda f: region(f, (332, 131, 433, 142), FAST_LOGIN)),
+        ("W", (52, 122), village_menu),
+        ("H", (65, 122), shop),
+        ("2", (238, 90), lambda f: catalog(f, 0)),
+        ("Q", (152, 93), lambda f: catalog(f, 1)),
+        ("Q", (202, 178), shop),
+        ("X", (185, 178), village_menu),
+    ]
     rows = [json.loads(line) for line in path.read_text().splitlines()]
     with socket.socket() as listener:
         listener.bind(("127.0.0.1", 0))
@@ -72,6 +145,10 @@ def run(args, encoding, manual):
                                 chunk = chunk[-3:]
                             peer.sendall(chunk)
                     else:
+                        if pointer:
+                            if not pointer_reply(client, peer, chunk, actions):
+                                receive(peer, chunk)
+                            continue
                         for key in b"yx":
                             suffix = bytes((5, 24, 1, 0, key))
                             if suffix in chunk:
@@ -82,8 +159,11 @@ def run(args, encoding, manual):
                                 client.text(chr(key))
                                 chunk = chunk[split:]
                         receive(peer, chunk)
+                if pointer:
+                    assert not actions
+                    peer.sendall(b"\r\nBBS-PROMPT>")
                 prompt = client.wait_text("BBS-PROMPT>")
-                if not manual:
+                if not manual and not pointer:
                     # Cancel a second session while it is waiting for its first ACK.
                     invitation = b"".join(bytes.fromhex(r[2]) for r in
                                          itertools.takewhile(lambda r: r[1] == "host", rows))
@@ -102,3 +182,4 @@ if __name__ == "__main__":
     args = parser.parse_args()
     run(args, "CP437", False)
     run(args, "UTF-8", True)
+    run(args, "CP437", False, pointer=True)

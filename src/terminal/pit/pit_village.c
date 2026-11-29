@@ -81,33 +81,53 @@ pit_healer(struct game *g)
 	}
 }
 
+static int
+catalog_input(struct game *g, const char *title, const struct pit_shop_item *items, unsigned count, unsigned *row)
+{
+	pit_draw_scene(g, 32);
+	pit_catalog_controls(&g->screen, title);
+	for (unsigned i = 0; i < count; ++i)
+		pit_catalog_row(&g->screen, i, i == *row, items[i].name, items[i].price, g->abbreviation);
+	for (;;) {
+		unsigned old = *row;
+		int      key = pit_input(g, "82bhq", true);
+		if (key == '8' && old)
+			--*row;
+		else if (key == '2' && old + 1 < count)
+			++*row;
+		else if (key != '8' && key != '2')
+			return key;
+		if (old != *row) {
+			/* PTERM's rows share a scanline. Paint the new selection last. */
+			pit_catalog_row(&g->screen, old, false, items[old].name, items[old].price,
+			    g->abbreviation);
+			pit_catalog_row(&g->screen, *row, true, items[*row].name, items[*row].price,
+			    g->abbreviation);
+		}
+	}
+}
+
 static void
 catalog(struct game *g, unsigned type)
 {
-	static const unsigned equipped[] = {0x53, 0x54, 0x59};
-	struct pit_catalog   *list       = &g->weapons[type];
-	unsigned              attempts = pit_number(g, 1), row = 0;
+	static const char *const titles[]   = {"BUY HAND WEAPON", "BUY RANGE WEAPON", "BUY ARMOR"};
+	static const unsigned    equipped[] = {0x53, 0x54, 0x59};
+	struct pit_catalog      *list       = &g->weapons[type];
+	unsigned                 attempts = pit_number(g, 1), row = 0;
 	if (!list->loaded) {
 		memcpy(list->ids, pit_read(g, 7), 7);
 		for (unsigned i = 0; i < 7; ++i) {
-			pit_string(g, list->names[i], sizeof(list->names[i]));
-			list->prices[i] = pit_number(g, 4);
+			pit_string(g, list->items[i].name, sizeof(list->items[i].name));
+			list->items[i].price = pit_number(g, 4);
 		}
 		list->loaded = true;
 	}
-	uint32_t prices[7];
-	memcpy(prices, list->prices, sizeof(prices));
+	struct pit_shop_item items[7];
+	memcpy(items, list->items, sizeof(items));
 	for (;;) {
-		pit_draw_scene(g, 32);
-		for (unsigned i = 0; i < 7; ++i)
-			line(g, (int)i, i == row, list->names[i], prices[i]);
-		int k = pit_input(g, "82bhq", true);
+		int k = catalog_input(g, titles[type], items, 7, &row);
 		if (k == 'q')
 			return;
-		if (k == '8' && row)
-			--row;
-		if (k == '2' && row < 6)
-			++row;
 		if (k == 'h') {
 			if (!attempts) {
 				message(g, "No more haggling.");
@@ -115,9 +135,9 @@ catalog(struct game *g, unsigned type)
 			}
 			--attempts;
 			if (pit_number(g, 1) == 1) {
-				uint32_t price = (uint32_t)((uint64_t)prices[row] * 9 / 10);
-				if (price >= list->prices[row] / 2)
-					prices[row] = price;
+				uint32_t price = (uint32_t)((uint64_t)items[row].price * 9 / 10);
+				if (price >= list->items[row].price / 2)
+					items[row].price = price;
 			}
 		}
 		else if (k == 'b') {
@@ -146,24 +166,17 @@ projectiles(struct game *g)
 	}
 	unsigned              tries = pit_number(g, 1), row = 0;
 	static const unsigned quantity[] = {1, 20, 100};
-	uint32_t              original[6], prices[6];
-	for (unsigned i = 0; i < 6; ++i)
-		original[i] = prices[i] = g->projectile_prices[1 + i % 2] * quantity[i / 2];
+	uint32_t              original[6];
+	struct pit_shop_item  items[6];
+	for (unsigned i = 0; i < 6; ++i) {
+		original[i] = items[i].price = g->projectile_prices[1 + i % 2] * quantity[i / 2];
+		snprintf(items[i].name, sizeof(items[i].name), "%u %.13s", quantity[i / 2],
+		    (char *)g->projectiles + 13 * (1 + i % 2));
+	}
 	for (;;) {
-		pit_draw_scene(g, 32);
-		for (unsigned i = 0; i < 6; ++i) {
-			char name[40];
-			snprintf(name, sizeof(name), "%u %.13s", quantity[i / 2],
-			    (char *)g->projectiles + 13 * (1 + i % 2));
-			line(g, (int)i, i == row, name, prices[i]);
-		}
-		int k = pit_input(g, "82bhq", true);
+		int k = catalog_input(g, "BUY PROJECTILES", items, 6, &row);
 		if (k == 'q')
 			return;
-		if (k == '8' && row)
-			--row;
-		if (k == '2' && row < 5)
-			++row;
 		if (k == 'h') {
 			if (!tries) {
 				message(g, "No more haggling.");
@@ -171,18 +184,18 @@ projectiles(struct game *g)
 			}
 			--tries;
 			if (pit_number(g, 1) == 1) {
-				uint32_t price = (uint32_t)((uint64_t)prices[row] * 9 / 10);
+				uint32_t price = (uint32_t)((uint64_t)items[row].price * 9 / 10);
 				if (price >= original[row] / 2)
-					prices[row] = price;
+					items[row].price = price;
 			}
 		}
 		if (k == 'b') {
 			uint8_t *ammo  = g->player + 0x55 + 2 * (row % 2);
 			unsigned total = pit_word(ammo) + quantity[row / 2];
-			if (g->equipment[1][18] != 2 + row % 2 || total > 999 || prices[row] > g->cash)
+			if (g->equipment[1][18] != 2 + row % 2 || total > 999 || items[row].price > g->cash)
 				message(g, "You cannot buy those projectiles.");
 			else {
-				g->cash -= prices[row];
+				g->cash -= items[row].price;
 				pit_set_word(ammo, total);
 			}
 		}
@@ -193,7 +206,7 @@ void
 pit_weapons(struct game *g)
 {
 	for (;;) {
-		pit_draw_scene(g, 31);
+		pit_village_screen(g, 31);
 		int k = pit_input(g, "hrapsmd+-q", true);
 		switch (k) {
 			case 'q':
@@ -232,6 +245,8 @@ pit_weapons(struct game *g)
 				}
 			}
 		}
+		if (g->multiline)
+			pit_page_check(g);
 	}
 }
 
