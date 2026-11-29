@@ -3167,7 +3167,10 @@ st_term_session_service(st_term_session_t *session, enum st_term_disposition *di
 			st_ooii_finish_banner(session->ooii);
 		*position += count;
 		if (start_lod) {
-			status = st_term_lod_run(session, &session->config);
+			bool door_closed = false;
+			status = st_term_lod_run(session, &session->config, &door_closed);
+			if (door_closed)
+				session->lod_detector = (struct lod_detector) {0};
 			if (status && status != IO_ERROR_NOT_CONNECTED && session->config.graphics_alert)
 				session->config.graphics_alert(session->config.graphics_ui_context,
 				    "Land of Devastation", "The GTERM session could not continue.");
@@ -3545,6 +3548,42 @@ st_term_session_wire_available(st_term_session_t *session, const void *owner, si
 	return 0;
 }
 
+static int
+capture_owned_wire(st_term_session_t *session, const uint8_t *bytes, size_t size)
+{
+	if (size && session->config.wire_capture
+	    && (!session->config.capture_active || session->config.capture_active(session->config.capture_context)))
+		return session->config.wire_capture(session->config.capture_context, bytes, size);
+	return 0;
+}
+
+ssize_t
+st_term_session_feed_wire(st_term_session_t *session, void *owner,
+    int (*feed)(void *, const uint8_t *, size_t, size_t *))
+{
+	if (!session || !owner || session->wire_owner != owner || !feed)
+		return IO_ERROR_INVALID_ARGUMENT;
+	bool replay = session->returned_position < session->returned_size;
+	if (!replay && session->wire_position == session->wire_size) {
+		ssize_t n = st_connection_receive_raw(session->config.connection, session->wire_pending,
+		    sizeof(session->wire_pending), 0);
+		if (n <= 0)
+			return n;
+		session->wire_position = 0;
+		session->wire_size = (size_t)n;
+	}
+	size_t *position = replay ? &session->returned_position : &session->wire_position;
+	size_t available = (replay ? session->returned_size : session->wire_size) - *position;
+	const uint8_t *bytes = (replay ? session->returned_wire : session->wire_pending) + *position;
+	size_t consumed = 0;
+	int status = feed(owner, bytes, available, &consumed);
+	if (consumed > available)
+		return IO_ERROR_INVALID_ARGUMENT;
+	*position += consumed;
+	int capture = replay ? 0 : capture_owned_wire(session, bytes, consumed);
+	return status ? status : capture ? capture : (ssize_t)consumed;
+}
+
 ssize_t
 st_term_session_read_wire(st_term_session_t *session, const void *owner, void *bytes, size_t size, bool consume)
 {
@@ -3589,14 +3628,9 @@ st_term_session_read_wire(st_term_session_t *session, const void *owner, void *b
 		session->wire_position += pending;
 		/* Returned input was already captured on entering its transfer.
 		 * A capture failure consumes this read and ends owned input. */
-		if (pending + queued != 0 && session->config.wire_capture != NULL
-		    && (session->config.capture_active == NULL
-		        || session->config.capture_active(session->config.capture_context))) {
-			status = session->config.wire_capture(session->config.capture_context,
-			    destination + replay, pending + queued);
-			if (status != 0)
-				return status;
-		}
+		status = capture_owned_wire(session, destination + replay, pending + queued);
+		if (status != 0)
+			return status;
 	}
 	if (replay + pending + queued == 0 && st_connection_is_connected(session->config.connection))
 		return IO_ERROR_WOULD_BLOCK;

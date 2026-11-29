@@ -309,6 +309,10 @@ int     st_term_session_claim_wire(st_term_session_t *session, const void *owner
 bool    st_term_session_release_wire(st_term_session_t *session, const void *owner);
 bool    st_term_session_wire_owned(st_term_session_t *session);
 int     st_term_session_wire_available(st_term_session_t *session, const void *owner, size_t *size);
+/* Feed one buffered span. The callback reports the prefix it consumed so a
+ * door can release the channel with ordinary BBS bytes still pending. */
+ssize_t st_term_session_feed_wire(st_term_session_t *, void *owner,
+    int (*feed)(void *, const uint8_t *, size_t, size_t *consumed));
 ssize_t st_term_session_read_wire(st_term_session_t *session, const void *owner, void *bytes, size_t size,
     bool consume);
 

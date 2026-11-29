@@ -174,6 +174,13 @@ load_font(struct lod_session *s, struct st_cterm_config *tty, uint8_t game_font[
 }
 
 static int
+feed(void *ctx, const uint8_t *wire, size_t size, size_t *consumed)
+{
+	struct lod_session *s = ctx;
+	return lod_feed(&s->client, wire, size, consumed);
+}
+
+static int
 run(struct lod_session *s)
 {
 	s->screen.state       = &s->client.state;
@@ -200,11 +207,11 @@ run(struct lod_session *s)
 			if (status)
 				break;
 		}
-		uint8_t wire[4096];
-		ssize_t n = st_term_session_read_wire(s->session, s, wire, sizeof(wire), true);
+		ssize_t n = st_term_session_feed_wire(s->session, s, feed);
 		if (n > 0) {
-			last   = now;
-			status = lod_feed(&s->client, wire, (size_t)n);
+			last = now;
+			if (s->client.door_closed)
+				break;
 		}
 		else if (n != IO_ERROR_WOULD_BLOCK)
 			return n ? (int)n : 0;
@@ -231,7 +238,7 @@ run(struct lod_session *s)
 }
 
 int
-st_term_lod_run(st_term_session_t *session, const struct st_term_config *cfg)
+st_term_lod_run(st_term_session_t *session, const struct st_term_config *cfg, bool *door_closed)
 {
 	struct lod_session s      = {.session = session, .config = cfg};
 	int                status = st_term_session_claim_wire(session, &s);
@@ -287,6 +294,7 @@ st_term_lod_run(st_term_session_t *session, const struct st_term_config *cfg)
 		status = st_console_raster_view_adopt(s.window);
 	if (!status)
 		status = run(&s);
+	*door_closed = s.client.door_closed;
 	st_tracker_destroy(s.music);
 	lod_assets_close(&s.assets);
 	st_cterm_destroy(&s.text);

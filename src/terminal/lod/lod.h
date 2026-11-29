@@ -36,6 +36,8 @@ struct lod_client {
 	size_t           used, total, pending_probe, discard;
 	unsigned         status_probes;
 	bool             got_status, need_map;
+	size_t           team_heading, registered_notice, shareware_notice;
+	bool             saw_standings, door_closed;
 };
 
 static inline unsigned
@@ -46,6 +48,6 @@ lod_word(const uint8_t *p)
 
 bool lod_unpack(const uint8_t *, size_t, uint8_t *, size_t);
 bool lod_name(char out[9], const uint8_t *pascal);
-int  lod_feed(struct lod_client *, const uint8_t *, size_t);
+int  lod_feed(struct lod_client *, const uint8_t *, size_t, size_t *consumed);
 int  lod_timeout(struct lod_client *);
 #endif

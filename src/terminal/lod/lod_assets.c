@@ -67,7 +67,9 @@ lod_assets_open(struct lod_assets *a, const char *directory)
 {
 	static const char *const images[] = {"BMPUSER.RES", "BMPSTD.RES", "BMPBIG.RES", "BMPBIG1.RES",
 	    "BMPBIG2.RES"};
-	a->directory                      = directory;
+	a->directory = directory;
+	if (directory)
+		(void)fs_create_directories(directory);
 	for (size_t i = 0; i < 5; ++i)
 		open_library(&a->images[i], lod_asset_open(a, images[i]), false);
 	open_library(&a->ansi, lod_asset_open(a, "ANSI.DEF"), true);

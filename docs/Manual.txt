@@ -1539,14 +1539,15 @@ the player. Type game commands normally.
 
 Press F1 for equipment, F2 for the ranking graph, F3 or F4 for the ranking
 lists, and F5 for the last long-range scan. Press the same key again to see
-the current scene or combat portraits. F10 returns to the BBS screen on
-the same connection. Further probes during that visit leave you in ANSI.
+the current scene or combat portraits. When the door finishes its standings
+and sign-off, SyncTERM returns to the full BBS screen. F10 also returns to
+that screen at any time and keeps you in ANSI for the rest of the visit.
 
-For the original artwork, connect to the BBS once, then find its directory
-in SyncTERM's cache. The file `syncterm-cache-name.txt` identifies the
-dialing-directory entry. Create an `LOD` subdirectory there for that BBS's
-artwork, ANSI screens, fonts, and music. Copy `BMPSTD.RES`, `LODVGA.PAL`,
-`FONT8X8.FNT`, and `ANSI.DEF` there from the GTERM 5.11 distribution.
+When GTERM first opens, SyncTERM creates the `LOD` subdirectory in the
+connected BBS's cache for its artwork, ANSI screens, fonts, and music.
+The adjacent `syncterm-cache-name.txt` identifies the dialing-directory entry.
+Copy `BMPSTD.RES`, `LODVGA.PAL`, `FONT8X8.FNT`, and `ANSI.DEF` from the
+GTERM 5.11 distribution into `LOD`.
 The optional `BMPBIG.RES`, `BMPBIG1.RES`, and `BMPBIG2.RES` libraries
 supply large pictures and portraits. `BMPUSER.RES` overrides individual
 pictures. Copy the game's `.GDM` files there for music on builds with

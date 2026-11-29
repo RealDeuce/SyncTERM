@@ -70,8 +70,12 @@ The LoD tests cover the 5.11 GTERM stream. The fixture in
 with the original DOS GTERM.EXE, including its executable hash. The bitmap
 test replays that conversation in CP437 and UTF-8, then checks local input,
 a partial-frame timeout, F10 restoration, and a second door visit.
-The client requests remote ANSI when matching assets exist only outside the
-connected BBS's cache. Synthetic resources in its own cache exercise local
+The exit test sends the 5.11 team standings and the closing registration
+text recorded on X-Bit or from an unregistered DOS GAME.EXE camp-out.
+It checks the final RANK acknowledgement and full-screen BBS output arriving
+in the same read as the closing text. First activation creates the BBS's
+LOD directory. The client requests remote ANSI when matching assets exist
+only outside the connected BBS's cache. Synthetic resources in its own cache exercise local
 ANSI checksum negotiation, bottom-up sprite rows, palette colors, mapper
 packing, status text and local panels. A pull-mixer test checks PCM and stop behavior from a one-note GDM
 module. The bitmap fixture disables physical audio. The decoder test also

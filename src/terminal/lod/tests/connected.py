@@ -129,8 +129,30 @@ def run(executable, reports, encoding):
         send(b"\\GE\b\b\bBACK\x1b[5n")
         receive(peer, b"\x1b[0n")
         client.wait_text("BACK")
-        # A later visit to the same door re-arms detection; hang up inside it.
+        # A later visit to the same door re-arms detection.
         send(b"Welcome to Land Of Devastation.\\GE\b\b\b")
+        receive(peer, b"\xaf")
+        # Stock 5.11 prints team standings before its registration notice on exit.
+        # The registered notice is from the X-Bit stream. The unregistered ending
+        # and regular RANK frame are from GAME.EXE after confirming CampOut.
+        team = b"# Team Name                       Score\r\n"
+        registered = b"Please thank your sysop for registering Land Of Devastation.\r\n"
+        unregistered = b"is good for life!\r\n"
+        notice = registered if encoding == "CP437" else unregistered
+        # A notice alone and identical text inside a binary packet must keep GTERM active.
+        send(registered + b"\x01\x03" + len(team).to_bytes(2, "big") + team
+             + ((3 + len(team) + sum(team)) & 65535).to_bytes(2, "big") + notice + b"\\HE\b\b\b")
+        receive(peer, b"\x06\xb1")
+        send(team[:8])
+        send(team[8:] + bytes.fromhex("010800290101b20002e803860003010005850002b80b8f00"
+                                      "0301e803860003010005850002b80bff00ff00f80009f8"))
+        receive(peer, b"\x06")
+        send(notice[:-3])
+        # A DSR after the handoff checks the cursor of the restored BBS terminal.
+        send(notice[-3:] + b"\x1b[2J\x1b[HBBS MENU\x1b[6n")
+        receive(peer, b"\x1b[1;9R")
+        client.wait_for(lambda f: f.metadata["columns"] == 80 and f.lines[0].startswith("BBS MENU"))
+        send(b"\\GE\b\b\b")
         receive(peer, b"\xaf")
 
 
@@ -141,12 +163,16 @@ def without_assets(executable, reports):
             assets = parent / "LOD"
             assets.mkdir(parents=True)
             (assets / "ANSI.DEF").write_bytes(library(b"OUT", bytes([0])))
+        owner, = (root / "cache").glob("*/syncterm-cache-name.txt")
+        assets = owner.parent / "LOD"
+        assert not assets.exists()
         # Missing resource with a zero checksum must still request remote ANSI.
         request = bytearray(43)
         request[2:6] = bytes([3]) + b"OUT"
         frame = bytes([7, 0, len(request)]) + request
         send(b"\\GE\b\b\b" + b"\x01" + frame + sum(frame).to_bytes(2, "big") + b"HOST SCREEN\x1b[6n")
         receive(peer, b"\xaf\x06\x1b[1;12R")
+        assert assets.is_dir()
         client.key("f10")
         client.wait_for(lambda f: f.metadata["columns"] == 80)
 

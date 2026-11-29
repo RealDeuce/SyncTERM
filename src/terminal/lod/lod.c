@@ -3,19 +3,27 @@
 
 #include "lod.h"
 
+static bool
+match_byte(const char *pattern, size_t *matched, uint8_t b)
+{
+	if (b == (uint8_t)pattern[*matched])
+		++*matched;
+	else
+		*matched = b == (uint8_t)pattern[0];
+	if (pattern[*matched])
+		return false;
+	*matched = 0;
+	return true;
+}
+
 bool
 lod_invitation(struct lod_detector *d, uint8_t b)
 {
 	/* After a local exit, ignore menu refreshes until a new door welcome. */
 	const char *pattern = d->exited ? "Welcome to Land Of Devastation." : "\\GE\b\b\b";
-	if (b == (uint8_t)pattern[d->matched])
-		++d->matched;
-	else
-		d->matched = b == (uint8_t)pattern[0];
-	if (pattern[d->matched])
+	if (!match_byte(pattern, &d->matched, b))
 		return false;
-	d->matched = 0;
-	d->exited  = !d->exited;
+	d->exited = !d->exited;
 	return d->exited;
 }
 
@@ -163,6 +171,7 @@ probe(struct lod_client *c, uint8_t b, bool *taken)
 	if (c->pending_probe < 6)
 		return 0;
 	c->pending_probe = 0;
+	c->saw_standings = false;
 	if (c->probe[1] == 'G')
 		return c->host.reply(c->host.ctx, 0xaf);
 	if (c->need_map)
@@ -174,10 +183,25 @@ probe(struct lod_client *c, uint8_t b, bool *taken)
 	return 0;
 }
 
-int
-lod_feed(struct lod_client *c, const uint8_t *p, size_t n)
+/* 5.11 sends the standings, optionally a final RANK packet, then its
+ * registration notice. Both registration modes finish in ordinary text. */
+static bool
+closing_text(struct lod_client *c, uint8_t b)
 {
-	while (n) {
+	if (!c->saw_standings) {
+		c->saw_standings = match_byte("# Team Name                       Score\r\n", &c->team_heading, b);
+		return false;
+	}
+	return match_byte("Please thank your sysop for registering Land Of Devastation.\r\n",
+	           &c->registered_notice, b)
+	       || match_byte("is good for life!\r\n", &c->shareware_notice, b);
+}
+
+int
+lod_feed(struct lod_client *c, const uint8_t *p, size_t n, size_t *consumed)
+{
+	const size_t size = n;
+	while (n && !c->door_closed) {
 		int status = 0;
 		if (c->discard) {
 			size_t take = n < c->discard ? n : c->discard;
@@ -205,6 +229,7 @@ lod_feed(struct lod_client *c, const uint8_t *p, size_t n)
 			}
 		}
 		else if (c->pending_probe || *p == '\\') {
+			c->team_heading = c->registered_notice = c->shareware_notice = 0;
 			bool taken;
 			status = probe(c, *p, &taken);
 			if (taken) {
@@ -213,20 +238,25 @@ lod_feed(struct lod_client *c, const uint8_t *p, size_t n)
 			}
 		}
 		else if (*p == 1) {
+			c->team_heading = c->registered_notice = c->shareware_notice = 0;
 			c->total = 3;
 			++p;
 			--n;
 		}
 		else {
-			size_t take = 1;
-			while (take < n && p[take] != 1 && p[take] != '\\')
-				++take;
+			size_t take = 0;
+			do {
+				c->door_closed = closing_text(c, p[take++]);
+			} while (!c->door_closed && take < n && p[take] != 1 && p[take] != '\\');
 			status = c->host.text(c->host.ctx, p, take);
 			p += take;
 			n -= take;
 		}
-		if (status)
+		if (status) {
+			*consumed = size - n;
 			return status;
+		}
 	}
+	*consumed = size - n;
 	return 0;
 }
