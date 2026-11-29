@@ -132,20 +132,20 @@ def check_status_updates(client, send, peer):
               + glyphs(662, 137, "Extreme", 0xff7777) + glyphs(662, 146, "-123456", ink)
               + glyphs(662, 155, "Quiet", ink) + glyphs(662, 164, "120 min", ink)
               + glyphs(570, 185, "Outpost of the Northern Wast", ink) + glyphs(570, 193, "es BBS", ink))
-    checks += [(159, 24, 0xff0000), (420, 67, 0xff0000)]
+    checks += [(192, 12, 0xff0000), (452, 65, 0xff0000)]
     # The longest three attributes need 17 cells.
     checks += glyphs(570, 110, "Str/Dex/Agi", 0xa1b5bd) + glyphs(662, 110, "65535/65534/65533", ink)
     # Last filled and first unfilled pixel of each 56-pixel gauge.
-    for x, width, color in ((4, 42, 0x68ca88), (68, 0, 0), (132, 28, accent), (196, 28, 0x859fff)):
+    for x, width, color in ((56, 42, 0x68ca88), (168, 0, 0), (280, 28, accent), (392, 28, 0x859fff)):
         if width:
-            checks.append((x + width - 1, 195, color))
-        checks.append((x + width, 195, 0x344752))
+            checks.append((x + width - 1, 212, color))
+        checks.append((x + width, 212, 0x344752))
     client.wait_for(lambda f: pixels(f, checks) and matches_regions(f, [HEADER]))
 
     client.key("f1")
-    client.wait_for(lambda f: pixels(f, glyphs(366, 78, "Armor", accent)
-                                     + glyphs(366, 88, "Plasma field armor", ink)
-                                     + glyphs(366, 98, "Uses 25", ink)))
+    client.wait_for(lambda f: pixels(f, glyphs(408, 78, "Armor", accent)
+                                     + glyphs(408, 88, "Plasma field armor", ink)
+                                     + glyphs(408, 98, "Uses 25", ink)))
     # A NOMAP updates vitals and preserves the last terrain. Extreme -> Slight
     # must also clear the end of the longer word in the same capture.
     partial = full[86:652] + full[750:]
@@ -153,7 +153,7 @@ def check_status_updates(client, send, peer):
     send_record(send, peer, 2, partial)
     checks = (location + glyphs(662, 101, "0/100", ink) + glyphs(662, 137, "Slight ", 0x68ca88)
               + glyphs(662, 146, "-2147483648", ink)
-              + [(4, 195, 0x344752), (251, 195, 0x859fff)])
+              + [(56, 212, 0x344752), (447, 212, 0x859fff)])
     client.wait_for(lambda f: pixels(f, checks))
     for value, name, color in ((2, "Moderate", accent), (4, "Dying", 0xff7777), (255, "Unknown (255)", ink)):
         partial[10] = value
@@ -195,42 +195,74 @@ def run(executable, reports, encoding):
                 # inspected together after independent DOS FULL + mapper records.
                 send(b"\x1b[H\x1b[48;2;17;34;51m  \x1b[0m\x1b[6n")
                 receive(peer, b"\x1b[1;3R")
-                client.wait_for(lambda f: pixels(
-                    f, [(1, 205, 0x112233), (5, 23, 0xff0000), (54, 23, 0x00ff00), (5, 51, 0x0000ff),
-                        (54, 51, 0xffffff), (654, 277, 0), (655, 277, 0xaaaaaa), (656, 277, 0x5555ff),
+                frame = client.wait_for(lambda f: pixels(
+                    f, [(1, 219, 0x112233), (11, 11, 0xff0000), (59, 11, 0x00ff00), (11, 39, 0x0000ff),
+                        (59, 39, 0xffffff), (654, 277, 0), (655, 277, 0xaaaaaa), (656, 277, 0x5555ff),
                         (657, 277, 0xffffff), (663, 296, 0xff5555)]))
+                # Click the eastern tile in the displayed map, including display scaling.
+                m = frame.metadata
+                x = m["destination_x"] + 215 * m["destination_width"] // 800
+                y = m["destination_y"] + 100 * m["destination_height"] // 600
+                client.mouse(x, y, action=1, buttons=1)
+                client.mouse(x, y, action=1, buttons=0)
+                receive(peer, b"6")
         # DSR behind a silent quick packet also detects an unexpected ACK.
         send(b"\x1b[H" + ("é".encode() if encoding == "UTF-8" else b"\x82") + b"\x1b[6n")
         receive(peer, b"\x1b[1;2R")
         for key, expected in (("up", b"8"), ("left", b"4"), ("right", b"6"), ("down", b"2")):
             client.key(key)
             receive(peer, expected)
-        checks = (glyphs(268, 165, "HP 45/60", 0xe0e6dd) + glyphs(662, 101, "80/100", 0xe0e6dd)
+        checks = (glyphs(456, 208, "Enemy HP 45/60", 0xe0e6dd) + glyphs(662, 101, "80/100", 0xe0e6dd)
                   + glyphs(662, 137, "Minimal", 0x68ca88) + glyphs(570, 185, "UNREGISTERED", 0xff7777)
                   + glyphs(702, 210, "FIRE", 0xe0e6dd) + glyphs(654, 222, "No local playback", 0xe0e6dd)
                   + glyphs(4, 459, "1>", 0xd2b86a) + glyphs(110, 459, "4>", 0xd2b86a)
-                  + [(109, 195, 0x68ca88), (110, 195, 0x344752)])
-        frame = client.wait_for(lambda f: pixels(f, checks))
-        # Click the eastern tile in the displayed map, including display scaling.
-        m = frame.metadata
-        x = m["destination_x"] + 185 * m["destination_width"] // 800
-        y = m["destination_y"] + 100 * m["destination_height"] // 600
-        client.mouse(x, y, action=1, buttons=1)
-        client.mouse(x, y, action=1, buttons=0)
-        receive(peer, b"6")
+                  + [(209, 212, 0x68ca88), (210, 212, 0x344752)])
+        client.wait_for(lambda f: pixels(f, checks))
         for key, title in (("f1", "Equipment"), ("f2", "Ranking profile"), ("f3", "#  Player"),
                            ("f4", "#  Player"), ("f5", "No LR scan received")):
             client.key(key)
-            checks = glyphs(268, 0 if key == "f4" else 8, title, 0xd2b86a)
+            checks = glyphs(310, 0 if key in ("f3", "f4") else 8, title, 0xd2b86a)
             if key == "f1":
                 for i, role in enumerate(("Close weapon", "Ranged weapon", "Armor", "Laptop",
                                           "Medical lining", "Aux weapon")):
-                    checks += glyphs(366, 16 + i * 31, role, 0xd2b86a)
+                    checks += glyphs(408, 16 + i * 31, role, 0xd2b86a)
+            if key == "f2":
+                for y in (48, 77, 106, 135, 164):
+                    checks += [(563, y, 0xe0e6dd), (563, y + 6, 0x85b7ca), (563, y + 12, 0xd2b86a)]
             if key == "f4":
-                checks += glyphs(292, 19, "Attr 32  Complete 50%", 0xe0e6dd)
+                checks += glyphs(310, 19, "Attr 32  Complete 50", 0xe0e6dd)
             if key == "f3":
-                checks += glyphs(292, 27, "Hero", 0xe0e6dd) + glyphs(408, 27, "1000", 0xe0e6dd)
+                checks += glyphs(334, 11, "Hero", 0xe0e6dd) + glyphs(526, 11, "1,000", 0xe0e6dd)
             client.wait_for(lambda f: pixels(f, checks) and matches_regions(f, [HEADER]))
+        # The DOS door leaves the separate player row empty here. It flags
+        # .Scout in the listing. DOS F2 draws three equal worth bars.
+        recorded = json.loads(Path(__file__).with_name("screens-511.json").read_text())
+        send(bytes.fromhex(recorded["ranking"]["wire"]))
+        receive(peer, b"\x06")
+        client.key("f2")
+        client.wait_for(lambda f: pixels(f, [(563, 48, 0xe0e6dd), (563, 54, 0x85b7ca), (563, 60, 0xd2b86a),
+                                             (402, 135, 0x101820)]))
+        client.key("f3")
+        client.wait_for(lambda f: pixels(f, glyphs(334, 11, ".Scout", 0xd2b86a)
+                                         + glyphs(486, 11, "14,039,950", 0xd2b86a)))
+        client.key("f4")
+        client.wait_for(lambda f: pixels(f, glyphs(310, 19, "Attr 88  Complete 3000", 0xd2b86a)))
+        # A full-length name and a grouped signed COMP need two lines in the last row.
+        wide = bytearray(477)
+        wide[0] = 12
+        last = 69 + 11 * 34
+        struct.pack_into("<15pBq", wide, last, b"Fourteen chars", 0, -(2 ** 63))
+        send_record(send, peer, 8, wide)
+        client.key("f3")
+        client.wait_for(lambda f: pixels(f, glyphs(334, 187, "Fourteen chars", 0xe0e6dd)
+                                         + glyphs(358, 195, "-9,223,372,036,854,775,808", 0xe0e6dd)))
+        client.key("f5")
+        client.key("f5")  # toggle back to the optional combat detail view
+        client.wait_for(lambda f: pixels(f, glyphs(310, 116, "HP 45/60", 0xe0e6dd)
+                                         + glyphs(438, 116, "HP 80/100", 0xe0e6dd)
+                                         + glyphs(438, 128, "Hit 4", 0xe0e6dd)))
+        send_record(send, peer, 5, bytes(610))  # door ends the encounter
+        client.key("f5")
         check_status_updates(client, send, peer)
         # Empty kind 11 song name stops the previous request, even without a local module.
         send(bytes.fromhex("010b00090000000000000000000014"))
@@ -274,6 +306,51 @@ def run(executable, reports, encoding):
         receive(peer, b"\xaf")
 
 
+def battle(executable, reports, encoding):
+    records = json.loads(Path(__file__).with_name("screens-511.json").read_text())["records"]
+    # Top-down RGB from the original DOS GTERM capture described by the fixture.
+    enemy = (5, 5, 301, 201, "6a834a8ed6ce006d03837176036cf2d0f95e502642051696ecf0f92665e8ceaa")
+    sword = (310, 16, 91, 31, "f803ca223f933e933082281ba44aa4135192641f9207c456ba7444613777567e")
+    terrain = (5, 5, 301, 201, "018f8f3c2a0a2282ccc996921ebcab2d0fec803d9a5cd7cd9a6b10c9c5ef7217")
+    with connection(executable, reports, encoding=encoding) as (client, root, peer, send):
+        send(b"\\GE\b\b\b")
+        receive(peer, b"\xaf")
+        for stage, record in records.items():
+            send(bytes.fromhex(record["wire"]))
+            receive(peer, b"\x06")
+            if stage == "road" or stage == "loot":
+                client.wait_for(lambda f: matches_regions(f, [HEADER, terrain, sword])
+                                and pixels(f, [(172, 212, 0x344752)]))
+            elif stage in ("hit", "refresh"):
+                # Refresh immediately follows a hit. Enemy 20/20, player 16/25.
+                client.wait_for(lambda f: matches_regions(f, [HEADER, enemy, sword])
+                                and pixels(f, [(176, 212, 0x68ca88), (79, 212, 0xd2b86a), (96, 212, 0x344752)]))
+            elif stage == "battle":
+                frame = client.wait_for(lambda f: matches_regions(f, [enemy, sword])
+                                        and pixels(f, [(181, 212, 0xff7777), (182, 212, 0x344752)]))
+                # The same location sends east while a map is visible (tested in run).
+                # Here a printable key must be the first byte received after the click.
+                m = frame.metadata
+                x = m["destination_x"] + 215 * m["destination_width"] // 800
+                y = m["destination_y"] + 100 * m["destination_height"] // 600
+                client.mouse(x, y, action=1, buttons=1)
+                client.mouse(x, y, action=1, buttons=0)
+                client.text("v")
+                receive(peer, b"v")
+                client.key("f1")
+                client.key("f1")
+                # Whole optional detail portraits, sampled independently from the stock PNGs.
+                client.wait_for(lambda f: matches_regions(f, [
+                    enemy, (310, 24, 124, 83, "ec2eeea65048f8faa52c12fd0f73b81abb032392264a32b7351208dbc0f85057"),
+                    (438, 24, 124, 83, "9dc11d202a421a76f93d3f2db40afc2949d034e73243b3d0f58a32338e94d7e6")]))
+                client.key("f1")
+            elif stage == "last_hit" or stage == "end":
+                client.wait_for(lambda f: matches_regions(f, [enemy, sword])
+                                and pixels(f, [(168, 212, 0x344752)]))
+        client.key("f10")
+        client.wait_for(lambda f: f.metadata["columns"] == 80)
+
+
 def without_assets(executable, reports):
     with connection(executable, reports) as (client, root, peer, send):
         # Matching files outside the connected BBS's cache must not answer a local lookup.
@@ -297,7 +374,7 @@ def without_assets(executable, reports):
         send(bytes.fromhex(screen["peer_hex"]))
         receive(peer, b"\x05")
         # SHA-256 of top-down RGB from the independently extracted 5.11 PNGs.
-        tile = (4, 22, 51, 31, "b41600ea7a4c7cad270bac53dfd0615e604bcb8985dac6df4a8f75f637dff497")
+        tile = (10, 10, 51, 31, "b41600ea7a4c7cad270bac53dfd0615e604bcb8985dac6df4a8f75f637dff497")
         item = (4, 427, 91, 31, "866d0cf5334424b99cc0274eed1cc1acdcb0aa1043efb7a9edd6061db9047460")
         scenes = {
             "CITY3": "f0541d15aa9c25125e61a1b3c4496735c34983e5b8f6b94b3168c5d836483950",
@@ -311,7 +388,10 @@ def without_assets(executable, reports):
             body[750] = len(name)
             body[751:751 + len(name)] = name.encode("ascii")
             send_record(send, peer, 1, body)
-            client.wait_for(lambda f: matches_regions(f, [HEADER, tile, item, (266, 0, 301, 201, digest)]))
+            client.wait_for(lambda f: matches_regions(f, [HEADER, item, (5, 5, 301, 201, digest)]))
+        body[750] = 0
+        send_record(send, peer, 1, body)
+        client.wait_for(lambda f: matches_regions(f, [HEADER, tile, item]))
         assert not any(assets.iterdir())
         client.key("f10")
         client.wait_for(lambda f: f.metadata["columns"] == 80)
@@ -319,5 +399,6 @@ def without_assets(executable, reports):
 
 if __name__ == "__main__":
     for codec in ("CP437", "UTF-8"):
+        battle(Path(sys.argv[1]), sys.argv[2], codec)
         run(Path(sys.argv[1]), sys.argv[2], codec)
     without_assets(Path(sys.argv[1]), sys.argv[2])

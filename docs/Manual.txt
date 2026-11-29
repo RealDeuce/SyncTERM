@@ -1546,9 +1546,12 @@ The song display shows the requested module and up to four channel levels
 during local playback.
 
 Press F1 for equipment, F2 for the ranking graph, F3 or F4 for the ranking
-lists, and F5 for the last long-range scan. Press the same key again to see
-the current scene or combat portraits. When the door finishes its standings
-and sign-off, SyncTERM returns to the full BBS screen. F10 also returns to
+lists, and F5 for the last long-range scan. The door shows scenes and enemies
+in the map window at their original size. Equipment, rankings or the saved
+scan stay visible beside them. During combat, press the selected function key
+again to see both portraits, hit points and recent hits. Clicks move the
+player only while the wasteland map is showing. When the door finishes its
+standings and sign-off, SyncTERM returns to the full BBS screen. F10 also returns to
 that screen at any time and keeps you in ANSI for the rest of the visit.
 
 SyncTERM includes the stock GTERM 5.11 terrain, inventory, scene and monster

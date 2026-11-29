@@ -93,6 +93,15 @@ when playback is unavailable. A pull-mixer test checks PCM, channel level and
 stop behavior from a one-note GDM module. The bitmap fixture disables physical audio. The decoder test also
 covers malformed RLE, oversized packets, and FULL/NOMAP/COMBAT state merging.
 
+The selected 5.11 door frames in `src/terminal/lod/tests/screens-511.json`
+carry source stream hashes and byte offsets. Replaying the encounter in DOS
+GTERM.EXE established independent RGB digests for the full enemy picture,
+equipped sword, and full wasteland view after loot. The connected test
+compares them through hits, a mid-fight NOMAP, defeat and recovery in CP437
+and UTF-8. The map digest includes the stock tile frames and center marker.
+The recorded ranking tests cover the flagged player in F2, grouped worth
+in F3 and the door's completion score in F4.
+
 The Thieves' Guild tests replay the Atari v2.5b door protocol. The native test
 splits the identification and mixed command stream at every byte boundary and
 checks both startup clips, their interruption by host output, the login

@@ -93,6 +93,7 @@ update(struct lod_client *c, unsigned id, const uint8_t *p, size_t n)
 			c->got_status = true;
 			break;
 		case 5:
+			/* FULL and NOMAP can arrive mid-round. Only COMBAT carries incombat. */
 			memcpy(s->combat, record, sizeof(s->combat));
 			memcpy(s->general + 97, record + 26, 552);
 			memcpy(s->general + 86, record + 24, 2);
@@ -108,7 +109,6 @@ update(struct lod_client *c, unsigned id, const uint8_t *p, size_t n)
 	}
 	if (id == 1 || id == 2) {
 		s->have_status = true;
-		s->combat[582] = 0;
 		c->need_map =
 		    (s->general[649] & 8) && (!s->have_mapper || lod_word(s->mapper + 2) != s->general[81]);
 	}

@@ -126,7 +126,7 @@ event(struct lod_session *s, const struct st_console_event *e)
 				s->done = true;
 			else if (key >= ST_CONSOLE_KEY_F1 && key <= ST_CONSOLE_KEY_F5) {
 				unsigned panel        = 1 + key - ST_CONSOLE_KEY_F1;
-				s->screen.panel       = panel == s->screen.panel ? 0 : panel;
+				s->screen.panel       = panel == s->screen.panel ? LOD_PANEL_DETAILS : panel;
 				s->client.state.dirty = true;
 			}
 			else if (key >= ST_CONSOLE_KEY_UP && key <= ST_CONSOLE_KEY_RIGHT)
@@ -152,7 +152,7 @@ event(struct lod_session *s, const struct st_console_event *e)
 		case ST_CONSOLE_EVENT_MOUSE:
 			if (e->data.mouse.action == ST_CONSOLE_MOUSE_BUTTON
 			    && (e->data.mouse.buttons & ST_CONSOLE_MOUSE_BUTTON_LEFT)) {
-				uint8_t b = lod_mouse(e->data.mouse.pixel_x, e->data.mouse.pixel_y);
+				uint8_t b = lod_mouse(&s->client.state, e->data.mouse.pixel_x, e->data.mouse.pixel_y);
 				if (b)
 					return reply(s, b);
 			}

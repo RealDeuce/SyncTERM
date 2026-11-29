@@ -119,6 +119,14 @@ main(void)
 	CHECK(c.state.combat[582] == 1 && c.state.general[86] == 31 && c.state.general[193] == 'X');
 	CHECK(c.state.general[97] == 2 && c.state.general[121] == 5 && c.state.general[40] == 7);
 
+	/* The original door interleaves status with hits before its final
+	 * inactive COMBAT record. Neither form of status ends an encounter. */
+	CHECK(!record(&c, 2, partial, sizeof(partial)) && c.state.combat[582]);
+	CHECK(c.state.general[86] == 90 && c.state.combat[24] == 31);
+	CHECK(!record(&c, 1, full, sizeof(full)) && c.state.combat[582]);
+	combat[582] = 0;
+	CHECK(!record(&c, 5, combat, sizeof(combat)) && !c.state.combat[582]);
+
 	/* An oversized frame carries embedded control bytes, then ordinary ANSI resumes. */
 	uint8_t oversized[4097 + 6];
 	memset(oversized, 1, sizeof(oversized));

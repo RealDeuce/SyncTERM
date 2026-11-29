@@ -41,6 +41,15 @@ rect(struct canvas *c, int x, int y, int w, int h, unsigned rgb)
 }
 
 static void
+outline(struct canvas *c, int x, int y, int w, int h, unsigned rgb)
+{
+	rect(c, x, y, w, 1, rgb);
+	rect(c, x, y + h - 1, w, 1, rgb);
+	rect(c, x, y, 1, h, rgb);
+	rect(c, x + w - 1, y, 1, h, rgb);
+}
+
+static void
 label_with_font(struct canvas *c, const uint8_t *font, int x, int y, const char *s, unsigned limit, unsigned rgb)
 {
 	for (unsigned i = 0; i < limit && s[i]; ++i) {
@@ -95,14 +104,19 @@ map(struct canvas *c, int x, int y, bool lr)
 	struct lod_state *s     = c->screen->state;
 	const uint8_t    *grid  = lr ? s->lr : s->general;
 	int               start = lr ? 0 : 2, end = 9 - start;
-	unsigned          w = lr ? 30 : 51, h = lr ? 18 : 31;
+	unsigned          w = lr ? 28 : 51, h = lr ? 17 : 31;
 	for (int row = start; row < end; ++row)
 		for (int col = start; col < end; ++col) {
 			/* Pascal map[x, y] stores a column contiguously. */
 			unsigned at = col * 9 + row, id = grid[at];
 			unsigned meta = lr ? 0 : s->general[652 + at];
-			int      px = x + (col - start) * w, py = y + (row - start) * h;
+			int      px = x + (col - start) * (lr ? w : 60), py = y + (row - start) * (lr ? h : 40);
 			char     key[20];
+			if (!lr) {
+				picture(c, "TERBORDE", px, py, 61, 41, false);
+				px += 5;
+				py += 5;
+			}
 			if (!id)
 				strcpy(key, "TERBLANK");
 			else if (meta >> 3)
@@ -122,11 +136,10 @@ map(struct canvas *c, int x, int y, bool lr)
 				    && !picture(c, icons[i], px + i * 16, py + h - 16, 16, 16, true))
 					label(c, px + i * 16, py + h - 10, (const char *[]) {"B", "P", "*"}[i], 1,
 					    ACCENT);
-			if (row == 4 && col == 4) {
-				rect(c, px, py, w, 1, ACCENT);
-				rect(c, px, py + h - 1, w, 1, ACCENT);
-				rect(c, px, py, 1, h, ACCENT);
-				rect(c, px + w - 1, py, 1, h, ACCENT);
+			if (!lr && row == 4 && col == 4) {
+				/* The marker surrounds the artwork inside the stock tile border. */
+				outline(c, px - 1, py - 1, w + 2, h + 2, c->screen->assets->palette[0]);
+				outline(c, px - 2, py - 2, w + 4, h + 4, c->screen->assets->palette[14]);
 			}
 		}
 }
@@ -289,12 +302,13 @@ level_threshold(const uint8_t *m, unsigned level)
 static void
 gauge(struct canvas *c, int x, const char *name, double value, double maximum, bool experience)
 {
-	label(c, x, 182, name, 7, INK);
-	rect(c, x, 194, 56, 5, TRACK);
+	label(c, x, 208, name, 6, INK);
+	x += 52;
+	rect(c, x, 210, 56, 5, TRACK);
 	if (value > 0 && maximum > 0) {
 		double   fraction = value >= maximum ? 1 : value / maximum;
 		unsigned color    = experience ? BLUE : fraction < 0.33 ? RED : fraction < 0.66 ? ACCENT : GREEN;
-		rect(c, x, 194, (int)(56 * fraction), 5, color);
+		rect(c, x, 210, (int)(56 * fraction), 5, color);
 	}
 }
 
@@ -305,14 +319,28 @@ vitals(struct canvas *c)
 	const uint8_t          *g = s->general, *m = s->misc;
 	bool                    meta = valid_misc(s), fighting = s->combat[582] != 0;
 	gauge(c, 4, "Health", lod_word(g + 86), health_max(s), false);
-	gauge(c, 68, "Enemy", lod_word(s->combat + 22), fighting ? lod_word(s->combat + 578) : 0, false);
+	gauge(c, 116, "Enemy", lod_word(s->combat + 22), fighting ? lod_word(s->combat + 578) : 0, false);
 	unsigned armor = slot_value(g + 145, 20);
 	unsigned pic   = slot_value(g + 97, 20);
-	gauge(c, 132, "Armor", armor,
+	gauge(c, 228, "Armor", armor,
 	    meta && armor != 65535 && pic != 65535 && pic != 1000 ? lod_word(m + 298) : 0, false);
 	double start = level_threshold(m, m[197]);
 	double end   = level_threshold(m, m[197] + 1u);
-	gauge(c, 196, "XP", (double)signed_le(g + 88, 4) - start, meta && s->have_status ? end - start : 0, true);
+	gauge(c, 340, "XP", (double)signed_le(g + 88, 4) - start, meta && s->have_status ? end - start : 0, true);
+}
+
+static void
+rank_worth(char out[32], int64_t amount)
+{
+	char digits[24];
+	snprintf(digits, sizeof(digits), "%" PRId64, amount);
+	size_t length = strlen(digits);
+	for (size_t i = 0; i < length; ++i) {
+		if (i > (size_t)(amount < 0) && (length - i) % 3 == 0)
+			*out++ = ',';
+		*out++ = digits[i];
+	}
+	*out = 0;
 }
 
 static void
@@ -322,14 +350,25 @@ rankings(struct canvas *c, unsigned panel)
 	const unsigned count = r[0] > 12 ? 12 : r[0];
 	char           line[48];
 	if (!count) {
-		label(c, 268, 8, "Rankings", 36, ACCENT);
-		label(c, 268, 28, "Request rankings at troop quarters.", 36, INK);
+		label(c, 310, 8, "Rankings", 36, ACCENT);
+		label(c, 310, 28, "Get rankings at troop quarters.", 32, INK);
 		return;
 	}
 	if (panel == 2) {
-		label(c, 268, 8, "Ranking profile", 36, ACCENT);
-		const uint8_t        *rows[] = {r + 1, r + 35, r + 69};
-		static const unsigned ink[]  = {INK, 0x85b7ca, ACCENT};
+		label(c, 310, 8, "Ranking profile", 36, ACCENT);
+		const uint8_t *rows[] = {r + 1, r + 35, r + 69};
+		/* A calculated leaderboard may carry the player's scores only in
+		 * its flagged entry, leaving the separate player record empty. */
+		if (!(rows[0][15] & 1)) {
+			for (unsigned i = 0; i < count; ++i) {
+				const uint8_t *entry = r + 69 + 34 * i;
+				if (entry[15] & 1) {
+					rows[0] = entry;
+					break;
+				}
+			}
+		}
+		static const unsigned ink[] = {INK, 0x85b7ca, ACCENT};
 
 		static const struct {
 			const char *name;
@@ -342,13 +381,13 @@ rankings(struct canvas *c, unsigned panel)
 		    {"Completion", 32, 2}
                 };
 
-		label(c, 268, 26, "Player", 7, ink[0]);
-		label(c, 340, 26, "Average", 7, ink[1]);
-		label(c, 428, 26, "Leader", 7, ink[2]);
+		label(c, 310, 26, "Player", 7, ink[0]);
+		label(c, 385, 26, "Average", 7, ink[1]);
+		label(c, 468, 26, "Leader", 7, ink[2]);
 		for (unsigned m = 0; m < sizeof(measures) / sizeof(*measures); ++m) {
 			double values[3], max = 1;
 			int    y = 48 + 29 * m;
-			label(c, 268, y + 4, measures[m].name, 10, INK);
+			label(c, 310, y + 4, measures[m].name, 10, INK);
 			for (unsigned i = 0; i < 3; ++i) {
 				const uint8_t *field = rows[i] + measures[m].offset;
 				values[i] = measures[m].size == 2 ? lod_word(field)
@@ -358,75 +397,86 @@ rankings(struct canvas *c, unsigned panel)
 			}
 			for (unsigned i = 0; i < 3; ++i)
 				if (values[i] > 0)
-					rect(c, 360, y + i * 6, (int)(195 * (values[i] / max)), 4, ink[i]);
+					rect(c, 402, y + i * 6, (int)(162 * (values[i] / max)), 4, ink[i]);
 		}
 		return;
 	}
 	if (panel == 3) {
-		label(c, 268, 8, "#  Player", 16, ACCENT);
-		label(c, 408, 8, "Worth", 20, ACCENT);
+		label(c, 310, 0, "#  Player", 16, ACCENT);
+		label(c, 526, 0, "Worth", 5, ACCENT);
 	}
 	else {
-		label(c, 268, 0, "#  Player", 18, ACCENT);
-		label(c, 436, 0, "Level   Quests", 16, ACCENT);
+		label(c, 310, 0, "#  Player", 18, ACCENT);
+		label(c, 452, 0, "Level  Quests", 14, ACCENT);
 	}
 	for (unsigned i = 0; i < count; ++i) {
 		const uint8_t *row   = r + 69 + 34 * i;
 		unsigned       color = (row[15] & 1) ? ACCENT : INK;
-		int            y     = panel == 3 ? 27 + 13 * i : 11 + 16 * i;
+		int            y     = 11 + 16 * i;
 		snprintf(line, sizeof(line), "%2u", i + 1);
-		label(c, 268, y, line, 2, ACCENT);
-		pascal(c, 292, y, row, 14, 14, color);
+		label(c, 310, y, line, 2, ACCENT);
+		pascal(c, 334, y, row, 14, 14, color);
 		if (panel == 3) {
-			snprintf(line, sizeof(line), "%" PRId64, signed_le(row + 16, 8));
-			label(c, 408, y, line, 20, color);
+			rank_worth(line, signed_le(row + 16, 8));
+			int x = 566 - 8 * (int)strlen(line);
+			/* A full signed 64-bit worth can need a second line. */
+			label(c, x, x < 334 + 8 * (int)row[0] ? y + 8 : y, line, 32, color);
 		}
 		else {
-			snprintf(line, sizeof(line), "%-5u   %u", lod_word(row + 24), lod_word(row + 30));
-			label(c, 436, y, line, 16, color);
-			snprintf(line, sizeof(line), "Attr %" PRId64 "  Complete %u%%", signed_le(row + 26, 4),
+			snprintf(line, sizeof(line), "%-5u  %u", lod_word(row + 24), lod_word(row + 30));
+			label(c, 452, y, line, 16, color);
+			snprintf(line, sizeof(line), "Attr %" PRId64 "  Complete %u", signed_le(row + 26, 4),
 			    lod_word(row + 32));
-			label(c, 292, y + 8, line, 34, color);
+			label(c, 310, y + 8, line, 32, color);
 		}
 	}
+}
+
+/* A scene occupies the wasteland window. The side display remains available
+ * for equipment, rankings or a previous scan while the host updates the scene. */
+static bool
+scene_name(const struct lod_state *s, char key[9])
+{
+	return lod_name(key, s->general + 750) && *key;
 }
 
 static void
 panel(struct canvas *c)
 {
-	struct lod_state *s    = c->screen->state;
-	unsigned          view = c->screen->panel;
-	char              key[9];
-	if (view == 1 || (!view && !s->combat[582] && !s->general[750])) {
-		label(c, 268, 8, "Equipment", 35, ACCENT);
-		for (unsigned i = 0; i < 6; ++i)
-			item(c, 18 + i, 268, 16 + 31 * i);
-	}
-	else if (view >= 2 && view <= 4)
+	const struct lod_state *s    = c->screen->state;
+	unsigned                view = c->screen->panel;
+	if (view >= 2 && view <= 4)
 		rankings(c, view);
 	else if (view == 5) {
-		char line[40];
-		snprintf(line, sizeof(line), "Last LR scan   Map %u (%u,%u)", s->lr[81], s->lr[82], s->lr[83]);
-		label(c, 268, 8, s->have_lr ? line : "No LR scan received", 36, ACCENT);
+		char line[34];
+		snprintf(line, sizeof(line), "Last LR scan  Map %u (%u,%u)", s->lr[81], s->lr[82], s->lr[83]);
+		label(c, 310, 8, s->have_lr ? line : "No LR scan received", 32, ACCENT);
 		if (s->have_lr)
-			map(c, 268, 29, true);
+			map(c, 310, 29, true);
 	}
-	else if (s->combat[582]) {
+	else if (view == LOD_PANEL_DETAILS && s->combat[582]) {
 		for (unsigned i = 0; i < 2; ++i) {
-			if (lod_name(key, s->combat + i * 9)
-			    && !picture(c, key, 268 + i * 150, 20, 145, 140, false))
-				label(c, 268 + i * 150, 75, key, 8, INK);
-			char line[32];
-			label(c, 268 + i * 150, 8, i ? "Player" : "Enemy", 18, ACCENT);
-			snprintf(line, sizeof(line), "HP %u/%u", lod_word(s->combat + 22 + i * 2),
+			int  x = 310 + 128 * i;
+			char key[9], line[32];
+			label(c, x, 8, i ? "Player" : "Enemy", 16, ACCENT);
+			if (lod_name(key, s->combat + i * 9) && *key && !picture(c, key, x, 24, 124, 83, false))
+				label(c, x, 50, key, 8, INK);
+			snprintf(line, sizeof(line), "HP %u/%u",
+			    i ? lod_word(s->general + 86) : lod_word(s->combat + 22),
 			    lod_word(s->combat + 578 + i * 2));
-			label(c, 268 + i * 150, 165, line, 18, INK);
-			snprintf(line, sizeof(line), "Hit %u", lod_word(s->combat + 18 + i * 2));
-			label(c, 268 + i * 150, 181, line, 18, INK);
+			label(c, x, 116, line, 16, INK);
+			int64_t hit = signed_le(s->combat + 18 + i * 2, 2);
+			if (hit > 0) {
+				snprintf(line, sizeof(line), "Hit %" PRId64, hit);
+				label(c, x, 128, line, 16, INK);
+			}
 		}
 	}
-	else if (lod_name(key, s->general + 750) && *key && !picture(c, key, 266, 0, 301, 201, false))
-		label(c, 268, 8, key, 8, INK);
+	else {
+		label(c, 310, 8, "Equipment", 32, ACCENT);
+		for (unsigned i = 0; i < 6; ++i)
+			item(c, 18 + i, 310, 16 + 31 * i);
+	}
 }
 
 static void
@@ -452,9 +502,9 @@ lod_paint_song(void *ctx, const struct st_pixel_buffer *pixels, struct st_consol
 	struct canvas c = {ctx, pixels};
 	if (pixels->width != LOD_WIDTH || pixels->height != LOD_HEIGHT)
 		return IO_ERROR_INVALID_ARGUMENT;
-	rect(&c, 640, LOD_TEXT_Y, 160, 60, PAPER);
+	rect(&c, 640, 204, 160, 60, PAPER);
 	song(&c);
-	*damage = (struct st_console_rect) {640, LOD_TEXT_Y, 160, 60};
+	*damage = (struct st_console_rect) {640, 204, 160, 60};
 	return 0;
 }
 
@@ -470,16 +520,27 @@ lod_paint(void *ctx, const struct st_pixel_buffer *pixels, struct st_console_rec
 	rect(c, 0, 0, 800, LOD_TEXT_Y, PAPER);
 	rect(c, 640, LOD_TEXT_Y, 160, 200, PAPER);
 	rect(c, 0, LOD_TEXT_Y + 200, 800, LOD_HEIGHT - LOD_TEXT_Y - 200, PAPER);
-	rect(c, 262, 0, 1, LOD_TEXT_Y, TRACK);
-	rect(c, 568, 0, 1, LOD_TEXT_Y, TRACK);
+	rect(c, 307, 0, 1, 206, TRACK);
+	rect(c, 568, 0, 1, 204, TRACK);
 	rect(c, 569, 41, 231, 1, TRACK);
 	rect(c, 569, 83, 231, 1, TRACK);
 	rect(c, 569, 175, 231, 1, TRACK);
-	rect(c, 0, 203, 800, 1, TRACK);
+	rect(c, 308, 203, 492, 1, TRACK);
+	rect(c, 0, LOD_TEXT_Y - 1, 640, 1, TRACK);
 	rect(c, 640, 264, 160, 1, TRACK);
-	rect(c, 0, 405, 800, 1, TRACK);
-	label(c, 4, 6, "Wasteland", 30, ACCENT);
-	map(c, 4, 22, false);
+	rect(c, 0, LOD_TEXT_Y + 200, 800, 1, TRACK);
+	char key[9];
+	if (scene_name(s, key)) {
+		if (!picture(c, key, 5, 5, 301, 201, false))
+			label(c, 5, 8, key, 8, INK);
+	}
+	else
+		map(c, 5, 5, false);
+	if (s->combat[582]) {
+		char hp[24];
+		snprintf(hp, sizeof(hp), "Enemy HP %u/%u", lod_word(s->combat + 22), lod_word(s->combat + 578));
+		label(c, 456, 208, hp, 23, INK);
+	}
 	vitals(c);
 	panel(c);
 	/* Keep the original on-screen credit legible even with a custom BBS font. */
@@ -505,10 +566,10 @@ lod_paint(void *ctx, const struct st_pixel_buffer *pixels, struct st_console_rec
 	}
 	else if (s->have_status)
 		label(c, 654, 280, (g[649] & 8) ? "Awaiting map data" : "No mapper device", 18, INK);
-	label(c, 4, 411, "Inventory", 23, ACCENT);
+	label(c, 4, 419, "Inventory", 23, ACCENT);
 	for (unsigned i = 0; i < 18; ++i)
 		item(c, i, 4 + 106 * (i / 3), 427 + 58 * (i % 3));
-	label(c, 644, 411, "Commands", 19, ACCENT);
+	label(c, 644, 419, "Commands", 19, ACCENT);
 	const char *keys[] = {"F1  Equipment", "F2  Rank profile", "F3  Standings", "F4  Scores",
 	    "F5  Last LR scan", "F10 Return to ANSI"};
 	for (unsigned i = 0; i < 6; ++i)
@@ -518,11 +579,12 @@ lod_paint(void *ctx, const struct st_pixel_buffer *pixels, struct st_console_rec
 }
 
 uint8_t
-lod_mouse(int x, int y)
+lod_mouse(const struct lod_state *s, int x, int y)
 {
-	if (x < 4 || x >= 259 || y < 22 || y >= 177)
+	char key[9];
+	if (scene_name(s, key) || x < 5 || x >= 305 || y < 5 || y >= 205)
 		return 0;
-	int col = (x - 4) / 51 - 2, row = (y - 22) / 31 - 2;
+	int col = (x - 5) / 60 - 2, row = (y - 5) / 40 - 2;
 	if (!col && row)
 		return row < 0 ? '8' : '2';
 	if (!row && col)

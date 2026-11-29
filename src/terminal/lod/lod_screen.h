@@ -5,9 +5,10 @@
 #include "st_console.h"
 
 enum {
-	LOD_WIDTH  = 800,
-	LOD_HEIGHT = 600,
-	LOD_TEXT_Y = 204
+	LOD_WIDTH         = 800,
+	LOD_HEIGHT        = 600,
+	LOD_TEXT_Y        = 218,
+	LOD_PANEL_DETAILS = 6
 };
 
 struct lod_screen {
@@ -22,5 +23,5 @@ struct lod_screen {
 
 int     lod_paint(void *, const struct st_pixel_buffer *, struct st_console_rect *);
 int     lod_paint_song(void *, const struct st_pixel_buffer *, struct st_console_rect *);
-uint8_t lod_mouse(int x, int y);
+uint8_t lod_mouse(const struct lod_state *, int x, int y);
 #endif
