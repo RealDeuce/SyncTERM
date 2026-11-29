@@ -25,6 +25,16 @@ in Hatari 2.6.1 with US TOS 1.04. Each expected SHA-256 covers the RGB pixels
 of that original capture downsampled from 640×400 by nearest neighbour.
 Randomized animation phases and physical sound playback are outside these comparisons.
 
+The [DDO F/X inventory](DDOFX_CONFORMANCE.md) describes Professional client
+launches. The CP437 and UTF-8 bitmap fixtures install a DOS client by ZMODEM,
+check the result of a damaged update, and exchange binary bytes through COM1.
+The same read carries the first guest byte and the next terminal command.
+The DOS Shell bitmap fixture checks bounded DOS scrollback, CP437 text,
+live and historical selection, and mouse handoff to a VGA graphics program.
+A mode 3 program selects 8- and 9-dot VGA character clocks at 80 columns.
+The fixture checks the selected pixels and their unselected neighbors at
+the right edge of a horizontal rule in both the 640- and 720-pixel rasters.
+
 The editing suites check ANSI mode 4 insertion, replacement and DECRPM
 in CP437 and UTF-8, including clipping at horizontal margins, autowrap,
 both last-column policies, ICH, REP and reset. UTF-8 cases also check how

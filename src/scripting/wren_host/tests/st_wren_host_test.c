@@ -6597,7 +6597,7 @@ exercise_build_options_contract(st_wren_host_t *public_host)
 	    "var rows = Menu.buildOptions\n"
 	    "var options = {}\n"
 	    "for (row in Menu.buildOptions) options[row[1]] = row[2]\n"
-	    "if (Menu.buildOptions.count != 52 "
+	    "if (Menu.buildOptions.count != 53 "
 	    "|| !options.containsKey(\"DeuceSSH (SSH)\") "
 	    "|| !options.containsKey(\"OpenSSL (TLS, symmetric ciphers)\") "
 	    "|| !options.containsKey(\"Operation Overkill ][ Terminal\") "
@@ -6637,6 +6637,7 @@ exercise_build_options_contract(st_wren_host_t *public_host)
 	    {"Terminal", "Operation Overkill ][ Terminal", true},
 	    {"Terminal", "Baseline JPEG support", st_pixel_image_jpeg_compiled()},
 	    {"Terminal", "JPEG XL support", st_pixel_image_jxl_compiled()},
+	    {"Terminal", "DOS emulator (static libdosbox)", ST_WREN_TEST_DOSBOX},
 	    {"Terminal", "DDO F/X packages (libzip)", ST_WREN_TEST_LIBZIP},
 	    {"Video", "SDL", (console & ST_CONSOLE_BUILD_SDL) != 0},
 	    {"Video", "X11 Support", (console & ST_CONSOLE_BUILD_X11) != 0},

@@ -56,6 +56,7 @@ st_app_paths_platform_init(struct st_app_paths *paths)
 		paths->scripts_directory  = st_app_path_join(personal, "scripts");
 		paths->scalers_directory  = st_app_path_join(personal, "scalers");
 		paths->themes_directory   = st_app_path_join(personal, "themes");
+		paths->dosbox_directory = st_app_path_join(personal, "dosbox-x");
 		paths->rip_data_directory = st_app_path_join(personal, "RIP");
 	}
 	if (shared != NULL)

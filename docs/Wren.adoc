@@ -5552,6 +5552,15 @@ Custom for that entry. The getter and a `null` argument use Program Settings.
   in playback preference order. Reading this catalog does not open a device
   or load a MIDI library. There is no Wren MIDI playback or routing API.
 
+| `dosShellAvailable`
+| Bool. True in the persistent menu VM when the static libdosbox emulator
+  can run on the current bitmap display and safe mode is off.
+
+| `dosShell()`
+| Open an interactive DOS prompt in the local menu. Returns an integer
+  status after the guest exits and the menu display is restored.
+  Zero indicates success. See link:DDOFX_CONFORMANCE.md[the DOS drive mappings].
+
 | `buildOptions`
 | List of `[category, displayName, enabled]` rows describing this
   executable's fonts, crypto, terminal, video, input, audio and MIDI build features. For optional

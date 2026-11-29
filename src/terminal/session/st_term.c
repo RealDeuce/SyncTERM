@@ -22,9 +22,11 @@
 #include "io_error.h"
 #include "path.h"
 #include "st_controller.h"
+#include "st_ddofx_client.h"
 #include "st_ddofx_graphics.h"
 #include "st_ddofx_package.h"
 #include "st_ddofx_samples.h"
+#include "st_file_lock.h"
 #include "st_graphics_input.h"
 #include "st_ooii.h"
 #include "st_rip154.h"
@@ -35,6 +37,7 @@
 #include "st_thieves_guild.h"
 #include "st_unicode_text.h"
 #include "st_utf8.h"
+#include "string_util.h"
 
 /* Preserve post-hook input order while a graphical provider suspends.
  * Ordinary ANSI/RIP1 and completed RIP3 output do not use this queue. */
@@ -101,6 +104,7 @@ struct st_term_session {
 	uint64_t               throttle_credit;
 	bool                   throttle_idle;
 	const void            *wire_owner;
+	char                   pending_client[9];
 	bool                   input_dispatching;
 	uint8_t                wire_pending[4096];
 	size_t                 wire_position;
@@ -1909,8 +1913,10 @@ package_member_path(char **result, const char *directory, const char *member)
 }
 
 static int
-package_directory(char **result, const char *root, const char *category)
+package_directory(char **result, const char *root, const char *category, bool *created)
 {
+	if (created)
+		*created = false;
 	int status = ensure_package_directory(root);
 	if (status)
 		return status;
@@ -1918,7 +1924,14 @@ package_directory(char **result, const char *root, const char *category)
 	if (*result)
 		return 0;
 	status = path_join_alloc(result, root, category);
-	return status ? status : ensure_package_directory(*result);
+	if (!status) {
+		status = fs_create_directory(*result);
+		if (status == IO_ERROR_ALREADY_EXISTS)
+			status = ensure_package_directory(*result);
+		else if (!status && created)
+			*created = true;
+	}
+	return status;
 }
 
 void
@@ -1966,13 +1979,102 @@ ddofx_open_asset(void *context, const char *category, const char *client, const 
 	return file;
 }
 
+static void
+queue_dos_client(void *context, const char *name)
+{
+	st_term_session_t *s = context;
+	if (s->config.dos_client && !s->transfer && !s->pending_client[0] && strlen(name) < sizeof(s->pending_client))
+		strcpy(s->pending_client, name);
+}
+
+/* The LI-TERM DLL opens its profile for update, even to read the active COM
+ * settings. Keep that file on the writable per-entry drive. */
+static int
+prepare_dos_runtime(st_term_session_t *s, const char *name)
+{
+	char *client = ddofx_asset_directory(s, "TERMS", name);
+	if (!client)
+		return IO_ERROR_NOT_FOUND;
+	char *directory = NULL, *cfg = NULL, *pointer = NULL;
+	int status = package_directory(&directory, s->config.ddofx_directory, "LITERM", NULL);
+	if (!status)
+		status = package_member_path(&cfg, directory, "LITERM.CFG");
+	if (!status)
+		status = package_member_path(&pointer, client, "LIPATH.TXT");
+	if (!status) {
+		/* Eight 877-byte modem records, then record count and 1-based selection. */
+		uint8_t data[8 * 877 + 2] = {4, 'C', 'O', 'M', '1'};
+		unsigned baud = s->config.dos_baud;
+		for (unsigned i = 0; i < 4; ++i)
+			data[93 + i] = (uint8_t)(baud >> (8 * i));
+		data[870] = 0xf8;
+		data[871] = 3;
+		data[872] = 4; /* IRQ4 */
+		data[873] = 12;
+		data[875] = 1;
+		data[876] = 8; /* 8N1 */
+		data[sizeof(data) - 2] = data[sizeof(data) - 1] = 1;
+		status = fs_replace_file(cfg, data, sizeof(data));
+	}
+	if (!status) {
+		static const char path[] = "C:\\DDOFX\\LITERM\r\n";
+		status = fs_replace_file(pointer, path, sizeof(path) - 1);
+	}
+	free(pointer);
+	free(cfg);
+	free(directory);
+	free(client);
+	return status;
+}
+
+static void
+launch_installed_client(st_term_session_t *s, const char *name)
+{
+	FILE *file = ddofx_open_asset(s, "TERMS", name, "DDOFXPRO.INI");
+	if (!file)
+		return;
+	char data[4097];
+	size_t size = fread(data, 1, sizeof(data), file);
+	struct st_ddofx_client client;
+	bool valid = !ferror(file) && size < sizeof(data) && st_ddofx_client_parse(&client, data, size)
+	             && !ascii_case_compare(name, client.directory);
+	fclose(file);
+	char args[126], path[64];
+	if (valid && st_ddofx_client_arguments(&client, s->config.dos_baud, args) && !prepare_dos_runtime(s, name)) {
+		snprintf(path, sizeof(path), "C:\\DDOFX\\TERMS\\%s\\%s", client.directory, client.program);
+		if (!s->config.dos_client(s->config.dos_context, s, path, args, s->config.dos_baud))
+			return;
+	}
+	if (s->config.graphics_alert)
+		s->config.graphics_alert(s->config.graphics_ui_context, "DDO F/X", "Unable to launch the DOS client.");
+}
+
+static void
+run_dos_client(st_term_session_t *s)
+{
+	if (!s->pending_client[0])
+		return;
+	char name[sizeof(s->pending_client)];
+	strcpy(name, s->pending_client);
+	s->pending_client[0] = 0;
+	char *terms = ddofx_directory(s->config.ddofx_directory, "TERMS");
+	st_file_lock_t *lock = NULL;
+	/* The installer publishes multiple files. Keep the executable, runtime
+	 * configuration and data from one install for the duration of the run. */
+	if (terms && !st_file_lock_acquire(&lock, terms, true)) {
+		launch_installed_client(s, name);
+		st_file_lock_release(lock);
+	}
+	free(terms);
+}
+
 static char *
 ddofx_theme_path(void *context, const char *filename)
 {
 	st_term_session_t *session = context;
 	char *directory = NULL, *path = NULL;
 	if (session->config.ddofx_directory
-	    && package_directory(&directory, session->config.ddofx_directory, "BBSTHEME") == 0) {
+	    && package_directory(&directory, session->config.ddofx_directory, "BBSTHEME", NULL) == 0) {
 		if (!filename)
 			return directory;
 		(void)package_member_path(&path, directory, filename);
@@ -2017,6 +2119,7 @@ ddofx_sink(st_term_session_t *session)
 	    .open_asset       = ddofx_open_asset,
 	    .theme_path       = ddofx_theme_path,
 	    .client_exists    = ddofx_client_exists,
+	    .execute_client   = queue_dos_client,
 	    .audio            = session->config.audio,
 	};
 }
@@ -2824,6 +2927,7 @@ st_term_session_service(st_term_session_t *session, enum st_term_disposition *di
 		if (status || *finished)
 			return status;
 	}
+	run_dos_client(session);
 	/* Local event dispatch leaves the wire suffix buffered and the
 	 * emulated serial clock running. */
 	bool parser_was_waiting       = !session->igs_dispatch_pending && input_paused(session);
@@ -3036,6 +3140,7 @@ st_term_session_service(st_term_session_t *session, enum st_term_disposition *di
 		if (banner)
 			st_ooii_finish_banner(session->ooii);
 		*position += count;
+		run_dos_client(session);
 		session->did_work = true;
 		protocol_input    = session->transfer != NULL && st_transfer_needs_input(session->transfer);
 	}

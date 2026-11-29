@@ -65,6 +65,7 @@ st_app_paths_platform_init(struct st_app_paths *paths)
 	paths->scripts_directory  = st_app_path_join(data, "scripts");
 	paths->scalers_directory  = st_app_path_join(data, "scalers");
 	paths->themes_directory   = st_app_path_join(data, "themes");
+	paths->dosbox_directory = st_app_path_join(data, "dosbox-x");
 	paths->rip_data_directory = st_app_path_join(data, "RIP");
 	free(config);
 	config = NULL;

@@ -42,6 +42,16 @@ remain available. Without libzip, received command packages stay in the
 download directory. The bundled build uses the
 library sources from the pinned release and the SyncTERM mixer supplies PCM output.
 
+The experimental DOS shell and DDO F/X Professional launcher use the static
+component of the libdosbox CMake package (ABI v1). Point `libdosbox_DIR` at
+the installed directory containing `libdosboxConfig.cmake`. The package
+supplies its archive and transitive link dependencies. Set `ST_LIBDOSBOX=OFF`
+to omit the emulator. Set `ST_LITERM_DIRECTORY` to a local LI-TERM directory
+containing `DPMI16BI.OVL`, `LTERM.DLL`, and `RTM.EXE`. The build embeds
+those three files in SyncTERM and libdosbox publishes them on the guest
+filesystem. With that directory unset, the emulator can run standalone DOS
+programs and the guest has no bundled LI-TERM runtime.
+
 On ELF systems, `readelf -d bin/syncterm` shows the executable's direct
 startup dependencies. `ldd bin/syncterm` also lists libraries pulled in
 by those dependencies. Build Options shows which adapters are compiled.

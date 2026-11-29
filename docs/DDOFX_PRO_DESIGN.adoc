@@ -2,8 +2,8 @@
 :toc:
 :sectnums:
 
-Design proposal, 2026-11-28. SyncTERM currently handles Professional
-directory and file queries. It consumes `8EXEC` without launching a client.
+Original design proposal, 2026-11-28. See link:DDOFX_CONFORMANCE.md[the implementation inventory] for the experimental libdosbox drive mappings and current launch support. At the time of this proposal SyncTERM handled Professional
+directory and file queries. It consumed `8EXEC` without launching a client.
 This proposal extends the existing ZMODEM installer and terminal session so
 a BBS can install a DOS client, run it locally, and resume the same connection
 when it exits. link:DDOFX_CONFORMANCE.md[Current DDO F/X coverage]

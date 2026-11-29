@@ -1424,6 +1424,20 @@ line, with trailing spaces trimmed.
 If the remote system has mouse capture enabled, use kbd:[Alt+O] to
 take the mouse back from the remote so that you can select text.
 
+In the DOS Shell and DOS door terminals, the guest starts with mouse control.
+Press kbd:[Alt+O] (kbd:[Cmd+O] on macOS) to take the mouse back and drag to
+copy from a DOS text screen. Press the shortcut again to return it to DOS.
+
+Press kbd:[Alt+B] (kbd:[Cmd+B] on macOS) to view scrollback for the current
+DOS run. Use the arrow keys or mouse wheel to scroll by line, kbd:[PgUp] and
+kbd:[PgDn] by page, and kbd:[Home] and kbd:[End] to jump to either end.
+Drag to copy and press kbd:[Esc] to return. The guest and its connection
+continue running while you read. The Scrollback Buffer Lines setting limits
+how many rows each DOS run keeps after they scroll off the screen.
+Copy supports the extended characters in code pages 437, 850, 865, 1131,
+and 1251. Other code pages use the Unicode replacement character for bytes
+above ASCII.
+
 For Curses and ANSI modes, only two controls are avilable, and they
 are not available in other modes.  This is because these two modes
 don't have access to keys that could not potentially be sent to the

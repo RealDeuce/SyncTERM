@@ -13,6 +13,7 @@
 #include "filesystem.h"
 #include "path.h"
 #include "st_ddofx_package.h"
+#include "st_ddofx_client.h"
 #include "st_ddofx_resource.h"
 #include "st_file_lock.h"
 #include "string_compat.h"
@@ -43,6 +44,8 @@ package_category(const char *filename)
 	    || ascii_case_compare(filename + 8, ".ZIP"))
 		return NULL;
 	switch (ascii_to_upper((unsigned char)filename[4])) {
+		case 'X':
+			return "TERMS";
 		case 'M':
 			return "MUSIC";
 		case 'T':
@@ -201,6 +204,26 @@ apply_ini(zip_t *archive, zip_uint64_t index, const char *directory, st_ddofx_me
 }
 
 static int
+validate_member(zip_t *archive, zip_uint64_t i, const zip_stat_t *st, const char *name, zip_uint64_t total)
+{
+	/* The SDK's installers discard archive directories. Only regular
+	 * DOS files can be installed, using the BBS cache's case lookup. */
+	if (!st_ddofx_dos_filename(name))
+		return IO_ERROR_INVALID_ARGUMENT;
+	zip_uint8_t  os;
+	zip_uint32_t attributes;
+	if (zip.file_get_external_attributes(archive, (zip_uint64_t)i, 0, &os, &attributes) < 0)
+		return IO_ERROR_PROTOCOL;
+	unsigned type = (attributes >> 16) & 0170000;
+	if (os == ZIP_OPSYS_UNIX && type != 0 && type != 0100000)
+		return IO_ERROR_PROTOCOL;
+	if ((st->comp_method != ZIP_CM_STORE && st->comp_method != ZIP_CM_DEFLATE)
+	    || st->encryption_method != ZIP_EM_NONE || st->size > UINT32_MAX - total)
+		return IO_ERROR_NOT_SUPPORTED;
+	return 0;
+}
+
+static int
 unpack(zip_t *archive, const char *directory, st_ddofx_member_path resolve, struct st_ddofx_autoplay *play)
 {
 	zip_int64_t  ini   = -1;
@@ -215,20 +238,9 @@ unpack(zip_t *archive, const char *directory, st_ddofx_member_path resolve, stru
 		const char *name = path_untrusted_basename(st.name);
 		if (!name[0])
 			continue;
-		/* The SDK's installers discard archive directories. Only regular
-		 * DOS files can be installed, using the BBS cache's case lookup. */
-		if (!st_ddofx_dos_filename(name))
-			return IO_ERROR_INVALID_ARGUMENT;
-		zip_uint8_t  os;
-		zip_uint32_t attributes;
-		if (zip.file_get_external_attributes(archive, (zip_uint64_t)i, 0, &os, &attributes) < 0)
-			return IO_ERROR_PROTOCOL;
-		unsigned type = (attributes >> 16) & 0170000;
-		if (os == ZIP_OPSYS_UNIX && type != 0 && type != 0100000)
-			return IO_ERROR_PROTOCOL;
-		if ((st.comp_method != ZIP_CM_STORE && st.comp_method != ZIP_CM_DEFLATE)
-		    || st.encryption_method != ZIP_EM_NONE || st.size > UINT32_MAX - total)
-			return IO_ERROR_NOT_SUPPORTED;
+		int valid = validate_member(archive, i, &st, name, total);
+		if (valid)
+			return valid;
 		total += st.size;
 		if (play && !ascii_case_compare(name, "DDOFX.INI")) {
 			/* Check the full instruction stream's size and CRC before it
@@ -304,16 +316,160 @@ st_ddofx_remember_package(void *context, const char *filename, const char *path)
 	return 0;
 }
 
+struct staged_file {
+	char *path, *next, *backup;
+	bool saved, installed;
+};
+
+static int
+stage_member(struct staged_file *file, const char *directory, st_ddofx_member_path resolve,
+    zip_t *archive, zip_uint64_t index, const zip_stat_t *st)
+{
+	int status = resolve(&file->path, directory, path_untrusted_basename(st->name));
+	FILE *out;
+	if (!status)
+		status = fs_create_sibling_temp(&file->next, &out, file->path);
+	if (!status) {
+		struct member member = {archive, index, st->size};
+		status = write_member(out, &member);
+		if (fclose(out) && !status)
+			status = IO_ERROR_IO;
+		if (!status && (st->valid & ZIP_STAT_MTIME))
+			status = fs_set_modified_time(file->next, st->mtime);
+	}
+	return status;
+}
+
+static int
+publish_member(struct staged_file *file)
+{
+	struct fs_info info;
+	int status = fs_get_link_info(&info, file->path);
+	if (!status) {
+		if (info.kind != FS_ENTRY_FILE)
+			return IO_ERROR_PERMISSION_DENIED;
+		FILE *empty;
+		status = fs_create_sibling_temp(&file->backup, &empty, file->path);
+		if (!status) {
+			if (fclose(empty))
+				return IO_ERROR_IO;
+			status = fs_rename(file->path, file->backup);
+			file->saved = status == 0;
+		}
+	}
+	else if (status == IO_ERROR_NOT_FOUND)
+		status = 0;
+	if (!status) {
+		status = fs_rename(file->next, file->path);
+		file->installed = status == 0;
+	}
+	return status;
+}
+
+static int
+compare_destinations(const void *left, const void *right)
+{
+	const struct staged_file *a = left, *b = right;
+	return ascii_case_compare(a->path ? a->path : "", b->path ? b->path : "");
+}
+
+static int
+install_client(zip_t *archive, const char *terms, struct st_ddofx_package_batch *batch)
+{
+	zip_int64_t count = zip.get_num_entries(archive, 0);
+	if (count < 1 || (uint64_t)count > SIZE_MAX / sizeof(struct staged_file))
+		return IO_ERROR_PROTOCOL;
+	struct st_ddofx_client client = {0};
+	zip_uint64_t total = 0;
+	for (zip_int64_t i = 0; i < count; ++i) {
+		zip_stat_t st;
+		if (zip.stat_index(archive, i, 0, &st))
+			return IO_ERROR_PROTOCOL;
+		const char *name = path_untrusted_basename(st.name);
+		if (!*name)
+			continue;
+		int status = validate_member(archive, i, &st, name, total);
+		if (status)
+			return status;
+		total += st.size;
+		if (!ascii_case_compare(name, "DDOFXPRO.INI")) {
+			char data[4096];
+			if (client.directory[0] || st.size > sizeof(data))
+				return IO_ERROR_INVALID_FORMAT;
+			zip_file_t *in = zip.fopen_index(archive, i, 0);
+			if (!in)
+				return IO_ERROR_PROTOCOL;
+			zip_int64_t bytes = zip.fread(in, data, st.size);
+			if (zip.fclose(in) || bytes != (zip_int64_t)st.size || !st_ddofx_client_parse(&client, data, st.size))
+				return IO_ERROR_INVALID_FORMAT;
+		}
+	}
+	if (!client.directory[0])
+		return IO_ERROR_INVALID_FORMAT;
+	struct staged_file *files = calloc((size_t)count, sizeof(*files));
+	if (!files)
+		return IO_ERROR_OUT_OF_MEMORY;
+	char *directory = NULL;
+	st_file_lock_t *lock = NULL;
+	bool created = false;
+	int status = st_file_lock_acquire(&lock, terms, true);
+	if (!status)
+		status = batch->directory(&directory, terms, client.directory, &created);
+	for (zip_int64_t i = 0; !status && i < count; ++i) {
+		zip_stat_t st;
+		if (zip.stat_index(archive, i, 0, &st))
+			status = IO_ERROR_PROTOCOL;
+		else if (*path_untrusted_basename(st.name))
+			status = stage_member(&files[i], directory, batch->resolve, archive, i, &st);
+	}
+	if (!status) {
+		qsort(files, (size_t)count, sizeof(*files), compare_destinations);
+		for (zip_int64_t i = 1; i < count; ++i)
+			if (files[i - 1].path && !compare_destinations(files + i - 1, files + i))
+				status = IO_ERROR_CONFLICT;
+	}
+	for (zip_int64_t i = 0; !status && i < count; ++i)
+		if (files[i].next)
+			status = publish_member(&files[i]);
+	for (zip_int64_t i = count; i-- > 0;) {
+		struct staged_file *f = &files[i];
+		if (status && f->installed)
+			fs_remove_file(f->path);
+		if (status && f->saved)
+			fs_rename(f->backup, f->path);
+		else if (f->backup)
+			fs_remove_file(f->backup);
+		if (f->next && !f->installed)
+			fs_remove_file(f->next);
+		free(f->backup);
+		free(f->next);
+		free(f->path);
+	}
+	if (status && created)
+		(void)fs_remove_directory(directory);
+	if (lock)
+		st_file_lock_release(lock);
+	free(files);
+	free(directory);
+	return status;
+}
+
 static int
 install_download(struct st_ddofx_package_batch *batch, const char *category, const char *path)
 {
 	char *directory = NULL;
-	int   status    = batch->directory(&directory, batch->root, category);
+	int   status    = batch->directory(&directory, batch->root, category, NULL);
 	bool theme = !strcmp(category, "BBSTHEME");
 	st_file_lock_t *lock = NULL;
 	if (!status && theme)
 		status = st_file_lock_acquire(&lock, directory, true);
-	if (!status)
+	if (!status && !strcmp(category, "TERMS")) {
+		zip_t *archive = zip.open(path, ZIP_RDONLY | ZIP_CHECKCONS, NULL);
+		status = archive ? install_client(archive, directory, batch) : IO_ERROR_PROTOCOL;
+		if (archive)
+			zip.discard(archive);
+	}
+	else if (!status)
 		status = unpack_package(path, directory, batch->resolve, theme ? &batch->autoplay : NULL);
 	if (lock)
 		st_file_lock_release(lock);

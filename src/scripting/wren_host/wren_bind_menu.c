@@ -20,6 +20,9 @@
 #include "serial.h"
 #include "st_amiga_fonts.h"
 #include "st_app_paths.h"
+#ifdef ST_HAVE_DOSBOX
+ #include "st_dosbox.h"
+#endif
 #include "st_audio_file.h"
 #include "st_audio_runtime.h"
 #include "st_bbs_list.h"
@@ -2070,6 +2073,36 @@ fn_menu_licenses(WrenVM *vm)
 		wrenInsertInList(vm, 1, -1, 2);
 		wrenInsertInList(vm, 0, -1, 1);
 	}
+}
+
+
+static void
+fn_menu_dos_available(WrenVM *vm)
+{
+	bool available = false;
+#ifdef ST_HAVE_DOSBOX
+	struct st_wren_host *host = st_wren_host_from_vm(vm);
+	uint32_t caps;
+	available = vm == host->vm && !host->config.safe_mode && host->config.display
+	            && !st_console_capabilities(host->config.console, &caps) && (caps & ST_CONSOLE_CAP_PIXELS);
+#endif
+	wrenSetSlotBool(vm, 0, available);
+}
+
+static void
+fn_menu_dos_shell(WrenVM *vm)
+{
+	int status = IO_ERROR_NOT_SUPPORTED;
+#ifdef ST_HAVE_DOSBOX
+	struct st_wren_host *host = st_wren_host_from_vm(vm);
+	fn_menu_dos_available(vm);
+	if (wrenGetSlotBool(vm, 0) && host->bbs_model.loaded) {
+		struct st_dosbox_host dos = {.display = host->config.display, .paths = host->config.paths,
+		    .cache = host->config.paths->cache_directory, .profile = &host->bbs_model.defaults.profile, .audio = host->config.audio_runtime};
+		status = st_dosbox_run(&dos, NULL, NULL, NULL, 0);
+	}
+#endif
+	wrenSetSlotDouble(vm, 0, status);
 }
 
 static void
@@ -5709,6 +5742,8 @@ static const struct binding bindings[] = {
     {"Menu",               true,  "cursorStyles",               fn_menu_cursor_styles                 },
     {"Menu",               true,  "audioModes",                 fn_menu_audio_modes                   },
     {"Menu",               true,  "midiModes",                  fn_menu_midi_modes                    },
+    {"Menu", true, "dosShellAvailable", fn_menu_dos_available},
+    {"Menu", true, "dosShell()", fn_menu_dos_shell},
     {"Menu",               true,  "buildOptions",               fn_menu_build_options                 },
     {"Menu",               true,  "licenses",                   fn_menu_licenses                      },
     {"Menu",               true,  "maxPathLength",              fn_menu_max_path_length               },

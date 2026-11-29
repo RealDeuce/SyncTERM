@@ -73,6 +73,9 @@ struct st_term_config {
 	const char                 *ddofx_directory;
 	/* Read-only fallback for RIPv3 resources. Named directories stay under rip_directory. */
 	const char *rip3_data_directory;
+	int (*dos_client)(void *, st_term_session_t *, const char *, const char *, unsigned);
+	void *dos_context;
+	unsigned dos_baud;
 	void        (*graphics_alert)(void *context, const char *title, const char *message);
 	int (*graphics_edit_text)(void *context, const char *name, const char *initial, size_t limit,
 	    char **result, size_t *length);

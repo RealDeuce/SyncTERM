@@ -57,6 +57,7 @@ st_app_paths_platform_init(struct st_app_paths *paths)
 	paths->scripts_directory  = st_app_path_join(personal_base, "scripts");
 	paths->scalers_directory  = st_app_path_join(personal_base, "scalers");
 	paths->themes_directory   = st_app_path_join(personal_base, "themes");
+	paths->dosbox_directory = st_app_path_join(personal_base, "dosbox-x");
 	paths->rip_data_directory = st_app_path_join(personal_base, "RIP");
 	paths->shared_list        = st_app_path_join(shared_base, "SyncTERM.lst");
 	if (paths->settings_file == NULL || paths->personal_list == NULL || paths->shared_list == NULL

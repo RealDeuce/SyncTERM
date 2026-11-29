@@ -37,6 +37,10 @@ target_link_libraries(st_application PUBLIC st_console st_audio
 target_link_libraries(st_application PRIVATE st_time syncterm_threads
 	syncterm_value_convert syncterm_filesystem syncterm_path)
 syncterm_target_atomics(st_application)
+if(TARGET st_dosbox)
+	target_link_libraries(st_application PRIVATE st_dosbox)
+	target_compile_definitions(st_application PRIVATE ST_HAVE_DOSBOX)
+endif()
 if(SYNCTERM_ENABLE_UNIFONT)
 	target_link_libraries(st_application PRIVATE st_unifont)
 	target_compile_definitions(st_application PRIVATE ST_HAVE_UNIFONT=1)
@@ -408,8 +412,12 @@ if(BUILD_TESTING)
 					--reports ${CMAKE_BINARY_DIR}/reports/test-control)
 				set_tests_properties(syncterm_rip3_metric_${_encoding}
 					PROPERTIES TIMEOUT 90 LABELS "terminal;conformance;rip3")
+				set(_ddo_package_test_args)
 				if(NOT TARGET st_dep_libzip)
 					set(_ddo_package_test_args --without-libzip)
+				endif()
+				if(TARGET st_dosbox)
+					list(APPEND _ddo_package_test_args --libdosbox)
 				endif()
 				add_test(NAME syncterm_ddofx_${_encoding}
 					COMMAND ${Python3_EXECUTABLE} -B ${CMAKE_CURRENT_SOURCE_DIR}/tests/st_ddofx_connected_test.py
@@ -467,6 +475,15 @@ if(BUILD_TESTING)
 				set_tests_properties(syncterm_font_assignments_${_encoding}
 					PROPERTIES TIMEOUT 90 LABELS "terminal;conformance;font")
 			endforeach()
+			if(TARGET st_dosbox)
+				if(ST_LITERM_DIRECTORY)
+					set(_dos_shell_runtime --runtime "${ST_LITERM_DIRECTORY}")
+				endif()
+				add_test(NAME syncterm_dos_shell COMMAND ${Python3_EXECUTABLE} -B
+					${CMAKE_CURRENT_SOURCE_DIR}/tests/st_dos_shell_test.py $<TARGET_FILE:syncterm_app>
+					${CMAKE_BINARY_DIR}/reports/test-control ${_dos_shell_runtime})
+				set_tests_properties(syncterm_dos_shell PROPERTIES TIMEOUT 60)
+			endif()
 			add_test(NAME syncterm_ddofx_ping
 				COMMAND ${Python3_EXECUTABLE} -B ${CMAKE_CURRENT_SOURCE_DIR}/tests/st_ddofx_connected_test.py
 				$<TARGET_FILE:syncterm_app> UTF-8 --ping

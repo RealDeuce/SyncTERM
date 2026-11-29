@@ -3,7 +3,7 @@ file(READ "${BUILD_DIR}/syncterm-configuration.txt" report)
 file(STRINGS "${BUILD_DIR}/syncterm-generated/st_build_options.inc" rows
 	REGEX "^ST_BUILD_OPTION")
 list(LENGTH rows count)
-if(NOT count EQUAL 50)
+if(NOT count EQUAL 53)
 	message(FATAL_ERROR "Incomplete Build Options inventory: ${count}")
 endif()
 foreach(item "Unifont (SyncTERM Unicode)" UNSCII "Noto Emoji" "Noto Color Emoji"
@@ -13,6 +13,7 @@ foreach(item "Unifont (SyncTERM Unicode)" UNSCII "Noto Emoji" "Noto Color Emoji"
 	ncurses ANSI libretro "Testing bitmap backend" OSS ALSA WASAPI PortAudio
 	PipeWire PulseAudio "Core Audio" libsndfile WinMM "Apple DLS" "ALSA Sequencer"
 	FluidSynth libADLMIDI
+	"DOS emulator (static libdosbox)"
 	"DDO F/X packages (libzip)"
 	"MOD and S3M (libopenmpt)"
 	"GLX"

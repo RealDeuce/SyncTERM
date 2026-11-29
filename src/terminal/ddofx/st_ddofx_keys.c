@@ -156,8 +156,8 @@ alt_word(unsigned scan)
 	return (uint16_t)(scan << 8);
 }
 
-static uint16_t
-logical_key(const struct st_console_event *e, unsigned physical)
+uint16_t
+st_ddofx_bios_key(const struct st_console_event *e, unsigned physical)
 {
 	if (e->type == ST_CONSOLE_EVENT_DOORWAY_KEY)
 		return (uint16_t)e->data.doorway_key.scan_code << 8;
@@ -275,7 +275,7 @@ st_ddofx_key(struct st_ddofx *ddo, const struct st_console_event *e)
 	if (st_ddofx_sleep_key(ddo, e))
 		return true;
 	if ((e->type == ST_CONSOLE_EVENT_KEY_CODE || e->type == ST_CONSOLE_EVENT_DOORWAY_KEY)
-	    && st_ddofx_window_scroll_key(ddo, logical_key(e, 0)))
+	    && st_ddofx_window_scroll_key(ddo, st_ddofx_bios_key(e, 0)))
 		return true;
 	struct st_ddofx_keys *keys = ddo->keys;
 	if (!keys && (st_ddofx_control_count(ddo) || st_ddofx_has_window_key(ddo) || st_ddofx_ray_accepts_key(ddo))) {
@@ -305,7 +305,7 @@ st_ddofx_key(struct st_ddofx *ddo, const struct st_console_event *e)
 		word = alt_word(scan);
 	}
 	else {
-		word                = logical_key(e, keys->physical_scan);
+		word                = st_ddofx_bios_key(e, keys->physical_scan);
 		keys->physical_scan = 0;
 		if (keys->alt_echo && keys->alt_echo == word) {
 			keys->alt_echo = 0;

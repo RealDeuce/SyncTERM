@@ -92,7 +92,21 @@ In Lite and Normal mode, `dDRIVE` reports free space available to the user on th
 
 Doors can supply a resource prefix, member or loose filename through a system variable. For example, after `~DEFVAR,62,1,Sample.bin`, the query `dmDEFVAR62` reads the metadata for `Sample.bin` in MUSIC. Names such as `DEFVAR.FNT` are literal filenames.
 
-Loose-file queries read the entry’s `DDOFX/MUSIC`, `DDOFX/FONTS`, and `DDOFX/BBSTHEME` directories. Professional queries use `DDOFX/TERMS/<client>`. Names use DOS-style case matching. The timestamp is local modification time with DOS two-second precision. `8EXEC` consumes the command without starting a program.
+Loose-file queries read the entry’s `DDOFX/MUSIC`, `DDOFX/FONTS`, and `DDOFX/BBSTHEME` directories. Professional queries use `DDOFX/TERMS/<client>`. Names use DOS-style case matching. The timestamp is local modification time with DOS two-second precision. For an entry configured for DDO F/X, with static libdosbox available on a bitmap display, `8EXEC,<client>` launches the program named by the installed Professional manifest. COM1 takes over the active connection until the guest exits, the carrier drops, or the user presses Ctrl-Esc. The terminal then resumes with any unread bytes. Safe mode disables execution.
+
+Professional control packages (`$LI$X???.ZIP`) install in the BBS cache under `DDOFX/TERMS/<client>`. The installer reads the ordered eight-field `DDOFXPRO.INI` and accepts the Professional (`Y`) form. The launch starts in the client's directory. Command-line substitutions supply COM1, the effective baud rate (9600 by default), IRQ 4 and base address 3F8. SyncTERM writes the guest's `LIPATH.TXT` and a writable COM1 profile at `C:\DDOFX\LITERM\LITERM.CFG`.
+
+| DOS drive | DDO F/X client | Settings → DOS Shell |
+|---|---|---|
+| `C:` | Active BBS cache, read/write | Application cache, read/write |
+| `D:` | Entry download directory, read/write | Default download directory, read/write |
+| `S:` | SyncTERM data directory's `dosbox-x` subdirectory, read-only | Same directory, read/write. The prompt starts here. |
+| `U:` | Entry upload directory, read-only | Default upload directory, read-only |
+| `Z:\APP` | Embedded LI-TERM runtime files, read-only, on DOS PATH | Same |
+
+In the FreeBSD bitmap trial, a local peer transferred the Grid Lock F/X 1.2 client files listed by `HOSTSERV.CFG` plus the original manifest. The guest requested the user name, checked for `GLOCK.KEY`, requested the remaining session time, and displayed its registration screen. The peer supplied the host replies. Full gameplay against the original host server remains unverified.
+
+Drive permissions apply to each mapping. A directory configured for both uploads and downloads is writable through `D:`. Type `EXIT` to leave the Settings shell.
 
 In Lite and Normal mode, `EWTEXT` creates or replaces a loose BBSTHEME file with flag 0 and appends with flag 1. When a variable supplies the line, the command writes its full byte count, including embedded NULs, then adds the carriage return specified by the SDK. `ERTEXT` sends the file bytes followed by the supplied return string. A missing file still sends the return string.
 
@@ -554,4 +568,4 @@ Send each command body between the two opening bytes `1D 7B` and the closing byt
 | 15273 | `2RAICON` | RESTORE ALL ICONS | DDO-FX (NM) | Connected |
 | 15578 | `8CDIR` | CHECK FOR DIRECTORY | DDO-FX Pro. | Connected in Lite and Normal. A local peer checks existing and missing client directories |
 | 15594 | `8CFILE` | CHECK FOR FILE | DDO-FX Pro. | Connected in Lite and Normal. A local peer checks file size, DOS timestamp, missing files and missing directories |
-| 15614 | `8EXEC` | EXECUTE CLIENT | DDO-FX Pro. | Consume without execution |
+| 15614 | `8EXEC` | EXECUTE CLIENT | DDO-FX Pro. | Run installed Professional client with optional libdosbox |

@@ -139,6 +139,10 @@ target_link_libraries(st_wren_host
 		syncterm_io_error syncterm_path syncterm_file_map
 		syncterm_string_compat syncterm_filesystem
 		syncterm_value_convert st_consent_token st_crypto)
+if(TARGET st_dosbox)
+	target_link_libraries(st_wren_host PRIVATE st_dosbox)
+	target_compile_definitions(st_wren_host PRIVATE ST_HAVE_DOSBOX)
+endif()
 if(SYNCTERM_ENABLE_UNIFONT)
 	target_compile_definitions(st_wren_host PRIVATE ST_HAVE_UNIFONT=1)
 endif()
@@ -332,6 +336,7 @@ int main(void)
 		syncterm_threads st_audio_file st_pixel_image st_list_crypto st_crypto)
 	syncterm_target_atomics(st_wren_host_test)
 	target_compile_definitions(st_wren_host_test PRIVATE
+		ST_WREN_TEST_DOSBOX=$<TARGET_EXISTS:st_dosbox>
 		ST_WREN_TEST_LIBZIP=$<TARGET_EXISTS:st_dep_libzip>
 		ST_WREN_TEST_OPENMPT=$<TARGET_EXISTS:st_dep_openmpt>
 		ST_WREN_TEST_GLX=$<BOOL:$<TARGET_PROPERTY:st_console,SYNCTERM_CONFIG_ST_CONSOLE_HAVE_GLX>>

@@ -9,6 +9,9 @@
 #include "io_error.h"
 #include "path.h"
 #include "st_app_paths.h"
+#ifdef ST_HAVE_DOSBOX
+ #include "st_dosbox.h"
+#endif
 #include "st_app_state.h"
 #include "st_application.h"
 #include "st_audio_runtime.h"
@@ -271,7 +274,7 @@ application_paths(struct st_app_paths *paths, const struct st_command_line *comm
     const struct st_application_host *frontend)
 {
 	struct st_app_path_overrides overrides = {0};
-	char                        *files[10] = {0};
+	char                        *files[11] = {0};
 	int                          status    = 0;
 	const char                  *directory = frontend == NULL ? NULL : frontend->directory;
 #if ST_CONSOLE_TEST
@@ -280,7 +283,7 @@ application_paths(struct st_app_paths *paths, const struct st_command_line *comm
 #endif
 	if (directory != NULL) {
 		const char *names[] = {"syncterm.ini", "syncterm.lst", "shared.lst", "cache", "downloads",
-		    "keys.ini", "scripts", "themes", "RIP", "scalers"};
+		    "keys.ini", "scripts", "themes", "RIP", "scalers", "dosbox-x"};
 		for (size_t i = 0; i < sizeof(names) / sizeof(*names) && status == 0; ++i)
 			status = path_join_alloc(&files[i], directory, names[i]);
 		overrides = (struct st_app_path_overrides) {
@@ -294,6 +297,7 @@ application_paths(struct st_app_paths *paths, const struct st_command_line *comm
 		    .themes_directory   = files[7],
 		    .rip_data_directory = files[8],
 		    .scalers_directory  = files[9],
+		    .dosbox_directory   = files[10],
 		};
 	}
 	if (command->settings_path != NULL)
@@ -1021,6 +1025,14 @@ run_wren_capture_input(void *context, const char *bytes, size_t size, bool proto
 	return st_wren_connected_capture_input(*(st_wren_connected_t **)context, bytes, size, protocol);
 }
 
+#ifdef ST_HAVE_DOSBOX
+static int
+launch_dos_client(void *context, st_term_session_t *session, const char *path, const char *arguments, unsigned baud)
+{
+	return st_dosbox_run(context, session, path, arguments, baud);
+}
+#endif
+
 static int
 run_session(st_wren_host_t *host, st_console_display_t *display, st_console_t *console, struct st_profile *profile,
     const struct st_app_paths *paths, st_audio_runtime_t *audio, st_hyperlink_registry_t *hyperlinks,
@@ -1122,7 +1134,17 @@ run_session(st_wren_host_t *host, st_console_display_t *display, st_console_t *c
 	status = st_amiga_fonts_directory(&amiga_font_directory, paths->settings_file);
 	if (status != 0)
 		goto finished;
+#ifdef ST_HAVE_DOSBOX
+	struct st_dosbox_host dos = {.display = display, .cache = cache_directory, .profile = profile,
+	    .paths = paths, .connection = connection, .audio = audio};
+#endif
 	const struct st_term_config config = {
+#ifdef ST_HAVE_DOSBOX
+	    .dos_client = profile->graphics_mode == ST_GRAPHICS_DDOFX_20 && !st_wren_host_safe_mode(host)
+	                      ? launch_dos_client : NULL,
+	    .dos_context = &dos,
+	    .dos_baud = profile->bps_rate >= 50 && profile->bps_rate <= 115200 ? profile->bps_rate : 9600,
+#endif
 	    .console                 = console,
 	    .connection              = connection,
 	    .fonts                   = fonts,

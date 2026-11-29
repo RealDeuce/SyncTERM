@@ -377,6 +377,11 @@ execute(struct st_ddofx *ddo, const struct st_ddofx_sink *sink, char *body)
 		if (st_ddofx_builtin(ddo, sink, body + 1, result, &numeric))
 			st_ddofx_query_reply(ddo, sink, result, numeric);
 	}
+	else if (ascii_case_ncompare(body, "8EXEC,", 6) == 0) {
+		const char *name = st_ddofx_value(ddo, body + 6);
+		if (sink->execute_client && st_ddofx_dos_filename(name) && !strchr(name, '.'))
+			sink->execute_client(sink->context, name);
+	}
 	else if (ascii_case_ncompare(body, "8CDIR,", 6) == 0)
 		st_ddofx_query_reply(ddo, sink,
 		    sink->client_exists(sink->context, st_ddofx_value(ddo, body + 6)) ? "Y" : "N", false);

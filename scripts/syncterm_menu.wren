@@ -143,6 +143,8 @@ class Menu {
   foreign static audioModes
   foreign static midiModes
   // [category, display name, enabled] rows for this executable.
+  foreign static dosShellAvailable
+  foreign static dosShell()
   foreign static buildOptions
   // [component name, full notice text] rows embedded in this executable.
   foreign static licenses

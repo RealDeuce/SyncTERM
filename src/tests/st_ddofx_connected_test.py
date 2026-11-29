@@ -65,6 +65,23 @@ def check_package_downloads(t, with_libzip):
                                        zipfile.ZIP_DEFLATED))
     for kind, name in [(b"F", "PROMPT.FNT"), (b"S", "ENTRY.SCR"), (b"P", "LOGIN.THE")]:
         transfer(b"$LI$" + kind + b"001.ZIP", package([(name, b"asset")], zipfile.ZIP_STORED))
+    manifest = (b"[DDOFXPRO]=Y\r\n[AUTHOR]=test\r\n[CONTACT]=\r\n[NAME]=Echo\r\n"
+                b"[TRIGGER STRING]=\r\n[DIR NAME]=ECHOTEST\r\n[PROG NAME]=ECHO.COM\r\n[COMMAND LINE]=\r\n")
+    # Wait for RX ready on COM1, read and echo one octet, then INT 21h exit.
+    echo = bytes.fromhex("bafd03 ec a801 74fb baf803 ec ee b8004c cd21")
+    transfer(b"$LI$X001.ZIP", package([("ddofxpro.ini", manifest), ("Echo.com", echo)], zipfile.ZIP_STORED))
+    damaged = package([("Echo.com", b"new program"), ("DATA.BIN", b"broken crc"),
+                       ("ddofxpro.ini", manifest)], zipfile.ZIP_STORED)
+    transfer(b"$LI$X002.ZIP", damaged.replace(b"broken crc", b"bad digest"))
+    fresh = package([("DDOFXPRO.INI", manifest.replace(b"ECHOTEST", b"BROKEN")), ("Echo.com", b"broken crc")],
+                    zipfile.ZIP_STORED)
+    transfer(b"$LI$X004.ZIP", fresh.replace(b"broken crc", b"bad digest"))
+    mapping = manifest.replace(b"ECHOTEST", b"MAPTEST").replace(b"ECHO.COM", b"MAP.BAT").replace(
+        b"[COMMAND LINE]=\r", b"[COMMAND LINE]=%1 %2 %3 %4\r")
+    batch = (b"@echo off\r\necho %1 %2 %3 %4 > C:\\ARGS.TXT\r\n"
+             b"copy U:\\SOURCE.TXT D:\\FROMDOS.TXT\r\n"
+             b"echo forbidden > S:\\WRITE.TXT\r\necho forbidden > U:\\WRITE.TXT\r\n")
+    transfer(b"$LI$X003.ZIP", package([("DDOFXPRO.INI", mapping), ("MAP.BAT", batch)], zipfile.ZIP_DEFLATED))
     transfer(b"$LI$Q013.ZIP", music)
     transfer(b"$LI$F013.ZIP", b"incomplete archive")
     assert not list((t.root / "cache").glob("*/DDOFX/MUSIC/TUNE.MOD"))
@@ -90,8 +107,10 @@ def check_package_downloads(t, with_libzip):
     assert int((theme / "Art.M").stat().st_mtime) == int((theme / "MARK.THE").stat().st_mtime)
     for path in ("FONTS/PROMPT.FNT", "SCRIPTS/ENTRY.SCR", "THEMES/LOGIN.THE"):
         assert (cache / path).read_bytes() == b"asset"
+    assert (cache / "TERMS/ECHOTEST/Echo.com").read_bytes() == echo
+    assert not (cache / "TERMS/BROKEN").exists()
     downloads = t.root / "downloads"
-    assert {p.name for p in downloads.iterdir()} == {"$LI$Q013.ZIP", "$LI$F013.ZIP", "$LI$Mbad.ZIP"}
+    assert {p.name for p in downloads.iterdir()} == {"$LI$Q013.ZIP", "$LI$F013.ZIP", "$LI$Mbad.ZIP", "$LI$X002.ZIP", "$LI$X004.ZIP"}
 
 
 def check_background_download(t):
@@ -3410,8 +3429,10 @@ def run(args):
     reply = b"LITERM Ver. 2.00\xff"
     def configure_downloads(root):
         (root / "downloads").mkdir(exist_ok=True)
+        (root / "uploads").mkdir()
+        (root / "uploads/SOURCE.TXT").write_bytes(b"from upload\r\n")
         with (root / "syncterm.lst").open("a") as profile:
-            profile.write(f"DownloadPath={root / 'downloads'}\n")
+            profile.write(f"DownloadPath={root / 'downloads'}\nUploadPath={root / 'uploads'}\n")
 
     with connection(args.executable, args.reports, encoding=args.encoding, prepare=configure_downloads,
                     options="Graphics=DDO F/X 2.0\n", settings="AudioModes=0\n") as fixture:
@@ -3432,6 +3453,15 @@ def run(args):
         check_background_download(t)
         check_stealth_controls(t)
         check_cache(t, fixture[1])
+        if args.libdosbox and not args.without_libzip:
+            t.case("installed DOS client echoes one COM1 octet and returns unread bytes")
+            t.exchange(commands(b"8EXEC,MAPTEST"))
+            assert next(t.root.glob("cache/*/ARGS.TXT")).read_text().strip() == "1 9600 4 3F8"
+            assert (t.root / "downloads/FROMDOS.TXT").read_bytes() == b"from upload\r\n"
+            assert not (t.root / "uploads/WRITE.TXT").exists()
+            assert not (t.root / "dosbox-x/WRITE.TXT").exists()
+            for octet in (b"\x00", b"\xfe"):
+                t.exchange(commands(b"8EXEC,ECHOTEST") + octet + ident, octet + reply)
         check_resources(t, fixture[1])
         check_animation_frame_sizes(t)
         check_collision_stop(t)
@@ -3470,6 +3500,7 @@ if __name__ == "__main__":
     parser.add_argument("executable", type=Path)
     parser.add_argument("encoding", choices=("CP437", "UTF-8"))
     parser.add_argument("--reports", type=Path, required=True)
+    parser.add_argument("--libdosbox", action="store_true")
     parser.add_argument("--ping", action="store_true")
     parser.add_argument("--without-libzip", action="store_true")
     args = parser.parse_args()

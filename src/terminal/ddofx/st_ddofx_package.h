@@ -16,7 +16,7 @@ struct st_ddofx_autoplay {
  * the first RealPlay request on its audio owner thread. */
 struct st_ddofx_package_batch {
 	const char              *root;
-	int                      (*directory)(char **result, const char *root, const char *category);
+	int                      (*directory)(char **result, const char *root, const char *category, bool *created);
 	st_ddofx_member_path     resolve;
 	struct st_ddofx_autoplay autoplay;
 

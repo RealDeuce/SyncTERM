@@ -28,23 +28,25 @@ import "syncterm" for Host
 import "syncterm_menu" for Menu
 var fonts = Menu.buildOptions.where {|row| row[1] == "Unifont (SyncTERM Unicode)" }.toList
 if (fonts.count != 1) Fiber.abort("missing Unifont build option")
-Host.print("MODERN-TEST-CAPS %(fonts[0][2]) %(Menu.encryptionAvailable)")
+Host.print("MODERN-TEST-CAPS %(fonts[0][2]) %(Menu.encryptionAvailable) %(Menu.dosShellAvailable)")
 """, 'menu')
 
 
 def capabilities(client):
-    pattern = rb'MODERN-TEST-CAPS (true|false) (true|false)'
+    pattern = rb'MODERN-TEST-CAPS (true|false) (true|false) (true|false)'
     client.wait_for(lambda frame: re.search(pattern, client.stderr) is not None)
     return tuple(value == b'true' for value in re.search(pattern, client.stderr).groups())
 
 
 def settings_categories(client):
-    _, encryption = capabilities(client)
+    _, encryption, dos_shell = capabilities(client)
     labels = ['Web Lists', 'Connection Defaults', 'Current Screen Mode',
               'Font Management', 'Amiga Font Management', 'Program Settings', 'Themes', 'File Locations',
               'Build Options', 'Licenses']
     if encryption:
         labels.append('List Encryption')
+    if dos_shell:
+        labels.append('DOS Shell')
     return labels
 
 
@@ -76,7 +78,7 @@ def directory(executable, reports):
             corner = 6 * m['cell_height'] * m['plane_width'] + 29 * m['cell_width']
             return 'Connection directory' in frame.text and frame.primary[corner] == 0x80f1f5f9
         frame = client.wait_for(painted)
-        unifont, _ = capabilities(client)
+        unifont, _, _ = capabilities(client)
         assert 'MODERN UI' in frame.text and 'Alpha' in frame.text
         # Curved edges need coverage colours, rather than binary cut-outs.
         m = frame.metadata

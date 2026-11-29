@@ -811,6 +811,7 @@ class DosForms {
       fields.addAll(programFields_(app, s, connected, 1))
     } else if (page == 3) {
       fields.addAll(programFields_(app, s, connected, 3).where {|f| f[0] == "List Path" }.toList)
+      if (!connected && Menu.dosShellAvailable) fields.add(managerField_("DOS Shell", 11, action, SettingsMenu.itemHelp(11)))
       fields.add(managerField_("Web Lists", 0, action, SettingsMenu.webListsHelp_()))
       var locations = Menu.fileLocations
       for (row in [["Global Directory", "globalList"], ["Personal Directory", "personalList"],

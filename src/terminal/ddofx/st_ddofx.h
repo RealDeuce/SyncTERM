@@ -113,6 +113,7 @@ struct st_ddofx_sink {
 	FILE               *(*open_asset)(void *, const char *category, const char *client, const char *name);
 	/* Owned BBSTHEME directory (NULL name) or checked loose file path. */
 	char               *(*theme_path)(void *, const char *filename);
+	void                (*execute_client)(void *, const char *name);
 	bool                (*client_exists)(void *, const char *name);
 	int                 (*text)(void *, const uint8_t *, size_t, size_t *);
 	int                 (*resource_text)(void *, const uint8_t *, size_t, size_t *);
@@ -130,6 +131,7 @@ void st_ddofx_pointer_pause(struct st_ddofx *, bool);
 void st_ddofx_mouse(struct st_ddofx *, const struct st_console_event *);
 void st_ddofx_background_download(struct st_ddofx *, bool active);
 void st_ddofx_mouse_cancel(struct st_ddofx *, uint32_t buttons);
+uint16_t st_ddofx_bios_key(const struct st_console_event *, unsigned physical_scan);
 bool st_ddofx_key(struct st_ddofx *, const struct st_console_event *);
 uint32_t st_ddofx_wait_ms(const struct st_ddofx *);
 bool     st_ddofx_busy(const struct st_ddofx *);
