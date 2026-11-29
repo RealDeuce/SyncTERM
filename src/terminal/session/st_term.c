@@ -721,6 +721,14 @@ update_connection_geometry(st_term_session_t *session)
 	struct st_screen_geometry geometry;
 	int                       status;
 
+	if (session->engines.rip3 != NULL) {
+		status = st_cterm_size(st_term_rip3_text(session->engines.rip3), &geometry.columns, &geometry.rows);
+		if (status == 0)
+			status = st_console_pixel_size(session->config.console, &geometry.pixel_width, &geometry.pixel_height);
+		if (status != 0)
+			return status;
+		return st_connection_update_terminal_size(session->config.connection, &geometry);
+	}
 	status = st_cterm_size(session->cterm, &geometry.columns, &geometry.rows);
 	if (status == 0)
 		status = st_console_cell_pixel_size(session->config.console, &cell_width, &cell_height);
