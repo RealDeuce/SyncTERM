@@ -4168,12 +4168,21 @@ read-only as `S:`. Configure clients that save settings there from
 *Settings > DOS Shell*. Any graphics profile can launch a local terminal on
 a bitmap display when libdosbox is available and safe mode is off.
 
-To enable automatic launch for The PIT!, manually copy
-`addons/pit_terminal.wren` into the SyncTERM data directory's `scripts/`
+To enable automatic launch for a particular BBS, manually copy the
+corresponding add-on from the source tree (`addons/lod_gterm.wren` or
+`addons/pit_terminal.wren`) into the SyncTERM data directory's `scripts/`
 subdirectory, then select it for that personal dialing entry.
 
-For example, enter these lines in the connected Wren Console to start
-Land of Devastation's GTERM.
+For Land of Devastation 5.11, install GTERM and its data files in
+`dosbox-x/LOD` and set `WrenScripts = lod_gterm` in the personal dialing
+entry's INI section. The script starts GTERM on the stock welcome line so
+it can answer the door's version probe (`5C 47 45 08`) on COM1. If the
+welcome line is absent, the first probe starts GTERM. Press Enter at the
+main or wasteland menu to have the door probe again. Ctrl-Esc returns to
+SyncTERM, and later menu probes leave it there until the next welcome or
+reconnection.
+
+To start GTERM manually, enter these lines in the connected Wren Console.
 
 [source,wren]
 ----

@@ -11,7 +11,8 @@ def prepare(root):
     scripts = root / "scripts"
     scripts.mkdir(exist_ok=True)
     addons = Path(__file__).resolve().parents[2] / "addons"
-    shutil.copyfile(addons / "pit_terminal.wren", scripts / "pit_terminal.wren")
+    for filename in ("lod_gterm.wren", "pit_terminal.wren"):
+        shutil.copyfile(addons / filename, scripts / filename)
 
     directory = root / "dosbox-x" / "PIT"
     directory.mkdir(parents=True)
@@ -32,6 +33,9 @@ def prepare(root):
     pterm = directory.parent / "PIT417"
     pterm.mkdir()
     (pterm / "PTERM.EXE").write_bytes(image)
+    lod = directory.parent / "LOD"
+    lod.mkdir()
+    (lod / "GTERM.EXE").write_bytes(image)
 
 
 script = r'''
@@ -101,3 +105,28 @@ with connection(Path(sys.argv[1]), sys.argv[2], options="WrenScripts=pit_termina
         receive(peer, b"1 19200\r")
         send(b"!\x1b[5n")
         assert receive(peer, b"\x1b[0n") == b"!\x1b[0n"
+
+
+# LoD 5.11's stock welcome starts GTERM ahead of the first version query.
+# A session entering directly at the game menu can instead see the query first.
+welcome = b"Welcome to Land Of Devastation. (C) 1991 Scott Baker. Version 5.11."
+with connection(Path(sys.argv[1]), sys.argv[2], options="WrenScripts=lod_gterm\n",
+                prepare=prepare) as (client, root, peer, send):
+    send(welcome.replace(b"5.11", b"5x11") + b"\\HE\x08\\GF\x08\\GE!\x1b[5n")
+    assert receive(peer, b"\x1b[0n") == b"\x1b[0n"
+
+    send(b"\\\\G")
+    client.wait_text("\\\\G")
+    send(b"E\x08\x08\x08")
+    receive(peer, b"COM 1 BAUD 9600\r")
+    send(b"!\x1b[5n")
+    assert receive(peer, b"\x1b[0n") == b"!\x1b[0n"
+
+    # A menu refresh after DOS exits should keep the user in SyncTERM.
+    send(b"\\GE\x08\x08\x08\x1b[5n")
+    assert receive(peer, b"\x1b[0n") == b"\x1b[0n"
+
+    send(welcome.replace(b"Devastation", b"Devasta\x1b[1mtion"))
+    receive(peer, b"COM 1 BAUD 9600\r")
+    send(b"?\x1b[5n")
+    assert receive(peer, b"\x1b[0n") == b"?\x1b[0n"
