@@ -48,16 +48,19 @@ feed(struct st_thieves_guild *tg, const char *data, size_t size)
 	return !st_tg_feed(tg, (const uint8_t *)data, size, &used) && used == size;
 }
 
-static bool
-audible(st_audio_runtime_t *runtime)
+static int
+peak(st_audio_runtime_t *runtime)
 {
 	int16_t stereo[8192 * 2];
 	if (st_audio_runtime_pull(runtime, stereo, 8192))
-		return false;
-	for (size_t i = 0; i < 8192 * 2; ++i)
-		if (stereo[i] != 0)
-			return true;
-	return false;
+		return -1;
+	int level = 0;
+	for (size_t i = 0; i < 8192 * 2; ++i) {
+		int sample = abs((int)stereo[i]);
+		if (sample > level)
+			level = sample;
+	}
+	return level;
 }
 
 int
@@ -83,19 +86,42 @@ main(void)
 	/* The mixer is driven entirely by this test. Teardown also cancels a
 	 * playing sample and quiesces the running ocean source. */
 	CHECK(!st_audio_runtime_create_pull(&config.audio));
-	const char *const effects[] = {"104", "130", "131"};
+	memset(&trace, 0, sizeof(trace));
+	CHECK(!st_tg_create(&tg, &device));
+	CHECK(feed(tg, banner, sizeof(banner) - 1));
+	CHECK(!st_tg_waiting(tg));
+	/* Startup queues 4500 then 3800 samples at 24576/5 Hz. The sixth
+	 * 8192-frame pull begins in the second clip at output frame 40960. */
+	for (unsigned block = 0; block < 10; ++block)
+		CHECK(peak(config.audio) > 0);
+	CHECK(peak(config.audio) == 0);
+	CHECK(trace.reply_size == 6 && !memcmp(trace.reply, "\0220001\022", 6));
+	CHECK(!st_tg_close(&tg));
+
+	const struct {
+		const char *code;
+		bool waits;
+		int min_peak;
+	} effects[] = {
+		{"104", true, 1},
+		{"115", true, 5827}, /* Short login greeting, at least -15 dBFS. */
+		{"130", true, 1},
+		{"131", false, 1},
+	};
 	for (size_t i = 0; i < sizeof(effects) / sizeof(*effects); ++i) {
 		memset(&trace, 0, sizeof(trace));
 		CHECK(!st_tg_create(&tg, &device));
 		CHECK(feed(tg, banner, sizeof(banner) - 1));
+		CHECK(feed(tg, "OK", 2));
+		CHECK(peak(config.audio) == 0);
 		char command[8];
-		int  size = snprintf(command, sizeof(command), "\022%s\024", effects[i]);
+		int  size = snprintf(command, sizeof(command), "\022%s\024", effects[i].code);
 		CHECK(feed(tg, command, (size_t)size));
-		CHECK(st_tg_waiting(tg) == (i < 2));
-		CHECK(trace.reply_size == (i < 2 ? 6u : 7u));
-		CHECK(audible(config.audio));
+		CHECK(st_tg_waiting(tg) == effects[i].waits);
+		CHECK(trace.reply_size == (effects[i].waits ? 6u : 7u));
+		CHECK(peak(config.audio) >= effects[i].min_peak);
 		CHECK(!st_tg_close(&tg) && tg == NULL);
-		CHECK(!audible(config.audio));
+		CHECK(peak(config.audio) == 0);
 	}
 	st_audio_runtime_destroy(config.audio);
 	return EXIT_SUCCESS;

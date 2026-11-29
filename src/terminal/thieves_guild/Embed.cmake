@@ -1,6 +1,6 @@
 # Keep the release's packed bitplanes in the executable on all toolchains.
 set(source "")
-foreach(pair scenes:scenes.dat enemies:TG_ENEMY.DAT atlas:FRAMES.NEO samples:TG_SOUND.SND ym_volumes:ym-volumes.bin)
+foreach(pair scenes:scenes.dat enemies:TG_ENEMY.DAT atlas:FRAMES.NEO title_image:TG_TITLE.DAT samples:TG_SOUND.SND ym_volumes:ym-volumes.bin)
 	string(REPLACE ":" ";" parts "${pair}")
 	list(GET parts 0 symbol)
 	list(GET parts 1 filename)

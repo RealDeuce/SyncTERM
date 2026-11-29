@@ -12,7 +12,7 @@ The SHA-256 of its `EMULATOR.PRG` is
 
 * `scenes.dat` concatenates the unmodified 8,000-byte `TG_1.DAT` through
   `TG_31.DAT` in numeric order. Each scene uses four interleaved ST bitplanes.
-* `TG_ENEMY.DAT`, `FRAMES.NEO` and `TG_SOUND.SND` are the original files.
+* `TG_TITLE.DAT`, `TG_ENEMY.DAT`, `FRAMES.NEO` and `TG_SOUND.SND` are the original files.
 * `ym-volumes.bin` contains the three PSG volume writes for each unsigned
   sample byte. Byte `b` uses offsets 1, 3 and 5 from executable file offset
   `0xf236 + 8 * (b ^ 128)`.

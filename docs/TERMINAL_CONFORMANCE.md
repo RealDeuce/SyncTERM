@@ -13,10 +13,13 @@ one position on the line and preserves the cell, including its rendition.
 
 The Thieves' Guild tests replay the Atari v2.5b door protocol. The native test
 splits the identification and mixed command stream at every byte boundary and
-checks sampled effects, the PSG cue, and ocean ambience with pull-only audio.
+checks both startup clips, their interruption by host output, the login
+greeting level, the PSG cue and ocean ambience with pull-only audio.
 The connected test uses all three ST modes with IGS on and off, in CP437 and
 UTF-8. It checks the online menu, host replies, Return, renegotiation and
-screen restoration. Its complete 320×200 tavern and battle frames, including
+screen restoration. During door detection it checks the lower title bitmap
+against `TG_TITLE.DAT`, the fire palette and successive 32×43 torch frames
+against `FRAMES.NEO`. Its complete 320×200 tavern and battle frames, including
 the attack menu, come from the released Mythyn Software Emulator V2.0 running
 in Hatari 2.6.1 with US TOS 1.04. Each expected SHA-256 covers the RGB pixels
 of that original capture downsampled from 640×400 by nearest neighbour.

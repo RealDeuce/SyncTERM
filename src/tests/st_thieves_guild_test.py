@@ -37,6 +37,32 @@ def scene(snapshot, digest):
     return True
 
 
+# Indexed-pixel digests from TG_TITLE.DAT and the four 32x43 torch
+# rectangles in FRAMES.NEO from the original Atari distribution.
+TORCHES = {
+    "b6fc035ed489f2c940cf92061408c7ebb2efb14e41507b53c19e8fa839264f6d",
+    "38500cd51f22b7f4223be62c8c3ff6918a8797fc506ec5e237a842015195a913",
+    "ecfe79f1905ad1e7da8a1b1aec7e505d0c159a2d1bcd191f06f1abc93882f946",
+    "597df4e0d2b62e033f3df63f10614e64111439dbeacf1224847183819b3b1884",
+}
+
+
+def title_torch(snapshot):
+    if snapshot.metadata["plane_width"] != 320:
+        return None
+    if snapshot.primary != snapshot.alternate:
+        return None
+    plane = snapshot.primary
+    base = plane[0] & ~15
+    if list(snapshot.palette[base + 1:base + 4]) != [0xee0000, 0xee8800, 0xeeee00]:
+        return None
+    lower = bytes(p & 15 for p in plane[320 * 96:])
+    if hashlib.sha256(lower).hexdigest() != "6adbd8f1980154f9481006997cc06b43ad7b22cfbe8e10c1bd0f7448d63ca0c3":
+        return None
+    torch = bytes(p & 15 for y in range(53, 96) for p in plane[y * 320:y * 320 + 32])
+    return hashlib.sha256(torch).hexdigest()
+
+
 def wrapped_word(snapshot):
     # "Stab" from the original battle menu. The same 32 pixels start a new
     # line when the fourth character reaches the right edge of the window.
@@ -76,6 +102,10 @@ def run(args, mode, encoding, igs=False):
                 client.wait_text("Reading the Scrolls...")
                 peer.sendall(b"\n")
                 receive(peer, b"\x120001\x12")
+                first = title_torch(client.wait_for(lambda f: title_torch(f) in TORCHES))
+                client.wait_for(lambda f: title_torch(f) in TORCHES - {first})
+                peer.sendall(b"Thieves' Guild Emulator Acknowledged..." + frame(252) + frame(101))
+                client.wait_text("Emulator Acknowledged...")
                 peer.sendall(b"\x1240000\x14\x121x\x14\x129" + frame(402) + frame(301))
                 # 320x200 frame from EMULATOR.PRG under Hatari 2.6.1, US TOS 1.04.
                 client.wait_for(lambda f: scene(f, "7f599992a51edcdeadc652d8b4e423dd132cae9a34ca33103e417c5e18a26a7c"))

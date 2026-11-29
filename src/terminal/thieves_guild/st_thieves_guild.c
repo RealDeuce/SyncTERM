@@ -22,7 +22,7 @@ struct sample {
 #include "tg_tables.inc"
 
 _Static_assert(sizeof(scenes) == 31 * 8000 && sizeof(enemies) == 28 * 4480 && sizeof(atlas) == 128 + 32000
-		   && sizeof(samples) == 94041,
+		   && sizeof(title_image) == 32000 && sizeof(samples) == 94041,
     "Unexpected TG resource size");
 
 struct st_thieves_guild {
@@ -36,7 +36,8 @@ struct st_thieves_guild {
 	uint32_t                 original_palette[4];
 	uint16_t                 text_indices[4];
 	unsigned                 text_colors;
-	bool                     title_palette;
+	bool                     title_palette, intro;
+	unsigned                 intro_tick;
 	uint64_t                 next_draw, completion_due;
 	audio_stream_t          *effects, *ocean;
 	struct st_igs_psg        sea_psg;
@@ -67,6 +68,11 @@ pick(struct st_thieves_guild *tg, unsigned count)
 static int
 text_screen(struct st_thieves_guild *tg)
 {
+	if (tg->intro) {
+		audio_stream_destroy(tg->effects);
+		tg->effects = NULL;
+		tg->intro = false;
+	}
 	if (!tg->saved)
 		return 0;
 	st_cterm_destroy(&tg->text);
@@ -398,6 +404,56 @@ scene_colors(struct st_thieves_guild *tg, uint16_t colors[14])
 }
 
 static int
+set_palette(struct st_thieves_guild *tg, const uint16_t colors[16])
+{
+	uint32_t rgb[16];
+	for (unsigned i = 0; i < 16; ++i) {
+		unsigned p = colors[i];
+		rgb[i]     = ((p >> 8 & 7) * 34 << 16) | ((p >> 4 & 7) * 34 << 8) | ((p & 7) * 34);
+	}
+	return st_console_set_palette(tg->device.config->console, tg->panel_base, rgb, 16);
+}
+
+static int
+paint_intro(void *context, const struct st_pixel_buffer *pixels, struct st_console_rect *changed)
+{
+	struct st_thieves_guild *tg = context;
+	if (pixels->width != 320 || pixels->height != 200)
+		return IO_ERROR_OUT_OF_RANGE;
+	/* The original PUTs an opaque 32x43 tile over the title at (0,53). */
+	*changed = tg->intro_tick ? (struct st_console_rect){0, 53, 32, 43}
+	                          : (struct st_console_rect){0, 0, 320, 200};
+	unsigned torch = 64 + 32 * ((tg->intro_tick + 1) % 4);
+	for (unsigned y = changed->y; y < changed->y + changed->height; ++y) {
+		for (unsigned x = 0; x < changed->width; ++x) {
+			unsigned pen = x < 32 && y >= 53 && y < 96
+			    ? planar_pixel(atlas + 128, 320, torch + x, 60 + y - 53)
+			    : planar_pixel(title_image, 320, x, y);
+			st_pixel_buffer_set_solid(pixels, y * 320 + x, tg->panel_base + pen);
+		}
+	}
+	return 0;
+}
+
+static int
+draw_intro(struct st_thieves_guild *tg)
+{
+	uint16_t colors[16];
+	memcpy(colors, title_colors, sizeof(colors));
+	colors[4] = pick(tg, 3) == 1 ? 0x333 : 0x222;
+	/* The two highlight registers move in opposite directions through
+	 * entries 16..28, holding the endpoints between sweeps. */
+	int index = 6 + abs((int)((tg->intro_tick + 23) % 64) - 32);
+	index = index < 16 ? 16 : index > 28 ? 28 : index;
+	colors[9] = title_colors[index];
+	colors[10] = title_colors[44 - index];
+	int status = set_palette(tg, colors);
+	if (!status)
+		status = st_console_modify_pixels(tg->device.config->console, paint_intro, tg);
+	return status;
+}
+
+static int
 draw(struct st_thieves_guild *tg)
 {
 	if (!tg->view || !tg->scene || tg->scene > 31)
@@ -436,12 +492,7 @@ draw(struct st_thieves_guild *tg)
 		for (unsigned i = 0; i < 6; ++i)
 			tg->colors[1 + i] = sea[(i + tg->tick) % 6];
 	}
-	uint32_t rgb[16];
-	for (unsigned i = 0; i < 16; ++i) {
-		unsigned p = tg->colors[i];
-		rgb[i]     = ((p >> 8 & 7) * 34 << 16) | ((p >> 4 & 7) * 34 << 8) | ((p & 7) * 34);
-	}
-	int status = st_console_set_palette(tg->device.config->console, tg->panel_base, rgb, 16);
+	int status = set_palette(tg, tg->colors);
 	if (!status)
 		status = st_console_modify_pixels(tg->device.config->console, paint_panel, tg);
 	return status;
@@ -542,20 +593,20 @@ menu(struct st_thieves_guild *tg, unsigned command)
 }
 
 static bool
-audio_open(struct st_thieves_guild *tg, audio_stream_t **stream)
+audio_open(struct st_thieves_guild *tg, audio_stream_t **stream, float gain)
 {
 	if (*stream)
 		return true;
 	audio_engine_t *engine;
 	return !tg->device.config->quiet && (!tg->device.terminal || !tg->device.terminal->quiet)
 	       && tg->device.config->audio && st_audio_runtime_acquire(tg->device.config->audio, &engine) == 0
-	       && audio_stream_create(stream, engine, -12, -12) == 0;
+	       && audio_stream_create(stream, engine, gain, gain) == 0;
 }
 
 static unsigned
 play_clip(struct st_thieves_guild *tg, unsigned offset, unsigned length, bool fast)
 {
-	if (!audio_open(tg, &tg->effects))
+	if (!audio_open(tg, &tg->effects, 0))
 		return 0;
 	for (size_t i = 0; i < sizeof(clips) / sizeof(*clips); ++i) {
 		const struct sample *clip = clips + i;
@@ -596,6 +647,31 @@ play(struct st_thieves_guild *tg, unsigned offset, unsigned length)
 	return play_clip(tg, offset, length, false);
 }
 
+static int
+start_intro(struct st_thieves_guild *tg)
+{
+	tg->intro = true;
+	tg->intro_tick = 0;
+	if (tg->device.terminal) {
+		uint64_t now;
+		int status = graphics_screen(tg);
+		if (!status)
+			status = st_time_monotonic_ms(&now);
+		if (!status) {
+			tg->next_draw = now + 105;
+			status = draw_intro(tg);
+		}
+		if (status) {
+			(void)text_screen(tg);
+			return status;
+		}
+	}
+	/* Local startup samples never generate a serial completion byte. */
+	(void)play(tg, 0xd59c, 4500);
+	(void)play(tg, 0xebd4, 3800);
+	return 0;
+}
+
 static void
 set_envelope(struct st_igs_psg *psg, unsigned period, unsigned noise, unsigned mixer)
 {
@@ -628,14 +704,14 @@ psg_effect(struct st_thieves_guild *tg, unsigned code)
 	if (code == 131 || code == 132) {
 		audio_stream_destroy(tg->ocean);
 		tg->ocean = NULL;
-		if (code == 131 && audio_open(tg, &tg->ocean)) {
+		if (code == 131 && audio_open(tg, &tg->ocean, -12)) {
 			set_envelope(&tg->sea_psg, 0x7d41, 10, 0xf7);
 			if (!audio_stream_set_source(tg->ocean, ocean_sound, &tg->sea_psg))
 				(void)audio_stream_source_active(tg->ocean, true);
 		}
 		return 0;
 	}
-	if (!audio_open(tg, &tg->effects))
+	if (!audio_open(tg, &tg->effects, 0))
 		return 0;
 	size_t   count = ST_IGS_PSG_RATE * 269 / 50;
 	int16_t *pcm   = malloc(count * AUDIO_FRAME_SIZE);
@@ -644,7 +720,8 @@ psg_effect(struct st_thieves_guild *tg, unsigned code)
 	struct st_igs_psg psg;
 	set_envelope(&psg, 0x5631, 0x3f, 0xf8);
 	st_igs_psg_render(&psg, pcm, count);
-	if (audio_stream_append_take(tg->effects, pcm, count, NULL)) {
+	const struct audio_buffer_options volume = {.volume_left_db = -12, .volume_right_db = -12};
+	if (audio_stream_append_take(tg->effects, pcm, count, &volume)) {
 		free(pcm);
 		return 0;
 	}
@@ -731,7 +808,7 @@ st_tg_wait_ms(const struct st_thieves_guild *tg)
 	if (!tg)
 		return UINT32_MAX;
 	uint64_t due = tg->completion_due;
-	if (tg->view && (tg->redraw || animate(tg)) && (!due || tg->next_draw < due))
+	if (((tg->intro && tg->saved) || (tg->view && (tg->redraw || animate(tg)))) && (!due || tg->next_draw < due))
 		due = tg->next_draw;
 	if (!due)
 		return UINT32_MAX;
@@ -744,12 +821,17 @@ st_tg_wait_ms(const struct st_thieves_guild *tg)
 int
 st_tg_poll(struct st_thieves_guild *tg)
 {
-	if (!tg || (!tg->view && !tg->completion_due))
+	if (!tg || (!tg->intro && !tg->view && !tg->completion_due))
 		return 0;
 	uint64_t now;
 	int      status = st_time_monotonic_ms(&now);
 	if (status)
 		return status;
+	if (tg->intro && tg->saved && now >= tg->next_draw) {
+		tg->next_draw = now + 105;
+		++tg->intro_tick;
+		return draw_intro(tg);
+	}
 	if (tg->completion_due && now >= tg->completion_due) {
 		status = tg->device.reply(tg->device.context, (const uint8_t *)"\021", 1);
 		if (status)
@@ -1017,6 +1099,11 @@ st_tg_feed(struct st_thieves_guild *tg, const uint8_t *bytes, size_t size, size_
 	*used                         = 0;
 	while (*used < size) {
 		uint8_t c = bytes[*used];
+		if (tg->intro) {
+			int status = text_screen(tg);
+			if (status)
+				return status;
+		}
 		if (tg->online && c == 0x12) {
 			tg->field   = true;
 			tg->command = tg->digits = 0;
@@ -1052,6 +1139,9 @@ st_tg_feed(struct st_thieves_guild *tg, const uint8_t *bytes, size_t size, size_
 					if (status)
 						return status;
 					tg->online = true;
+					status = start_intro(tg);
+					if (status)
+						return status;
 				}
 			}
 			continue;
