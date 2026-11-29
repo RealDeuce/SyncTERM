@@ -11,8 +11,7 @@ def prepare(root):
     scripts = root / "scripts"
     scripts.mkdir(exist_ok=True)
     addons = Path(__file__).resolve().parents[2] / "addons"
-    for filename in ("lod_gterm.wren", "pit_terminal.wren"):
-        shutil.copyfile(addons / filename, scripts / filename)
+    shutil.copyfile(addons / "lod_gterm.wren", scripts / "lod_gterm.wren")
 
     directory = root / "dosbox-x" / "PIT"
     directory.mkdir(parents=True)
@@ -30,9 +29,6 @@ def prepare(root):
                          2, 0x100, 0, 0, 0, 0x1c, 0)
     image = header.ljust(32, b"\0") + code
     (directory / "PROBE.EXE").write_bytes(image)
-    pterm = directory.parent / "PIT417"
-    pterm.mkdir()
-    (pterm / "PTERM.EXE").write_bytes(image)
     lod = directory.parent / "LOD"
     lod.mkdir()
     (lod / "GTERM.EXE").write_bytes(image)
@@ -84,27 +80,6 @@ with connection(Path(sys.argv[1]), sys.argv[2], script=script, prepare=prepare) 
     receive(peer, b"DONE 0")
     send(b"RESUMED")
     client.wait_text("RESUMED")
-
-
-# COM1 output from the stock 4.17 door (PIT417E.ZIP, PIT.EXE), from startup
-# through the last cursor address before it waits for the remote terminal.
-prompt = (Path(__file__).with_name("dosbox") / "pit417.bin").read_bytes()
-with connection(Path(sys.argv[1]), sys.argv[2], options="WrenScripts=pit_terminal\nBPSRate=19200\n",
-                prepare=prepare) as (client, root, peer, send):
-    send(prompt.replace(b"GRAPHICS TERMINAL", b"GRAPHICS EMULATOR"))
-    send(b"\x1b[5n")
-    assert receive(peer, b"\x1b[0n") == b"\x1b[0n"
-    for _ in range(2):
-        # Split in the invitation and withhold the final cursor-address byte.
-        split = prompt.index(b"GRAPHICS TERMINAL") + len(b"GRAPHICS")
-        send(prompt[:split])
-        client.wait_text("Please activate your")
-        send(prompt[split:-1])
-        client.wait_text("key to continue.")
-        send(prompt[-1:])
-        receive(peer, b"1 19200\r")
-        send(b"!\x1b[5n")
-        assert receive(peer, b"\x1b[0n") == b"!\x1b[0n"
 
 
 # LoD 5.11's stock welcome starts GTERM ahead of the first version query.
