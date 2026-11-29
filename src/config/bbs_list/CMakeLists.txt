@@ -99,7 +99,7 @@ if(BUILD_TESTING)
 	target_compile_definitions(st_bbs_list_faultable PRIVATE
 		ST_BBS_LIST_TEST_ALLOCATOR=1)
 target_link_libraries(st_bbs_list_faultable PUBLIC st_profile st_list_crypto
-		st_app_paths st_webget syncterm_io_error PRIVATE st_file_lock
+		st_app_paths st_webget syncterm_io_error PRIVATE st_http st_file_lock
 		st_settings st_fonts syncterm_array_list syncterm_file_map
 		syncterm_filesystem syncterm_ini
 		syncterm_string_compat syncterm_path st_hex syncterm_string_util
