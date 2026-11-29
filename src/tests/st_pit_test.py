@@ -146,7 +146,14 @@ VILLAGE_PANEL = (283, 101, 640, 188)
 REFUSAL = (119, 29, 519, 86)
 # Both withdrawal captures start with one loss, and leave two active Thieves.
 WITHDRAWAL_PANEL = (VILLAGE_PANEL, "853597adadf589d0075020f87101b9e4f0bd2984e41308cec584f9087bc85771")
+# Original PTERM left clicks dismiss two pages and then choose Today in the restored log.
+SCREEN_CLICKS = {"multiline-checkpoints-pending-log": {2: (637, 198), 4: (290, 158), 5: (178, 160)}}
 SCREEN_CHECKS = {
+    "multiline-checkpoints-pending-log": {
+        2: ((112, 64, 526, 112), "6b19f806c4c3230cce4f49c5eda567868ea509d405b7364ab8cf60a1ee5d4519"),
+        4: ((112, 64, 526, 112), "4ccc3f3de97132315dc8f562ce8a71c25cc8c28290159a9f9e0ee275945e1a51"),
+        5: ((112, 64, 526, 112), "028fd3836fd985ed2bcc0c4bb37dd6869a6b28e3b6afaa97e494b94a599c6692"),
+    },
     "multiline-challenge-control-node1": {
         3: ((153, 61, 486, 72), "567ae0f0a7dbf92f103130caf5df42bbb0c1df261d21d6de7963482dfb5a6f3d"),
     },
@@ -178,7 +185,7 @@ SCREEN_CHECKS = {
 }
 
 
-def screen_reply(client, peer, chunk, keys, checks):
+def screen_reply(client, peer, chunk, keys, checks, clicks):
     marker = chunk.find(b"\x05\x18\x01\x00")
     if chunk == b"2\r":
         # PTERM's mouse-multiline-node1 recording clicks Quit through the
@@ -198,11 +205,14 @@ def screen_reply(client, peer, chunk, keys, checks):
         check = checks.pop(keys, None)
         if check:
             try:
-                client.wait_for(lambda f: region(f, *check))
+                frame = client.wait_for(lambda f: region(f, *check))
             except TimeoutError as exc:
                 raise AssertionError(f"Unexpected PIT screen after {keys} keys: {check}") from exc
         key = chr(chunk[4])
-        if key == "\r":
+        if keys in clicks:
+            assert check, "A click must wait for its recorded screen"
+            click(client, frame, *clicks[keys])
+        elif key == "\r":
             client.key("enter")
         else:
             client.text(key)
@@ -255,7 +265,8 @@ def run(args, encoding, manual=False, capture="bbs-handoff-village-exit"):
                             peer.sendall(chunk)
                     else:
                         if capture in SCREEN_CHECKS:
-                            keys = screen_reply(client, peer, chunk, keys, checks)
+                            keys = screen_reply(client, peer, chunk, keys, checks,
+                                                SCREEN_CLICKS.get(capture, {}))
                             continue
                         if loot:
                             offer_reply(client, peer, chunk, offers)
@@ -301,5 +312,6 @@ if __name__ == "__main__":
     run(args, "UTF-8", True)
     run(args, "CP437", capture="multiline-weapon-shop")
     run(args, "UTF-8", capture="victory-equipment-offers")
+    run(args, "UTF-8", capture="multiline-checkpoints-pending-log")
     for capture in SCREEN_CHECKS:
         run(args, "CP437", capture=capture)

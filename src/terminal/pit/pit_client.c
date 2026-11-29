@@ -620,11 +620,13 @@ static void
 village(struct game *g)
 {
 	pit_village_events(g);
+	bool returning = false;
 	for (;;) {
 		pit_village_screen(g, 30);
-		int key = pit_input(g, "x+-iwm*lgaos!ct", true);
-		if (g->multiline && key != 'x' && key != '!')
+		if (returning)
 			pit_page_check(g);
+		returning = true;
+		int key = pit_input(g, "x+-iwm*lgaos!ct", true);
 		switch (key) {
 			case 'x':
 				return;
@@ -676,8 +678,6 @@ village(struct game *g)
 				pit_gambling(g);
 				break;
 		}
-		if (g->multiline)
-			pit_page_check(g);
 	}
 }
 
@@ -702,6 +702,7 @@ pit_client_run(const struct pit_host *host)
 	}
 	int status = g->result;
 	free(g->saved_dialog);
+	free(g->saved_page);
 	free(g);
 	return status;
 }

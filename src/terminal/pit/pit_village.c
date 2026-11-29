@@ -286,6 +286,7 @@ pit_weapons(struct game *g)
 {
 	for (;;) {
 		pit_village_screen(g, 31);
+		pit_page_check(g);
 		int k = pit_input(g, "hrapsmd+-q", true);
 		switch (k) {
 			case 'q':
@@ -306,8 +307,6 @@ pit_weapons(struct game *g)
 				sell_equipment(g, k == 's' ? 0 : k == 'm' ? 1 : 2);
 				break;
 		}
-		if (g->multiline)
-			pit_page_check(g);
 	}
 }
 
@@ -418,6 +417,7 @@ pit_magic_shop(struct game *g)
 {
 	for (;;) {
 		pit_draw_scene(g, 51);
+		pit_page_check(g);
 		int k = pit_input(g, "bsihra+-q", true);
 		switch (k) {
 			case 'q':
@@ -451,8 +451,8 @@ log_line(struct game *g, unsigned index, int row)
 {
 	if (!pit_number(g, 1))
 		return false;
-	int count = (int16_t)pit_number(g, 2);
-	if ((int)index >= count || !pit_number(g, 1))
+	g->log_count = (int16_t)pit_number(g, 2);
+	if ((int)index >= g->log_count || !pit_number(g, 1))
 		return false;
 	char text[90];
 	pit_string(g, text, sizeof(text));
@@ -462,22 +462,32 @@ log_line(struct game *g, unsigned index, int row)
 	return true;
 }
 
+static void
+log_rows(struct game *g, unsigned first)
+{
+	unsigned shown = 0;
+	while (shown < 11 && log_line(g, first + shown, (int)shown))
+		++shown;
+	log_line(g, first + shown, -1);
+}
+
 void
 pit_log(struct game *g)
 {
 	unsigned first = 0;
+	pit_draw_scene(g, 79);
+	pit_page_check(g);
+	log_rows(g, first);
 	for (;;) {
-		pit_draw_scene(g, 79);
-		unsigned shown = 0;
-		while (shown < 11 && log_line(g, first + shown, (int)shown))
-			++shown;
-		bool more = log_line(g, first + shown, -1);
-		int  k;
-		do {
-			k = pit_input(g, "tynq", true);
-		} while (k == 'n' && !more);
-		if (k == 'q')
+		int key = pit_input(g, "tynq", true);
+		if (key == 'q')
 			return;
-		first = k == 'n' ? first + 11 : 0;
+		/* Even a failed seek updates the count. A failed open retains it. */
+		if (key != 'n' || (int)(first + 11) < g->log_count) {
+			first = key == 'n' ? first + 11 : 0;
+			pit_draw_scene(g, 79);
+			log_rows(g, first);
+		}
+		pit_page_check(g);
 	}
 }

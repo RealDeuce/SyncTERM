@@ -291,13 +291,17 @@ machine(struct game *g, unsigned scene, int action)
 void
 pit_gambling(struct game *g)
 {
+	bool check_page = true;
 	for (;;) {
 		g->screen.menu         = 44;
 		g->screen.button_count = 0;
 		pit_check(g, pit_image(&g->screen, 1, 0, 0, pit_entry(pit_PITPCX_NDF, "GAMBLE1.PCC"), 0));
 		pit_label(g, 12, 145,
 		    "B Blackjack   F Five Card Stud   R Roulette   C Craps   O Slots   Q Village");
+		if (check_page)
+			pit_page_check(g);
 		int k = pit_input(g, "bf rco+-q", true);
+		check_page = k != ' ' && k != '+' && k != '-';
 		switch (k) {
 			case 'q':
 				return;

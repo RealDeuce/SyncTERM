@@ -14,9 +14,10 @@ struct game {
 	 * here, so a carrier loss at any nested prompt can unwind directly. */
 	jmp_buf            exit;
 	int                result;
-	struct pit_screen *saved_dialog;
+	struct pit_screen *saved_dialog, *saved_page;
 	bool               chat, duel, editing, editor_framed, sysop_chat;
 	unsigned           node, channels, page_max, chat_line;
+	int                log_count;
 	bool               mouse, multiline, suspended, in_arena;
 	uint8_t            player[293], header[27], equipment[3][48], classes[180], item_map[24], options[4];
 	char               currency[64], abbreviation[32];

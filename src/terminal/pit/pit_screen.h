@@ -29,7 +29,7 @@ struct pit_screen {
 	/* GLF buttons refer to immutable arguments in the current scene. */
 	const uint8_t  *buttons[16];
 	unsigned        button_count;
-	bool            menu_hits;
+	bool            menu_hits, dismiss_on_click;
 	struct pit_data font;
 	unsigned        text_mode, shadow_fg, shadow_bg;
 	int             shadow_depth;

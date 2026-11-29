@@ -39,6 +39,12 @@ if(BUILD_TESTING)
 		    arena-ranged-native-depletion arena-ranged-native-adjacent arena-ranged-native-no-weapon
 		    arena-exit-native-mercy arena-exit-native-retreat
 		    multiline-challenge-control-node1 multiline-challenge-control-node2
+		    multiline-checkpoints-village multiline-checkpoints-arena
+		    multiline-checkpoints-weapon multiline-checkpoints-magic
+		    multiline-checkpoints-tavern multiline-checkpoints-tavern-poor
+		    multiline-checkpoints-ranks-log multiline-checkpoints-gambling
+		    multiline-checkpoints-gambling-probe multiline-checkpoints-pending-log
+		    battle-log-seek-native battle-log-absent-next-probe
 		    multiline-combat-node1 multiline-combat-node2 multiline-weapon-shop
 		    equipment-shop-native-sell equipment-shop-native-hands equipment-shop-native-projectiles equipment-shop-native-buy)
 			add_test(NAME st_pit_${capture} COMMAND Python3::Interpreter -B

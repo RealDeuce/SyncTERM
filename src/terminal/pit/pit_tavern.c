@@ -96,15 +96,22 @@ static void
 rank_menu(struct game *g, bool assassin, const uint32_t *prices)
 {
 	struct ranking r;
+	if (!assassin) {
+		pit_draw_scene(g, 80);
+		pit_page_check(g);
+	}
 	ranks(g, &r, assassin);
+	draw_ranks(g, &r, assassin);
 	for (;;) {
-		draw_ranks(g, &r, assassin);
 		int key = pit_input(g, assassin ? "atbpnq" : "vctbpnq", true);
 		if (key == 'q')
 			return;
 		if (key == 'n' || key == 'p' || key == 'b' || key == 't') {
 			if ((key != 'n' || r.first + 12 <= r.total) && (key != 'p' || r.first > 1))
 				ranks(g, &r, assassin);
+			draw_ranks(g, &r, assassin);
+			if (!assassin)
+				pit_page_check(g);
 			continue;
 		}
 		for (;;) {
@@ -120,8 +127,6 @@ rank_menu(struct game *g, bool assassin, const uint32_t *prices)
 				if (key == 'v') {
 					if (!self && state) {
 						view(g);
-						if (g->multiline)
-							pit_page_check(g);
 						break;
 					}
 				}
@@ -172,6 +177,9 @@ rank_menu(struct game *g, bool assassin, const uint32_t *prices)
 			pit_label(g, 150, 136, "Select another contestant.");
 			pit_input(g, NULL, true);
 		}
+		draw_ranks(g, &r, assassin);
+		if (!assassin)
+			pit_page_check(g);
 	}
 }
 
@@ -244,6 +252,19 @@ encounter(struct game *g, unsigned event)
 		pit_leave(g, IO_ERROR_PROTOCOL);
 }
 
+static void
+tavern_menu(struct game *g)
+{
+	pit_draw_scene(g, 40);
+	for (unsigned i = 0; i < 4; ++i) {
+		char label[64];
+		snprintf(label, sizeof(label), "%u. %.13s   %u", i + 1, (char *)g->drinks + 13 * i,
+		    (unsigned)g->drink_prices[i]);
+		pit_label(g, 400, 42 + (int)i * 12, label);
+	}
+	pit_page_check(g);
+}
+
 void
 pit_tavern(struct game *g)
 {
@@ -256,14 +277,8 @@ pit_tavern(struct game *g)
 	}
 	unsigned alcohol = 0, threshold = 0, last = 0;
 	bool     draw = false;
+	tavern_menu(g);
 	for (;;) {
-		pit_draw_scene(g, 40);
-		for (unsigned i = 0; i < 4; ++i) {
-			char label[64];
-			snprintf(label, sizeof(label), "%u. %.13s   %u", i + 1, (char *)g->drinks + 13 * i,
-			    (unsigned)g->drink_prices[i]);
-			pit_label(g, 400, 42 + (int)i * 12, label);
-		}
 		int key = pit_input(g, "1234t+-q", true);
 		if (key == 'q')
 			return;
@@ -287,6 +302,7 @@ pit_tavern(struct game *g)
 				draw = true;
 			}
 		}
+		tavern_menu(g);
 		if (!draw)
 			continue;
 		if (alcohol >= 30) {
@@ -303,6 +319,7 @@ pit_tavern(struct game *g)
 		if (pit_number(g, 2) < threshold) {
 			threshold = 0;
 			encounter(g, pit_number(g, 1));
+			tavern_menu(g);
 		}
 	}
 }

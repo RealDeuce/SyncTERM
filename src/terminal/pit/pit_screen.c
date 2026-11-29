@@ -216,6 +216,8 @@ coord(const uint8_t *a)
 int
 pit_mouse_key(const struct pit_screen *s, int x, int y)
 {
+	if (s->dismiss_on_click)
+		return x >= 0 && x < PIT_WIDTH && y >= 0 && y < PIT_HEIGHT ? ' ' : 0;
 	for (unsigned i = 0; i < s->button_count; ++i) {
 		const uint8_t *a = s->buttons[i];
 		if (x >= coord(a + 1) && x <= coord(a + 5) && y >= coord(a + 3) && y <= coord(a + 7))
@@ -432,8 +434,9 @@ pit_scene(struct pit_screen *s, struct pit_data lib, unsigned scene)
 	size_t at = pit_dword(slot.data + 2), end = pit_dword(slot.data + 8);
 	if (end > lib.size || at > end)
 		return IO_ERROR_INVALID_FORMAT;
-	s->button_count = 0;
-	s->menu_hits    = false;
+	s->dismiss_on_click = false;
+	s->button_count     = 0;
+	s->menu_hits        = false;
 	while (at < end) {
 		unsigned op = lib.data[at++];
 		if (op >= sizeof(lengths) / sizeof(*lengths) || lengths[op] > end - at)

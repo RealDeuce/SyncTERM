@@ -54,6 +54,19 @@ open sends a framed uppercase Q. After the door acknowledges it, typing 2 and
 Return sends the raw node number and the challenge continues through BBS exit.
 The click coordinates and wire reply come from PTERM's two-node mouse capture.
 
+Multiline recordings exercise all 50 documented calls where PIT checks for a
+pending page in the village, shops, tavern, gambling lobby, arena lobby,
+rankings and battle log. The gambling bank recording uses an independent
+client because stock PTERM waits for an extra frame when returning from
+banking. Two single-line log recordings check Next after a failed seek or a
+missing file using the last count sent by the door.
+
+The connected bitmap test receives one page before the first log row and
+another after Next at the end of the log. It compares the title, sender and
+body with original PTERM 4.17 screenshots, dismisses each with a mouse click,
+then checks the restored log and clicks Today. The wire checks cover both
+framed Space replies, the Today hotkey and the final return to ANSI.
+
 The offline victory bitmap test compares all four trade dialogs with captures
 from PTERM 4.17. The original door offered a Short Sword, Short Bow, Padded
 Cloth and Healing Elixir in order. Each pixel check covers the opaque dialog,

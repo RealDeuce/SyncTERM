@@ -8,14 +8,23 @@
 void
 pit_page_check(struct game *g)
 {
-	if (pit_number(g, 1) == 'P') {
+	if (g->multiline && pit_number(g, 1) == 'P') {
 		char body[100], from[64];
 		pit_string(g, body, sizeof(body));
 		pit_string(g, from, sizeof(from));
+		g->saved_page = malloc(sizeof(g->screen));
+		if (!g->saved_page)
+			pit_leave(g, IO_ERROR_OUT_OF_MEMORY);
+		*g->saved_page = g->screen;
 		pit_draw_scene(g, 105);
-		pit_label(g, 244, 81, from);
-		pit_label(g, 125, 105, body);
+		pit_text(&g->screen, 1, 203, 82, (const uint8_t *)from, strlen(from), 15, 255);
+		pit_text(&g->screen, 1, 203, 99, (const uint8_t *)body, strlen(body), 11, 255);
+		g->screen.visible          = 1;
+		g->screen.dismiss_on_click = true;
 		pit_input(g, NULL, true);
+		g->screen = *g->saved_page;
+		free(g->saved_page);
+		g->saved_page = NULL;
 	}
 }
 

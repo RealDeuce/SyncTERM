@@ -961,6 +961,7 @@ pit_arena_menu(struct game *g)
 	for (;;) {
 		g->screen.menu = 36;
 		pit_draw_scene(g, 64);
+		pit_page_check(g);
 		int key = pit_input(g, "abcdefghijkl*o+-q", true);
 		if (key == 'q')
 			return;
