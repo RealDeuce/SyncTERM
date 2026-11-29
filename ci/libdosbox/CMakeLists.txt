@@ -97,8 +97,10 @@ if(CMAKE_SYSTEM_NAME STREQUAL "Linux" AND CMAKE_CXX_COMPILER_ID STREQUAL "GNU")
 	include(CheckLinkerFlag)
 	check_linker_flag(CXX "LINKER:--force-group-allocation" dosbox_force_groups)
 	if(dosbox_force_groups)
+		# objcopy can localize weak inline statics, but leaves GNU-unique
+		# ones visible to consumers after their COMDAT groups are gone.
 		# The producer uses CXXFLAGS, but omits LDFLAGS for its partial link.
-		list(APPEND core_options "-DCMAKE_CXX_FLAGS=${CMAKE_CXX_FLAGS} -Wl,--force-group-allocation")
+		list(APPEND core_options "-DCMAKE_CXX_FLAGS=${CMAKE_CXX_FLAGS} -fno-gnu-unique -Wl,--force-group-allocation")
 	endif()
 endif()
 list(LENGTH CMAKE_OSX_ARCHITECTURES arch_count)
