@@ -276,8 +276,8 @@ lod_paint(void *ctx, const struct st_pixel_buffer *pixels, struct st_console_rec
 	/* Keep the original on-screen credit legible even with a custom BBS font. */
 	label_with_font(c, lod_FONT8X8_FNT.bytes, 656, 2, "SyncTERM", 8, ACCENT);
 	label_with_font(c, lod_FONT8X8_FNT.bytes, 652, 12, "For L.O.D", 9, ACCENT);
-	label_with_font(c, lod_FONT8X8_FNT.bytes, 628, 22, "(c) Scott Baker", 15, 0x9090ff);
-	pascal(c, 578, 35, s->misc + 44, 35, 27);
+	label_with_font(c, lod_FONT8X8_FNT.bytes, 584, 28, "LoD assets (c) Scott Baker", 26, 0x9090ff);
+	pascal(c, 578, 39, s->misc + 44, 35, 27);
 	char line[48];
 	snprintf(line, sizeof(line), "Map %u   X %u   Y %u", g[81], g[82], g[83]);
 	label(c, 578, 49, line, 27, INK);

@@ -60,9 +60,9 @@ def pixels(frame, coords):
     return True
 
 
-# Expected RGB from the original GTERM FONT8X8 strike, centered on the three
-# header lines SyncTERM, For L.O.D and (c) Scott Baker, including the paper.
-HEADER = (578, 0, 220, 30, "37573f0552e40a20651f035713901c3462926db80f016292e7817f3f2244c97c")
+# Expected RGB from the original GTERM FONT8X8 strike, including the blank
+# row between the SyncTERM title and the LoD asset copyright.
+HEADER = (578, 0, 220, 36, "7a7ef099604a2327c604476c3744bad9b7a251f559b91257af9af270deca8bc8")
 
 
 def matches_regions(frame, regions):
