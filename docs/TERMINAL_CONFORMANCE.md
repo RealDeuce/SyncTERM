@@ -75,7 +75,13 @@ text recorded on X-Bit or from an unregistered DOS GAME.EXE camp-out.
 It checks the final RANK acknowledgement and full-screen BBS output arriving
 in the same read as the closing text. First activation creates the BBS's
 LOD directory. The client requests remote ANSI when matching assets exist
-only outside the connected BBS's cache. Synthetic resources in its own cache exercise local
+only outside the connected BBS's cache and the built-in library has no match.
+With an empty BBS cache, complete terrain, inventory and scene regions are
+checked against RGB digests from independent GTERM 5.11 PNG extractions.
+The three scenes cover all three large-picture libraries. Each capture also
+checks the header and Scott Baker's on-screen copyright against the original
+8x8 font. The panel tests repeat the header check with a custom BBS font.
+Synthetic resources in the BBS cache exercise local
 ANSI checksum negotiation, bottom-up sprite rows, palette colors, mapper
 packing, status text and local panels. A pull-mixer test checks PCM and stop behavior from a one-note GDM
 module. The bitmap fixture disables physical audio. The decoder test also

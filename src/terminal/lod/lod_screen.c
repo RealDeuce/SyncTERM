@@ -5,6 +5,7 @@
 
 #include "io_error.h"
 #include "lod_screen.h"
+#include "lod_stock.h"
 
 struct canvas {
 	struct lod_screen            *screen;
@@ -34,15 +35,21 @@ rect(struct canvas *c, int x, int y, int w, int h, unsigned rgb)
 }
 
 static void
-label(struct canvas *c, int x, int y, const char *s, unsigned limit, unsigned rgb)
+label_with_font(struct canvas *c, const uint8_t *font, int x, int y, const char *s, unsigned limit, unsigned rgb)
 {
 	for (unsigned i = 0; i < limit && s[i]; ++i) {
-		const uint8_t *glyph = c->screen->font + (uint8_t)s[i] * 8;
+		const uint8_t *glyph = font + (uint8_t)s[i] * 8;
 		for (int j = 0; j < 8; ++j)
 			for (int k = 0; k < 8; ++k)
 				if (glyph[j] & (128 >> k))
 					pixel(c, x + i * 8 + k, y + j, rgb);
 	}
+}
+
+static void
+label(struct canvas *c, int x, int y, const char *s, unsigned limit, unsigned rgb)
+{
+	label_with_font(c, c->screen->font, x, y, s, limit, rgb);
 }
 
 static void
@@ -266,8 +273,11 @@ lod_paint(void *ctx, const struct st_pixel_buffer *pixels, struct st_console_rec
 	map(c, 4, 22, false);
 	pascal(c, 4, 185, g + 733, 16, 16);
 	panel(c);
-	label(c, 578, 8, "Land of Devastation", 26, ACCENT);
-	pascal(c, 578, 28, s->misc + 44, 35, 27);
+	/* Keep the original on-screen credit legible even with a custom BBS font. */
+	label_with_font(c, lod_FONT8X8_FNT.bytes, 656, 2, "SyncTERM", 8, ACCENT);
+	label_with_font(c, lod_FONT8X8_FNT.bytes, 652, 12, "For L.O.D", 9, ACCENT);
+	label_with_font(c, lod_FONT8X8_FNT.bytes, 628, 22, "(c) Scott Baker", 15, 0x9090ff);
+	pascal(c, 578, 35, s->misc + 44, 35, 27);
 	char line[48];
 	snprintf(line, sizeof(line), "Map %u   X %u   Y %u", g[81], g[82], g[83]);
 	label(c, 578, 49, line, 27, INK);

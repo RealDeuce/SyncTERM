@@ -7,13 +7,15 @@
 
 struct lod_library {
 	FILE             *file;
+	const uint8_t    *bytes;
 	struct lod_entry *entries;
 	size_t            count;
 };
 
 struct lod_assets {
 	const char        *directory;
-	struct lod_library images[5], ansi;
+	/* Local libraries precede stock libraries in resource lookup order. */
+	struct lod_library images[9], ansi[2];
 	uint32_t           palette[256];
 };
 

@@ -2,14 +2,16 @@
 set(resources PIT.GLF INSTRUCT.GLF PIT.MNU PITFNT.NDF PITPCX.NDF PITFAC.NDF
 	PITICN.NDF PITMSL.NDF PITCRD.NDF PITBAR.NDF PITVOC.NDF ROULETTE.NDF
 	01.ans)
+set(embed "${CMAKE_CURRENT_SOURCE_DIR}/../../../cmake/EmbedTerminalResource.cmake")
 set(packed)
 foreach(resource IN LISTS resources)
 	string(MAKE_C_IDENTIFIER "pit_${resource}" symbol)
 	set(output "${CMAKE_CURRENT_BINARY_DIR}/${symbol}.c")
 	add_custom_command(OUTPUT "${output}"
 		COMMAND "${CMAKE_COMMAND}" "-DINPUT=${CMAKE_CURRENT_SOURCE_DIR}/assets/${resource}"
-			"-DOUTPUT=${output}" "-DSYMBOL=${symbol}" -P "${CMAKE_CURRENT_SOURCE_DIR}/Embed.cmake"
-		DEPENDS "assets/${resource}" Embed.cmake VERBATIM)
+			"-DOUTPUT=${output}" "-DSYMBOL=${symbol}"
+			-DHEADER=pit_resources.h -DTYPE=pit_data -P "${embed}"
+		DEPENDS "assets/${resource}" "${embed}" VERBATIM)
 	list(APPEND packed "${output}")
 endforeach()
 add_library(st_pit STATIC pit_chat.c pit_audio.c pit_tavern.c pit_arena.c pit_client.c pit_village.c pit_gambling.c pit_wire.c pit_screen.c ${packed})

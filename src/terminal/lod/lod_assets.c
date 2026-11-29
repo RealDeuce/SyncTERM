@@ -4,6 +4,7 @@
 
 #include "filesystem.h"
 #include "lod_assets.h"
+#include "lod_stock.h"
 #include "path.h"
 
 struct lod_entry {
@@ -26,22 +27,32 @@ lod_asset_open(const struct lod_assets *a, const char *name)
 	return file;
 }
 
+static bool
+directory_entry(struct lod_library *lib, uint8_t *raw, unsigned index, unsigned stride)
+{
+	if (lib->file)
+		return fread(raw, 1, stride, lib->file) == stride;
+	memcpy(raw, lib->bytes + index * stride, stride);
+	return true;
+}
+
 static void
-open_library(struct lod_library *lib, FILE *file, bool ansi)
+open_library(struct lod_library *lib, FILE *file, const struct lod_resource *stock, bool ansi)
 {
 	lib->file = file;
+	lib->bytes = stock ? stock->bytes : NULL;
 	uint8_t  raw[24];
 	unsigned stride = ansi ? 19 : 24;
-	if (!file || fread(raw, 1, stride, file) != stride || memcmp(raw, "\006HEADER", 7))
+	int64_t  end = stock ? (int64_t)stock->size : file ? fs_stream_size(file) : 0;
+	if (end < stride || !directory_entry(lib, raw, 0, stride) || memcmp(raw, "\006HEADER", 7))
 		return;
-	int64_t  end   = fs_stream_size(file);
 	unsigned count = lod_word(raw + 13);
 	if (count < 2 || count > 4096 || end < (int64_t)count * stride)
 		return;
 	lib->entries = calloc(count - 1, sizeof(*lib->entries));
 	if (!lib->entries)
 		return;
-	for (unsigned i = 1; i < count && fread(raw, 1, stride, file) == stride; ++i) {
+	for (unsigned i = 1; i < count && directory_entry(lib, raw, i, stride); ++i) {
 		struct lod_entry *e = &lib->entries[lib->count];
 		if (!lod_name(e->name, raw))
 			continue;
@@ -62,27 +73,47 @@ open_library(struct lod_library *lib, FILE *file, bool ansi)
 	}
 }
 
+static uint32_t
+palette_color(const uint8_t bgr[4])
+{
+	uint32_t rgb = 0;
+	for (unsigned i = 0; i < 3; ++i)
+		rgb |= (uint32_t)((bgr[i] & 252) | (bgr[i] >> 6)) << (8 * i);
+	return rgb;
+}
+
 void
 lod_assets_open(struct lod_assets *a, const char *directory)
 {
-	static const char *const images[] = {"BMPUSER.RES", "BMPSTD.RES", "BMPBIG.RES", "BMPBIG1.RES",
-	    "BMPBIG2.RES"};
+	static const struct {
+		const char *name;
+		const struct lod_resource *stock;
+	} images[] = {
+		{"BMPSTD.RES", &lod_BMPSTD_RES}, {"BMPBIG.RES", &lod_BMPBIG_RES},
+		{"BMPBIG1.RES", &lod_BMPBIG1_RES}, {"BMPBIG2.RES", &lod_BMPBIG2_RES}
+	};
+	const size_t count = sizeof(images) / sizeof(images[0]);
 	a->directory = directory;
 	if (directory)
 		(void)fs_create_directories(directory);
-	for (size_t i = 0; i < 5; ++i)
-		open_library(&a->images[i], lod_asset_open(a, images[i]), false);
-	open_library(&a->ansi, lod_asset_open(a, "ANSI.DEF"), true);
-	FILE *pal = lod_asset_open(a, "LODVGA.PAL");
-	if (pal) {
+	open_library(&a->images[0], lod_asset_open(a, "BMPUSER.RES"), NULL, false);
+	for (size_t i = 0; i < count; ++i) {
+		open_library(&a->images[1 + i], lod_asset_open(a, images[i].name), NULL, false);
+		open_library(&a->images[1 + count + i], NULL, images[i].stock, false);
+	}
+	open_library(&a->ansi[0], lod_asset_open(a, "ANSI.DEF"), NULL, true);
+	open_library(&a->ansi[1], NULL, &lod_ANSI_DEF, true);
+
+	const uint8_t *pal = lod_LODVGA_PAL.bytes;
+	for (unsigned i = 0; i < lod_word(pal) && i < 256 && 2 + 4 * (i + 1) <= lod_LODVGA_PAL.size; ++i)
+		a->palette[i] = palette_color(pal + 2 + 4 * i);
+	FILE *file = lod_asset_open(a, "LODVGA.PAL");
+	if (file) {
 		uint8_t  b[4];
-		unsigned count = fread(b, 1, 2, pal) == 2 ? lod_word(b) : 0;
-		for (unsigned i = 0; i < count && i < 256 && fread(b, 1, 4, pal) == 4; ++i) {
-			for (unsigned j = 0; j < 3; ++j)
-				b[j] = (b[j] & 252) | (b[j] >> 6);
-			a->palette[i] = (uint32_t)b[2] << 16 | (uint32_t)b[1] << 8 | b[0];
-		}
-		fclose(pal);
+		unsigned colors = fread(b, 1, 2, file) == 2 ? lod_word(b) : 0;
+		for (unsigned i = 0; i < colors && i < 256 && fread(b, 1, 4, file) == 4; ++i)
+			a->palette[i] = palette_color(b);
+		fclose(file);
 	}
 }
 
@@ -95,9 +126,18 @@ lookup(struct lod_library *lib, const char *name, bool ansi, unsigned checksum)
 			continue;
 		if (e->data)
 			return e;
-		uint8_t *src = malloc(e->stored), *dst = malloc(e->size);
-		bool     ok = src && dst && !fs_stream_seek(lib->file, e->offset)
-		          && fread(src, 1, e->stored, lib->file) == e->stored;
+		uint8_t *stored = NULL;
+		const uint8_t *src = NULL;
+		if (lib->bytes)
+			src = lib->bytes + e->offset;
+		else {
+			stored = malloc(e->stored);
+			if (stored && !fs_stream_seek(lib->file, e->offset)
+			    && fread(stored, 1, e->stored, lib->file) == e->stored)
+				src = stored;
+		}
+		uint8_t *dst = malloc(e->size);
+		bool ok = src && dst;
 		if (ok && e->packed)
 			ok = lod_unpack(src, e->stored, dst, e->size);
 		else if (ok) {
@@ -105,7 +145,7 @@ lookup(struct lod_library *lib, const char *name, bool ansi, unsigned checksum)
 			if (ok)
 				memcpy(dst, src, e->size);
 		}
-		free(src);
+		free(stored);
 		unsigned sum = 0;
 		if (ok) {
 			for (size_t j = 0; j < e->size; ++j) {
@@ -128,7 +168,7 @@ lookup(struct lod_library *lib, const char *name, bool ansi, unsigned checksum)
 struct lod_sprite
 lod_sprite(struct lod_assets *a, const char *name)
 {
-	for (size_t i = 0; i < 5; ++i) {
+	for (size_t i = 0; i < sizeof(a->images) / sizeof(a->images[0]); ++i) {
 		struct lod_entry *e = lookup(&a->images[i], name, false, 0);
 		if (e)
 			return (struct lod_sprite) {e->data, e->width, e->height};
@@ -139,21 +179,31 @@ lod_sprite(struct lod_assets *a, const char *name)
 const uint8_t *
 lod_ansi(struct lod_assets *a, const char *name, unsigned check, size_t *size)
 {
-	struct lod_entry *e = lookup(&a->ansi, name, true, check);
-	if (e)
-		*size = e->size;
-	return e ? e->data : NULL;
+	for (size_t i = 0; i < sizeof(a->ansi) / sizeof(a->ansi[0]); ++i) {
+		struct lod_entry *e = lookup(&a->ansi[i], name, true, check);
+		if (e) {
+			*size = e->size;
+			return e->data;
+		}
+	}
+	return NULL;
+}
+
+static void
+close_library(struct lod_library *lib)
+{
+	for (size_t j = 0; j < lib->count; ++j)
+		free(lib->entries[j].data);
+	free(lib->entries);
+	if (lib->file)
+		fclose(lib->file);
 }
 
 void
 lod_assets_close(struct lod_assets *a)
 {
-	for (unsigned i = 0; i < 6; ++i) {
-		struct lod_library *lib = i == 5 ? &a->ansi : &a->images[i];
-		for (size_t j = 0; j < lib->count; ++j)
-			free(lib->entries[j].data);
-		free(lib->entries);
-		if (lib->file)
-			fclose(lib->file);
-	}
+	for (size_t i = 0; i < sizeof(a->images) / sizeof(a->images[0]); ++i)
+		close_library(&a->images[i]);
+	for (size_t i = 0; i < sizeof(a->ansi) / sizeof(a->ansi[0]); ++i)
+		close_library(&a->ansi[i]);
 }

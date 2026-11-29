@@ -4,6 +4,7 @@
 
 #include "io_error.h"
 #include "lod_screen.h"
+#include "lod_stock.h"
 #include "st_builtin_fonts.h"
 #include "st_term_lod.h"
 #include "st_time.h"
@@ -154,20 +155,18 @@ load_font(struct lod_session *s, struct st_cterm_config *tty, uint8_t game_font[
 	struct st_console_font font;
 	if (!st_builtin_font_get(0, 8, 8, &font))
 		return IO_ERROR_NOT_SUPPORTED;
-	s->screen.font = font.bitmap;
-	FILE *file     = lod_asset_open(&s->assets, "FONT8X8.FNT");
-	if (!file)
-		return 0;
-	bool complete = fread(game_font, 1, 2048, file) == 2048 && fgetc(file) == EOF && !ferror(file);
-	fclose(file);
-	if (!complete)
-		return 0;
-	font.bitmap               = game_font;
+	font.bitmap = lod_FONT8X8_FNT.bytes;
+	FILE *file = lod_asset_open(&s->assets, "FONT8X8.FNT");
+	if (file) {
+		if (fread(game_font, 1, 2048, file) == 2048 && fgetc(file) == EOF && !ferror(file))
+			font.bitmap = game_font;
+		fclose(file);
+	}
 	font.raster_family        = NULL;
 	font.raster_common_glyphs = 0;
 	int status = st_font_catalog_load_bitmap(s->fonts, ST_FONT_CATALOG_FIRST_CUSTOM, &font, ST_CODEPAGE_CP437);
 	if (!status) {
-		s->screen.font     = game_font;
+		s->screen.font     = font.bitmap;
 		tty->font_selector = ST_FONT_CATALOG_FIRST_CUSTOM;
 	}
 	return status;
@@ -186,9 +185,12 @@ run(struct lod_session *s)
 	s->screen.state       = &s->client.state;
 	s->screen.assets      = &s->assets;
 	s->client.host        = (struct lod_host) {s, reply, text, ansi, local_text, music};
-	s->client.state.dirty = true;
-	uint64_t last         = 0;
-	int      status       = reply(s, 0xaf);
+	int status = st_console_modify_pixels(s->config->console, lod_paint, &s->screen);
+	if (!status)
+		status = st_console_present(s->config->console);
+	if (!status)
+		status = reply(s, 0xaf);
+	uint64_t last = 0;
 	while (!status && !s->done) {
 		struct st_console_event e;
 		while (!s->done && !(status = st_console_event_try(s->config->console, &e))) {

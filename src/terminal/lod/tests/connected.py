@@ -1,5 +1,6 @@
 """Replay the GTERM.EXE serial probe and inspect an independent SVGA test tile."""
 from pathlib import Path
+import hashlib
 import json
 import struct
 import sys
@@ -32,7 +33,8 @@ def prepare(root):
     ansi = bytes([80] * 34 + [42])
     (assets / "ANSI.DEF").write_bytes(library(b"WMENU5X5", ansi))
     # DOS order starts at the bottom. Two distinct pixels plus two padding bytes per row.
-    (assets / "BMPSTD.RES").write_bytes(library(b"T1", bytes([3, 4, 0, 0, 1, 2, 0, 0]), bitmap=True))
+    (assets / "BMPUSER.RES").write_bytes(library(b"T1", bytes([3, 4, 0, 0, 1, 2, 0, 0]), bitmap=True))
+    (assets / "BMPSTD.RES").write_bytes(library(b"T1", bytes([2] * 8), bitmap=True))
     (assets / "LODVGA.PAL"
      ).write_bytes(struct.pack("<H", 5) + bytes.fromhex("00000000 0000ff00 00ff0000 ff000000 ffffff00"))
 
@@ -54,6 +56,26 @@ def pixels(frame, coords):
             value = plane[y * 800 + x]
             rgb = (value if value & 0x80000000 else frame.palette[value]) & 0xffffff
             if rgb != expected:
+                return False
+    return True
+
+
+# Expected RGB from the original GTERM FONT8X8 strike, centered on the three
+# header lines SyncTERM, For L.O.D and (c) Scott Baker, including the paper.
+HEADER = (578, 0, 220, 30, "37573f0552e40a20651f035713901c3462926db80f016292e7817f3f2244c97c")
+
+
+def matches_regions(frame, regions):
+    if (frame.metadata["plane_width"], frame.metadata["plane_height"]) != (800, 600):
+        return False
+    for plane in (frame.primary, frame.alternate):
+        for x, y, w, h, expected in regions:
+            digest = hashlib.sha256()
+            for j in range(y, y + h):
+                row = plane[j * 800 + x:j * 800 + x + w]
+                digest.update(b"".join(((v if v & 0x80000000 else frame.palette[v]) & 0xffffff)
+                                       .to_bytes(3, "big") for v in row))
+            if digest.hexdigest() != expected:
                 return False
     return True
 
@@ -118,7 +140,7 @@ def run(executable, reports, encoding):
             checks = glyphs(268, 8, title, 0xd2b86a)
             if key == "f3":
                 checks += glyphs(304, 27, "Hero", 0xe0e6dd)
-            client.wait_for(lambda f: pixels(f, checks))
+            client.wait_for(lambda f: pixels(f, checks) and matches_regions(f, [HEADER]))
         client.text("q")
         receive(peer, b"q")
         send(b"\x01\x81\x00\x10")
@@ -173,6 +195,32 @@ def without_assets(executable, reports):
         send(b"\\GE\b\b\b" + b"\x01" + frame + sum(frame).to_bytes(2, "big") + b"HOST SCREEN\x1b[6n")
         receive(peer, b"\xaf\x06\x1b[1;12R")
         assert assets.is_dir()
+        # The stock ANSI screen from the DOS probe is available without a cache file.
+        captured = json.loads(Path(__file__).with_name("dos-client-probe.json").read_text())
+        screen = next(ex for ex in captured["exchanges"] if ex["name"] == "local_ansi")
+        send(bytes.fromhex(screen["peer_hex"]))
+        receive(peer, b"\x05")
+        # SHA-256 of top-down RGB from the independently extracted 5.11 PNGs.
+        tile = (4, 22, 51, 31, "b41600ea7a4c7cad270bac53dfd0615e604bcb8985dac6df4a8f75f637dff497")
+        item = (4, 427, 91, 31, "866d0cf5334424b99cc0274eed1cc1acdcb0aa1043efb7a9edd6061db9047460")
+        scenes = {
+            "CITY3": "f0541d15aa9c25125e61a1b3c4496735c34983e5b8f6b94b3168c5d836483950",
+            "CYCLOPS": "23b53786489a84c31ddcd491c49800c08d3052ff832cd9627977a6554ae267ab",
+            "DEFSACRE": "d89c6fc1e9036c08c5362f3753faf8eb91aad8e3a18db8f70d4682157aa196e7",
+        }
+        for name, digest in scenes.items():
+            body = bytearray(815)
+            body[20] = 64
+            body[121] = 17
+            body[750] = len(name)
+            body[751:751 + len(name)] = name.encode("ascii")
+            chunks = (body[i:i + 128] for i in range(0, len(body), 128))
+            packed = b"".join(bytes([len(chunk)]) + chunk for chunk in chunks)
+            frame = b"\x01" + len(packed).to_bytes(2, "big") + packed
+            send(b"\x01" + frame + (sum(frame) & 65535).to_bytes(2, "big"))
+            receive(peer, b"\x06")
+            client.wait_for(lambda f: matches_regions(f, [HEADER, tile, item, (266, 0, 301, 201, digest)]))
+        assert not any(assets.iterdir())
         client.key("f10")
         client.wait_for(lambda f: f.metadata["columns"] == 80)
 

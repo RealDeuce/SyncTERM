@@ -1,0 +1,10 @@
+# Emit bounded C initializer lines for the supported C17 toolchains.
+file(WRITE "${OUTPUT}" "#include \"${HEADER}\"\nstatic const uint8_t data[] = {\n")
+file(SIZE "${INPUT}" size)
+math(EXPR last "${size} - 1")
+foreach(offset RANGE 0 ${last} 512)
+	file(READ "${INPUT}" block OFFSET ${offset} LIMIT 512 HEX)
+	string(REGEX REPLACE "(..)" "0x\\1," block "${block}")
+	file(APPEND "${OUTPUT}" "${block}\n")
+endforeach()
+file(APPEND "${OUTPUT}" "};\nconst struct ${TYPE} ${SYMBOL} = {data, sizeof(data)};\n")

@@ -1,6 +1,10 @@
 Except where a file contains a different license notice, original material in
 this directory is licensed as follows:
 
+The Land of Devastation artwork is (c) Scott Baker and appears with his
+on-screen copyright notice. The source archives and picture credits are
+identified in `src/terminal/lod/assets/NOTICE.txt` and `PICTURES.IDX`.
+
 The Atari Thieves' Guild artwork, sound bank and game text come from Mythyn
 Software's Emulator V2.0. The original release notice is in
 `src/terminal/thieves_guild/READ_ME.DOC` and the in-program Licenses viewer.

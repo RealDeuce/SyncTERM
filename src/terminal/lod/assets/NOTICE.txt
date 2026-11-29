@@ -1,0 +1,10 @@
+Land of Devastation (c) Scott Baker
+
+SyncTERM includes the original GTERM 5.11 bitmap libraries, palette,
+8x8 font and ANSI screens with permission to display the artwork with
+Scott Baker's copyright on screen.
+
+BMPSTD.RES, LODVGA.PAL, FONT8X8.FNT and ANSI.DEF are from GTERM511.ZIP.
+BMPBIG.RES, BMPBIG1.RES and BMPBIG2.RES are from LOD511D1.ZIP,
+LOD511D2.ZIP and LOD511D3.ZIP respectively. PICTURES.IDX is the original
+list of user-submitted picture credits.
