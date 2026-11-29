@@ -45,7 +45,8 @@ rendering problems, including the affected text and a screenshot when possible.
 
 == Build
 
-Run from the repository root, using an out-of-source CMake build:
+To build and run the tests, use an out-of-source CMake build from the
+repository root:
 
 [source,sh]
 ----
@@ -54,9 +55,25 @@ cmake --build build
 ctest --test-dir build --output-on-failure
 ----
 
-The executable and libretro core are in `build/bin/`. Multi-configuration
-generators use `build/bin/<configuration>/`. After the source reorganization,
-configure a fresh build directory rather than reusing a pre-move build tree.
+SyncTERM defaults to `BUILD_TESTING=ON`, including in `Release` builds. A
+Release build can use about 1 GiB of disk space even with system libraries.
+The test executables account for most of that because many link their own
+copies of SyncTERM code and embedded assets.
+
+To build just the executable and libretro core, configure a separate build
+directory with tests disabled. This also avoids keeping test binaries from
+an earlier build.
+
+[source,sh]
+----
+cmake -S . -B build-release-only -DCMAKE_BUILD_TYPE=Release -DBUILD_TESTING=OFF
+cmake --build build-release-only --config Release
+----
+
+The executable and libretro core are in `bin/` inside the chosen build
+directory. Multi-configuration generators use `bin/<configuration>/`.
+After the source reorganization, configure a fresh build directory rather
+than reusing a pre-move build tree.
 
 On macOS the application is `build/bin/SyncTERM.app`, including its Finder
 icon and application metadata. Launch it from Finder or with
