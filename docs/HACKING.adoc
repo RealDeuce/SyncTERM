@@ -153,19 +153,17 @@ and mixed linkage; optional Clang job
 after registering a runner with this tag and setting `SYNCTERM_CI_HAIKU=1`.
 |===
 
-The DOS-enabled jobs follow the builds that succeeded in
-link:https://gitlab.synchro.net/Deuce/libdosbox/-/pipelines/13194[libdosbox pipeline 13194].
-They cover Linux GCC, Alpine, Linux ARM64, FreeBSD, OpenBSD, NetBSD, macOS (arm64,
+The DOS-enabled jobs cover Linux GCC, Alpine, Linux ARM64, FreeBSD, OpenBSD, NetBSD, macOS (arm64,
 x86-64 and universal), and x86/x64 Windows with MSVC, native MinGW and
 cross MinGW. Native jobs run DOS tests in the separate full-test pipeline. GitHub uses the same DOS-enabled
 profiles for its Linux, Windows and macOS downloads. Haiku and the optional Linux
 compiler and analysis profiles build with `ST_LIBDOSBOX=OFF`.
 
 CI verifies the source archive against `cmake/dependencies/lock.json` and
-caches the installed ABI v1 package by revision and toolchain. POSIX builds
-require pkg-config, GNU Make, Autoconf and Automake. They use installed SDL2
-when available on Linux and BSD. Windows, macOS and POSIX runners without SDL2 build the static SDL2
-included in the pinned source. The application uses the same SDL2 package.
+caches the installed ABI v2 package by revision and toolchain. POSIX builds
+use GNU Make, Autoconf and Automake for libdosbox. SyncTERM supplies the
+monotonic clock and wait callbacks. Its optional SDL backends use the normal
+application dependency settings.
 Configure logs and `capabilities.txt` show which paths were actually built;
 CTest's JUnit report records skips, which are not successful backend tests.
 Tests currently restricted to POSIX, such as the SSH/SFTP live fixture, do not
@@ -182,8 +180,7 @@ Apple SDK to build Intel and universal products. They remain build-only in
 full-test pipelines; target execution and native-window tests stay with the
 `macos-arm64` job. Their `CI_PROFILE` values select `x86_64` and
 `arm64;x86_64`, respectively, through `CMAKE_OSX_ARCHITECTURES`.
-The universal job builds SDL2 for both architectures, builds one libdosbox
-archive per architecture and uses the pinned upstream packaging script to
+The universal job builds one libdosbox archive per architecture and uses the pinned upstream packaging script to
 combine and verify the slices with `lipo`. It uses `Release` to reduce the size of its two-architecture
 download; native jobs retain `RelWithDebInfo`.
 

@@ -51,7 +51,7 @@ foreach(kind STATIC SHARED)
 		"-DPROVIDE=${kind}" "-DCMAKE_INSTALL_PREFIX=${TEST_ROOT}/prefix-${kind}")
 	run("build-${kind}" TRUE "${CMAKE_COMMAND}" --build "${TEST_ROOT}/provide-${kind}" --target install)
 endforeach()
-# The static SDL2 SDK used by DOS builds exports its link dependencies as a
+# The static SDL2 SDK exports its link dependencies as a
 # CMake target. Its Windows headers rename the entry point by default.
 set(sdl_fixture "${TEST_ROOT}/sdl-sdk")
 file(MAKE_DIRECTORY "${sdl_fixture}")

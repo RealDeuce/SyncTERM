@@ -14,7 +14,12 @@ def prepare(root):
     (upload / "SOURCE.TXT").write_bytes(b"from upload\r\n")
     dosdir = root / "dosbox-x"
     dosdir.mkdir(exist_ok=True)
-    (dosdir / "LINES.BAT").write_bytes(b"@echo off\r\n" + b"".join(
+    # Report success from DOS only after the BIOS timer advances.
+    (dosdir / "TICKS.COM").write_bytes(bytes.fromhex(
+        "30e4 cd1a 89d3"  # BIOS clock, save the low tick word in BX
+        "30e4 cd1a 39da 74f8"  # poll until DX differs
+        "b259 b402 cd21 c3"))  # write Y to stdout, then exit
+    (dosdir / "LINES.BAT").write_bytes(b"@echo off\r\nticks.com > TICK.TXT\r\n" + b"".join(
         b"echo History-%02d\r\n" % n for n in range(50)) + b"echo caf\x82\r\necho done > DONE.TXT\r\n")
     (dosdir / "MOUSE.COM").write_bytes(bytes.fromhex(
         "b81300 cd10"             # VGA 320x200 graphics
@@ -110,6 +115,7 @@ with fixture(Path(sys.argv[1]), reports=sys.argv[2], settings="ScrollBackLines=2
             client.text("lines")
             client.key("enter")
             client.wait_for(lambda _: (root / "dosbox-x/DONE.TXT").exists())
+            assert (root / "dosbox-x/TICK.TXT").read_bytes() == b"Y"
             client.command_key(48)  # Alt+B / Cmd+B
             view = client.wait_text("DOS Scrollback")
             assert "café" in view.text

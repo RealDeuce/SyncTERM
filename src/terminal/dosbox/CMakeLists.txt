@@ -19,17 +19,21 @@ set(CMAKE_REQUIRED_LIBRARIES libdosbox::libdosbox_static)
 unset(ST_DOSBOX_ABI_LINKS CACHE)
 syncterm_check_c17_source([=[
 #include <libdosbox/libdosbox.h>
+static uint32_t ticks(void *context) { (void)context; return 0; }
+static void wait_ms(void *context, uint32_t ms) { (void)context; (void)ms; }
 int main(void) {
+	const libdosbox_clock clock = {.ticks_ms = ticks, .wait_ms = wait_ms};
 	libdosbox_launch launch = {0};
 	libdosbox_text text = {0};
 	launch.text = &text;
-	const libdosbox_api_v1 *api = libdosbox_get_api(LIBDOSBOX_ABI_V1);
-	return !api || !api->run || !launch.text;
+	launch.clock = &clock;
+	const libdosbox_api_v2 *api = libdosbox_get_api(LIBDOSBOX_ABI_V2);
+	return !api || !api->run || !launch.text || !launch.clock;
 }
 ]=] ST_DOSBOX_ABI_LINKS)
 if(NOT ST_DOSBOX_ABI_LINKS)
 	if(ST_LIBDOSBOX STREQUAL "ON")
-		message(FATAL_ERROR "ST_LIBDOSBOX=ON requires a static libdosbox package that links with ABI v1 and text callbacks")
+		message(FATAL_ERROR "ST_LIBDOSBOX=ON requires a static libdosbox package that links with ABI v2 and host clock callbacks")
 	endif()
 	return()
 endif()
@@ -47,7 +51,7 @@ else()
 endif()
 target_include_directories(st_dosbox PUBLIC ${CMAKE_CURRENT_SOURCE_DIR} PRIVATE ${CMAKE_CURRENT_BINARY_DIR})
 target_link_libraries(st_dosbox PRIVATE libdosbox::libdosbox_static st_term st_app_paths st_music st_audio st_ddofx
-	st_settings st_fonts st_codepage st_utf8 syncterm_array_list syncterm_path syncterm_filesystem)
+	st_settings st_fonts st_codepage st_utf8 syncterm_array_list syncterm_path syncterm_filesystem st_time syncterm_threads)
 set(ST_LITERM_DIRECTORY "" CACHE PATH "LI-TERM directory containing runtime files to embed on Z:")
 if(ST_LITERM_DIRECTORY)
 	set(inputs)

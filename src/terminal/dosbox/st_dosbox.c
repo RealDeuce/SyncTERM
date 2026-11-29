@@ -1,5 +1,7 @@
 /* SyncTERM owns the display and connection throughout a synchronous DOS run. */
+#include <stdint.h>
 #include <stdlib.h>
+#include <time.h>
 
 #include <libdosbox/libdosbox.h>
 
@@ -11,6 +13,8 @@
 #include "st_dosbox.h"
 #include "st_music.h"
 #include "st_settings.h"
+#include "st_threads.h"
+#include "st_time.h"
 
 #ifdef ST_HAVE_LITERM
  #include "literm.inc"
@@ -30,6 +34,32 @@ struct guest {
 	const uint32_t              *frame;
 	size_t                       stride;
 };
+
+static uint32_t
+ticks_ms(void *context)
+{
+	struct guest *g = context;
+	uint64_t now = 0;
+	int status = st_time_monotonic_ms(&now);
+	if (status && !g->error)
+		g->error = status;
+	return (uint32_t)now;
+}
+
+static void
+wait_ms(void *context, uint32_t milliseconds)
+{
+	(void)context;
+	if (milliseconds == 0) {
+		st_thread_yield();
+		return;
+	}
+	const struct timespec duration = {
+	    .tv_sec = milliseconds / 1000,
+	    .tv_nsec = (long)(milliseconds % 1000) * 1000000L,
+	};
+	(void)st_thread_sleep(&duration, NULL);
+}
 
 static int
 paint(void *context, const struct st_pixel_buffer *pixels, struct st_console_rect *damage)
@@ -335,7 +365,7 @@ static int
 run_mapped(const struct st_dosbox_host *host, st_term_session_t *session, const char *program,
     const char *arguments, unsigned baud, const libdosbox_drive *drives, unsigned count)
 {
-	const libdosbox_api_v1 *api      = libdosbox_get_api(LIBDOSBOX_ABI_V1);
+	const libdosbox_api_v2 *api      = libdosbox_get_api(LIBDOSBOX_ABI_V2);
 	struct guest            g        = {.host = host, .session = session};
 	st_console_t           *previous = NULL;
 	uint32_t                caps     = 0, cols, rows;
@@ -386,6 +416,7 @@ run_mapped(const struct st_dosbox_host *host, st_term_session_t *session, const 
 		    .screen_changed = dos_screen_changed,
 		    .line_scrolled  = dos_line_scrolled,
 		};
+		const libdosbox_clock clock = {.context = &g, .ticks_ms = ticks_ms, .wait_ms = wait_ms};
 		const libdosbox_launch launch = {
 		    .flags             = program ? 0 : LIBDOSBOX_LAUNCH_PROMPT,
 		    .initial_directory = program ? NULL : "S:\\",
@@ -393,6 +424,7 @@ run_mapped(const struct st_dosbox_host *host, st_term_session_t *session, const 
 		    .arguments         = arguments,
 		    .drives            = drives,
 		    .drive_count       = count,
+		    .clock             = &clock,
 		    .audio             = &audio,
 		    .input             = &keys,
 		    .video             = &video,

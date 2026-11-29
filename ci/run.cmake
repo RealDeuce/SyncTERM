@@ -152,22 +152,11 @@ if(CI_PROFILE STREQUAL libdosbox OR _dos_toolchain)
 	set(_dos_build "${CI_BUILD_DIR}/libdosbox")
 	ci_command(libdosbox-configure "${CMAKE_COMMAND}" -S "${CI_SOURCE_DIR}/ci/libdosbox" -B "${_dos_build}" ${_dos_toolchain})
 	file(READ "${_dos_build}/prefix.txt" _dos_prefix)
-	if(NOT (CMAKE_HOST_WIN32 OR _cross))
-		# Autotools and the installed static package both discover SDL2 here
-		# when the bootstrap builds its own copy on a minimal runner.
-		set(ENV{PKG_CONFIG_PATH} "${_dos_prefix}/lib/pkgconfig:${_dos_prefix}/libdata/pkgconfig:$ENV{PKG_CONFIG_PATH}")
-		set(ENV{PATH} "${_dos_prefix}/bin:$ENV{PATH}")
-	endif()
 	ci_command(libdosbox-build "${CMAKE_COMMAND}" --build "${_dos_build}" --config MinSizeRel)
 	set(_dos_options -DST_LIBDOSBOX=ON "-Dlibdosbox_DIR=${_dos_prefix}/lib/cmake/libdosbox" -DST_DDOFX_LIBZIP=ON)
 	if(CMAKE_HOST_WIN32)
 		# The installed release archives use the release MSVC runtime.
 		list(APPEND _dos_options "-DCMAKE_TRY_COMPILE_CONFIGURATION=${CI_BUILD_TYPE}")
-	endif()
-	if(EXISTS "${_dos_prefix}/lib/cmake/SDL2/SDL2Config.cmake")
-		list(APPEND _dos_options "-DSDL2_DIR=${_dos_prefix}/lib/cmake/SDL2"
-			"-DST_DEP_SDL2_INCLUDE_DIR=${_dos_prefix}/include/SDL2"
-			-DST_DEP_SDL2_LIBRARIES=SDL2::SDL2-static -DST_DEP_SDL2_LINKAGE=STATIC)
 	endif()
 	if(CI_PROFILE STREQUAL libdosbox)
 		if(NOT CMAKE_HOST_WIN32)

@@ -43,12 +43,13 @@ download directory. The bundled build uses the
 library sources from the pinned release and the SyncTERM mixer supplies PCM output.
 
 The experimental DOS shell and DDO F/X Professional launcher use the static
-component of the libdosbox CMake package (ABI v1). The default
+component of the libdosbox CMake package (ABI v2). The default
 `ST_LIBDOSBOX=AUTO` enables DOS when the installed package passes the link
 probe. Set `ST_LIBDOSBOX=ON` to require it. Point `libdosbox_DIR` at
 the installed directory containing `libdosboxConfig.cmake`. The package
-supplies its archive and transitive link dependencies. Set `ST_LIBDOSBOX=OFF`
-to omit the emulator. Set `ST_LITERM_DIRECTORY` to a local LI-TERM directory
+supplies its archive and transitive link dependencies. DOS emulation uses
+SyncTERM's clock, input, display and audio services and can be built without SDL.
+Set `ST_LIBDOSBOX=OFF` to omit the emulator. Set `ST_LITERM_DIRECTORY` to a local LI-TERM directory
 containing `DPMI16BI.OVL`, `LTERM.DLL`, and `RTM.EXE`. The build embeds
 those three files in SyncTERM and libdosbox publishes them on the guest
 filesystem. With that directory unset, the emulator can run standalone DOS
