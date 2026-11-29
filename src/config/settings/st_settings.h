@@ -93,6 +93,7 @@ struct st_settings {
 	int      custom_columns;
 	int      custom_rows;
 	int      custom_font_height;
+	int      lod_font_height;
 	int      custom_aspect_width;
 	int      custom_aspect_height;
 	int      window_width;

@@ -90,7 +90,10 @@ danger, hunger names and colors, registration, and health, enemy, armor and
 level-progress gauges across FULL, NOMAP, MISC and COMBAT updates. It also
 checks inventory numbers, equipment roles, rank values and the song request
 when playback is unavailable. A pull-mixer test checks PCM, channel level and
-stop behavior from a one-note GDM module. The bitmap fixture disables physical audio. The decoder test also
+stop behavior from a one-note GDM module and decodes all twelve embedded
+tracks to nonzero PCM with an empty cache. Connected captures check the
+original 8x12 and 8x14 glyphs in the first and last ANSI rows and the
+inventory layout at each height. The bitmap fixture disables physical audio. The decoder test also
 covers malformed RLE, oversized packets, and FULL/NOMAP/COMBAT state merging.
 
 The selected 5.11 door frames in `src/terminal/lod/tests/screens-511.json`

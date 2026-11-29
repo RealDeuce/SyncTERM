@@ -1160,6 +1160,7 @@ run_session(st_wren_host_t *host, st_console_display_t *display, st_console_t *c
 	    .rip_directory           = rip_directory,
 	    .ddofx_directory         = ddofx_directory,
 	    .lod_directory           = lod_directory,
+	    .lod_font_height         = st_settings.lod_font_height,
 	    .rip3_data_directory     = paths->rip_data_directory,
 	    .graphics_alert          = connection_alert,
 	    .graphics_edit_text      = connection_edit_text,

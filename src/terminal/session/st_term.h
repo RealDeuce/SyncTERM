@@ -72,6 +72,7 @@ struct st_term_config {
 	const char                 *rip_directory;
 	const char                 *ddofx_directory;
 	const char                 *lod_directory;
+	int                         lod_font_height;
 	/* Read-only fallback for RIPv3 resources. Named directories stay under rip_directory. */
 	const char *rip3_data_directory;
 	int (*dos_client)(void *, st_term_session_t *, const char *, const char *, unsigned);

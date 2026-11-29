@@ -3,7 +3,7 @@
 #include <stdio.h>
 #include <string.h>
 
-#include "st_tracker.h"
+#include "lod_music.h"
 
 static void
 word(uint8_t *dst, unsigned value)
@@ -12,8 +12,8 @@ word(uint8_t *dst, unsigned value)
 	dst[1] = (uint8_t)(value >> 8);
 }
 
-static FILE *
-tone(void)
+static bool
+write_tone(FILE *file)
 {
 	enum {
 		order   = 157,
@@ -48,25 +48,53 @@ tone(void)
 	module[pattern + 4] = 1;
 	memset(module + data, 224, 32);
 	memset(module + data + 32, 32, 32);
-	FILE *file = tmpfile();
-	if (file && fwrite(module, 1, sizeof(module), file) == sizeof(module) && !fseek(file, 0, SEEK_SET))
-		return file;
-	if (file)
-		fclose(file);
-	return NULL;
+	return fwrite(module, 1, sizeof(module), file) == sizeof(module);
+}
+
+static bool
+stock_tracks(st_audio_runtime_t *audio, const struct lod_assets *assets)
+{
+	static const char *const names[] = {"ACCURSED", "COLDWIND", "CPU", "DEATH", "EEEE", "ETERNAL",
+	    "FATE", "FIRE", "KILL-INC", "MYSTERY2", "TALAMASC", "WITCHING"};
+	for (size_t i = 0; i < sizeof(names) / sizeof(names[0]); ++i) {
+		struct st_tracker *song = lod_music_play(assets, audio, names[i]);
+		bool sounded = false;
+		for (unsigned block = 0; song && !sounded && block < 128; ++block) {
+			int16_t pcm[2048];
+			if (st_audio_runtime_pull(audio, pcm, 1024))
+				break;
+			for (unsigned j = 0; j < 2048; ++j)
+				sounded |= pcm[j] > 32 || pcm[j] < -32;
+		}
+		st_tracker_destroy(song);
+		if (!sounded) {
+			fprintf(stderr, "No PCM from built-in %s\n", names[i]);
+			return false;
+		}
+	}
+	return lod_music_play(assets, audio, "UNKNOWN") == NULL;
 }
 
 int
-main(void)
+main(int argc, char **argv)
 {
 	if (!st_tracker_available())
 		return 77;
-	FILE               *file  = tone();
-	st_audio_runtime_t *audio = NULL;
-	if (!file || st_audio_runtime_create_pull(&audio))
+	if (argc != 3)
 		return 1;
-	struct st_tracker *song = st_tracker_play_gdm(audio, file, 64);
-	fclose(file);
+	struct lod_assets assets = {.directory = argv[1]};
+	st_audio_runtime_t *audio = NULL;
+	if (st_audio_runtime_create_pull(&audio))
+		return 1;
+	bool stock = stock_tracks(audio, &assets);
+	/* The one-channel override must win over the four-channel embedded FIRE. */
+	FILE *file = fopen(argv[2], "wb");
+	if (!file)
+		return 1;
+	bool written = write_tone(file);
+	if (fclose(file) || !written)
+		return 1;
+	struct st_tracker *song = lod_music_play(&assets, audio, "FIRE");
 	int16_t pcm[2048];
 	bool    sounded = false;
 	if (song && !st_audio_runtime_pull(audio, pcm, 1024)) {
@@ -77,7 +105,7 @@ main(void)
 		fprintf(stderr, "GDM player %s, first PCM block %s\n", song ? "opened" : "unavailable",
 		    sounded ? "audible" : "silent");
 	uint8_t levels[ST_TRACKER_METER_CHANNELS] = {0};
-	bool    metered                           = st_tracker_levels(song, levels) > 0 && levels[0] > 0;
+	bool    metered                           = st_tracker_levels(song, levels) == 1 && levels[0] > 0;
 	if (!metered)
 		fprintf(stderr, "No GDM level on the active channel\n");
 	st_tracker_destroy(song);
@@ -86,6 +114,15 @@ main(void)
 		stopped = !pcm[i];
 	if (!stopped)
 		fprintf(stderr, "Audio remained after stopping GDM\n");
+	/* A truncated override still leaves the stock soundtrack available. */
+	file = fopen(argv[2], "wb");
+	if (!file || fclose(file))
+		return 1;
+	song = lod_music_play(&assets, audio, "FIRE");
+	bool fallback = st_tracker_levels(song, levels) == 4;
+	st_tracker_destroy(song);
+	if (remove(argv[2]))
+		return 1;
 	st_audio_runtime_destroy(audio);
-	return sounded && metered && stopped ? 0 : 1;
+	return sounded && metered && stopped && stock && fallback ? 0 : 1;
 }

@@ -3,12 +3,12 @@
 #include <string.h>
 
 #include "io_error.h"
+#include "lod_music.h"
 #include "lod_screen.h"
 #include "lod_stock.h"
 #include "st_builtin_fonts.h"
 #include "st_term_lod.h"
 #include "st_time.h"
-#include "st_tracker.h"
 #include "st_utf8.h"
 
 struct lod_session {
@@ -87,15 +87,8 @@ music(void *ctx, const char *name)
 	s->music = NULL;
 	strcpy(s->screen.song, name);
 	s->client.state.dirty = true;
-	if (s->config->audio && *name) {
-		char file[13];
-		snprintf(file, sizeof(file), "%s.GDM", name);
-		FILE *f = lod_asset_open(&s->assets, file);
-		if (f) {
-			s->music = st_tracker_play_gdm(s->config->audio, f, 64);
-			fclose(f);
-		}
-	}
+	if (s->config->audio && *name)
+		s->music = lod_music_play(&s->assets, s->config->audio, name);
 }
 
 static bool
@@ -163,27 +156,39 @@ event(struct lod_session *s, const struct st_console_event *e)
 	return s->output_error;
 }
 
+static const uint8_t *
+font_bytes(const struct lod_assets *assets, const char *name, const struct lod_resource *stock, uint8_t *buffer)
+{
+	const uint8_t *bytes = stock->bytes;
+	FILE *file = lod_asset_open(assets, name);
+	if (file) {
+		if (fread(buffer, 1, stock->size, file) == stock->size && fgetc(file) == EOF && !ferror(file))
+			bytes = buffer;
+		fclose(file);
+	}
+	return bytes;
+}
+
 static int
-load_font(struct lod_session *s, struct st_cterm_config *tty, uint8_t game_font[2048])
+load_font(struct lod_session *s, struct st_cterm_config *tty, uint8_t hud_font[256 * 8])
 {
 	struct st_console_font font;
 	if (!st_builtin_font_get(0, 8, 8, &font))
 		return IO_ERROR_NOT_SUPPORTED;
-	font.bitmap = lod_FONT8X8_FNT.bytes;
-	FILE *file = lod_asset_open(&s->assets, "FONT8X8.FNT");
-	if (file) {
-		if (fread(game_font, 1, 2048, file) == 2048 && fgetc(file) == EOF && !ferror(file))
-			font.bitmap = game_font;
-		fclose(file);
-	}
+	s->screen.font = font_bytes(&s->assets, "FONT8X8.FNT", &lod_FONT8X8_FNT, hud_font);
+	font.bitmap = s->screen.font;
+	uint8_t text_font[256 * 14];
+	if (s->screen.text_height == 12)
+		font.bitmap = font_bytes(&s->assets, "FONT8X12.FNT", &lod_FONT8X12_FNT, text_font);
+	else if (s->screen.text_height == 14)
+		font.bitmap = font_bytes(&s->assets, "FONT8X14.FNT", &lod_FONT8X14_FNT, text_font);
+	font.height               = s->screen.text_height;
+	font.glyph_stride         = font.height;
+	font.bitmap_size          = font.height * 256;
 	font.raster_family        = NULL;
 	font.raster_common_glyphs = 0;
-	int status = st_font_catalog_load_bitmap(s->fonts, ST_FONT_CATALOG_FIRST_CUSTOM, &font, ST_CODEPAGE_CP437);
-	if (!status) {
-		s->screen.font     = font.bitmap;
-		tty->font_selector = ST_FONT_CATALOG_FIRST_CUSTOM;
-	}
-	return status;
+	tty->font_selector = ST_FONT_CATALOG_FIRST_CUSTOM;
+	return st_font_catalog_load_bitmap(s->fonts, tty->font_selector, &font, ST_CODEPAGE_CP437);
 }
 
 static int
@@ -261,8 +266,9 @@ run(struct lod_session *s)
 int
 st_term_lod_run(st_term_session_t *session, const struct st_term_config *cfg, bool *door_closed)
 {
-	struct lod_session s      = {.session = session, .config = cfg};
-	int                status = st_term_session_claim_wire(session, &s);
+	struct lod_session s = {.session = session, .config = cfg};
+	s.screen.text_height = cfg->lod_font_height == 12 || cfg->lod_font_height == 14 ? cfg->lod_font_height : 8;
+	int status = st_term_session_claim_wire(session, &s);
 	if (status)
 		return status;
 	bool binary = st_connection_binary_mode(cfg->connection), installed = false;
@@ -290,7 +296,8 @@ st_term_lod_run(st_term_session_t *session, const struct st_term_config *cfg, bo
 	if (!status)
 		status = st_console_set_cursor(cfg->console, false, ST_CONSOLE_CURSOR_BLOCK);
 	if (!status)
-		status = st_console_create_raster_view(&s.window, cfg->console, 80, 25, 8, 8, 0, LOD_TEXT_Y);
+		status = st_console_create_raster_view(&s.window, cfg->console, 80, 25, 8,
+		    s.screen.text_height, 0, LOD_TEXT_Y);
 	if (!status)
 		status = st_font_catalog_create(&s.fonts, s.window);
 	struct st_cterm_config tty = {.console = s.window,
@@ -302,10 +309,10 @@ st_term_lod_run(st_term_session_t *session, const struct st_term_config *cfg, bo
 	    .output_context                    = &s,
 	    .force_lcf                         = cfg->force_lcf,
 	    .expand_lf                         = cfg->expand_lf};
-	uint8_t                game_font[2048];
+	uint8_t hud_font[256 * 8];
 	if (!status) {
 		lod_assets_open(&s.assets, cfg->lod_directory);
-		status = load_font(&s, &tty, game_font);
+		status = load_font(&s, &tty, hud_font);
 	}
 	if (!status)
 		status = st_cterm_create(&s.text, &tty);

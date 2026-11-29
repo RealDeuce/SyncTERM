@@ -15,6 +15,7 @@ struct lod_screen {
 	struct lod_state  *state;
 	struct lod_assets *assets;
 	const uint8_t     *font;
+	int                text_height; /* pixels per ANSI row */
 	unsigned           panel;
 	char               song[9];
 	uint8_t            levels[4];

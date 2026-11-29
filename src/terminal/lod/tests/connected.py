@@ -167,7 +167,7 @@ def check_status_updates(client, send, peer):
 
 def run(executable, reports, encoding):
     capture = json.loads(Path(__file__).with_name("dos-client-probe.json").read_text())
-    with connection(executable, reports, encoding=encoding) as (client, root, peer, send):
+    with connection(executable, reports, encoding=encoding, settings="AudioModes=0\n") as (client, root, peer, send):
         prepare(root)
         # An unsupported revision and an active probe outside the door remain ANSI.
         send(b"BBS MAIN\r\n\\GF\b\b\b\\HE\b\b\b\x1b[5n")
@@ -312,7 +312,7 @@ def battle(executable, reports, encoding):
     enemy = (5, 5, 301, 201, "6a834a8ed6ce006d03837176036cf2d0f95e502642051696ecf0f92665e8ceaa")
     sword = (310, 16, 91, 31, "f803ca223f933e933082281ba44aa4135192641f9207c456ba7444613777567e")
     terrain = (5, 5, 301, 201, "018f8f3c2a0a2282ccc996921ebcab2d0fec803d9a5cd7cd9a6b10c9c5ef7217")
-    with connection(executable, reports, encoding=encoding) as (client, root, peer, send):
+    with connection(executable, reports, encoding=encoding, settings="AudioModes=0\n") as (client, root, peer, send):
         send(b"\\GE\b\b\b")
         receive(peer, b"\xaf")
         for stage, record in records.items():
@@ -352,7 +352,7 @@ def battle(executable, reports, encoding):
 
 
 def without_assets(executable, reports):
-    with connection(executable, reports) as (client, root, peer, send):
+    with connection(executable, reports, settings="AudioModes=0\n") as (client, root, peer, send):
         # Matching files outside the connected BBS's cache must not answer a local lookup.
         for parent in (root, root / "cache", root / "cache" / "Other BBS"):
             assets = parent / "LOD"
@@ -397,8 +397,51 @@ def without_assets(executable, reports):
         client.wait_for(lambda f: f.metadata["columns"] == 80)
 
 
+def font_layout(executable, reports, encoding, height, override=None):
+    # Letter A from the two original DOS strikes, in top-to-bottom row order.
+    glyph = bytes.fromhex({12: "0000182442427e4242420000",
+                           14: "00001c366363637f636363000000"}[height])
+    settings = f"AudioModes=0\nLoDFontHeight={height}\n"
+    with connection(executable, reports, encoding=encoding, settings=settings) as (client, root, peer, send):
+        if override is not None:
+            owner, = (root / "cache").glob("*/syncterm-cache-name.txt")
+            assets = owner.parent / "LOD"
+            assets.mkdir()
+            if override == "custom":
+                glyph = bytes([0x4a] * height)
+                strike = bytearray(256 * height)
+                strike[65 * height:66 * height] = glyph
+            else:
+                strike = bytes(256 * height - 1)
+            (assets / f"FONT8X{height}.FNT").write_bytes(strike)
+        send(b"\\GE\b\b\b\x1b[2J\x1b[H\x1b[1;37mA\x1b[25;79HA\x1b[6n")
+        receive(peer, b"\xaf\x1b[25;80R")
+        body = bytearray(815)
+        # Known item picture in slot six. A full redraw must preserve both ANSI glyphs.
+        body[121 + 5] = 17
+        send_record(send, peer, 1, body)
+        coords = [(x + bit, y + row, 0xffffff if bits & (128 >> bit) else 0)
+                  for x, y in [(0, 218), (78 * 8, 218 + 24 * height)]
+                  for row, bits in enumerate(glyph) for bit in range(8)]
+        footer = 218 + 25 * height
+        coords.append((0, footer, 0x344752))
+        regions = [HEADER]
+        if height == 12:
+            regions.append((4 + 5 * 106, footer + 9, 91, 31,
+                            "866d0cf5334424b99cc0274eed1cc1acdcb0aa1043efb7a9edd6061db9047460"))
+        else:
+            coords.extend((x, y, 0x101820) for x in range(640) for y in (footer + 1, 590))
+        client.wait_for(lambda f: pixels(f, coords) and matches_regions(f, regions))
+        client.key("f10")
+        client.wait_for(lambda f: f.metadata["columns"] == 80)
+
+
 if __name__ == "__main__":
     for codec in ("CP437", "UTF-8"):
+        for height in (12, 14):
+            font_layout(Path(sys.argv[1]), sys.argv[2], codec, height)
         battle(Path(sys.argv[1]), sys.argv[2], codec)
         run(Path(sys.argv[1]), sys.argv[2], codec)
     without_assets(Path(sys.argv[1]), sys.argv[2])
+    font_layout(Path(sys.argv[1]), sys.argv[2], "CP437", 12, "custom")
+    font_layout(Path(sys.argv[1]), sys.argv[2], "UTF-8", 14, "truncated")

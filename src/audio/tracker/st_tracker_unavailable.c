@@ -38,6 +38,16 @@ st_tracker_play_gdm(st_audio_runtime_t *audio, FILE *file, unsigned volume)
 	return st_tracker_play(audio, file, volume);
 }
 
+struct st_tracker *
+st_tracker_play_gdm_memory(st_audio_runtime_t *audio, const uint8_t *bytes, size_t size, unsigned volume)
+{
+	(void)audio;
+	(void)bytes;
+	(void)size;
+	(void)volume;
+	return NULL;
+}
+
 void
 st_tracker_destroy(struct st_tracker *player)
 {

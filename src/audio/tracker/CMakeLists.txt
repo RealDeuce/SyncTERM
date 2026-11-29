@@ -7,8 +7,12 @@ endif()
 syncterm_dependency(NAME OPENMPT PACKAGE libopenmpt HEADER libopenmpt/libopenmpt.h
 	LIBRARIES openmpt DEFAULT RUNTIME FEATURE ST_TRACKER_OPENMPT ${_st_openmpt_cxx} PROBE [=[
 #include <libopenmpt/libopenmpt.h>
+#include <libopenmpt/libopenmpt_stream_callbacks_buffer.h>
 #include <libopenmpt/libopenmpt_stream_callbacks_file.h>
 int main(void) {
+	openmpt_stream_buffer2 buffer;
+	openmpt_stream_buffer_init2(&buffer, 0, 0);
+	(void)openmpt_stream_get_buffer_callbacks2();
 	(void)sizeof(&openmpt_module_is_order_stop_entry);
 	openmpt_module *mod = openmpt_module_create2(openmpt_stream_get_file_callbacks2(), 0, openmpt_log_func_silent, 0, 0, 0, 0, 0, 0);
 	if (mod) {

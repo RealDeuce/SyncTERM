@@ -168,6 +168,7 @@ static const struct setting_key known_keys[] = {
     {"SyncTERM",     "KeyDerivationIterations"       },
     {"SyncTERM",     "CustomRows"                    },
     {"SyncTERM",     "CustomColumns"                 },
+    {"SyncTERM",     "LoDFontHeight"                 },
     {"SyncTERM",     "CustomFontHeight"              },
     {"SyncTERM",     "CustomAspectWidth"             },
     {"SyncTERM",     "CustomAspectHeight"            },
@@ -283,6 +284,7 @@ settings_defaults(struct st_settings *value, const char *personal_list)
 	value->custom_columns                    = 80;
 	value->custom_rows                       = 25;
 	value->custom_font_height                = 16;
+	value->lod_font_height                   = 8;
 	value->custom_aspect_width               = 4;
 	value->custom_aspect_height              = 3;
 	value->blocky_scaling                    = true;
@@ -358,6 +360,8 @@ decode_settings(struct st_settings *value, ini_document_t *document, const char 
 		    bounded_int(section, "TransferSuccessKeypressTimeout", 0, 0, INT_MAX);
 		value->transfer_failure_keypress_timeout =
 		    bounded_int(section, "TransferFailureKeypressTimeout", 60, 0, INT_MAX);
+		int64_t lod_height = ini_section_get_int64(section, "LoDFontHeight", 8);
+		value->lod_font_height      = lod_height == 12 || lod_height == 14 ? (int)lod_height : 8;
 		value->custom_columns       = bounded_int(section, "CustomColumns", 80, 1, INT_MAX);
 		value->custom_rows          = bounded_int(section, "CustomRows", 25, 1, INT_MAX);
 		value->custom_font_height   = bounded_int(section, "CustomFontHeight", 16, 1, INT_MAX);
@@ -650,6 +654,7 @@ encode_settings(ini_document_t *document, const struct st_settings *value)
 	SET_INT("CustomColumns", custom_columns);
 	SET_INT("CustomRows", custom_rows);
 	SET_INT("CustomFontHeight", custom_font_height);
+	SET_INT("LoDFontHeight", lod_font_height);
 	SET_INT("CustomAspectWidth", custom_aspect_width);
 	SET_INT("CustomAspectHeight", custom_aspect_height);
 	SET_INT("WindowWidth", window_width);

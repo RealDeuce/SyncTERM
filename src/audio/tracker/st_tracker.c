@@ -4,6 +4,7 @@
 #include <string.h>
 
 #include <libopenmpt/libopenmpt.h>
+#include <libopenmpt/libopenmpt_stream_callbacks_buffer.h>
 #include <libopenmpt/libopenmpt_stream_callbacks_file.h>
 
 #include "st_tracker.h"
@@ -83,10 +84,10 @@ st_tracker_destroy(struct st_tracker *player)
 	free(player);
 }
 
-struct st_tracker *
-st_tracker_open(FILE *file)
+static struct st_tracker *
+open_stream(openmpt_stream_callbacks callbacks, void *stream)
 {
-	if (file == NULL || !mpt_available())
+	if (stream == NULL || !mpt_available())
 		return NULL;
 	struct st_tracker *player = calloc(1, sizeof(*player));
 	if (player == NULL)
@@ -95,7 +96,7 @@ st_tracker_open(FILE *file)
 	    {"load.skip_plugins", "1" },
             {NULL,                NULL}
         };
-	player->module = mpt.module_create2(openmpt_stream_get_file_callbacks2(), file,
+	player->module = mpt.module_create2(callbacks, stream,
 	    mpt.log_func_silent, NULL, NULL, NULL, NULL, NULL, controls);
 	if (player->module == NULL) {
 		free(player);
@@ -104,12 +105,18 @@ st_tracker_open(FILE *file)
 	return player;
 }
 
+struct st_tracker *
+st_tracker_open(FILE *file)
+{
+	return open_stream(openmpt_stream_get_file_callbacks2(), file);
+}
+
 static struct st_tracker *
-play(st_audio_runtime_t *audio, FILE *file, unsigned volume, bool gdm)
+play(st_audio_runtime_t *audio, openmpt_stream_callbacks callbacks, void *stream, unsigned volume, bool gdm)
 {
 	if (volume > 64 || (!st_audio_runtime_is_pull(audio) && !st_audio_runtime_allowed(audio)))
 		return NULL;
-	struct st_tracker *player = st_tracker_open(file);
+	struct st_tracker *player = open_stream(callbacks, stream);
 	if (player == NULL)
 		return NULL;
 	atomic_init(&player->volume, volume);
@@ -137,13 +144,23 @@ play(st_audio_runtime_t *audio, FILE *file, unsigned volume, bool gdm)
 struct st_tracker *
 st_tracker_play(st_audio_runtime_t *audio, FILE *file, unsigned volume)
 {
-	return play(audio, file, volume, false);
+	return play(audio, openmpt_stream_get_file_callbacks2(), file, volume, false);
 }
 
 struct st_tracker *
 st_tracker_play_gdm(st_audio_runtime_t *audio, FILE *file, unsigned volume)
 {
-	return play(audio, file, volume, true);
+	return play(audio, openmpt_stream_get_file_callbacks2(), file, volume, true);
+}
+
+struct st_tracker *
+st_tracker_play_gdm_memory(st_audio_runtime_t *audio, const uint8_t *bytes, size_t size, unsigned volume)
+{
+	if (!bytes || size > INT64_MAX)
+		return NULL;
+	openmpt_stream_buffer2 buffer;
+	openmpt_stream_buffer_init2(&buffer, bytes, (int64_t)size);
+	return play(audio, openmpt_stream_get_buffer_callbacks2(), &buffer, volume, true);
 }
 
 void

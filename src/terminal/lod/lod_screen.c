@@ -518,8 +518,9 @@ lod_paint(void *ctx, const struct st_pixel_buffer *pixels, struct st_console_rec
 	if (pixels->width != LOD_WIDTH || pixels->height != LOD_HEIGHT)
 		return IO_ERROR_INVALID_ARGUMENT;
 	rect(c, 0, 0, 800, LOD_TEXT_Y, PAPER);
-	rect(c, 640, LOD_TEXT_Y, 160, 200, PAPER);
-	rect(c, 0, LOD_TEXT_Y + 200, 800, LOD_HEIGHT - LOD_TEXT_Y - 200, PAPER);
+	int footer = LOD_TEXT_Y + 25 * screen->text_height;
+	rect(c, 640, LOD_TEXT_Y, 160, LOD_HEIGHT - LOD_TEXT_Y, PAPER);
+	rect(c, 0, footer, 640, LOD_HEIGHT - footer, PAPER);
 	rect(c, 307, 0, 1, 206, TRACK);
 	rect(c, 568, 0, 1, 204, TRACK);
 	rect(c, 569, 41, 231, 1, TRACK);
@@ -528,7 +529,8 @@ lod_paint(void *ctx, const struct st_pixel_buffer *pixels, struct st_console_rec
 	rect(c, 308, 203, 492, 1, TRACK);
 	rect(c, 0, LOD_TEXT_Y - 1, 640, 1, TRACK);
 	rect(c, 640, 264, 160, 1, TRACK);
-	rect(c, 0, LOD_TEXT_Y + 200, 800, 1, TRACK);
+	rect(c, 0, footer, 640, 1, TRACK);
+	rect(c, 640, 418, 160, 1, TRACK);
 	char key[9];
 	if (scene_name(s, key)) {
 		if (!picture(c, key, 5, 5, 301, 201, false))
@@ -566,9 +568,12 @@ lod_paint(void *ctx, const struct st_pixel_buffer *pixels, struct st_console_rec
 	}
 	else if (s->have_status)
 		label(c, 654, 280, (g[649] & 8) ? "Awaiting map data" : "No mapper device", 18, INK);
-	label(c, 4, 419, "Inventory", 23, ACCENT);
-	for (unsigned i = 0; i < 18; ++i)
-		item(c, i, 4 + 106 * (i / 3), 427 + 58 * (i % 3));
+	unsigned rows = screen->text_height == 8 ? 3 : screen->text_height == 12 ? 1 : 0;
+	if (rows) {
+		label(c, 4, footer + 1, "Inventory", 23, ACCENT);
+		for (unsigned i = 0; i < rows * 6; ++i)
+			item(c, i, 4 + 106 * (i / rows), footer + 9 + 58 * (i % rows));
+	}
 	label(c, 644, 419, "Commands", 19, ACCENT);
 	const char *keys[] = {"F1  Equipment", "F2  Rank profile", "F3  Standings", "F4  Scores",
 	    "F5  Last LR scan", "F10 Return to ANSI"};

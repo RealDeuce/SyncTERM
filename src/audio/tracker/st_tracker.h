@@ -29,6 +29,7 @@ unsigned st_tracker_levels(const struct st_tracker *, uint8_t levels[ST_TRACKER_
 struct st_tracker *st_tracker_play(st_audio_runtime_t *, FILE *, unsigned volume);
 /* LoD requests local General Digital Music modules by DOS resource name. */
 struct st_tracker *st_tracker_play_gdm(st_audio_runtime_t *, FILE *, unsigned volume);
+struct st_tracker *st_tracker_play_gdm_memory(st_audio_runtime_t *, const uint8_t *, size_t, unsigned volume);
 void               st_tracker_destroy(struct st_tracker *);
 void               st_tracker_toggle_pause(struct st_tracker *);
 void               st_tracker_step_order(struct st_tracker *, int direction);
