@@ -472,17 +472,27 @@ login(struct game *g)
 	}
 	if (!g->player[0x4a]
 	    || (g->player[0x4a] != 2 && pit_word(g->player + 0x4f) < pit_word(g->player + 0x4d) / 8)) {
-		if (!g->player[0x4a] && pit_word(g->player + 0xdf)) {
+		bool resurrect = g->player[0x4a] == 0;
+		char title[100], taunt[120] = "";
+		snprintf(title, sizeof(title), "%s", resurrect ? "YOU WERE KILLED IN COMBAT..."
+		                                               : "YOU ARE NEAR DEATH AND BLEEDING...");
+		if (resurrect && pit_word(g->player + 0xdf)) {
 			char killer[60];
 			pit_string(g, killer, sizeof(killer));
-			pit_label(g, 160, 60, killer);
-			pit_text(&g->screen, 1, 160, 76, g->player + 0xe1, 36, 15, 0);
+			snprintf(title, sizeof(title), "YOU WERE KILLED IN COMBAT BY: %s", killer);
+			snprintf(taunt, sizeof(taunt), "%s says,\"%.36s\"", killer, (const char *)g->player + 0xe1);
 			pit_set_word(g->player + 0xdf, 0);
 		}
 		memcpy(g->player + 0x4d, pit_read(g, 2), 2);
 		memcpy(g->player + 0x4f, pit_read(g, 2), 2);
 		g->player[0x4a] = 1;
-		pit_label(g, 120, 130, "You have recovered. Press a key.");
+		/* The stock dialog clears the game area on both pages, above the clock. */
+		memset(g->screen.pixels[0], 0, 188 * PIT_WIDTH);
+		memset(g->screen.pixels[1], 0, 188 * PIT_WIDTH);
+		pit_draw_scene(g, 26);
+		pit_recovery_dialog(&g->screen, title, taunt, resurrect);
+		g->screen.visible = 1;
+		pit_sound(g, 54);
 		pit_input(g, NULL, true);
 	}
 }
@@ -563,6 +573,26 @@ status_number(struct pit_screen *s, int x, int y, unsigned color, int digits, ui
 }
 
 void
+pit_ammo_text(const struct game *g, char *text, size_t size)
+{
+	unsigned ammo = g->equipment[1][0x12];
+	if (ammo >= 1 && ammo <= 3) {
+		unsigned count = ammo == 1 ? 1 : pit_word(g->player + (ammo == 2 ? 0x55 : 0x57));
+		snprintf(text, size, "%-3u%c", count, g->projectile_codes[ammo - 1]);
+	}
+	else
+		snprintf(text, size, "N/A");
+}
+
+void
+pit_hero(struct game *g, int x, int y, bool healthy)
+{
+	bool armored = (int16_t)pit_word(g->equipment[2] + 0x17) >= 20;
+	const char *name = armored ? (healthy ? "HERO3.PCC" : "HERO4.PCC") : (healthy ? "HERO1.PCC" : "HERO2.PCC");
+	pit_check(g, pit_image(&g->screen, 1, x, y, pit_entry(pit_PITPCX_NDF, name), 0));
+}
+
+void
 pit_village_screen(struct game *g, unsigned scene)
 {
 	pit_draw_scene(g, 20);
@@ -580,12 +610,8 @@ pit_village_screen(struct game *g, unsigned scene)
 	for (unsigned i = 0; i < 3; ++i)
 		pit_text(s, 1, 387, 120 + (int)i * 11, g->equipment[i], 18, 11, 255);
 
-	char     text[32] = "N/A";
-	unsigned ammo     = g->equipment[1][0x12];
-	if (ammo >= 1 && ammo <= 3) {
-		unsigned count = ammo == 1 ? 1 : pit_word(g->player + (ammo == 2 ? 0x55 : 0x57));
-		snprintf(text, sizeof(text), "%-3u%c", count, g->projectile_codes[ammo - 1]);
-	}
+	char text[32];
+	pit_ammo_text(g, text, sizeof(text));
 	status_text(s, 375, 153, 11, text);
 	unsigned hp = pit_word(g->player + 0x4f), max_hp = pit_word(g->player + 0x4d);
 	status_number(s, 462, 153, 12, 4, hp);
@@ -610,10 +636,7 @@ pit_village_screen(struct game *g, unsigned scene)
 	s->font      = menu_font;
 	s->shadow_fg = menu_shadow;
 
-	bool        armored = (int16_t)pit_word(g->equipment[2] + 0x17) >= 20;
-	const char *portrait =
-	    armored ? (hp == max_hp ? "HERO3.PCC" : "HERO4.PCC") : (hp == max_hp ? "HERO1.PCC" : "HERO2.PCC");
-	pit_check(g, pit_image(s, 1, 534, 107, pit_entry(pit_PITPCX_NDF, portrait), 0));
+	pit_hero(g, 534, 107, hp == max_hp);
 }
 
 static void

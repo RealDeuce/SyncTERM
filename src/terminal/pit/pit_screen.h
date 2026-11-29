@@ -42,6 +42,8 @@ int  pit_image(struct pit_screen *, unsigned page, int x, int y, struct pit_data
 void pit_text(struct pit_screen *, unsigned page, int x, int y, const uint8_t *, size_t, unsigned fg, unsigned bg);
 void pit_aligned_text(struct pit_screen *, unsigned page, int x, int y, int width, bool right, const uint8_t *,
     size_t length, unsigned fg, unsigned bg);
+void pit_menu_option(struct pit_screen *, unsigned page, unsigned index, unsigned highlight, unsigned fg);
+void pit_recovery_dialog(struct pit_screen *, const char *title, const char *taunt, bool resurrect);
 void pit_catalog_controls(struct pit_screen *, const char *title);
 void pit_catalog_row(struct pit_screen *, unsigned row, bool selected, const struct pit_shop_item *,
     const char *currency);

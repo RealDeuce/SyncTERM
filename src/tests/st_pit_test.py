@@ -157,12 +157,33 @@ SCREEN_CHECKS = {
     "multiline-challenge-control-node1": {
         3: ((153, 61, 486, 72), "567ae0f0a7dbf92f103130caf5df42bbb0c1df261d21d6de7963482dfb5a6f3d"),
     },
+    # Thief name and equipment, from arena-walk-0-pterm.png.
     "arena-exit-native-mercy": {
+        2: ((438, 104, 634, 150), "4156c85410af4fa86ac1e740b4b52577243fb01a2cc8639ec929ae106090c57a"),
         4: ((6, 174, 319, 184), "9b89a29e83ffe4d7fd800a39d28e2620218442c61d97619bfa532052721f26f2"),
         5: WITHDRAWAL_PANEL,
     },
+    # PTERM resurrection-killer capture. Exclude the cursor at (0,0) and the clock.
+    "returning-resurrection-killer": {
+        1: ((0, 7, 640, 188), "799085afdf7540e70517200aa8c5c0ae9c0ea606deb3641c7fcb045a9e887f73"),
+    },
+    "audio-arena-defeat": {},
+    # Original arena-walk-0 through arena-walk-5 frames, covering the complete
+    # playfield, combat panels and action buttons above the persistent footer.
+    "arena-walk": {
+        i + 2: ((0, 0, 640, 188), digest) for i, digest in enumerate((
+            "ce8c05bb04ae3c08f9c1155fda0db8b06180e08d8fa3e728957e6eafb12c912e",
+            "0a559c3971b064d451b7923762f7d9d356daeb61b69a67a30314830fdaab4537",
+            "1e9e3f20a2c5ccc6ab9de3fa857cb03e8cb1efcdfe96a8800eb5630bf2c75249",
+            "4d0d8ab746ff36ec608375243a699756c29ead89d295031a9cc611d2c6e19cd0",
+            "9ffb541794ca97642f91919f134008783373b284a2ce9eee85773b3d60276bb6",
+            "ee7f9bad385d9cfa6dd1db659e79eafdbeb65d7e698a4ba72fca3f2b49d9d672",
+        ))
+    },
     "arena-exit-native-retreat": {8: WITHDRAWAL_PANEL},
     "arena-ranged-native-depletion": {
+        # Original ARENA-A.PCC, placed by PTERM's direction reader at (207,146).
+        3: ((207, 146, 431, 172), "39529d9460c2c9a211721dd9775ccef1df799cc2563b15b41faaad406c8ad5ca"),
         17: (VILLAGE_PANEL, "fcfc1152aca6579768f4b59fb5551ac554b45c83605e7d79afe22c46b49e1c78"),
     },
     "equipment-shop-native-hands": {
@@ -285,7 +306,15 @@ def run(args, encoding, manual=False, capture="bbs-handoff-village-exit"):
                                 client.text(chr(key))
                                 chunk = chunk[split:]
                         receive(peer, chunk)
-                if pointer or loot:
+                if capture == "arena-walk":
+                    # The original recording stops at the input after the fifth step.
+                    client.wait_for(lambda f: region(f, *checks[keys]))
+                    del checks[keys]
+                    assert not checks
+                    client.key("escape", modifiers=2)
+                    client.wait_for(lambda f: f.metadata["plane_height"] != 200)
+                    peer.sendall(b"\r\nBBS-PROMPT>")
+                if pointer or loot or capture in ("returning-resurrection-killer", "audio-arena-defeat"):
                     assert not pointer or not actions
                     assert not loot or next(offers, None) is None
                     peer.sendall(b"\r\nBBS-PROMPT>")

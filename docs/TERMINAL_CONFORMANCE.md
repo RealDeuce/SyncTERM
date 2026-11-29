@@ -45,7 +45,36 @@ village panel against PTERM with 6,030 points, one win and zero bullets.
 Two resumed fights begin with one loss and two active opponents. One player
 receives a mercy roll of 6 followed by 5, and the other cancels a melee attack
 and escapes through the wall opening. The test checks PTERM's mercy notice
-and the village panel showing three losses in both cases.
+and the village panel showing three losses in both cases. The walk recording
+compares all 640 × 188 game-area pixels at rest and after each of five eastward
+moves with the original `arena-walk-0` through `arena-walk-5` PTERM frames.
+The direction poll checks the full ARENA-A.PCC keypad. The resurrection-killer
+recording checks the title, killer's taunt, priest's message and cleared area
+against the DOS capture, excluding the pointer and persistent footer. A lethal
+enemy volley also runs through its final dismissal and back to ANSI.
+
+### PIT 4.17 display verification still open
+
+The serial replays verify the exchanges with the door. The following screen
+states still contain substitute rendering or lack a matched original frame.
+The original documentation and assets are in the PIT protocol project. For
+each unresolved state, a PTERM bitmap paired with its wire trace and triggering
+input identifies the dynamic fields, page restoration and cursor state.
+
+| Screen or routine | What still needs comparison |
+| --- | --- |
+| Startup and Options | Color, music and menu-style selection, selected values, alias retries, registration fields, Immortals table, saved-fight notice, hangup penalties, option editors and their temporary buttons. |
+| Persistent footer and timed events | Copyright, time remaining, activity indicator, updates after the five-minute events, and which pages preserve the footer. |
+| Arena and duels | Action and damage messages, changing opponent and health gauges, multiweapon opponents, item inventory/effects, ambushes, end-of-round and defeat popups, multiplayer turn indicators, and first and restored Arena lobbies. The walk comparison covers one specific loadout. |
+| Bank, healer, magic shop, battle log and instructions | Amount and quantity editors, selected and disabled inventory slots, quotes, descriptive fields, page navigation and restoration. |
+| Tavern, rankings, challenges and assassination | Prices, rank rows, contestant details, challenge failures, the timed theft animation and post-encounter displays. |
+| Gambling | Per-game amounts and outcomes, card placement and selection, roulette ball frames, craps dice and slot reels. |
+| Multiline and sysop screens | Chat header, scrolling lines, node lists, challenge states and raw editor overlays. The two incoming page dialogs already have matched pixel crops. |
+| Pointer and input | Original ARROW7 mask and image, cursor visibility per prompt, held-button behavior, and temporary hitboxes independent of visible buttons. |
+
+The shared GLF, PCC, font and sprite primitives have separate resource tests.
+The equipment purchase/sale and loot comparisons above cover their recorded
+states. Other branches still need matching reference frames.
 
 Two challenge recordings cover an availability change after confirmation is
 offered, a timeout on each node, a late acceptance and a subsequent decline.

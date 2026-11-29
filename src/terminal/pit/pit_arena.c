@@ -16,11 +16,12 @@ struct actor {
 	struct tile pos;
 	int         initiative, hp, attacks;
 	unsigned    pose, step, melee_sound;
+	char        equipment[3][19];
 };
 
 struct battle {
 	struct actor actors[20];
-	unsigned     count;
+	unsigned     count, displayed_actor;
 	struct tile  player, wall;
 	int          initiative, attacks, hp, max_hp, best_health, best_level;
 	unsigned     pose, step, confusion, paralysis;
@@ -128,12 +129,11 @@ setup(struct game *g, struct battle *b, bool resume)
 			pit_number(g, 4);
 			pit_number(g, 4);
 		}
-		char name[64];
-		pit_string(g, name, sizeof(name));
+		pit_string(g, a->equipment[0], sizeof(a->equipment[0]));
 		a->melee_sound = pit_number(g, 1);
-		pit_string(g, name, sizeof(name));
+		pit_string(g, a->equipment[1], sizeof(a->equipment[1]));
 		memcpy(a->ranged, pit_read(g, 5), 5);
-		pit_string(g, name, sizeof(name));
+		pit_string(g, a->equipment[2], sizeof(a->equipment[2]));
 		memcpy(a->modifiers, pit_read(g, 33), 33);
 	}
 	b->mercy       = true;
@@ -298,6 +298,84 @@ swing(struct game *g, struct battle *b, const struct actor *a, struct tile dest,
 		    a ? a->ranged[3] : g->equipment[1][0x29]);
 }
 
+/* The two gauges use the largest maximum health in the fight as a common scale. */
+static void
+health_bar(struct pit_screen *s, int x, int hp, int maximum, unsigned ink)
+{
+	int height = hp > 0 ? (int)((int64_t)hp * 37 / maximum) : 0;
+	if (hp > 0 && !height)
+		height = 1;
+	for (int y = 106; y <= 143; ++y)
+		memset(s->pixels[1][y] + x, y >= 143 - height ? ink : 0, 6);
+}
+
+static void
+arena_title(struct pit_screen *s, int x, int y, int width, const uint8_t *field, size_t length)
+{
+	const uint8_t *end = memchr(field, 0, length);
+	s->shadow_fg = 15;
+	pit_aligned_text(s, 1, x, y, width, false, field, end ? (size_t)(end - field) : length, 15, 255);
+}
+
+static void
+combat_status(struct game *g, const struct battle *b)
+{
+	struct pit_screen  *s = &g->screen;
+	const struct actor *a = &b->actors[b->displayed_actor];
+	unsigned ammo = g->equipment[1][0x12];
+	if (b->attacks > 0) {
+		pit_menu_option(s, 1, 0, 14, 15);
+		if (g->player[0x54] && ammo && (ammo != 2 || pit_word(g->player + 0x55))
+		    && (ammo != 3 || pit_word(g->player + 0x57)))
+			pit_menu_option(s, 1, 1, 14, 15);
+		const uint8_t empty[12] = {0};
+		if (memcmp(g->player + 0x5b, empty, sizeof(empty)))
+			pit_menu_option(s, 1, 2, 14, 15);
+	}
+	if (b->mercy)
+		pit_menu_option(s, 1, 3, 14, 15);
+
+	struct pit_data font = s->font;
+	unsigned shadow = s->shadow_fg;
+	s->font = pit_entry(pit_PITFNT_NDF, "CHG9.FNT");
+	arena_title(s, 8, 106, 191, g->player + 2, 36);
+	arena_title(s, 440, 106, 191, a->descriptor, 20);
+	arena_title(s, 325, 175, 308, a->descriptor + 0x3a, 36);
+	s->shadow_fg = 11;
+	for (unsigned i = 0; i < 3; ++i) {
+		int y = 119 + 11 * (int)i;
+		pit_text(s, 1, 62, y, g->equipment[i], 18, 11, 255);
+		pit_text(s, 1, 494, y, (const uint8_t *)a->equipment[i], 18, 11, 255);
+	}
+	char text[32];
+	pit_ammo_text(g, text, sizeof(text));
+	pit_text(s, 1, 62, 152, (const uint8_t *)text, strlen(text), 11, 255);
+	const int values[] = {b->hp, b->max_hp, pit_word(g->player + 0x4b)};
+	const int x[] = {62, 96, 174};
+	const unsigned color[] = {12, 14, 15};
+	for (unsigned i = 0; i < 3; ++i) {
+		snprintf(text, sizeof(text), "%*d", i == 2 ? 3 : 4, values[i]);
+		s->shadow_fg = color[i];
+		pit_text(s, 1, x[i], 163, (const uint8_t *)text, strlen(text), color[i], 255);
+	}
+	s->font = font;
+	s->shadow_fg = shadow;
+	pit_hero(g, 209, 107, b->hp == b->max_hp);
+	snprintf(text, sizeof(text), "FACE%02u.PCC", a->descriptor[0x88]);
+	struct pit_data face = pit_entry(pit_PITFAC_NDF, text);
+	if (face.size)
+		pit_check(g, pit_image(s, 1, 334, 107, face, 0));
+	int maximum = b->max_hp > 0 ? b->max_hp : 1;
+	for (unsigned i = 0; i < b->count; ++i) {
+		int actor_max = (int16_t)pit_word(b->actors[i].descriptor + 0x18);
+		if (actor_max > maximum)
+			maximum = actor_max;
+	}
+	health_bar(s, 313, b->hp, maximum, 14);
+	unsigned ink = a->descriptor[0x85] & 15;
+	health_bar(s, 322, a->hp, maximum, ink == 3 ? 11 : ink);
+}
+
 static void
 draw_combat(struct game *g, const struct battle *b)
 {
@@ -329,10 +407,7 @@ draw_combat(struct game *g, const struct battle *b)
 	}
 	pit_sprite(&g->screen, 20 * (b->player.column - 44), 10 * (b->player.row - 3), pit_PITICN_NDF, 67,
 	    b->pose);
-	char stats[80];
-	snprintf(stats, sizeof(stats), "Health %d/%d    Attacks %d    Opponents %u", b->hp, b->max_hp, b->attacks,
-	    b->count);
-	pit_label(g, 20, 184, stats);
+	combat_status(g, b);
 }
 
 static void
@@ -430,6 +505,10 @@ reward(struct game *g, struct battle *b, struct actor *a, bool retreat)
 	}
 	size_t index = (size_t)(a - b->actors);
 	--b->count;
+	if (b->displayed_actor > index)
+		--b->displayed_actor;
+	else if (b->displayed_actor == index)
+		b->displayed_actor = 0;
 	memmove(a, a + 1, (b->count - index) * sizeof(*a));
 }
 
@@ -529,6 +608,7 @@ enemy_turns(struct game *g, struct battle *b)
 		struct actor *a = b->actors + idx;
 		if (a->initiative <= 0 || a->initiative <= b->initiative)
 			return;
+		b->displayed_actor = idx;
 		unsigned strategy = a->descriptor[0x2c];
 		int      tenth    = (int)pit_word(a->descriptor + 0x18) / 10;
 		bool     retreat  = !strategy || (strategy <= 7 && (strategy & 1) && a->hp <= (tenth ? tenth : 1));
@@ -537,8 +617,7 @@ enemy_turns(struct game *g, struct battle *b)
 		             && abs(b->player.column - a->pos.column) <= 1;
 		if (fire || melee) {
 			if (!fire && a->descriptor[0x1a] > 1) {
-				char name[64];
-				pit_string(g, name, sizeof(name));
+				pit_string(g, a->equipment[0], sizeof(a->equipment[0]));
 				a->melee_sound = pit_number(g, 1);
 			}
 			swing(g, b, a, b->player, fire);
@@ -572,6 +651,13 @@ direction(struct tile pos, int key)
 	return advance(pos, 1 - digit / 3, digit % 3 - 1);
 }
 
+static int
+direction_key(struct game *g)
+{
+	pit_check(g, pit_image(&g->screen, 1, 207, 146, pit_entry(pit_PITPCX_NDF, "ARENA-A.PCC"), 0));
+	return pit_input(g, "12346789c\xfe", true);
+}
+
 static bool
 attack(struct game *g, struct battle *b, bool ranged)
 {
@@ -580,8 +666,7 @@ attack(struct game *g, struct battle *b, bool ranged)
 	if (b->attacks <= 0 || (ranged && !g->duel && !ammo))
 		return false;
 	b->mercy = false;
-	pit_label(g, 260, 155, "Direction?");
-	int key = pit_input(g, "12346789c\xfe", true);
+	int key = direction_key(g);
 	if (key == 'c' || key == 254 || (ranged && stock && !pit_word(stock)))
 		return false;
 	struct tile t      = b->player;
@@ -610,6 +695,7 @@ attack(struct game *g, struct battle *b, bool ranged)
 		}
 		if (target < 0)
 			continue;
+		b->displayed_actor = (unsigned)target;
 		int threshold = (int16_t)pit_number(g, 2);
 		int roll      = (int16_t)pit_number(g, 2);
 		int bonus     = (int16_t)pit_number(g, 2);
@@ -715,8 +801,7 @@ spell(struct game *g, struct battle *b, const uint8_t *item)
 		case 51:
 		case 61:
 		{
-			pit_label(g, 260, 155, "Direction?");
-			int key = pit_input(g, "12346789c\xfe", true);
+			int key = direction_key(g);
 			if (key == 'c' || key == 254)
 				break;
 			struct tile t = b->player;
@@ -874,6 +959,7 @@ pit_arena(struct game *g, bool resume)
 	g->in_arena     = true;
 	setup(g, &b, resume);
 	pit_sound(g, 52);
+	draw_combat(g, &b);
 	bool retry = false;
 	while (b.count) {
 		if (pit_number(g, 1)) {
@@ -960,7 +1046,7 @@ pit_arena_menu(struct game *g)
 {
 	for (;;) {
 		g->screen.menu = 36;
-		pit_draw_scene(g, 64);
+		pit_village_screen(g, 64);
 		pit_page_check(g);
 		int key = pit_input(g, "abcdefghijkl*o+-q", true);
 		if (key == 'q')
@@ -1141,6 +1227,7 @@ pit_duel(struct game *g, bool incoming)
 		b.wall          = position(pit_read(g, 2));
 	}
 	while (active) {
+		b.attacks = 1;
 		draw_combat(g, &b);
 		if (!pit_number(g, 1)) {
 			active = peer_turn(g, &b);
@@ -1150,8 +1237,7 @@ pit_duel(struct game *g, bool incoming)
 			duel_loss(g, &b);
 			break;
 		}
-		b.attacks = 1;
-		int key   = ' ';
+		int key = ' ';
 		if (b.paralysis)
 			--b.paralysis;
 		else

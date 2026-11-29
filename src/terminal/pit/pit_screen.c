@@ -314,6 +314,30 @@ button(struct pit_screen *s, unsigned p, int x, int y, int r, int b, unsigned ke
 	shape(s, 0x19, p, x, y, r, b, 0, style);
 }
 
+void
+pit_menu_option(struct pit_screen *s, unsigned page, unsigned index, unsigned highlight, unsigned fg)
+{
+	struct pit_data row = menu_row(s->menu, index, true);
+	if (row.size) {
+		const uint8_t *m = row.data;
+		button(s, page, coord(m + 2), coord(m + 4), coord(m + 6), coord(m + 8), m[10], highlight,
+		    fg, pit_word(m + 39), m + 12, 25);
+	}
+}
+
+void
+pit_recovery_dialog(struct pit_screen *s, const char *title, const char *taunt, bool resurrect)
+{
+	button(s, 1, 16, 8, 623, 18, 0, 14, 14, 7, (const uint8_t *)title, strlen(title));
+	if (*taunt)
+		pit_aligned_text(s, 1, 19, 22, 603, false, (const uint8_t *)taunt, strlen(taunt), 4, 255);
+	const char *chant = "The priests of the Temple begin chanting...";
+	const char *result = resurrect ? "YOU HAVE BEEN RESTORED TO LIFE!" : "YOU HAVE BEEN HEALED!";
+	pit_aligned_text(s, 1, 19, 36, 603, false, (const uint8_t *)chant, strlen(chant), 11, 255);
+	pit_aligned_text(s, 1, 19, 46, 603, false, (const uint8_t *)result, strlen(result), 15, 255);
+	s->dismiss_on_click = true;
+}
+
 static void
 offer_label(struct pit_screen *s, int x, int y, int right, const char *text)
 {
@@ -530,12 +554,7 @@ pit_scene(struct pit_screen *s, struct pit_data lib, unsigned scene)
 		}
 		else if (op == 0x1f && pit_word(a + 11)) {
 			s->menu_hits        = true;
-			struct pit_data row = menu_row(s->menu, a[9], true);
-			if (!row.size)
-				continue;
-			const uint8_t *m = row.data;
-			button(s, p, coord(m + 2), coord(m + 4), coord(m + 6), coord(m + 8), m[10], a[10], a[13],
-			    pit_word(m + 39), m + 12, 25);
+			pit_menu_option(s, p, a[9], a[10], a[13]);
 		}
 		else if (op == 0x20) {
 			char name[16];
