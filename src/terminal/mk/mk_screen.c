@@ -290,16 +290,9 @@ mk_screen_paint(void *ctx, const struct st_pixel_buffer *buf, struct st_console_
 	bool original_panel = s->inspect && s->atlas && s->frame;
 	if (original_panel)
 		inspection(buf, s);
-	for (unsigned row = original_panel ? 23 : 0; row < 25; ++row) {
-		if (s->scene || s->overlay) {
-			for (unsigned col = 0; s->lines[row][col]; ++col)
-				for (unsigned y = 0; y < 8; ++y)
-					for (unsigned x = 0; x < 8; ++x)
-						pixel(buf, col * 8 + x, row * 8 + y, 0x182028);
-		}
+	for (unsigned row = original_panel ? 23 : 0; row < 25; ++row)
 		text(buf, s->font, s->field && row < 23 ? 232 : 0, s->field && row == 23 ? 185 : row * 8,
 		    s->lines[row], row == 0 ? 0xecce89 : 0xeeeeea);
-	}
 	*changed = (struct st_console_rect) {0, 0, 320, 200};
 	return 0;
 }

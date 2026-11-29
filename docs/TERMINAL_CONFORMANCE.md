@@ -113,8 +113,10 @@ entry's cache, and returns to an ANSI status query in both CP437 and UTF-8.
 It also checks
 password rejection and enrollment, mail composition, preview downloads and
 cache reuse, built-in title and battlefield pixels in both render planes,
-timeouts, and buying a Soldier by mouse. Cached PIC files in the connected
-entry or a neighboring entry do not change the stock artwork.
+timeouts, and buying a Soldier by mouse. The lobby capture checks that the
+title artwork remains visible between commands and through unlit glyph pixels.
+Cached PIC files in the connected entry or a neighboring entry do not change
+the stock artwork.
 Separate member and guest sessions order Ground research through the city
 menu and check the saved price, queue and project against the documented rules.
 The guest also reaches the door's one-game enrollment limit. University tests

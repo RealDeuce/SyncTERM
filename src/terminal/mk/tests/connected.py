@@ -48,7 +48,13 @@ def run(exe, reports, codec):
                 (plane[y*320+x] & 0xffffff) == color
                 for plane in (f.primary, f.alternate)
                 for x, y, color in ((160, 88, 0x202020), (158, 119, 0xcacaca), (190, 101, 0x202020)))
-        client.wait_for(lobby_art)
+        frame = client.wait_for(lobby_art)
+        # The gaps between commands and the unlit pixels of the S in "S Inspect"
+        # retain INTRO.PIC, while the adjacent stroke uses the menu foreground.
+        for plane in (frame.primary, frame.alternate):
+            for x, y, color in ((53, 146, 0x555555), (64, 148, 0x858585),
+                                (99, 146, 0x9a9a9a), (98, 146, 0xeeeeea)):
+                assert (plane[y*320+x] & 0xffffff) == color, (x, y, hex(plane[y*320+x]))
         if codec == "CP437":
             client.text("m")
             expect(b"M")
