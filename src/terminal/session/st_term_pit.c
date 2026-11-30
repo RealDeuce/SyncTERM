@@ -11,41 +11,60 @@
 #include "st_time.h"
 
 struct pit_session {
-	st_term_session_t           *session;
-	const struct st_term_config *config;
-	const struct pit_screen     *screen;
-	int                          keys[64];
-	unsigned                     head, count;
-	bool                         close, mouse;
-	int                          pointer_x, pointer_y;
-	struct pit_pointer           pointer;
-	audio_stream_t              *effects;
+	st_term_session_t                *session;
+	const struct st_term_config      *config;
+	const struct pit_screen          *screen;
+	int                               keys[64];
+	unsigned                          head, count;
+	bool                              close, mouse;
+	int                               pointer_x, pointer_y;
+	int                               drawn_x, drawn_y;
+	uint64_t                          next_pointer_ms;
+	struct st_console_indexed_pointer pointer;
+	audio_stream_t                   *effects;
 };
+
+static const uint32_t ega[] = {0, 0x0000aa, 0x00aa00, 0x00aaaa, 0xaa0000, 0xaa00aa, 0xaa5500, 0xaaaaaa, 0x555555,
+    0x5555ff, 0x55ff55, 0x55ffff, 0xff5555, 0xff55ff, 0xffff55, 0xffffff};
+
+/* A scene draw applies visibility immediately. During input waits, keep the
+ * newest logical position and wake for it even if no further motion arrives. */
+static int
+update_pointer(struct pit_session *p, uint64_t *wake)
+{
+	bool visible = p->mouse && p->screen && !p->screen->pointer_hidden && (unsigned)p->pointer_x < PIT_WIDTH
+	               && (unsigned)p->pointer_y < PIT_HEIGHT;
+	int x = visible ? p->pointer_x : -1, y = visible ? p->pointer_y : -1;
+	if (x == p->drawn_x && y == p->drawn_y)
+		return 0;
+	uint64_t now;
+	int      status = st_time_monotonic_ms(&now);
+	if (status)
+		return status;
+	if (wake && now < p->next_pointer_ms) {
+		if (*wake > p->next_pointer_ms)
+			*wake = p->next_pointer_ms;
+		return 0;
+	}
+	status = st_console_set_indexed_pointer(p->config->console, x, y, visible ? &p->pointer : NULL);
+	if (!status) {
+		p->drawn_x         = x;
+		p->drawn_y         = y;
+		p->next_pointer_ms = now + 10; /* 100 Hz for motion alone. */
+	}
+	return status;
+}
 
 static int
 paint(void *ctx, const struct st_pixel_buffer *pixels, struct st_console_rect *damage)
 {
 	const struct pit_session *p = ctx;
 	const struct pit_screen  *s = p->screen;
-	static const uint32_t    ega[] = {0, 0x0000aa, 0x00aa00, 0x00aaaa, 0xaa0000, 0xaa00aa, 0xaa5500, 0xaaaaaa,
-	       0x555555, 0x5555ff, 0x55ff55, 0x55ffff, 0xff5555, 0xff55ff, 0xffff55, 0xffffff};
 	if (pixels->width != PIT_WIDTH || pixels->height != PIT_HEIGHT)
 		return IO_ERROR_INVALID_ARGUMENT;
 	for (unsigned y = 0; y < PIT_HEIGHT; ++y)
 		for (unsigned x = 0; x < PIT_WIDTH; ++x)
-			st_pixel_buffer_set_solid(pixels, (size_t)y * PIT_WIDTH + x,
-			    ST_PIXEL_COLOR_RGB_TAG | ega[s->pixels[s->visible][y][x]]);
-	if (p->mouse && !s->pointer_hidden && p->pointer_x >= 0 && p->pointer_x < PIT_WIDTH
-	    && p->pointer_y >= 0 && p->pointer_y < PIT_HEIGHT) {
-		for (int dy = 0; dy < 8 && dy < PIT_HEIGHT - p->pointer_y; ++dy) {
-			for (int dx = 0; dx < 16 && dx < PIT_WIDTH - p->pointer_x; ++dx) {
-				int x = p->pointer_x + dx, y = p->pointer_y + dy;
-				unsigned ink =
-				    pit_pointer_colour(&p->pointer, dx, dy, s->pixels[s->visible][y][x]);
-				st_pixel_buffer_set_solid(pixels, (size_t)y * PIT_WIDTH + x, ST_PIXEL_COLOR_RGB_TAG | ega[ink]);
-			}
-		}
-	}
+			st_pixel_buffer_set_solid(pixels, (size_t)y * PIT_WIDTH + x, s->pixels[s->visible][y][x]);
 	*damage = (struct st_console_rect) {0, 0, PIT_WIDTH, PIT_HEIGHT};
 	return 0;
 }
@@ -55,7 +74,9 @@ draw(void *ctx, const struct pit_screen *screen)
 {
 	struct pit_session *p = ctx;
 	p->screen             = screen;
-	int status            = st_console_modify_pixels(p->config->console, paint, p);
+	int status            = update_pointer(p, NULL);
+	if (!status)
+		status = st_console_modify_pixels(p->config->console, paint, p);
 	return status ? status : st_console_present(p->config->console);
 }
 
@@ -103,15 +124,11 @@ event_key(struct pit_session *p, const struct st_console_event *e)
 		case ST_CONSOLE_EVENT_CODEPAGE_BYTE:
 			return e->data.codepage_byte;
 		case ST_CONSOLE_EVENT_MOUSE:
-			if (p->pointer_x != e->data.mouse.pixel_x || p->pointer_y != e->data.mouse.pixel_y) {
-				p->pointer_x = e->data.mouse.pixel_x;
-				p->pointer_y = e->data.mouse.pixel_y;
-				if (p->mouse && p->screen && !p->screen->pointer_hidden) {
-					int status = draw(p, p->screen);
-					if (status)
-						return status;
-				}
-			}
+			if (e->data.mouse.action == ST_CONSOLE_MOUSE_MOVE && p->pointer_x == e->data.mouse.pixel_x
+			    && p->pointer_y == e->data.mouse.pixel_y)
+				return 0;
+			p->pointer_x = e->data.mouse.pixel_x;
+			p->pointer_y = e->data.mouse.pixel_y;
 			if (p->mouse && p->screen && !p->screen->pointer_hidden
 			    && (e->data.mouse.action == ST_CONSOLE_MOUSE_BUTTON || e->data.mouse.action == ST_CONSOLE_MOUSE_MOVE)
 			    && (e->data.mouse.buttons & ST_CONSOLE_MOUSE_BUTTON_LEFT)) {
@@ -129,31 +146,43 @@ static int
 events(struct pit_session *p)
 {
 	struct st_console_event e;
-	int                     status;
-	while (!(status = st_console_event_try(p->config->console, &e))) {
+	/* Yield to the wire and pointer deadline during continuous motion. */
+	for (unsigned i = 0; i < 64; ++i) {
+		int status = st_console_event_try(p->config->console, &e);
+		if (status)
+			return status == IO_ERROR_WOULD_BLOCK ? 0 : status;
 		int key = event_key(p, &e);
 		if (key < 0)
 			return key;
 		if (key && p->count < 64)
 			p->keys[(p->head + p->count++) % 64] = key;
 	}
-	return status == IO_ERROR_WOULD_BLOCK ? 0 : status;
+	return 0;
+}
+
+static int
+wait_deadline(struct pit_session *p, uint64_t end, unsigned max_wait_ms, struct timespec *deadline)
+{
+	uint64_t now, wake = end;
+	int      status = update_pointer(p, &wake);
+	if (!status)
+		status = st_time_monotonic_ms(&now);
+	if (status || now >= end)
+		return status ? status : IO_ERROR_TIMED_OUT;
+	uint64_t delay = wake > now ? wake - now : 0;
+	return st_time_utc_deadline_after_ms(deadline, delay > max_wait_ms ? max_wait_ms : (int64_t)delay);
 }
 
 static int
 wait_ready(struct pit_session *p, uint64_t end)
 {
-	uint64_t now;
-	int      status = st_time_monotonic_ms(&now);
-	if (status || now >= end)
-		return status ? status : IO_ERROR_TIMED_OUT;
-	/* A short cap lets transports that signal EOF without a queued byte
-	 * interrupt both an input prompt and an incomplete record. */
 	struct timespec deadline;
-	status = st_time_utc_deadline_after_ms(&deadline, end - now > 100 ? 100 : (int64_t)(end - now));
-	if (!status)
-		status = st_console_wait_activity(p->config->console,
-		    st_connection_activity(p->config->connection), &deadline);
+	/* Poll for EOF on transports that can disconnect without a queued byte. */
+	int status = wait_deadline(p, end, 100, &deadline);
+	if (status)
+		return status;
+	status =
+	    st_console_wait_activity(p->config->console, st_connection_activity(p->config->connection), &deadline);
 	return status == IO_ERROR_TIMED_OUT ? 0 : status;
 }
 
@@ -208,22 +237,30 @@ static int
 local_wait(void *ctx, const struct pit_screen *s, bool mouse, unsigned milliseconds)
 {
 	struct pit_session *p = ctx;
-	struct timespec     deadline;
-	int                 status = st_time_utc_deadline_after_ms(&deadline, milliseconds);
-	p->mouse                   = mouse;
+	struct st_deadline  stop;
+	int                 status = st_deadline_start(&stop, milliseconds);
+	if (status)
+		return status;
+	p->screen = s;
+	p->mouse  = mouse;
 	if (queued_key(p, s, mouse))
 		return 0;
-	while (!status) {
+	for (;;) {
+		struct timespec deadline;
+		status = wait_deadline(p, stop.end_ms, milliseconds, &deadline);
+		if (status)
+			return status == IO_ERROR_TIMED_OUT ? 0 : status;
 		/* The BBS may already have sent its prompt. Wait only for console input. */
 		struct st_console_event event;
 		status = st_console_event_timedwait(p->config->console, &event, &deadline);
-		if (!status) {
-			int key = event_key(p, &event);
-			if (key)
-				return key < 0 ? key : 0;
-		}
+		if (status == IO_ERROR_TIMED_OUT)
+			continue;
+		if (status)
+			return status;
+		int key = event_key(p, &event);
+		if (key)
+			return key < 0 ? key : 0;
 	}
-	return status == IO_ERROR_TIMED_OUT ? 0 : status;
 }
 
 static int
@@ -233,7 +270,7 @@ next(void *ctx, const struct pit_screen *s, bool mouse, uint64_t deadline)
 	p->screen             = s;
 	if (p->mouse != mouse) {
 		p->mouse = mouse;
-		int status = draw(p, s);
+		int status = update_pointer(p, NULL);
 		if (status)
 			return status;
 	}
@@ -320,7 +357,7 @@ play(void *ctx, const uint8_t *track, size_t size)
 int
 st_term_pit_run(st_term_session_t *session, const struct st_term_config *config)
 {
-	struct pit_session       p = {.session = session, .config = config};
+	struct pit_session       p = {.session = session, .config = config, .drawn_x = -1, .drawn_y = -1};
 	struct st_console_config original, page;
 	st_console_snapshot_t   *snapshot = NULL;
 	uint32_t                 caps;
@@ -342,8 +379,15 @@ st_term_pit_run(st_term_session_t *session, const struct st_term_config *config)
 	if (!status)
 		status = st_console_snapshot_create(&snapshot, config->console);
 	bool installed = false, pointer_saved = false, pointer_visible = false;
-	if (!status)
-		status = pit_load_pointer(&p.pointer);
+	if (!status) {
+		struct pit_pointer arrow;
+		status = pit_load_pointer(&arrow);
+		if (!status) {
+			memset(p.pointer.and_mask, 255, sizeof(p.pointer.and_mask));
+			memcpy(p.pointer.and_mask, arrow.mask, sizeof(arrow.mask));
+			memcpy(p.pointer.xor_mask, arrow.arrow, sizeof(arrow.arrow));
+		}
+	}
 	if (!status) {
 		page                      = original;
 		page.columns              = 80;
@@ -357,6 +401,8 @@ st_term_pit_run(st_term_session_t *session, const struct st_term_config *config)
 		page.preserve_window_size = true;
 		status                    = st_console_replace_page(config->console, &page, &installed);
 	}
+	if (!status)
+		status = st_console_set_palette(config->console, 0, ega, sizeof(ega) / sizeof(ega[0]));
 	if (!status)
 		status = st_console_set_cursor(config->console, false, ST_CONSOLE_CURSOR_BLOCK);
 	if (!status) {

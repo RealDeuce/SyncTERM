@@ -7,6 +7,7 @@ import json
 from pathlib import Path
 import socket
 import sys
+import time
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "tools" / "testing"))
 from syncterm_fixture import click_text, fixture
@@ -61,11 +62,28 @@ def village(frame):
     return region(frame, (160, 0, 240, 100), VILLAGE)
 
 
-def point(client, frame, x, y, action, buttons):
+def host_point(frame, x, y):
     m = frame.metadata
     px = m["destination_x"] + (2*x+1) * m["destination_width"] // (2*m["plane_width"])
     py = m["destination_y"] + (2*y+1) * m["destination_height"] // (2*m["plane_height"])
-    client.mouse(px, py, action=action, buttons=buttons)
+    return px, py
+
+
+def point(client, frame, x, y, action, buttons):
+    client.mouse(*host_point(frame, x, y), action=action, buttons=buttons)
+
+
+def presented_region(frame, bounds, digest):
+    left, top, right, bottom = bounds
+    indices = bytearray()
+    for y in range(top, bottom):
+        for x in range(left, right):
+            px, py = host_point(frame, x, y)
+            rgb = frame.rgb[py * frame.metadata["output_width"] + px] & 0xffffff
+            if rgb not in EGA:
+                return False
+            indices.append(EGA.index(rgb))
+    return hashlib.sha256(indices).hexdigest() == digest
 
 
 def click(client, frame, x, y, buttons=1):
@@ -108,10 +126,31 @@ def pointer_reply(client, peer, chunk, actions):
         # Original mouse-cursor-near and mouse-cursor-far PTERM captures.
         near, far = (60, 15, 76, 23), (370, 80, 386, 88)
         point(client, frame, *near[:2], 0, 0)
-        client.wait_for(lambda f: region(f, near, "d900f5d1d543a6a9930f0ec6cc20008e3b0ef915d8a911af642cacc496e99a07"))
+        near_ink = "d900f5d1d543a6a9930f0ec6cc20008e3b0ef915d8a911af642cacc496e99a07"
+        near_floor = "62657cf869dbd582248b36a268eb691425839a51a3f29ab68e722ff85581957a"
+        far_ink = "1f49bc2a509f4acc287106c28886d8db8f2fe9d180108be3e048ba5daa95ba8e"
+        near_frame = client.wait_for(lambda f: presented_region(f, near, near_ink))
+        assert region(near_frame, near, near_floor)
+        # Exercise distinct host pixels within the same logical scanline when scaled.
+        px, py = host_point(near_frame, *near[:2])
+        m = near_frame.metadata
+        top = m["destination_y"] + (near[1] * m["destination_height"] + 199) // 200
+        for n in range(8):
+            client.mouse(px, py if n % 2 else top)
+        settled = client.wait_for(lambda f: f.metadata["events_dequeued"] >= m["events_dequeued"] + 8)
+        # The live minute counter can cross a boundary during input.
+        clock = slice(188 * 640, 198 * 640)
+        if near_frame.primary[clock] == settled.primary[clock]:
+            assert settled.metadata["generation"] == m["generation"]
+
+        started = time.monotonic()
+        for x in range(100, 220):
+            point(client, frame, x, 52, 0, 0)
         point(client, frame, *far[:2], 0, 0)
-        client.wait_for(lambda f: region(f, near, "62657cf869dbd582248b36a268eb691425839a51a3f29ab68e722ff85581957a")
-                        and region(f, far, "1f49bc2a509f4acc287106c28886d8db8f2fe9d180108be3e048ba5daa95ba8e"))
+        far_frame = client.wait_for(lambda f: presented_region(f, near, near_floor)
+                                    and presented_region(f, far, far_ink))
+        frames = far_frame.metadata["generation"] - settled.metadata["generation"]
+        assert frames <= 2 + 100 * (time.monotonic() - started), frames
         # PIT's hold control enters Weapon Shop by dragging onto its hitbox.
         point(client, frame, 4, 118, 1, 1)
         point(client, frame, *position, 0, 1)

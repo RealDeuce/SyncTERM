@@ -52,10 +52,11 @@ The direction poll checks the full ARENA-A.PCC keypad. The resurrection-killer
 recording checks the title, killer's taunt, priest's message and cleared area
 against the DOS capture, excluding the pointer and persistent footer. A lethal
 enemy volley also runs through its final dismissal and back to ANSI.
-The village mouse test compares the original ARROW7 pointer and restored
-background at two positions from PTERM's near/far screenshots, then enters
-Weapon Shop with a held left button. A click during the Fire direction poll
-leaves the next wire key to the keyboard.
+The village mouse test compares the presented ARROW7 pointer against PTERM's
+near/far screenshots and checks that the underlying village pixels stay intact.
+It exercises repeated motion within one logical pixel, the 100 Hz cursor update
+limit during a burst, and entry into Weapon Shop by dragging with the left button
+held. A click during the Fire direction poll leaves the next wire key to the keyboard.
 
 ### PIT 4.17 dynamic screens
 
