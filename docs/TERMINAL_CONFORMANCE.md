@@ -17,9 +17,12 @@ CP437, manual Online Menu entry in UTF-8, the village artwork in both pixel
 planes, and the ANSI prompt immediately after the last graphics acknowledgment.
 The zero-time login case replaces the recorded time allowance with zero and
 sends the BBS font query alongside that last record. It checks the final PIT
-ACK, the ANSI reply, PTERM's local text-mode notice and input at the BBS prompt.
-Replaying the zero-time login against DOS PTERM 4.17 produced
-`<[ YOU HAVE NO TIME LEFT IN THE PIT! ]>` on standard output and returned in BIOS video mode 3.
+ACK, the ANSI reply, and input at the BBS prompt. A DOS PTERM 4.17 replay
+returned in BIOS video mode 3 with `<[ YOU HAVE NO TIME LEFT IN THE PIT! ]>`
+alone on the first row, in light gray on black. The BIOS cursor was at row 2,
+column 1. The bitmap test checks the cleared invitation, colors, cursor report,
+and BBS output starting at that cursor. A normal village exit from a manual
+launch checks restoration of the original BBS text and cursor position.
 The native serial replays cover combat through defeat and victory, a saved
 battle on expiration, offline challenge loot, banking, poker and hiring an
 assassin. Two simultaneous node recordings cover both sides of a player duel.

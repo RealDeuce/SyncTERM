@@ -404,8 +404,9 @@ def run(args, encoding, manual=False, capture="bbs-handoff-village-exit", zero_t
                                 report.extend(byte)
                             version, *fields = report.split(b";")
                             assert version.isdigit() and fields == [b"0", b"0", b"0", b"0", b"0n"], report
-                            client.wait_text("<[ YOU HAVE NO TIME LEFT IN THE PIT! ]>")
-                            peer.sendall(b"\r\nBBS-PROMPT>")
+                            peer.sendall(b"\x1b[6n")
+                            receive(peer, b"\x1b[2;1R")
+                            peer.sendall(b"BBS-PROMPT>")
                             break
                         if capture == "bbs-handoff-arena-save" and host_bytes == 0x778:
                             # The original door has begun announcing expiry. Cross it with a
@@ -419,9 +420,15 @@ def run(args, encoding, manual=False, capture="bbs-handoff-village-exit", zero_t
                                 "267b214b9ee6b0246af7ac3d15f6bd742fa7565e73bdaa3714ffdb01a167076f"))
                         host_bytes += len(chunk)
                         if index == 0 and manual:
+                            peer.sendall(b"\x1b[8;13HBBS\x1b[6n")
+                            receive(peer, b"\x1b[8;16R")
                             client.command_key(44)
                             click_text(client, client.wait_text("SyncTERM Online Menu"), "Start The PIT! Terminal")
                         else:
+                            if manual and chunk.startswith(b"\x06\x06\x1b[0m"):
+                                peer.sendall(chunk[:2] + b"\x1b[6n")
+                                receive(peer, b"\x1b[8;16R")
+                                chunk = chunk[2:]
                             # Fragment the invitation including the two final cursor homes.
                             if not index:
                                 peer.sendall(chunk[:-3])
@@ -468,6 +475,15 @@ def run(args, encoding, manual=False, capture="bbs-handoff-village-exit", zero_t
                     if capture == "display-arena-save":
                         client.key("enter")
                 prompt = client.wait_text("BBS-PROMPT>")
+                if zero_time:
+                    assert [line.rstrip() for line in prompt.lines[:4]] == [
+                        "<[ YOU HAVE NO TIME LEFT IN THE PIT! ]>", "BBS-PROMPT>", "", ""]
+                    # The ANSI palette begins at console index 16. DOS used attribute 07h.
+                    assert all((cell.foreground, cell.background) == (16 + 7, 16)
+                               for cell in prompt.cells[:4 * prompt.metadata["columns"]])
+                if manual:
+                    assert prompt.lines[7][12:15] == "BBS"
+                    assert prompt.lines[8].startswith("BBS-PROMPT>")
                 if zero_time or capture in LOCAL_DISMISSALS or capture in ("roulette-wager-reedit", "bbs-handoff-arena-save"):
                     client.text("z")
                     receive(peer, b"z")

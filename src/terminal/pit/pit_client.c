@@ -553,8 +553,9 @@ login(struct game *g, const char **exit_notice)
 		new_player(g);
 	g->seconds = pit_number(g, 4);
 	if (!g->seconds) {
+		/* PTERM switches to a fresh mode 3 page before printing at home. */
 		if (exit_notice)
-			*exit_notice = "<[ YOU HAVE NO TIME LEFT IN THE PIT! ]>\r\n";
+			*exit_notice = "\033[0m\033[2J\033[H<[ YOU HAVE NO TIME LEFT IN THE PIT! ]>\r\n";
 		pit_leave(g, 0);
 	}
 	pit_check(g, pit_milliseconds(g, &g->clock_start));
