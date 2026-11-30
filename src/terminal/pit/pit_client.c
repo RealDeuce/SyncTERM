@@ -884,7 +884,7 @@ village(struct game *g)
 	int key = 0;
 	for (;;) {
 		pit_village_screen(g, 30);
-		if (key == 'o' || key == '*' || key == 's')
+		if (key == 'o' || key == '*' || key == 's' || key == 'g')
 			pit_present_dialog(g);
 		if (key)
 			pit_page_check(g);

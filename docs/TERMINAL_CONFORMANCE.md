@@ -180,8 +180,11 @@ checks 37 timed frames over 616 ms, all pocket changes, and intermediate ball
 pixels against the original mask and ink. DOS captured the first counter update
 with the ball erased. The replay checks the moving sprite and the original
 full-frame background at that boundary. The connected bitmap replay
-holds each slot result until both blink planes show the preceding reels. Paired
-DOS recordings with effects enabled and disabled check the card sound requests
+holds each slot result until both blink planes show the preceding reels.
+After quitting each of the five games, it checks both planes against the
+original `GAMBLE1.PCC` lobby picture before sending another key. A final
+Quit must restore the village. Paired DOS recordings with effects enabled and
+disabled check the card sound requests
 and frame delays. The timing reference is DOSBox at 18,000 fixed cycles with the
 stock PC speaker.
 

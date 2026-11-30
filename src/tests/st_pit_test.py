@@ -27,6 +27,8 @@ def receive(peer, expected):
 EGA = (0, 0xaa, 0xaa00, 0xaaaa, 0xaa0000, 0xaa00aa, 0xaa5500, 0xaaaaaa,
        0x555555, 0x5555ff, 0x55ff55, 0x55ffff, 0xff5555, 0xff55ff, 0xffff55, 0xffffff)
 VILLAGE = "c79835196f71ab9b12cfdace0cd3277f4792690d9b3354d1c43b3c467747d081"
+# Entire GAMBLE1.PCC picture from PITPCX.NDF.
+GAMBLING_LOBBY = ((0, 0, 640, 101), "e0f4fa1514461842b6cfe9a632de6a6b03d10a6d4051357a3a31f6a5aba8eb92")
 
 # Remaining digests use original PTERM 4.17 screenshots, retaining one logical
 # scanline per doubled EGA pair. The menu crops exclude the DOS mouse cursor.
@@ -247,6 +249,11 @@ SCREEN_CHECKS = {
         # The mouse from the dismissal is at (620,180).
         7: ((0, 128, 616, 189), "6e0ae797092978ab5daea492198d55e9da75a06da8ce37978b26d2a44a86cfef"),
     },
+    "display-gambling": {
+        # Entry, then Quit from blackjack, stud, craps, slots and roulette.
+        **dict.fromkeys((2, 10, 17, 24, 31, 38), GAMBLING_LOBBY),
+        39: ((160, 0, 240, 100), VILLAGE),
+    },
     "display-gambling-slots-spin": {},
     "bbs-handoff-arena-save": {},
     "display-battle-log-instructions": {
@@ -358,7 +365,8 @@ def screen_reply(client, peer, chunk, keys, checks, clicks, capture):
             chunk = chunk[4:]
             keys += 2
     marker = chunk.find(b"\x05\x18\x01\x00")
-    wager_entry = capture in ("display-gambling-local-wager", "display-gambling-slots-spin", "roulette-wager-reedit")
+    wager_entry = capture in ("display-gambling", "display-gambling-local-wager",
+                              "display-gambling-slots-spin", "roulette-wager-reedit")
     if wager_entry and marker > 0 and chunk[0] != 6:
         for byte in chunk[:marker]:
             check = checks.pop(keys, None)

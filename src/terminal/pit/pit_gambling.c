@@ -674,6 +674,7 @@ pit_gambling(struct game *g)
 		pit_village_screen(g, 71);
 		pit_check(g, pit_image(&g->screen, 1, 0, 0,
 				 pit_entry(pit_PITPCX_NDF, alternate ? "GAMBLE2.PCC" : "GAMBLE1.PCC"), 0));
+		pit_present_dialog(g);
 		if (check_page)
 			pit_page_check(g);
 		int k = pit_input(g, "bf rco+-q", true);
