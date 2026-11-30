@@ -85,7 +85,10 @@ The bank controls cover the limit, raw editor, rejection, accepted transfer and
 withdrawal limit. Other controls cover Fast Login and recovery, the instruction
 index and Arena chapter navigation, and both pages of the battle log. The two log
 expectations correct the original DOS date `11/29/126` to `11/29/26` by moving
-the last two digit glyphs left six pixels in the reference image.
+the last two digit glyphs left six pixels in the reference image. The replay also
+checks the first two rows at their individual colour-record acknowledgments
+against the corresponding regions of the first-page screenshot. The connected
+test holds the second row on the server until the first row is visible.
 
 The wager checks cover the empty and typed Amount field, its separate prompt,
 and the no-bets dismissal. The connected blackjack case types a digit, erases

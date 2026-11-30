@@ -213,6 +213,9 @@ LOCAL_DISMISSALS = {
 WAGER_DIALOG = (195, 62, 441, 133)
 WAGER_FIELDS = (219, 90, 424, 119)
 SCREEN_CHECKS = {
+    "display-battle-log-instructions": {
+        2: ((21, 31, 623, 151), "eccd8d41968fe2d78f68589d2898bec1bfa9c717bed480a85a5f9256709be78c"),
+    },
     "roulette-wager-reedit": {
         10: (WAGER_FIELDS, "756fef404c2a96d06f4ed4b7b1a18bd5cb639d22b5b5bffe3297be5cd145ed10"),
         14: (WAGER_FIELDS, "dbf5433c315c05c3fd29eef1eb83901b6051dfe4d32303bf1dec9ebd7e2d2071"),
@@ -355,6 +358,7 @@ def screen_reply(client, peer, chunk, keys, checks, clicks, capture):
 def run(args, encoding, manual=False, capture="bbs-handoff-village-exit"):
     checks = SCREEN_CHECKS.get(capture, {}).copy()
     keys = 0
+    host_bytes = 0
     pointer = capture == "multiline-weapon-shop"
     loot = capture == "victory-equipment-offers"
     offers = iter(OFFERS)
@@ -385,6 +389,11 @@ def run(args, encoding, manual=False, capture="bbs-handoff-village-exit"):
                 for index, (side, group) in enumerate(itertools.groupby(rows, key=lambda r: r[1])):
                     chunk = b"".join(bytes.fromhex(r[2]) for r in group)
                     if side == "host":
+                        # Stop between the first row's colour and the second row's open record.
+                        if capture == "display-battle-log-instructions" and host_bytes == 0x62b:
+                            client.wait_for(lambda f: region(f, (21, 31, 623, 41),
+                                "267b214b9ee6b0246af7ac3d15f6bd742fa7565e73bdaa3714ffdb01a167076f"))
+                        host_bytes += len(chunk)
                         if index == 0 and manual:
                             client.command_key(44)
                             click_text(client, client.wait_text("SyncTERM Online Menu"), "Start The PIT! Terminal")

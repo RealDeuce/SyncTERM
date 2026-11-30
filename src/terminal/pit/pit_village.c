@@ -631,6 +631,7 @@ log_line(struct game *g, unsigned index, int row)
 	if (row >= 0) {
 		g->screen.shadow_fg = color;
 		pit_put(&g->screen, 0, 21, 31 + row * 10, text, color);
+		pit_check(g, g->host->draw(g->host->wire.context, &g->screen));
 	}
 	return true;
 }
@@ -653,6 +654,7 @@ log_rows(struct game *g, unsigned first, bool today)
 	    (unsigned)pit_word(date + 2) % 100);
 	s->shadow_fg = 14;
 	pit_put(s, 0, 102, 19, heading, 14);
+	pit_check(g, g->host->draw(g->host->wire.context, s));
 }
 
 void
