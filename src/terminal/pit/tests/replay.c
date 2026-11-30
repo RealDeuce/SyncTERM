@@ -2,12 +2,18 @@
  * Copyright (c) 2026 Stephen Hurd; SPDX-License-Identifier: BSD-2-Clause */
 #include <stdio.h>
 #include <stdlib.h>
+#include <string.h>
 
+#include "io_error.h"
 #include "pit_client.h"
 
 struct replay {
 	uint8_t *data;
-	size_t   pos, size;
+	size_t             pos, size, snapshot_at;
+	FILE              *snapshots;
+	uint64_t          *timestamps, now;
+	struct pit_pointer pointer;
+	bool               mouse;
 };
 
 static int
@@ -15,8 +21,10 @@ read_byte(void *ctx, uint8_t *v, uint64_t deadline)
 {
 	struct replay *r = ctx;
 	(void)deadline;
-	if (r->size - r->pos < 2 || r->data[r->pos] != 'H')
-		return -28;
+	if (r->pos == r->size)
+		return IO_ERROR_NOT_CONNECTED;
+	if (r->data[r->pos] != 'H')
+		return IO_ERROR_PROTOCOL;
 	*v = r->data[r->pos + 1];
 	r->pos += 2;
 	return 0;
@@ -29,22 +37,34 @@ write_bytes(void *ctx, const uint8_t *v, size_t n)
 	for (size_t i = 0; i < n; ++i) {
 		if (r->size - r->pos < 2 || r->data[r->pos] != 'C' || r->data[r->pos + 1] != v[i]) {
 			fprintf(stderr, "unexpected write %02x at byte %zu\n", v[i], r->pos / 2);
-			return -34;
+			return IO_ERROR_PROTOCOL;
 		}
 		r->pos += 2;
 	}
 	return 0;
 }
 
+static int draw(void *ctx, const struct pit_screen *s);
+
 static int
-key(void *ctx, const struct pit_screen *screen, bool mouse)
+key(void *ctx, const struct pit_screen *screen, bool mouse, uint64_t deadline)
 {
 	struct replay *r = ctx;
 	static size_t  prev;
-	(void)mouse;
-	if (r->pos == prev || r->size - r->pos < 2) {
+	if (r->mouse != mouse) {
+		r->mouse = mouse;
+		if (draw(ctx, screen))
+			return IO_ERROR_IO;
+	}
+	if (r->timestamps && deadline <= r->timestamps[r->pos / 2]) {
+		r->now = deadline;
+		return IO_ERROR_TIMED_OUT;
+	}
+	if (r->pos == r->size)
+		return IO_ERROR_NOT_CONNECTED;
+	if (r->pos == prev) {
 		fprintf(stderr, "unexpected key wait at %zu, menu %u\n", r->pos / 2, screen->menu);
-		return -34;
+		return IO_ERROR_PROTOCOL;
 	}
 	prev = r->pos;
 	if (r->data[r->pos] == 'H')
@@ -58,15 +78,47 @@ key(void *ctx, const struct pit_screen *screen, bool mouse)
 static int
 draw(void *ctx, const struct pit_screen *s)
 {
-	(void)ctx;
-	(void)s;
+	struct replay *r = ctx;
+	if (r->snapshots && r->pos / 2 == r->snapshot_at) {
+		for (int y = 0; y < PIT_HEIGHT; ++y) {
+			const uint8_t *row = s->pixels[s->visible][y];
+			uint8_t        cursor[16];
+			size_t         count = 0;
+			if (r->mouse && !s->pointer_hidden && y < 8) {
+				count = sizeof(cursor);
+				for (size_t x = 0; x < count; ++x)
+					cursor[x] = pit_pointer_colour(&r->pointer, (int)x, y, row[x]);
+				if (fwrite(cursor, 1, count, r->snapshots) != count)
+					return IO_ERROR_IO;
+			}
+			if (fwrite(row + count, 1, PIT_WIDTH - count, r->snapshots) != PIT_WIDTH - count)
+				return IO_ERROR_IO;
+		}
+	}
 	return 0;
+}
+
+static int
+milliseconds(void *ctx, uint64_t *now)
+{
+	const struct replay *r    = ctx;
+	uint64_t             last = r->pos ? r->timestamps[r->pos / 2 - 1] : 0;
+	*now                      = r->now > last ? r->now : last;
+	return 0;
+}
+
+static int
+frame(void *ctx, const struct pit_screen *s, unsigned milliseconds)
+{
+	(void)milliseconds;
+	return draw(ctx, s);
 }
 
 int
 main(int argc, char **argv)
 {
-	if (argc != 2)
+	bool allow_eof = argc == 6 && !strcmp(argv[5], "--allow-eof");
+	if (argc != 2 && argc != 5 && !allow_eof)
 		return 2;
 	FILE *f = fopen(argv[1], "rb");
 	if (!f || fseek(f, 0, SEEK_END))
@@ -80,16 +132,41 @@ main(int argc, char **argv)
 	fclose(f);
 	while (r.pos < r.size && r.data[r.pos] == 'H')
 		r.pos += 2;
+	if (argc >= 5) {
+		if (pit_load_pointer(&r.pointer))
+			return 2;
+		FILE *times  = fopen(argv[4], "rb");
+		r.timestamps = malloc((r.size / 2 + 1) * sizeof(*r.timestamps));
+		if (!times || !r.timestamps
+		    || fread(r.timestamps, sizeof(*r.timestamps), r.size / 2 + 1, times) != r.size / 2 + 1)
+			return 2;
+		fclose(times);
+		r.snapshot_at = strtoul(argv[2], NULL, 10);
+		r.snapshots   = fopen(argv[3], "wb");
+		if (!r.snapshots)
+			return 2;
+	}
 	const struct pit_host host = {
-	    {&r, read_byte, write_bytes},
-            NULL, draw, key, NULL, NULL
+	    .wire         = {.context = &r, .read = read_byte, .write = write_bytes},
+	    .draw         = draw,
+	    .frame        = frame,
+	    .next         = key,
+	    .milliseconds = r.timestamps ? milliseconds : NULL
         };
 	int status = pit_client_run(&host);
 	fprintf(stderr, "status %d, consumed %zu/%zu bytes\n", status, r.pos / 2, r.size / 2);
 	/* Only raw terminal output may follow the acknowledged handoff. */
 	for (size_t i = r.pos; i < r.size; i += 2)
 		if (r.data[i] != 'H' || r.data[i + 1] == 24)
-			status = -34;
+			status = IO_ERROR_PROTOCOL;
+	if (r.snapshots) {
+		/* Some display recordings stop at an input wait or mid-conversation. */
+		if (allow_eof && r.pos == r.size && status == IO_ERROR_NOT_CONNECTED)
+			status = 0;
+		if (fclose(r.snapshots))
+			status = IO_ERROR_IO;
+	}
+	free(r.timestamps);
 	free(r.data);
 	return status != 0;
 }

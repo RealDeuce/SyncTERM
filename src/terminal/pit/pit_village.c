@@ -23,22 +23,6 @@ own(struct game *g, unsigned id, bool owned)
 		g->player[0x5b + id / 8] &= (uint8_t)~mask;
 }
 
-static void
-message(struct game *g, const char *text)
-{
-	pit_label(g, 100, 120, text);
-	pit_input(g, NULL, true);
-}
-
-static void
-line(struct game *g, int row, bool selected, const char *name, uint32_t price)
-{
-	char text[110];
-	snprintf(text, sizeof(text), "%c %-24.24s %u %s", selected ? '>' : ' ', name, (unsigned)price,
-	    g->abbreviation);
-	pit_label(g, 110, 48 + 12 * row, text);
-}
-
 void
 pit_healer(struct game *g)
 {
@@ -310,11 +294,53 @@ pit_weapons(struct game *g)
 	}
 }
 
+static int
+magic_input(struct game *g, const char *allowed)
+{
+	pit_present_dialog(g);
+	int key           = pit_input(g, allowed, true);
+	g->screen.visible = 1;
+	return key;
+}
+
+static void
+magic_notice(struct game *g, const char *text)
+{
+	pit_copy_page(&g->screen, 1, 3);
+	pit_draw_scene(g, 54);
+	pit_center(&g->screen, 1, 141, 84, 356, text, 14);
+	magic_input(g, NULL);
+	pit_copy_page(&g->screen, 3, 1);
+}
+
+static void
+magic_row(struct game *g, unsigned i, bool selected, const uint8_t *item)
+{
+	struct pit_screen *s  = &g->screen;
+	unsigned           bg = selected ? 4 : 0;
+	int                y  = 87 + (int)i * 10;
+	char               name[32], amount[64];
+	snprintf(name, sizeof(name), "%-17.17s", (const char *)item + 1);
+	snprintf(amount, sizeof(amount), "%8u %-3s", (unsigned)pit_dword(item + 22), g->abbreviation);
+	for (int row = y - 1; row < y + 9; ++row)
+		memset(s->pixels[1][row] + 266, bg, 283);
+	unsigned fg = s->shadow_fg, shadow_bg = s->shadow_bg;
+	s->shadow_fg = 14;
+	s->shadow_bg = bg;
+	pit_text(s, 1, 269, y, (const uint8_t *)name, strlen(name), 14, bg);
+	pit_text(s, 1, 438, y, (const uint8_t *)amount, strlen(amount), 14, bg);
+	s->shadow_fg = fg;
+	s->shadow_bg = shadow_bg;
+}
+
 static void
 buy_magic(struct game *g)
 {
+	g->screen.menu = 28;
+	pit_copy_page(&g->screen, 1, 2);
 	pit_draw_scene(g, 52);
-	int key = pit_input(g, "12345c", true);
+	int key = magic_input(g, "12345c");
+	pit_copy_page(&g->screen, 2, 1);
 	if (key == 'c')
 		return;
 	unsigned cat = (unsigned)(key - '1'), count = pit_number(g, 1), row = 0;
@@ -324,40 +350,61 @@ buy_magic(struct game *g)
 	for (unsigned i = 0; i < count; ++i)
 		memcpy(items[i], pit_read(g, 30), 30);
 	for (;;) {
+		pit_copy_page(&g->screen, 2, 1);
 		pit_draw_scene(g, 53);
-		for (unsigned i = 0; i < count; ++i) {
-			char name[20];
-			memcpy(name, items[i] + 1, 18);
-			name[18] = 0;
-			line(g, (int)i, i == row, name, pit_dword(items[i] + 22));
+		const char *categories[] = {"RING", "AMULET", "MISC", "POTION", "SCROLL"};
+		char        title[40];
+		snprintf(title, sizeof(title), "BUY ITEM: %s", categories[cat]);
+		pit_catalog_arrows(&g->screen, 223, 89, 122);
+		pit_caption(&g->screen, 82, 67, 566, 77, 14, 7, title);
+		for (unsigned i = 0; i < count; ++i)
+			magic_row(g, i, i == row, items[i]);
+		pit_present_dialog(g);
+		while ((key = pit_input(g, "82bq", true)) == 'b') {
+			g->screen.visible = 1;
+			unsigned id = g->item_map[4 * cat + row];
+			uint32_t price    = pit_dword(items[row] + 22);
+			if (owns(g, id) || price > g->cash) {
+				magic_notice(g, owns(g, id) ? "YOU ALREADY OWN ONE OF THOSE!"
+							    : "YOU DO NOT HAVE ENOUGH MONEY TO BUY THAT!");
+				break;
+			}
+			g->cash -= price;
+			own(g, id, true);
+			++g->player[0x5a];
+			pit_equipment(g);
+			/* The catalog backup retains its original balance. */
+			struct pit_screen *s      = &g->screen;
+			struct pit_data    font   = s->font;
+			unsigned           shadow = s->shadow_fg;
+			s->font                   = pit_entry(pit_PITFNT_NDF, "CHG9.FNT");
+			s->shadow_fg              = 14;
+			pit_field(s, 0, 438, 174, 497, 183, 0);
+			char cash[16];
+			snprintf(cash, sizeof(cash), "%-9u", (unsigned)g->cash);
+			pit_put(s, 0, 441, 175, cash, 14);
+			s->font      = font;
+			s->shadow_fg = shadow;
+			s->visible   = 0;
 		}
-		key = pit_input(g, "82bq", true);
+		g->screen.visible = 1;
 		if (key == 'q')
 			return;
 		if (key == '8' && row)
 			--row;
 		if (key == '2' && row + 1 < count)
 			++row;
-		if (key == 'b') {
-			unsigned id    = g->item_map[4 * cat + row];
-			uint32_t price = pit_dword(items[row] + 22);
-			if (owns(g, id) || price > g->cash)
-				message(g, "You cannot buy this item.");
-			else {
-				g->cash -= price;
-				own(g, id, true);
-				++g->player[0x5a];
-				pit_equipment(g);
-			}
-		}
 	}
 }
 
 static void
 trade_magic(struct game *g, bool identify)
 {
+	g->screen.menu = identify ? 33 : 30;
+	pit_copy_page(&g->screen, 1, 2);
 	pit_draw_scene(g, identify ? 61 : 55);
-	int k = pit_input(g, "123456c", true);
+	int k = magic_input(g, "123456c");
+	pit_copy_page(&g->screen, 2, 1);
 	if (k == 'c')
 		return;
 	unsigned base          = (unsigned)(k - '1') * 16;
@@ -367,10 +414,10 @@ trade_magic(struct game *g, bool identify)
 		if (!owns(g, base + i))
 			continue;
 		pit_string(g, names[i], sizeof(names[i]));
-		pit_label(g, 100 + (int)(i / 8) * 245, 48 + (int)(i % 8) * 12, names[i]);
+		pit_option_caption(&g->screen, 1, i, (const uint8_t *)names[i], strlen(names[i]));
 	}
 	for (;;) {
-		k = pit_input(g, "abcdefghijklmnopq", true);
+		k = magic_input(g, "abcdefghijklmnopq");
 		if (k == 'q')
 			return;
 		unsigned id = base + (unsigned)(k - 'a');
@@ -391,17 +438,34 @@ trade_magic(struct game *g, bool identify)
 		}
 		if (!price)
 			price = 1;
+		struct pit_screen *s = &g->screen;
+		pit_copy_page(s, 2, 1);
 		pit_draw_scene(g, identify ? 63 : 57);
-		line(g, 3, true, names[id - base], price);
-		if (pit_input(g, "ar", true) == 'a') {
+		char text[160], padded[160];
+		snprintf(text, sizeof(text), identify ? "studies the %s." : "%s and offers",
+		    identify ? names[id - base] : name);
+		snprintf(padded, sizeof(padded), "%-*.*s", identify ? 33 : 27, 130, text);
+		pit_center(s, 1, 141, identify ? 77 : 83, 356, padded, 14);
+		snprintf(text, sizeof(text), identify ? "%u %s(s)." : "%u %s(s) for it.", (unsigned)price,
+		    g->currency);
+		snprintf(padded, sizeof(padded), "%-*.*s", identify ? 33 : 27, 130, text);
+		pit_center(s, 1, 141, identify ? 99 : 94, 356, padded, 14);
+		if (magic_input(g, "ar") == 'a') {
 			if (identify) {
 				if (price <= g->cash) {
 					g->cash -= price;
-					pit_text(&g->screen, 1, 110, 130, description + 61, 37, 15, 0);
-					pit_input(g, NULL, true);
+					pit_fill(s, 1, 141, 64, 496, 111, 7);
+					pit_caption(s, 147, 120, 490, 130, 14, 4, "PRESS ANY KEY");
+					pit_center(s, 1, 141, 66, 356, "The Shop Owner tells you that the", 14);
+					snprintf(text, sizeof(text), "power of %s is:", names[id - base]);
+					snprintf(padded, sizeof(padded), "%-33.130s", text);
+					pit_center(s, 1, 141, 77, 356, padded, 14);
+					snprintf(text, sizeof(text), "%.37s", (const char *)description + 61);
+					pit_center(s, 1, 141, 99, 356, text, 11);
+					magic_input(g, NULL);
 				}
 				else
-					message(g, "Insufficient funds.");
+					magic_notice(g, "YOU CANNOT AFFORD THAT!");
 			}
 			else {
 				g->cash += price;
@@ -416,7 +480,7 @@ void
 pit_magic_shop(struct game *g)
 {
 	for (;;) {
-		pit_draw_scene(g, 51);
+		pit_village_screen(g, 51);
 		pit_page_check(g);
 		int k = pit_input(g, "bsihra+-q", true);
 		switch (k) {
@@ -439,8 +503,33 @@ pit_magic_shop(struct game *g)
 				const size_t   sizes[] = {43, 48, 32};
 				const uint8_t *item    = pit_read(g, sizes[type]);
 				pit_draw_scene(g, 58 + type);
-				pit_text(&g->screen, 1, 250, 50, item, 18, 15, 0);
-				pit_input(g, NULL, true);
+				struct pit_screen *s = &g->screen;
+				pit_text(s, 1, 288, 69, item, 18, 15, 255);
+				char     value[80];
+				unsigned effects, price;
+				if (type == 2) {
+					snprintf(value, sizeof(value), "%d%%", (int16_t)pit_word(item + 23));
+					effects = item[18] || pit_word(item + 25);
+					price   = pit_dword(item + 27);
+				}
+				else {
+					const uint8_t *weapon = item + (type == 1 ? 3 : 0);
+					unsigned       bonus  = pit_word(weapon + 33);
+					snprintf(value, sizeof(value), "%d to %d health",
+					    (int16_t)(pit_word(weapon + 19) + bonus),
+					    (int16_t)(pit_word(weapon + 21) + bonus));
+					effects = weapon[18] || pit_word(weapon + 35);
+					price   = pit_dword(item + sizes[type] - 4);
+				}
+				pit_put(s, 1, 288, 80, value, 15);
+				pit_put(s, 1, 288, 91, effects ? "Yes" : "No", 15);
+				if (type == 1) {
+					snprintf(value, sizeof(value), "%u square(s)", item[19]);
+					pit_put(s, 1, 288, 102, value, 15);
+				}
+				snprintf(value, sizeof(value), "%u %s", price, g->abbreviation);
+				pit_put(s, 1, 288, type == 1 ? 113 : 102, value, 15);
+				magic_input(g, NULL);
 			}
 		}
 	}

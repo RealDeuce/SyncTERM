@@ -40,9 +40,73 @@ pit_check(struct game *g, int status)
 		pit_leave(g, status);
 }
 
+int
+pit_milliseconds(struct game *g, uint64_t *now)
+{
+	return g->host->milliseconds ? g->host->milliseconds(g->host->wire.context, now)
+	                             : st_time_monotonic_ms(now);
+}
+
+static void
+footer(struct game *g, const char *state)
+{
+	struct pit_screen *s = &g->screen;
+	uint64_t           now;
+	bool               changed = strcmp(g->link_status, state) != 0;
+	pit_check(g, pit_milliseconds(g, &now));
+	uint64_t elapsed = g->clock_started ? (now - g->clock_start) / 1000 : 0;
+	if (elapsed) {
+		g->seconds = elapsed >= g->seconds ? 0 : g->seconds - (uint32_t)elapsed;
+		g->clock_start += elapsed * 1000;
+	}
+	int  minutes_left  = (int)(g->seconds / 60);
+	bool clock_changed = g->clock_started && minutes_left != g->displayed_minutes;
+	if (!changed && !clock_changed)
+		return;
+	struct pit_data font = s->font;
+	unsigned        mode = s->text_mode, fg = s->shadow_fg, bg = s->shadow_bg;
+	int             depth = s->shadow_depth;
+	s->font               = pit_entry(pit_PITFNT_NDF, "MENU9.FNT");
+	s->text_mode          = 1;
+	s->shadow_fg          = 8;
+	s->shadow_bg          = 255;
+	s->shadow_depth       = 2;
+	char minutes[32];
+	snprintf(minutes, sizeof(minutes), "%3u Mins", (unsigned)(g->seconds / 60));
+	for (int p = 1; p >= 0; --p) {
+		if (changed) {
+			pit_fill(s, p, 512, 188, 635, 197, 4);
+			pit_aligned_text(s, p, 512, 188, 124, false, (const uint8_t *)state, strlen(state), 11,
+			    255);
+		}
+		if (clock_changed) {
+			pit_fill(s, p, 449, 188, 505, 197, 4);
+			pit_put(s, p, 449, 188, minutes, 15);
+		}
+	}
+	s->font         = font;
+	s->text_mode    = mode;
+	s->shadow_fg    = fg;
+	s->shadow_bg    = bg;
+	s->shadow_depth = depth;
+	if (clock_changed)
+		g->displayed_minutes = minutes_left;
+	snprintf(g->link_status, sizeof(g->link_status), "%s", state);
+	pit_check(g, g->host->draw(g->host->wire.context, s));
+}
+
+static void
+retry_footer(void *ctx, unsigned attempt)
+{
+	char status[32];
+	snprintf(status, sizeof(status), "TERM Retry: %u", attempt);
+	footer(ctx, status);
+}
+
 const uint8_t *
 pit_read(struct game *g, size_t size)
 {
+	footer(g, "Receiving Data...");
 	pit_check(g, pit_receive(&g->host->wire, size, &g->record));
 	return g->record.bytes;
 }
@@ -78,6 +142,37 @@ static void
 show(struct game *g)
 {
 	pit_check(g, g->host->draw(g->host->wire.context, &g->screen));
+}
+
+void
+pit_present_dialog(struct game *g)
+{
+	struct pit_screen *s = &g->screen;
+	s->visible           = 1;
+	show(g);
+	pit_copy_page(s, 1, 0);
+	s->visible = 0;
+	show(g);
+}
+
+void
+pit_closing_status(struct game *g, const char *title)
+{
+	struct pit_screen *s = &g->screen;
+	if (s->visible != 1)
+		pit_copy_page(s, s->visible, 1);
+	pit_draw_scene(g, 66);
+	pit_caption(s, 188, 61, 451, 73, 14, 3, title);
+	char minutes[32];
+	snprintf(minutes, sizeof(minutes), "%-3u", (unsigned)(g->seconds / 60));
+	pit_put(s, 1, 274, 80, minutes, 14);
+	pit_present_dialog(g);
+	for (int step = 1; step < 32; ++step) {
+		/* PTERM truncates 6.46 pixels per step into the 200-pixel gauge. */
+		pit_fill(s, 0, 220, 122, 220 + 646 * step / 100, 128, 4);
+		if (g->host->frame)
+			pit_check(g, g->host->frame(g->host->wire.context, s, 50));
+	}
 }
 
 void
@@ -149,8 +244,11 @@ remote_key(struct game *g)
 		case 6:
 		case 7:
 		case 12:
-			if (g->in_arena && !g->duel)
-				pit_number(g, 1);
+			pit_closing_status(g, event == 5   ? "PLAYER HUNGUP..."
+					      : event == 6 ? "YOU RAN OUT OF TIME..."
+							   : "THE GAME TIMED OUT...");
+			if (g->battle)
+				pit_arena_closing(g);
 			pit_leave(g, 0);
 			break;
 		case 8:
@@ -189,9 +287,15 @@ remote_key(struct game *g)
 static int
 read_input(struct game *g, const char *allowed, bool framed, int event)
 {
-	show(g);
 	for (;;) {
-		int key = g->host->next(g->host->wire.context, &g->screen, g->mouse);
+		footer(g, g->suspended ? "- WAIT STATE -" : "- IDLE STATE -");
+		show(g);
+		int key = g->host->next(g->host->wire.context, &g->screen, g->mouse,
+		    g->seconds ? g->clock_start + 1000 * (1 + g->seconds % 60) : UINT64_MAX);
+		if (key == IO_ERROR_TIMED_OUT)
+			continue;
+		if (key == IO_ERROR_NOT_CONNECTED)
+			pit_closing_status(g, "PLAYER HUNGUP...");
 		if (key < 0)
 			pit_leave(g, key);
 		bool remote = key == PIT_REMOTE;
@@ -207,6 +311,7 @@ read_input(struct game *g, const char *allowed, bool framed, int event)
 		int lower = key >= 'A' && key <= 'Z' ? key - 'A' + 'a' : key;
 
 		if (!remote) {
+			footer(g, "Sending Data...");
 			if (mouse_key || framed || (g->editing && g->editor_framed))
 				pit_check(g, pit_key(&g->host->wire, (uint8_t)key));
 			else
@@ -245,7 +350,7 @@ sysop_dialog(struct game *g, unsigned event)
 	int      x[2] = {0, 0}, y[2] = {26, 115};
 	g->sysop_chat = event == 13;
 	while (event == 13 ? g->sysop_chat : toggles < 2) {
-		int key = g->host->next(g->host->wire.context, &g->screen, false);
+		int key = g->host->next(g->host->wire.context, &g->screen, false, UINT64_MAX);
 		if (key < 0)
 			pit_leave(g, key);
 		bool remote = key == PIT_REMOTE;
@@ -294,17 +399,31 @@ sysop_dialog(struct game *g, unsigned event)
 	show(g);
 }
 
-void
-pit_edit(struct game *g, int x, int y, char *value, size_t cap, bool numeric)
+static void
+edit(struct game *g, int x, int y, char *value, size_t cap, bool numeric, unsigned colour)
 {
 	bool hidden = g->screen.pointer_hidden;
-	if (g->screen.menu == 7)
+	if (g->screen.menu == 7 || colour)
 		g->screen.pointer_hidden = true;
 	size_t n         = strlen(value);
 	g->editing       = true;
 	g->editor_framed = false;
 	for (;;) {
-		pit_label(g, x, y, value);
+		if (colour) {
+			struct pit_screen *s      = &g->screen;
+			int                stride = 1 + ((s->font.data[0] + 0x60u) & 255);
+			int                height = s->font.data[1];
+			pit_fill(s, s->visible, x, y, x + (int)cap * stride - 1, y + height - 1, 0);
+			unsigned mode = s->text_mode;
+			s->text_mode  = 0;
+			for (size_t i = 0; i <= n; ++i) {
+				uint8_t ch = i == n ? '_' : (uint8_t)value[i];
+				pit_text(s, s->visible, x + (int)i * stride, y, &ch, 1, colour, 0);
+			}
+			s->text_mode = mode;
+		}
+		else
+			pit_label(g, x, y, value);
 		int key = pit_input(g, numeric ? "0123456789\b\r" : NULL, false);
 		if (key == '\r') {
 			g->screen.pointer_hidden = hidden;
@@ -314,7 +433,8 @@ pit_edit(struct game *g, int x, int y, char *value, size_t cap, bool numeric)
 		}
 		if (key == '\b' && n) {
 			value[--n] = ' ';
-			pit_label(g, x, y, value);
+			if (!colour)
+				pit_label(g, x, y, value);
 			value[n] = 0;
 		}
 		else if (key >= 32 && key < 127 && n + 1 < cap) {
@@ -322,6 +442,18 @@ pit_edit(struct game *g, int x, int y, char *value, size_t cap, bool numeric)
 			value[n]   = 0;
 		}
 	}
+}
+
+void
+pit_edit(struct game *g, int x, int y, char *value, size_t cap, bool numeric)
+{
+	edit(g, x, y, value, cap, numeric, 0);
+}
+
+void
+pit_edit_message(struct game *g, int x, int y, char *value, size_t cap, unsigned colour)
+{
+	edit(g, x, y, value, cap, false, colour);
 }
 
 void
@@ -406,6 +538,10 @@ login(struct game *g)
 	else
 		new_player(g);
 	g->seconds = pit_number(g, 4);
+	pit_check(g, pit_milliseconds(g, &g->clock_start));
+	/* PTERM compares successive whole seconds on the running system clock. */
+	g->clock_start -= g->clock_start % 1000;
+	g->clock_started = true;
 	if (g->multiline && pit_number(g, 1) == 3) {
 		pit_label(g, 160, 100, "Your simulation is being attacked.");
 		pit_input(g, NULL, true);
@@ -453,8 +589,16 @@ login(struct game *g)
 	g->player[0x4a] = (uint8_t)pit_number(g, 1);
 	if (g->player[0x4a] == 2) {
 		if (pit_number(g, 1)) {
-			pit_label(g, 150, 130, "Resume saved battle. Press a key.");
+			pit_village_screen(g, 30);
+			pit_copy_page(&g->screen, 1, 2);
+			pit_draw_scene(g, 104);
+			pit_caption(&g->screen, 196, 83, 441, 93, 15, 7, "YOU HAVE A BATTLE TO CONTINUE");
+			g->screen.dismiss_on_click = true;
+			pit_present_dialog(g);
 			pit_input(g, NULL, true);
+			pit_copy_page(&g->screen, 2, 1);
+			pit_copy_page(&g->screen, 1, 0);
+			g->screen.visible = 1;
 			pit_arena(g, true);
 		}
 		return;
@@ -463,10 +607,19 @@ login(struct game *g)
 		pit_leave(g, 0);
 	if (!pit_number(g, 1)) {
 		unsigned loss = pit_number(g, 2), health = pit_number(g, 2);
-		char     note[90];
-		snprintf(note, sizeof(note), "Hangup penalty: %u level(s), %u health.", loss, health);
-		pit_label(g, 100, 100, note);
+		memset(g->screen.pixels[1], 0, 188 * PIT_WIDTH);
+		pit_draw_scene(g, 90);
+		char note[32];
+		snprintf(note, sizeof(note), "%d", (int16_t)loss);
+		pit_put(&g->screen, 1, 232, 103, note, 15);
+		snprintf(note, sizeof(note), "%d", (int16_t)health);
+		pit_put(&g->screen, 1, 232, 114, note, 15);
+		pit_text(&g->screen, 1, 232, 125, g->equipment[0], 18, 15, 255);
+		pit_text(&g->screen, 1, 232, 136, g->equipment[1], 18, 15, 255);
+		g->screen.dismiss_on_click = true;
+		pit_present_dialog(g);
 		pit_input(g, NULL, true);
+		g->screen.visible = 1;
 		pit_set_word(g->player + 0x4b, pit_word(g->player + 0x4b) - (int16_t)loss);
 		unsigned new_hp = pit_word(g->player + 0x4d) - (int16_t)health;
 		pit_set_word(g->player + 0x4d, new_hp);
@@ -641,6 +794,13 @@ pit_village_screen(struct game *g, unsigned scene)
 	s->shadow_fg = menu_shadow;
 
 	pit_hero(g, 534, 107, hp == max_hp);
+	if (scene == 51) {
+		/* Magic shop menu 27 has no text rows. PTERM retains the village title. */
+		unsigned mode = s->text_mode;
+		s->text_mode  = 0;
+		pit_menu_text(s, 0, 1, 7, 106, 269, 14);
+		s->text_mode = mode;
+	}
 }
 
 static void
@@ -656,6 +816,7 @@ village(struct game *g)
 		int key = pit_input(g, "x+-iwm*lgaos!ct", true);
 		switch (key) {
 			case 'x':
+				pit_closing_status(g, "YOU ARE EXITING NORMALLY");
 				return;
 			case 'c':
 				pit_rankings(g);
@@ -714,14 +875,23 @@ pit_client_run(const struct pit_host *host)
 	struct game *g = calloc(1, sizeof(*g));
 	if (!g)
 		return IO_ERROR_OUT_OF_MEMORY;
-	g->host = host;
+	struct pit_host session    = *host;
+	session.wire.retry         = retry_footer;
+	session.wire.retry_context = g;
+	g->host                    = &session;
 	if (!setjmp(g->exit)) {
 		g->screen.visible = 1;
 		g->mouse          = true; /* New players have no profile until registration finishes. */
 		pit_draw_scene(g, 0);
+		pit_draw_scene(g, 7);
+		pit_put(&g->screen, 1, 7, 188, "PIT Term v4.17 - Copyright 1995 by Midas Touch Software", 14);
+		pit_copy_page(&g->screen, 1, 0);
+		g->displayed_minutes = -1;
+		footer(g, "- IDLE STATE -");
+		pit_draw_scene(g, 3);
 		pit_draw_scene(g, 4);
 		show(g);
-		pit_check(g, pit_activate(&host->wire, &g->record));
+		pit_check(g, pit_activate(&g->host->wire, &g->record));
 		pit_draw_scene(g, 5);
 		show(g);
 		login(g);

@@ -6,7 +6,10 @@
 #include "io_error.h"
 #include "pit_client.h"
 
+struct battle;
+
 struct game {
+	struct battle         *battle;
 	const struct pit_host *host;
 	struct pit_screen      screen;
 	struct pit_record      record;
@@ -22,6 +25,10 @@ struct game {
 	uint8_t            player[293], header[27], equipment[3][48], classes[180], item_map[24], options[4];
 	char               currency[64], abbreviation[32];
 	uint32_t           cash, bank, seconds, starting_cash;
+	uint64_t           clock_start;
+	bool               clock_started;
+	char               link_status[32];
+	int                displayed_minutes;
 
 	struct pit_catalog {
 		bool                 loaded;
@@ -34,12 +41,17 @@ struct game {
 	uint32_t projectile_prices[3], drink_prices[4];
 };
 
+int            pit_milliseconds(struct game *, uint64_t *);
+void           pit_edit_message(struct game *, int x, int y, char *, size_t, unsigned colour);
 void           pit_leave(struct game *, int);
 void           pit_check(struct game *, int);
 const uint8_t *pit_read(struct game *, size_t);
 unsigned       pit_number(struct game *, size_t);
 void           pit_string(struct game *, char *, size_t);
 void           pit_draw_scene(struct game *, unsigned);
+void           pit_present_dialog(struct game *);
+void           pit_closing_status(struct game *, const char *);
+void           pit_arena_closing(struct game *);
 void           pit_sound(struct game *, unsigned);
 void           pit_label(struct game *, int, int, const char *);
 int            pit_input(struct game *, const char *, bool);

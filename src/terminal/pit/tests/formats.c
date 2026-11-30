@@ -9,6 +9,7 @@
 struct serial {
 	const uint8_t *input;
 	size_t         size, pos, written;
+	unsigned       retries;
 	uint8_t        output[32];
 };
 
@@ -34,6 +35,13 @@ write_bytes(void *context, const uint8_t *data, size_t size)
 	return 0;
 }
 
+static void
+record_retry(void *context, unsigned attempt)
+{
+	struct serial *s = context;
+	s->retries       = attempt;
+}
+
 static bool
 wire_test(void)
 {
@@ -41,8 +49,12 @@ wire_test(void)
 	static const uint8_t  frame[]                  = {24, 1, 0, 254, 0xf1, 0xe1, 4};
 	static const uint8_t  rejected_then_accepted[] = {21, 21, 6, 6};
 	struct serial         s    = {.input = rejected_then_accepted, .size = sizeof(rejected_then_accepted)};
-	const struct pit_wire wire = {&s, read_byte, write_bytes};
-	if (pit_send(&wire, frame + 3, 1) || s.written != 2 * sizeof(frame)
+	const struct pit_wire wire = {.context = &s,
+	    .read                              = read_byte,
+	    .write                             = write_bytes,
+	    .retry                             = record_retry,
+	    .retry_context                     = &s};
+	if (pit_send(&wire, frame + 3, 1) || s.retries != 1 || s.written != 2 * sizeof(frame)
 	    || memcmp(s.output, frame, sizeof(frame)) || memcmp(s.output + sizeof(frame), frame, sizeof(frame)))
 		return false;
 	static const uint8_t inbound[] = {
@@ -52,7 +64,7 @@ wire_test(void)
 	static const uint8_t replies[] = {21, 21, 6, 6};
 	s                              = (struct serial) {.input = inbound, .size = sizeof(inbound)};
 	struct pit_record record;
-	if (pit_receive(&wire, 1, &record) || record.size != 1 || record.bytes[0] != 254
+	if (pit_receive(&wire, 1, &record) || record.size != 1 || record.bytes[0] != 254 || s.retries != 1
 	    || s.pos != sizeof(inbound) - 1 || s.written != sizeof(replies)
 	    || memcmp(s.output, replies, sizeof(replies)))
 		return false;

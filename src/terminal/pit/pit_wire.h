@@ -14,6 +14,8 @@ struct pit_wire {
 	void *context;
 	int   (*read)(void *, uint8_t *, uint64_t deadline);
 	int   (*write)(void *, const uint8_t *, size_t);
+	void  (*retry)(void *, unsigned);
+	void *retry_context;
 };
 
 struct pit_record {

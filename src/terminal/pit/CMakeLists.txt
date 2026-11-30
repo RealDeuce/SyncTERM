@@ -30,10 +30,13 @@ if(BUILD_TESTING)
 	add_test(NAME st_pit_formats COMMAND st_pit_formats_test)
 	set_tests_properties(st_pit_formats PROPERTIES LABELS "terminal;conformance")
 	add_executable(st_pit_replay tests/replay.c)
-	target_link_libraries(st_pit_replay PRIVATE st_pit)
+	target_link_libraries(st_pit_replay PRIVATE st_pit syncterm_io_error)
 	set_target_properties(st_pit_replay PROPERTIES C_STANDARD 17 C_STANDARD_REQUIRED YES C_EXTENSIONS NO)
 	find_package(Python3 QUIET COMPONENTS Interpreter)
 	if(Python3_Interpreter_FOUND)
+		add_test(NAME st_pit_display COMMAND Python3::Interpreter -B
+			"${CMAKE_CURRENT_SOURCE_DIR}/tests/display.py" $<TARGET_FILE:st_pit_replay>)
+		set_tests_properties(st_pit_display PROPERTIES LABELS "terminal;conformance")
 		foreach(capture arena arena-victory bbs-handoff-arena-save offline-probe-victory tavern-probe-hire
 		    gambling-poker-settlement village-bank-guards raw-amount-clock-chat
 		    arena-ranged-native-depletion arena-ranged-native-adjacent arena-ranged-native-no-weapon

@@ -40,8 +40,17 @@ struct pit_screen {
 };
 struct pit_data pit_entry_index(struct pit_data library, unsigned index);
 struct pit_data pit_entry(struct pit_data library, const char *name);
+void            pit_copy_page(struct pit_screen *, unsigned from, unsigned to);
+void    pit_center(struct pit_screen *, unsigned page, int x, int y, int width, const char *text, unsigned colour);
+void    pit_menu_text(struct pit_screen *, unsigned menu, unsigned line, int x, int y, int width, unsigned colour);
+void    pit_option_caption(struct pit_screen *, unsigned page, unsigned index, const uint8_t *text, size_t length);
+void    pit_field(struct pit_screen *, unsigned page, int x, int y, int right, int bottom, unsigned colour);
+void    pit_caption(struct pit_screen *, int x, int y, int right, int bottom, unsigned colour, unsigned style,
+       const char *text);
+void    pit_put(struct pit_screen *, unsigned page, int x, int y, const char *text, unsigned colour);
 void pit_sprite(struct pit_screen *, int x, int y, struct pit_data library, unsigned index, unsigned cell);
 int  pit_scene(struct pit_screen *, struct pit_data library, unsigned scene);
+uint8_t pit_pointer_colour(const struct pit_pointer *, int x, int y, uint8_t background);
 int  pit_load_pointer(struct pit_pointer *);
 int  pit_image(struct pit_screen *, unsigned page, int x, int y, struct pit_data image, unsigned operation);
 void pit_text(struct pit_screen *, unsigned page, int x, int y, const uint8_t *, size_t, unsigned fg, unsigned bg);
@@ -49,6 +58,8 @@ void pit_aligned_text(struct pit_screen *, unsigned page, int x, int y, int widt
     size_t length, unsigned fg, unsigned bg);
 void pit_menu_option(struct pit_screen *, unsigned page, unsigned index, unsigned highlight, unsigned fg);
 void pit_recovery_dialog(struct pit_screen *, const char *title, const char *taunt, bool resurrect);
+void    pit_fill(struct pit_screen *, unsigned page, int x, int y, int right, int bottom, unsigned colour);
+void    pit_catalog_arrows(struct pit_screen *, int x, int upper, int lower);
 void pit_catalog_controls(struct pit_screen *, const char *title);
 void pit_catalog_row(struct pit_screen *, unsigned row, bool selected, const struct pit_shop_item *,
     const char *currency);

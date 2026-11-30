@@ -72,6 +72,8 @@ pit_send(const struct pit_wire *wire, const uint8_t *data, size_t size)
 	frame[4 + size] = (uint8_t)(crc >> 8);
 	frame[5 + size] = END;
 	for (unsigned attempt = 0; attempt < 3; ++attempt) {
+		if (attempt && wire->retry)
+			wire->retry(wire->retry_context, attempt);
 		int status = wire->write(wire->context, frame, size + 6);
 		if (status)
 			return status;
@@ -112,6 +114,8 @@ pit_receive_record(const struct pit_wire *wire, size_t expected, struct pit_reco
 {
 	rec->size = 0;
 	for (unsigned failures = 0; failures < 3; ++failures) {
+		if (failures && wire->retry)
+			wire->retry(wire->retry_context, failures);
 		uint8_t lo = 0, hi = 0, tail[3];
 		int     status = started ? 0 : find_byte(wire, START);
 		started        = false;

@@ -40,7 +40,8 @@ paint(void *ctx, const struct st_pixel_buffer *pixels, struct st_console_rect *d
 		for (int dy = 0; dy < 8 && dy < PIT_HEIGHT - p->pointer_y; ++dy) {
 			for (int dx = 0; dx < 16 && dx < PIT_WIDTH - p->pointer_x; ++dx) {
 				int x = p->pointer_x + dx, y = p->pointer_y + dy;
-				unsigned ink = (s->pixels[s->visible][y][x] & p->pointer.mask[dy][dx]) ^ p->pointer.arrow[dy][dx];
+				unsigned ink =
+				    pit_pointer_colour(&p->pointer, dx, dy, s->pixels[s->visible][y][x]);
 				st_pixel_buffer_set_solid(pixels, (size_t)y * PIT_WIDTH + x, ST_PIXEL_COLOR_RGB_TAG | ega[ink]);
 			}
 		}
@@ -191,7 +192,42 @@ send_bytes(void *ctx, const uint8_t *bytes, size_t size)
 }
 
 static int
-next(void *ctx, const struct pit_screen *s, bool mouse)
+queued_key(struct pit_session *p, const struct pit_screen *s, bool mouse)
+{
+	while (p->count) {
+		int key = p->keys[p->head];
+		p->head = (p->head + 1) % 64;
+		p->count--;
+		if ((mouse && !s->pointer_hidden) || !(key & PIT_MOUSE_KEY))
+			return key;
+	}
+	return 0;
+}
+
+static int
+local_wait(void *ctx, const struct pit_screen *s, bool mouse, unsigned milliseconds)
+{
+	struct pit_session *p = ctx;
+	struct timespec     deadline;
+	int                 status = st_time_utc_deadline_after_ms(&deadline, milliseconds);
+	p->mouse                   = mouse;
+	if (queued_key(p, s, mouse))
+		return 0;
+	while (!status) {
+		/* The BBS may already have sent its prompt. Wait only for console input. */
+		struct st_console_event event;
+		status = st_console_event_timedwait(p->config->console, &event, &deadline);
+		if (!status) {
+			int key = event_key(p, &event);
+			if (key)
+				return key < 0 ? key : 0;
+		}
+	}
+	return status == IO_ERROR_TIMED_OUT ? 0 : status;
+}
+
+static int
+next(void *ctx, const struct pit_screen *s, bool mouse, uint64_t deadline)
 {
 	struct pit_session *p = ctx;
 	p->screen             = s;
@@ -213,14 +249,10 @@ next(void *ctx, const struct pit_screen *s, bool mouse)
 		status = events(p);
 		if (status)
 			return status;
-		while (p->count) {
-			int key = p->keys[p->head];
-			p->head = (p->head + 1) % 64;
-			p->count--;
-			if ((mouse && !s->pointer_hidden) || !(key & PIT_MOUSE_KEY))
-				return key;
-		}
-		status = wait_ready(p, UINT64_MAX);
+		int key = queued_key(p, s, mouse);
+		if (key)
+			return key;
+		status = wait_ready(p, deadline);
 		if (status)
 			return status;
 	}
@@ -338,12 +370,13 @@ st_term_pit_run(st_term_session_t *session, const struct st_term_config *config)
 	}
 	if (!status) {
 		const struct pit_host host = {
-		    .wire  = {&p, read_byte, send_bytes},
-		    .frame = display_frame,
-		    .draw  = draw,
-		    .next  = next,
-		    .sound = sound,
-		    .music = play
+		    .wire       = {.context = &p, .read = read_byte, .write = send_bytes},
+		    .frame      = display_frame,
+		    .draw       = draw,
+		    .next       = next,
+		    .sound      = sound,
+		    .music      = play,
+		    .local_wait = local_wait
                 };
 		status = pit_client_run(&host);
 		if (status == IO_ERROR_CANCELLED)

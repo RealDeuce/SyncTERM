@@ -167,7 +167,14 @@ REFUSAL = (119, 29, 519, 86)
 WITHDRAWAL_PANEL = (VILLAGE_PANEL, "853597adadf589d0075020f87101b9e4f0bd2984e41308cec584f9087bc85771")
 # Original PTERM left clicks dismiss two pages and then choose Today in the restored log.
 SCREEN_CLICKS = {"multiline-checkpoints-pending-log": {2: (637, 198), 4: (290, 158), 5: (178, 160)}}
+LOCAL_DISMISSALS = {
+    "display-arena-save": ((165, 58, 473, 139), "ebd7da842b7d48192423988c9134b9762f0acc6d9215100213c7cdbe9922dcde"),
+    "display-arena-forfeit": ((165, 58, 473, 139), "7539b77c5262c29913ca55fc51205de5ba9aa35632b943ca2cc2f3432894d0b4"),
+}
 SCREEN_CHECKS = {
+    "display-arena-save": {1: ((170, 72, 470, 126), "a38848439c175d6f3195de9e1f33b10b2acab86acc5127b22476f17fb59cae5f")},
+    "display-arena-forfeit": {1: ((170, 72, 470, 126), "a38848439c175d6f3195de9e1f33b10b2acab86acc5127b22476f17fb59cae5f")},
+    "display-hangup-penalty": {1: ((80, 16, 560, 151), "692e688c584db6cad1f404f9dee90010b00a37c0181016e21343704d0333659e")},
     "multiline-checkpoints-pending-log": {
         2: ((112, 64, 526, 112), "6b19f806c4c3230cce4f49c5eda567868ea509d405b7364ab8cf60a1ee5d4519"),
         4: ((112, 64, 526, 112), "4ccc3f3de97132315dc8f562ce8a71c25cc8c28290159a9f9e0ee275945e1a51"),
@@ -341,7 +348,16 @@ def run(args, encoding, manual=False, capture="bbs-handoff-village-exit"):
                     assert not pointer or not actions
                     assert not loot or next(offers, None) is None
                     peer.sendall(b"\r\nBBS-PROMPT>")
+                if capture in LOCAL_DISMISSALS:
+                    # The recorded ANSI prompt is already queued. Save uses Return,
+                    # while forfeit expires after PTERM's three-second local wait.
+                    client.wait_for(lambda f: region(f, *LOCAL_DISMISSALS[capture]))
+                    if capture == "display-arena-save":
+                        client.key("enter")
                 prompt = client.wait_text("BBS-PROMPT>")
+                if capture in LOCAL_DISMISSALS:
+                    client.text("z")
+                    receive(peer, b"z")
                 assert not checks, checks
                 if capture == "bbs-handoff-village-exit" and not manual:
                     # Cancel a second session while it is waiting for its first ACK.

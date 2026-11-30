@@ -125,6 +125,12 @@ pit_image(struct pit_screen *s, unsigned p, int x, int y, struct pit_data image,
 	return image_into((uint8_t *)s->pixels[p & 3], PIT_WIDTH, PIT_HEIGHT, x, y, image, op);
 }
 
+uint8_t
+pit_pointer_colour(const struct pit_pointer *pointer, int x, int y, uint8_t background)
+{
+	return (background & pointer->mask[y][x]) ^ pointer->arrow[y][x];
+}
+
 int
 pit_load_pointer(struct pit_pointer *pointer)
 {
@@ -330,6 +336,67 @@ button(struct pit_screen *s, unsigned p, int x, int y, int r, int b, unsigned ke
 }
 
 void
+pit_fill(struct pit_screen *s, unsigned page, int x, int y, int right, int bottom, unsigned colour)
+{
+	rectangle(s, page, x, y, right, bottom, colour, true);
+}
+
+void
+pit_field(struct pit_screen *s, unsigned page, int x, int y, int right, int bottom, unsigned colour)
+{
+	shape(s, 0x16, page, x, y, right, bottom, 0, colour);
+}
+
+void
+pit_caption(struct pit_screen *s, int x, int y, int right, int bottom, unsigned colour, unsigned style,
+    const char *text)
+{
+	button(s, 1, x, y, right, bottom, 0, colour, colour, style, (const uint8_t *)text, strlen(text));
+}
+
+void
+pit_put(struct pit_screen *s, unsigned page, int x, int y, const char *text, unsigned colour)
+{
+	pit_text(s, page, x, y, (const uint8_t *)text, strlen(text), colour, 255);
+}
+
+void
+pit_copy_page(struct pit_screen *s, unsigned from, unsigned to)
+{
+	if (from != to)
+		memcpy(s->pixels[to], s->pixels[from], sizeof(s->pixels[to]));
+}
+
+void
+pit_center(struct pit_screen *s, unsigned page, int x, int y, int width, const char *text, unsigned colour)
+{
+	pit_aligned_text(s, page, x, y, width, false, (const uint8_t *)text, strlen(text), colour, 255);
+}
+
+void
+pit_menu_text(struct pit_screen *s, unsigned menu, unsigned line, int x, int y, int width, unsigned colour)
+{
+	struct pit_data row = menu_row(menu, line, false);
+	if (row.size) {
+		size_t n = 0;
+		while (n < 55 && row.data[n])
+			++n;
+		pit_aligned_text(s, 1, x, y, width, false, row.data, n, colour, 255);
+	}
+}
+
+void
+pit_option_caption(struct pit_screen *s, unsigned page, unsigned index, const uint8_t *text, size_t length)
+{
+	struct pit_data row = menu_row(s->menu, index, true);
+	if (row.size) {
+		const uint8_t *m = row.data;
+		button(s, page, coord(m + 2), coord(m + 4), coord(m + 6), coord(m + 8), m[10], 14, 15,
+		    pit_word(m + 39), text, length);
+	}
+}
+
+void
 pit_menu_option(struct pit_screen *s, unsigned page, unsigned index, unsigned highlight, unsigned fg)
 {
 	struct pit_data row = menu_row(s->menu, index, true);
@@ -417,7 +484,7 @@ pit_offer_details(struct pit_screen *s, enum pit_offer_type type, const uint8_t 
 }
 
 void
-pit_catalog_controls(struct pit_screen *s, const char *title)
+pit_catalog_arrows(struct pit_screen *s, int left, int upper, int lower)
 {
 	/* These two shaded arrows are drawn by PTERM over the GLF scroll buttons. */
 	static const char arrow[][11] = {
@@ -437,11 +504,17 @@ pit_catalog_controls(struct pit_screen *s, const char *title)
 			if (c == ' ')
 				continue;
 			unsigned color = c == '+' ? 6 : c == '*' ? 14 : 8;
-			pixel(s, 1, 233 + x, 33 + y, color);
-			pixel(s, 1, 233 + x, 94 - y, color);
+			pixel(s, 1, left + x, upper + y, color);
+			pixel(s, 1, left + x, lower - y, color);
 		}
 	}
-	rectangle(s, 1, 240, 89, 242, 89, 8, true);
+	rectangle(s, 1, left + 7, lower - 5, left + 9, lower - 5, 8, true);
+}
+
+void
+pit_catalog_controls(struct pit_screen *s, const char *title)
+{
+	pit_catalog_arrows(s, 233, 33, 94);
 	button(s, 1, 92, 10, 546, 20, 0, 7, 14, 7, (const uint8_t *)title, strlen(title));
 }
 

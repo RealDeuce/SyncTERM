@@ -57,24 +57,51 @@ background at two positions from PTERM's near/far screenshots, then enters
 Weapon Shop with a held left button. A click during the Fire direction poll
 leaves the next wire key to the keyboard.
 
+### PIT 4.17 dynamic screens
+
+The `st_pit_display` replay checks all 48 screenshots indexed by
+`captures/pterm-display/screens.tsv` in the PIT protocol project. Its 20 wire
+captures come from the original DOS door and PTERM 4.17. Each expected SHA-256
+covers 640 × 200 EGA palette indices. Both rows in each scanline pair of the
+640 × 400 DOS captures were verified identical before conversion. At the indexed
+serial byte the test compares whole presented frames, including the footer and
+software pointer. Partial chat and page messages use the raw byte position.
+The original draw traces establish the local second change during input waits
+and the delay between the final byte and carrier loss.
+See the [screenshot manifest](../src/terminal/pit/tests/display.tsv).
+
+The comparisons cover the Arena action and direction prompts, melee, ranged
+fire, mercy, loot, rewards and defeat. The PIT project's `docs/assets.adoc`
+visibility controls and the Arena captures show cell 25 for the initial visible
+opponent in a resumed fight. PTERM takes the pose from local scratch bytes
+beyond the seven-byte actor header at `0x2bd03` and `0x2bd2f`. Fresh fights
+initialize those fields separately. The saved-battle and forfeit notices stay
+visible while the door can already send ANSI. The connected bitmap test checks
+local dismissal by key and timeout, and checks framed dismissals for resume and
+the prior-hangup penalty.
+
+The remaining captures cover tavern prices, advice, rankings, assassination,
+blackout and theft, results in all five gambling games, magic equipment,
+purchases, duplicate rings, identification and sale quotes, plus multiline chat
+and paging on both nodes. The original draw order and key boundaries are
+described in the PIT project's `docs/pterm-display.adoc`.
+
 ### PIT 4.17 display verification still open
 
-The serial replays verify the exchanges with the door. The following screen
-states still contain substitute rendering or lack a matched original frame.
-The original documentation and assets are in the PIT protocol project. For
-each unresolved state, a PTERM bitmap paired with its wire trace and triggering
-input identifies the dynamic fields, page restoration and cursor state.
+The following screens still contain substitute rendering or lack a matched
+original frame. An original PTERM bitmap paired with its wire trace and
+triggering input identifies the remaining dynamic fields and page changes.
 
 | Screen or routine | What still needs comparison |
 | --- | --- |
-| Startup and Options | Color, music and menu-style selection, selected values, alias retries, registration fields, Immortals table, saved-fight notice, hangup penalties, option editors and their temporary buttons. |
-| Persistent footer and timed events | Copyright, time remaining, activity indicator, updates after the five-minute events, and which pages preserve the footer. |
-| Arena and duels | Action and damage messages, changing opponent and health gauges, multiweapon opponents, item inventory/effects, ambushes, end-of-round and defeat popups, multiplayer turn indicators, and first and restored Arena lobbies. The walk comparison covers one specific loadout. |
-| Bank, healer, magic shop, battle log and instructions | Amount and quantity editors, selected and disabled inventory slots, quotes, descriptive fields, page navigation and restoration. |
-| Tavern, rankings, challenges and assassination | Prices, rank rows, contestant details, challenge failures, the timed theft animation and post-encounter displays. |
-| Gambling | Per-game amounts and outcomes, card placement and selection, roulette ball frames, craps dice and slot reels. |
-| Multiline and sysop screens | Chat header, scrolling lines, node lists, challenge states and raw editor overlays. The two incoming page dialogs already have matched pixel crops. |
-| Pointer and input | Cursor visibility in the remaining prompts, held-button repeat and release timing, and temporary hitboxes independent of visible buttons. |
+| Startup and Options | Color, music and menu-style selection, alias retries, registration fields, Immortals table, option editors and their temporary buttons. |
+| Persistent footer | Retry and suspended states, and the five-minute adjustment events. |
+| Arena and duels | Other combat messages and gauges, multiweapon opponents, inventory and spell effects, ambushes, multiplayer turns, and lobby restoration. |
+| Bank, healer, magic shop, battle log and instructions | Amount and quantity editors, other equipment slots and quoted properties, log and instruction navigation. |
+| Tavern and rankings | Contestant details, challenge failures, and intermediate theft and encounter frames. |
+| Gambling | Additional hands and payouts, bet and number editors, and intermediate animation frames. |
+| Multiline and sysop screens | Challenge and duel notices, remaining chat event types, sysop chat and their restored pages. |
+| Pointer and input | Cursor visibility in remaining prompts, held-button repeat and release timing, and temporary hitboxes independent of visible buttons. |
 
 The shared GLF, PCC, font and sprite primitives have separate resource tests.
 The equipment purchase/sale and loot comparisons above cover their recorded

@@ -14,11 +14,15 @@ enum {
 
 struct pit_host {
 	struct pit_wire wire;
+	/* The replay host supplies the recording clock for display timers. */
+	int             (*milliseconds)(void *, uint64_t *);
 	int             (*frame)(void *, const struct pit_screen *, unsigned milliseconds);
 	int             (*draw)(void *, const struct pit_screen *);
-	int             (*next)(void *, const struct pit_screen *, bool mouse);
+	int             (*next)(void *, const struct pit_screen *, bool mouse, uint64_t deadline);
 	void            (*sound)(void *, unsigned);
 	int             (*music)(void *, const uint8_t *, size_t);
+	/* Local key or timeout. Leave queued BBS bytes for the restored terminal. */
+	int (*local_wait)(void *, const struct pit_screen *, bool mouse, unsigned milliseconds);
 };
 
 int16_t *pit_decode_voice(unsigned, size_t *count, unsigned *rate);
