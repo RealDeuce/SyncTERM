@@ -25,6 +25,9 @@ resulting implementation; it supersedes the earlier open research choices.
   sends, including preset sends, are suppressed while ANSI plays. Saved
   effect controllers are restored before file playback; global effect
   configuration and other channels are unaffected.
+  SyncTERM defaults FluidSynth to loading SoundFont samples when a preset is
+  selected. This avoids starting a bulk OpenMP load on each call's music
+  thread. FluidSynth's user configuration can override this default.
 * Queue cached files with `APC SyncTERM:A;QueueMIDI;<filename> ST`; query usable
   playback with `APC SyncTERM:Q;midi ST`, replying `CSI = 7 ; 102 ; available n`.
   Support SMF formats 0/1 and RIFF/RMID, normal channel messages, SysEx,
@@ -192,6 +195,8 @@ Literal bank/program messages and file-to-ANSI-to-file transitions verify
 that ANSI selects its synth voice and files retain their own instruments.
 `st_midi_synth_test fluid|adl|apple` is a manually selected internal-synthesis
 smoke test; it verifies nonzero PCM and never creates a physical audio output.
+`st_midi_synth_test fluid --reconnect` opens FluidSynth on four successive
+music threads and closes each synth after joining its thread.
 Add `--levels` to inspect actual ANSI synth and classic waveform playback
 through the player and pull-only mixer at A440. It reports source gain, final
 PCM AC RMS, channel means, raw peaks and the level difference. Attack/release

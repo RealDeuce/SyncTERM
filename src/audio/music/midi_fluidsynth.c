@@ -166,6 +166,12 @@ st_midi_fluid_open(struct st_midi_sink *sink)
 		close_synth(f);
 		return IO_ERROR_OUT_OF_MEMORY;
 	}
+	/* Each session can load its bank on a different music thread. Loading
+	 * samples by preset avoids the bulk loader's OpenMP pool across sessions. */
+	if (api.fluid_settings_setint(f->settings, "synth.dynamic-sample-loading", 1) != FLUID_OK) {
+		close_synth(f);
+		return IO_ERROR_IO;
+	}
 	char  path[32768];
 	char *config = api.fluid_get_userconf(path, sizeof(path));
 	if (config != NULL) {

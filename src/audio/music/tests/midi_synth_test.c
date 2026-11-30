@@ -244,11 +244,31 @@ reset_session(struct st_midi_sink *sink)
 	return 0;
 }
 
+static int
+open_session(void *context)
+{
+	return st_midi_sink_open(context, ST_MIDI_FLUIDSYNTH, NULL, NULL);
+}
+
 int
 main(int argc, char **argv)
 {
 	if (argc < 2 || argc > 4)
 		return 2;
+	if (argc == 3 && strcmp(argv[1], "fluid") == 0 && strcmp(argv[2], "--reconnect") == 0) {
+		for (int i = 0; i < 4; ++i) {
+			struct st_midi_sink sink;
+			st_thread_t thread;
+			int status;
+			if (st_thread_create(&thread, open_session, &sink) != ST_THREAD_SUCCESS
+			    || st_thread_join(thread, &status) != ST_THREAD_SUCCESS)
+				return 1;
+			if (status)
+				return i == 0 && (status == IO_ERROR_NOT_SUPPORTED || status == IO_ERROR_NOT_FOUND) ? 77 : 1;
+			st_midi_sink_close(&sink);
+		}
+		return 0;
+	}
 	bool levels = argc >= 3 && strcmp(argv[2], "--levels") == 0;
 	if ((argc == 4 && !levels)
 	    || (argc == 3 && !levels && strcmp(argv[2], "--envelope") != 0 && strcmp(argv[2], "--effects") != 0

@@ -3,6 +3,7 @@
 #define ST_FLUID_SYMBOLS(X)                                                                        \
 	X(fluid_settings_t *, new_fluid_settings, (void))                                          \
 	X(void, delete_fluid_settings, (fluid_settings_t *))                                       \
+	X(int, fluid_settings_setint, (fluid_settings_t *, const char *, int))                     \
 	X(int, fluid_settings_setnum, (fluid_settings_t *, const char *, double))                  \
 	X(int, fluid_settings_getnum_default, (fluid_settings_t *, const char *, double *))        \
 	X(int, fluid_settings_dupstr, (fluid_settings_t *, const char *, char **))                 \
