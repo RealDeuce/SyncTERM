@@ -15,6 +15,7 @@
 #include "st_settings.h"
 #include "st_threads.h"
 #include "st_time.h"
+#include "string_util.h"
 
 #ifdef ST_HAVE_LITERM
  #include "literm.inc"
@@ -480,13 +481,16 @@ st_dosbox_run(const struct st_dosbox_host *host, st_term_session_t *session, con
 	const char *download = host->profile->download_directory;
 	if (!download || !*download)
 		download = host->paths->download_directory;
+	/* The local shell and locally installed programs can update the shared
+	 * installation. BBS-supplied clients launch from the per-entry cache. */
+	bool shared_writable = !program || ascii_case_starts_with(program, "S:\\");
 	const char     *upload   = host->profile->upload_directory;
 	libdosbox_drive drives[] = {
 	    {.letter = 'C', .path = host->cache},
 	    {.letter = 'D', .path = download},
 	    {.letter   = 'S',
              .path  = host->paths->dosbox_directory,
-             .flags = program ? LIBDOSBOX_DRIVE_READ_ONLY : 0},
+             .flags = shared_writable ? 0 : LIBDOSBOX_DRIVE_READ_ONLY},
 	    {.letter = 'U', .path = upload, .flags = LIBDOSBOX_DRIVE_READ_ONLY},
 	};
 	unsigned count = upload && *upload ? 4 : 3;

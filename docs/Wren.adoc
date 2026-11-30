@@ -4163,10 +4163,11 @@ belong to independent `SessionLease` objects, separately from terminal state.
 |===
 
 Install door terminals and their data files under the SyncTERM data
-directory's `dosbox-x` subdirectory. Connected DOS sessions mount it
-read-only as `S:`. Configure clients that save settings there from
-*Settings > DOS Shell*. Any graphics profile can launch a local terminal on
-a bitmap display when libdosbox is available and safe mode is off.
+directory's `dosbox-x` subdirectory. Programs started with `runDos` can
+write to that shared directory through `S:`. They can store per-BBS settings
+and state on `C:`, which maps to the active BBS's writable cache directory.
+Any graphics profile can launch a local terminal on a bitmap display when
+libdosbox is available and safe mode is off.
 
 To enable automatic launch for a particular BBS, manually copy the
 corresponding DOS add-on from the source tree (such as `addons/lod_gterm.wren`) into the SyncTERM data directory's `scripts/`

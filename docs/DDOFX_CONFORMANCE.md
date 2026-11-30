@@ -96,7 +96,7 @@ Loose-file queries read the entry’s `DDOFX/MUSIC`, `DDOFX/FONTS`, and `DDOFX/B
 
 Professional control packages (`$LI$X???.ZIP`) install in the BBS cache under `DDOFX/TERMS/<client>`. The installer reads the ordered eight-field `DDOFXPRO.INI` and accepts the Professional (`Y`) form. The launch starts in the client's directory. Command-line substitutions supply COM1, the effective baud rate (9600 by default), IRQ 4 and base address 3F8. SyncTERM writes the guest's `LIPATH.TXT` and a writable COM1 profile at `C:\DDOFX\LITERM\LITERM.CFG`.
 
-| DOS drive | Connected DOS client | Main menu → Settings → DOS Shell |
+| DOS drive | Connected DDO F/X Professional client | Main menu → Settings → DOS Shell |
 |---|---|---|
 | `C:` | Active BBS cache, read/write | Application cache, read/write |
 | `D:` | Entry download directory, read/write | Default download directory, read/write |
@@ -107,6 +107,8 @@ Professional control packages (`$LI$X???.ZIP`) install in the BBS cache under `D
 In the FreeBSD bitmap trial, a local peer transferred the Grid Lock F/X 1.2 client files listed by `HOSTSERV.CFG` plus the original manifest. The guest requested the user name, checked for `GLOCK.KEY`, requested the remaining session time, and displayed its registration screen. The peer supplied the host replies. Full gameplay against the original host server remains unverified.
 
 Connected DOS launches require a BBS cache directory. Drive permissions apply to each mapping. A directory configured for both uploads and downloads is writable through `D:`. Type `EXIT` to leave the Settings shell.
+
+Locally installed programs launched with Wren's `Session.current.runDos` can write to the shared `S:` drive and store per-BBS state on `C:`.
 
 In Lite and Normal mode, `EWTEXT` creates or replaces a loose BBSTHEME file with flag 0 and appends with flag 1. When a variable supplies the line, the command writes its full byte count, including embedded NULs, then adds the carriage return specified by the SDK. `ERTEXT` sends the file bytes followed by the supplied return string. A missing file still sends the return string.
 

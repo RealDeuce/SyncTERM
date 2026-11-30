@@ -51,7 +51,8 @@ else()
 endif()
 target_include_directories(st_dosbox PUBLIC ${CMAKE_CURRENT_SOURCE_DIR} PRIVATE ${CMAKE_CURRENT_BINARY_DIR})
 target_link_libraries(st_dosbox PRIVATE libdosbox::libdosbox_static st_term st_app_paths st_music st_audio st_ddofx
-	st_settings st_fonts st_codepage st_utf8 syncterm_array_list syncterm_path syncterm_filesystem st_time syncterm_threads)
+	st_settings st_fonts st_codepage st_utf8 syncterm_array_list syncterm_path syncterm_filesystem syncterm_string_util
+	st_time syncterm_threads)
 set(ST_LITERM_DIRECTORY "" CACHE PATH "LI-TERM directory containing runtime files to embed on Z:")
 if(ST_LITERM_DIRECTORY)
 	set(inputs)
