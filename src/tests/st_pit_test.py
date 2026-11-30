@@ -471,6 +471,14 @@ def run(args, encoding, manual=False, capture="bbs-handoff-village-exit", zero_t
                                 receive(peer, chunk[:split])
                                 if key == ord("x"):
                                     client.wait_for(village)
+                                    client.command_key(44)
+                                    client.wait_text("SyncTERM Online Menu")
+                                    client.key("escape")
+                                    client.wait_for(village)
+                                    client.command_key(35)
+                                    confirm = client.wait_text("Are you sure?")
+                                    click_text(client, confirm, "No")
+                                    client.wait_for(village)
                                 client.text(chr(key))
                                 chunk = chunk[split:]
                         receive(peer, chunk)
@@ -516,6 +524,13 @@ def run(args, encoding, manual=False, capture="bbs-handoff-village-exit", zero_t
                     client.wait_for(lambda f: f.metadata["plane_height"] == prompt.metadata["plane_height"])
                     peer.sendall(b"\r\nCANCEL-RESUMED>")
                     client.wait_text("CANCEL-RESUMED>")
+                    peer.sendall(invitation)
+                    receive(peer, bytes.fromhex("05 18 01 00 05 0a 1e 04"))
+                    client.command_key(35)
+                    client.wait_text("Are you sure?")
+                    client.text("y")
+                    assert peer.recv(1) == b"", "Disconnect sent a PIT key"
+                    client.wait_text("Dungeon")
 
 
 if __name__ == "__main__":

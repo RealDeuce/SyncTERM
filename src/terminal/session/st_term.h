@@ -129,6 +129,8 @@ struct st_term_config {
 	int (
 	    *event_hook)(void *context, const struct st_console_event *event, struct st_term_event_result *result);
 	void *event_hook_context;
+	/* Service cooperative shortcut handlers and report whether the UI owns input. */
+	int (*door_ui_pump)(void *event_hook_context, bool *claimed);
 	/* Exact received bytes, before RIP/CTerm parsing. Replacement bytes are
 	 * reclassified by CTerm in order, without revisiting this filter. */
 	st_term_wire_filter_t wire_filter;
@@ -299,6 +301,9 @@ int st_term_prepare_paste(char **result, size_t *result_size, const char *utf8, 
 int st_term_rip_wire_to_utf8(char *result, size_t capacity, size_t *result_size, const uint8_t *wire, size_t size,
     enum st_codepage codepage);
 
+/* Offer local input to connected UI before a native door translates the key.
+ * A modal owns subsequent events through dismissal. CANCELLED ends the door. */
+int st_term_session_door_event(st_term_session_t *, const struct st_console_event *, bool *consumed);
 int st_term_session_run_pit(st_term_session_t *session);
 
 /* Synchronous local launch with COM1 on the active session. */

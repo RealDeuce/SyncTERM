@@ -1336,7 +1336,12 @@ class CTerm {
   foreign static musicomm
   foreign static thievesGuild
   foreign static setThievesGuild(enabled)
-  foreign static startPit()
+  foreign static startPit_()
+  static startPit() {
+    var request = startPit_()
+    if (request is Error) return request
+    return request.await()
+  }
   foreign static startMusicomm()
   foreign static started
   foreign static graphicsMode

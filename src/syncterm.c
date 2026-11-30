@@ -1205,6 +1205,7 @@ run_session(st_wren_host_t *host, st_console_display_t *display, st_console_t *c
 	    .controllers              = controllers,
 	    .event_hook               = st_wren_connected_event_hook,
 	    .event_hook_context       = &connected,
+	    .door_ui_pump             = st_wren_connected_door_ui_pump,
 	    .wire_filter              = run_wren_wire_filter,
 	    .wire_filter_active       = wren_wire_filter_active,
 	    .wire_filter_context      = &connected,

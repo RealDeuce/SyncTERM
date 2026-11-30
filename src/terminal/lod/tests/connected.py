@@ -2,6 +2,7 @@
 from pathlib import Path
 import hashlib
 import json
+import select
 import struct
 import sys
 
@@ -186,8 +187,15 @@ def run(executable, reports, encoding):
                 receive(peer, b"\xaf\x1b[0n")
                 continue
             if name == "mapper":
-                send(data[:3])
-                send(data[3:])
+                # Start the record, then let its remainder arrive under the
+                # dialog. Only a genuine two-second receive gap warrants a NAK.
+                send(b"\x1b[5n" + data[:5])
+                receive(peer, b"\x1b[0n")
+                client.command_key(35)
+                client.wait_text("Are you sure?")
+                send(data[5:])
+                assert not select.select([peer], [], [], 2.1)[0], "GTERM replied under the dialog"
+                client.key("escape")
             else:
                 send(data)
             receive(peer, bytes.fromhex(ex["observed_client_hex"]))

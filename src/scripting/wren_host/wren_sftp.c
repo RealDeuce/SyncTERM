@@ -2210,6 +2210,15 @@ st_wren_connected_handle_event(st_wren_connected_t *connected, const struct st_c
 }
 
 int
+st_wren_connected_door_ui_pump(void *context, bool *claimed)
+{
+	st_wren_connected_t *connected = *(st_wren_connected_t **)context;
+	int status = connected ? st_wren_connected_pump(connected, 0) : 0;
+	*claimed = connected && connected->context.claim_top != NULL;
+	return status;
+}
+
+int
 st_wren_connected_event_hook(void *context, const struct st_console_event *event,
     struct st_term_event_result *result)
 {
@@ -2516,6 +2525,8 @@ st_wren_connected_wait_ms(st_wren_connected_t *connected, uint32_t limit)
 	uint64_t now;
 	if (connected == NULL || limit == 0 || st_time_monotonic_ms(&now) != 0)
 		return 0;
+	if (connected->context.pit_request)
+		return 0;
 	if (limit > 1 && connected->context.send_head != NULL)
 		limit = 1;
 	for (struct pending_timer *timer = connected->timers; timer != NULL; timer = timer->next) {
@@ -2543,6 +2554,9 @@ st_wren_connected_pump(st_wren_connected_t *connected, uint32_t timeout_ms)
 
 	if (connected == NULL)
 		return IO_ERROR_INVALID_ARGUMENT;
+	status = st_wren_pit_pump(&connected->context);
+	if (status)
+		return status;
 	/* Remote output may have replaced a RIP3 virtual TTY since the last
 	 * script call. Native transfer/poll consumers need the current parser too. */
 	(void)st_wren_context_from_vm(connected->vm);

@@ -4195,6 +4195,12 @@ starts it manually. If upgrading from the DOS add-on, remove the installed
 `pit_terminal.wren` script and its `WrenScripts` entry to avoid launching
 PTERM after the native session ends.
 
+The native PIT, Land of Devastation and Metal Knights clients dispatch local
+keyboard shortcuts to the connected Wren hooks. For example, Alt+Z opens the
+Online Menu and Alt+H opens the disconnect confirmation (Command+Z and
+Command+H on macOS). While a dialog owns input, the door's incoming bytes
+wait. Dismissing the dialog restores the game screen and resumes its protocol.
+
 While DOS owns COM1, SyncTERM pauses terminal parsing. Unread bytes remain
 available when the terminal resumes. A wire or input hook runs during byte
 dispatch and cannot take ownership there. A pending script send, wire lease
@@ -4563,9 +4569,10 @@ assignment when selecting an existing font; loading only registers a new font.
 
 | `CTerm.startPit()`
 | Enter the native The PIT! 4.17 terminal while the connected door is waiting
-  at its graphics invitation. The call owns the wire until the game returns to
-  the BBS. It returns null on success or a `CTermError` on failure. On bitmap
-  displays, ANSI-BBS sessions also recognize the invitation automatically.
+  at its graphics invitation. The calling fiber waits while the native client
+  owns the wire. Other fibers can handle local UI shortcuts during play.
+  The method returns null on success or a `CTermError` on failure. Bitmap
+  ANSI-BBS sessions also recognize the invitation automatically.
   The Online Menu provides the same manual action.
 
 | `CTerm.setThievesGuild(enabled)`, `CTerm.thievesGuild`

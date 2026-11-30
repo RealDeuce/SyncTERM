@@ -90,6 +90,12 @@ display_frame(void *ctx, const struct pit_screen *s, unsigned milliseconds)
 static int
 event_key(struct pit_session *p, const struct st_console_event *e)
 {
+	bool consumed;
+	int status = st_term_session_door_event(p->session, e, &consumed);
+	if (consumed)
+		p->pointer_paint.valid = false;
+	if (status || consumed)
+		return status;
 	switch (e->type) {
 		case ST_CONSOLE_EVENT_CLOSE:
 			p->close = true;
@@ -176,7 +182,11 @@ wait_ready(struct pit_session *p, uint64_t end)
 {
 	struct timespec deadline;
 	/* Poll for EOF on transports that can disconnect without a queued byte. */
-	int status = wait_deadline(p, end, 100, &deadline);
+	size_t available;
+	int status = st_term_session_wire_available(p->session, p, &available);
+	if (status || available)
+		return status;
+	status = wait_deadline(p, end, 100, &deadline);
 	if (status)
 		return status;
 	status =

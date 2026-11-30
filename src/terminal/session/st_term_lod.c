@@ -108,6 +108,10 @@ music_levels(struct lod_session *s)
 static int
 event(struct lod_session *s, const struct st_console_event *e)
 {
+	bool consumed;
+	int status = st_term_session_door_event(s->session, e, &consumed);
+	if (status || consumed)
+		return status;
 	switch (e->type) {
 		case ST_CONSOLE_EVENT_CLOSE:
 			s->close = s->done = true;
@@ -225,11 +229,6 @@ run(struct lod_session *s)
 		status = st_time_monotonic_ms(&now);
 		if (status)
 			break;
-		if ((s->client.total || s->client.discard) && now - last >= 2000) {
-			status = lod_timeout(&s->client);
-			if (status)
-				break;
-		}
 		ssize_t n = st_term_session_feed_wire(s->session, s, feed);
 		if (n > 0) {
 			last = now;
@@ -238,6 +237,11 @@ run(struct lod_session *s)
 		}
 		else if (n != IO_ERROR_WOULD_BLOCK)
 			return n ? (int)n : 0;
+		else if ((s->client.total || s->client.discard) && now - last >= 2000) {
+			status = lod_timeout(&s->client);
+			if (status)
+				break;
+		}
 		bool meters = music_levels(s);
 		bool redraw = s->client.state.dirty;
 		if (!status && redraw) {

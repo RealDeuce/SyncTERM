@@ -56,6 +56,10 @@ def run(exe, reports, codec):
                     for x, y, color in ((160, 88, 0x202020), (158, 119, 0xcacaca)))
 
             client.wait_for(splash)
+            client.command_key(44)
+            client.wait_text("SyncTERM Online Menu")
+            client.key("escape")
+            client.wait_for(splash)
             assert not select.select([peer], [], [], 0.1)[0], "Lobby request before splash dismissal"
 
         owner, = (root / "cache").glob("*/syncterm-cache-name.txt")
@@ -104,8 +108,13 @@ def run(exe, reports, codec):
         if codec == "CP437":
             client.text("m")
             expect(b"M")
-            send(exchanges[12])
+            # The map list is still on the server. Type ahead its View command,
+            # open and cancel Disconnect, then let that same command run.
             client.text("v")
+            client.command_key(35)
+            client.wait_text("Are you sure?")
+            client.key("escape")
+            send(exchanges[12])
             expect(b"W\0")
             # The stock and live maps have identical payloads. The original stock
             # file omits the five-byte MK2 header counted by the game's T size.

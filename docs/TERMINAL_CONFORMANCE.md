@@ -11,6 +11,15 @@ the meaning of terminal controls. Graphics adapters may observe terminal state
 and use existing terminal operations. Received ANSI BS moves the cursor back
 one position on the line and preserves the cell, including its rendition.
 
+Connected bitmap tests exercise Wren shortcuts in the three native door
+clients using CP437 and UTF-8 sessions. PIT opens the Online Menu and the
+disconnect confirmation, restores the village on dismissal, and accepts the
+ordinary exit key. A separate confirmation during its handshake hangs up
+without sending a game key. GTERM acknowledges a map record whose remaining
+bytes arrive while a dialog is open past the receive timeout. Metal Knights
+restores its splash artwork after the Online Menu and preserves a typed
+command across a delayed map catalogue reply and a cancelled disconnect.
+
 The PIT! 4.17 application test replays a returning player's original door
 conversation through a bitmap TCP session. It checks automatic entry in
 CP437, manual Online Menu entry in UTF-8, the village artwork in both pixel

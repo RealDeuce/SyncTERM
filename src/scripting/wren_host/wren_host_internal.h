@@ -205,7 +205,7 @@ struct st_wren_context {
 	size_t                        pending_input_capacity;
 	struct st_wren_input_claim   *claim_top;
 	uint64_t                      next_claim_id;
-	struct st_wren_operation     *operations;
+	struct st_wren_operation     *operations, *pit_request;
 	struct st_wren_cleanup       *cleanups;
 	bool                          cleanup_closing;
 	struct st_wren_wire          *wire;
@@ -358,6 +358,7 @@ int  st_wren_transfer_skypix_request(struct st_wren_context *context, unsigned m
 int  st_wren_transfer_rip_request(struct st_wren_context *context,
     const struct st_cterm_rip_transfer_request          *request);
 void st_wren_transfer_pump(struct st_wren_context *context);
+int  st_wren_pit_pump(struct st_wren_context *context);
 int  st_wren_send_pump(struct st_wren_context *context);
 void st_wren_send_dispose(struct st_wren_context *context);
 bool st_wren_transfer_detect_enabled(const struct st_wren_context *context);

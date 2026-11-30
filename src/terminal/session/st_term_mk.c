@@ -22,7 +22,13 @@ enum {
 	MK_LOBBY_CLICK = 1024
 };
 
+struct mk_input {
+	struct st_console_event event;
+	struct mk_input        *next;
+};
+
 struct mk_terminal {
+	struct mk_input             *input_head, *input_tail;
 	st_term_session_t           *session;
 	const struct st_term_config *cfg;
 	struct mk_wire               wire;
@@ -74,6 +80,53 @@ transmit(void *ctx, const uint8_t *p, size_t n)
 	return true;
 }
 
+/* Physical shortcuts stay live while the door is sending a record. Keep
+ * ordinary input in order until the next command knows its screen layout. */
+static int
+receive_event(struct mk_terminal *s)
+{
+	struct st_console_event e;
+	int status = st_console_event_try(s->cfg->console, &e);
+	if (status)
+		return status;
+	if (e.type == ST_CONSOLE_EVENT_PHYSICAL_KEY) {
+		bool consumed;
+		return st_term_session_door_event(s->session, &e, &consumed);
+	}
+	if (e.type == ST_CONSOLE_EVENT_CLOSE) {
+		s->close = true;
+		return IO_ERROR_CANCELLED;
+	}
+	if (e.type == ST_CONSOLE_EVENT_KEY_CODE || e.type == ST_CONSOLE_EVENT_TEXT
+	    || e.type == ST_CONSOLE_EVENT_CODEPAGE_BYTE
+	    || (e.type == ST_CONSOLE_EVENT_MOUSE && e.data.mouse.action == ST_CONSOLE_MOUSE_BUTTON)) {
+		struct mk_input *input = malloc(sizeof(*input));
+		if (!input)
+			return IO_ERROR_OUT_OF_MEMORY;
+		*input = (struct mk_input) {.event = e};
+		if (s->input_tail)
+			s->input_tail->next = input;
+		else
+			s->input_head = input;
+		s->input_tail = input;
+	}
+	return 0;
+}
+
+static bool
+take_input(struct mk_terminal *s, struct st_console_event *e)
+{
+	struct mk_input *input = s->input_head;
+	if (!input)
+		return false;
+	*e = input->event;
+	s->input_head = input->next;
+	if (!s->input_head)
+		s->input_tail = NULL;
+	free(input);
+	return true;
+}
+
 static bool
 receive(void *ctx, uint8_t *p, size_t n)
 {
@@ -96,10 +149,14 @@ receive(void *ctx, uint8_t *p, size_t n)
 				s->status = IO_ERROR_TIMED_OUT;
 				break;
 			}
+			s->status = receive_event(s);
+			if (s->status != IO_ERROR_WOULD_BLOCK)
+				continue;
 			struct timespec until;
 			s->status = st_time_utc_deadline_after_ms(&until, left);
 			if (!s->status)
-				st_event_timedwait(st_connection_activity(s->cfg->connection), &until);
+				s->status = st_console_wait_activity(s->cfg->console,
+				    st_connection_activity(s->cfg->connection), &until);
 		}
 		else
 			s->status = got ? (int)got : IO_ERROR_NOT_CONNECTED;
@@ -210,7 +267,8 @@ key(struct mk_terminal *s)
 			return -1;
 		}
 		struct st_console_event e;
-		s->status = st_console_event_try(s->cfg->console, &e);
+		if (!take_input(s, &e))
+			s->status = st_console_event_try(s->cfg->console, &e);
 		if (s->status == IO_ERROR_WOULD_BLOCK) {
 			struct timespec until;
 			s->status = st_time_utc_deadline_after_ms(&until, 100);
@@ -223,6 +281,12 @@ key(struct mk_terminal *s)
 		}
 		if (s->status)
 			break;
+		bool consumed;
+		s->status = st_term_session_door_event(s->session, &e, &consumed);
+		if (s->status)
+			break;
+		if (consumed)
+			continue;
 		s->modifiers = 0;
 		switch (e.type) {
 			case ST_CONSOLE_EVENT_CLOSE:
@@ -1902,6 +1966,9 @@ st_term_mk_run(st_term_session_t *session, const struct st_term_config *cfg)
 			s->status = IO_ERROR_IO;
 		status = s->status;
 	}
+	bool cancelled = status == IO_ERROR_CANCELLED;
+	if (cancelled)
+		status = 0;
 	if (installed) {
 		int restore = st_console_replace_page(cfg->console, &original, NULL);
 		if (!restore)
@@ -1913,9 +1980,12 @@ st_term_mk_run(st_term_session_t *session, const struct st_term_config *cfg)
 	st_console_snapshot_destroy(saved);
 	int restore = st_connection_set_binary_mode(cfg->connection, binary);
 	st_term_session_release_wire(session, s);
+	struct st_console_event pending;
+	while (take_input(s, &pending))
+		st_console_post_event(cfg->console, &pending);
 	if (s->close)
 		st_console_post_event(cfg->console, &(struct st_console_event) {.type = ST_CONSOLE_EVENT_CLOSE});
-	if ((status || s->uncertain) && cfg->graphics_alert)
+	if (!cancelled && (status || s->uncertain) && cfg->graphics_alert)
 		cfg->graphics_alert(cfg->graphics_ui_context, "Metal Knights",
 		    s->uncertain ? "Save unconfirmed. Reconnect and inspect the game before playing again."
 				 : "The door transfer ended. Reconnect for a fresh game snapshot.");

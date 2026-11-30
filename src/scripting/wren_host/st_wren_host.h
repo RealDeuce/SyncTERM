@@ -184,6 +184,7 @@ int  st_wren_connected_skypix_transfer(st_wren_connected_t *connected, unsigned 
 int  st_wren_connected_rip_transfer(st_wren_connected_t *connected,
     const struct st_cterm_rip_transfer_request         *request);
 bool st_wren_connected_auxiliary_active(const st_wren_connected_t *connected);
+int  st_wren_connected_door_ui_pump(void *context, bool *claimed);
 int  st_wren_connected_event_hook(void *context, const struct st_console_event *event,
     struct st_term_event_result *result);
 int  st_wren_connected_handle_event(st_wren_connected_t *connected, const struct st_console_event *event,

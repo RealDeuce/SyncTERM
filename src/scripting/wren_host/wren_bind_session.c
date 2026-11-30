@@ -366,10 +366,8 @@ st_wren_wire_dispose(struct st_wren_context *context)
 static bool
 send_busy(struct st_wren_context *context)
 {
-	struct st_transfer_inspection state;
-	bool                          reserved;
-
-	return st_term_session_inspect_transfer(context->session, &state, &reserved) || reserved;
+	return (st_term_session_wire_owned(context->session) && context->wire == NULL)
+	    || st_term_session_transfer_active(context->session);
 }
 
 int
@@ -1301,13 +1299,47 @@ fn_cterm_set_thieves_guild(WrenVM *vm)
 }
 
 static void
+cancel_pit_request(void *data, struct st_wren_operation *operation)
+{
+	struct st_wren_context *context = data;
+	if (context->pit_request == operation) {
+		st_term_session_release_wire(context->session, &context->pit_request);
+		context->pit_request = NULL;
+	}
+}
+
+static void
 fn_cterm_start_pit(WrenVM *vm)
 {
-	int status = st_term_session_run_pit(st_wren_context_from_vm(vm)->session);
-	if (status)
+	struct st_wren_context *context = st_wren_context_from_vm(vm);
+	int status = context->send_head ? IO_ERROR_BUSY
+	                                : st_term_session_claim_wire(context->session, &context->pit_request);
+	if (status) {
 		push_cterm_error(vm, status, CTERM_ERROR_PIT, 0, false);
+		return;
+	}
+	context->pit_request = st_wren_operation_new(vm, 0);
+	st_wren_operation_on_cancel(context->pit_request, cancel_pit_request, context);
+}
+
+/* Start outside the foreign method so door shortcuts can call this VM.
+ * Only the first pump owns the reservation. Modal pumps see the door's lease. */
+int
+st_wren_pit_pump(struct st_wren_context *context)
+{
+	if (!context->pit_request || !st_term_session_release_wire(context->session, &context->pit_request))
+		return 0;
+	int status = st_term_session_run_pit(context->session);
+	if (!context->pit_request)
+		return 0;
+	struct st_wren_operation *operation = context->pit_request;
+	context->pit_request = NULL;
+	wrenEnsureSlots(context->vm, 2);
+	if (status)
+		push_cterm_error(context->vm, status, CTERM_ERROR_PIT, 0, false);
 	else
-		wrenSetSlotNull(vm, 0);
+		wrenSetSlotNull(context->vm, 0);
+	return st_wren_operation_resolve(context->vm, operation, 0);
 }
 
 static void
@@ -1780,7 +1812,7 @@ static const struct session_binding bindings[] = {
     {"CTerm",      "doorwayMode",         fn_cterm_doorway_mode        },
     {"CTerm",      "doorwayMode=(_)",     fn_cterm_doorway_mode_set    },
     {"CTerm",      "music",               fn_cterm_music               },
-    {"CTerm",      "startPit()",         fn_cterm_start_pit          },
+    {"CTerm",      "startPit_()",         fn_cterm_start_pit          },
     {"CTerm",      "thievesGuild",        fn_cterm_thieves_guild       },
     {"CTerm",      "setThievesGuild(_)",  fn_cterm_set_thieves_guild   },
     {"CTerm",      "musicomm",            fn_cterm_musicomm            },

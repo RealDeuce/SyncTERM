@@ -2806,15 +2806,22 @@ st_term_session_sync_mouse_buttons(st_term_session_t *session, uint32_t buttons)
 }
 
 static int
+event_hook(st_term_session_t *session, const struct st_console_event *event, struct st_term_event_result *result)
+{
+	*result = (struct st_term_event_result) {0};
+	if (event->type == ST_CONSOLE_EVENT_MOUSE)
+		result->mouse_buttons = event->data.mouse.buttons;
+	return session->config.event_hook(session->config.event_hook_context, event, result);
+}
+
+static int
 handle_event(st_term_session_t *session, const struct local_input *input, enum st_term_disposition *disposition,
     bool *finished)
 {
 	const struct st_console_event *event = &input->event;
 	if (session->config.event_hook != NULL) {
-		struct st_term_event_result result = {0};
-		if (event->type == ST_CONSOLE_EVENT_MOUSE)
-			result.mouse_buttons = event->data.mouse.buttons;
-		int status = session->config.event_hook(session->config.event_hook_context, event, &result);
+		struct st_term_event_result result;
+		int status = event_hook(session, event, &result);
 		if (status != 0)
 			return status;
 		if (result.consumed && event->type == ST_CONSOLE_EVENT_CONTROLLER) {
@@ -3183,6 +3190,8 @@ st_term_session_service(st_term_session_t *session, enum st_term_disposition *di
 		*position += count;
 		if (start_mk) {
 			status = st_term_mk_run(session, &session->config);
+			if (session->end_requested)
+				break;
 			if (status == IO_ERROR_NOT_CONNECTED && !st_connection_is_connected(session->config.connection))
 				status = 0;
 			if (status)
@@ -3191,6 +3200,8 @@ st_term_session_service(st_term_session_t *session, enum st_term_disposition *di
 		if (start_lod) {
 			bool door_closed = false;
 			status = st_term_lod_run(session, &session->config, &door_closed);
+			if (session->end_requested)
+				break;
 			if (door_closed)
 				session->lod_detector = (struct lod_detector) {0};
 			if (status && status != IO_ERROR_NOT_CONNECTED && session->config.graphics_alert)
@@ -3199,6 +3210,8 @@ st_term_session_service(st_term_session_t *session, enum st_term_disposition *di
 		}
 		if (start_pit) {
 			status = st_term_session_run_pit(session);
+			if (session->end_requested)
+				break;
 			if (status && session->config.graphics_alert)
 				session->config.graphics_alert(session->config.graphics_ui_context,
 				    "The PIT! Terminal", "The graphics session ended before the door returned to ANSI.");
@@ -3206,6 +3219,11 @@ st_term_session_service(st_term_session_t *session, enum st_term_disposition *di
 		run_dos_client(session);
 		session->did_work = true;
 		protocol_input    = session->transfer != NULL && st_transfer_needs_input(session->transfer);
+	}
+	if (session->end_requested) {
+		*disposition = session->exit_requested ? ST_TERM_EXIT_APPLICATION : ST_TERM_RETURN_TO_PICKER;
+		*finished = true;
+		return 0;
 	}
 	if (session->musicomm != NULL && session->wire_position == session->wire_size
 	    && session->returned_position == session->returned_size
@@ -3503,6 +3521,57 @@ st_term_session_prestel_frame(st_term_session_t *session, size_t *size)
 {
 	*size = session == NULL ? 0 : session->prestel_frame_size;
 	return session == NULL ? NULL : session->prestel_frame;
+}
+
+int
+st_term_session_door_event(st_term_session_t *session, const struct st_console_event *event, bool *consumed)
+{
+	const struct st_term_config *cfg = &session->config;
+	*consumed = false;
+	if (cfg->event_hook == NULL || event->type == ST_CONSOLE_EVENT_MOUSE || event->type == ST_CONSOLE_EVENT_CLOSE)
+		return 0;
+	struct st_term_event_result result;
+	int status = event_hook(session, event, &result);
+	*consumed = result.consumed;
+	/* A shortcut may schedule its dialog on the next pump. Once the dialog
+	 * owns input, keep the wire and the saved game page intact until it closes. */
+	bool claimed = false;
+	if (!status && *consumed && cfg->door_ui_pump && !session->end_requested)
+		status = cfg->door_ui_pump(cfg->event_hook_context, &claimed);
+	bool restore_pointer = false;
+	if (!status && claimed && session->suspended) {
+		bool visible;
+		status = st_console_get_pointer_visible(cfg->console, &visible);
+		if (!status && !visible) {
+			restore_pointer = true;
+			status = st_console_set_indexed_pointer(cfg->console, 0, 0, NULL);
+			if (!status)
+				status = st_console_set_pointer_visible(cfg->console, true);
+			if (status == IO_ERROR_NOT_SUPPORTED)
+				status = 0;
+		}
+	}
+	while (!status && claimed && session->suspended && !session->end_requested) {
+		struct timespec until;
+		struct st_console_event next;
+		status = st_time_utc_deadline_after_ms(&until, 16);
+		if (!status)
+			status = st_console_event_timedwait(cfg->console, &next, &until);
+		if (status == IO_ERROR_TIMED_OUT)
+			status = 0;
+		else if (!status && next.type == ST_CONSOLE_EVENT_CLOSE)
+			st_term_session_request_end(session, true);
+		else if (!status)
+			status = event_hook(session, &next, &result);
+		if (!status && !session->end_requested)
+			status = cfg->door_ui_pump(cfg->event_hook_context, &claimed);
+	}
+	if (restore_pointer) {
+		int restore = st_console_set_pointer_visible(cfg->console, false);
+		if (!status && restore != IO_ERROR_NOT_SUPPORTED)
+			status = restore;
+	}
+	return session->end_requested ? IO_ERROR_CANCELLED : status;
 }
 
 int
