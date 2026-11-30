@@ -5,6 +5,7 @@
 
 #include "io_error.h"
 #include "pit_client.h"
+#include "st_mouse_paint.h"
 #include "st_music.h"
 #include "st_term_pit.h"
 #include "st_threads.h"
@@ -18,8 +19,7 @@ struct pit_session {
 	unsigned                          head, count;
 	bool                              close, mouse;
 	int                               pointer_x, pointer_y;
-	int                               drawn_x, drawn_y;
-	uint64_t                          next_pointer_ms;
+	struct st_mouse_paint             pointer_paint;
 	struct st_console_indexed_pointer pointer;
 	audio_stream_t                   *effects;
 };
@@ -35,23 +35,21 @@ update_pointer(struct pit_session *p, uint64_t *wake)
 	bool visible = p->mouse && p->screen && !p->screen->pointer_hidden && (unsigned)p->pointer_x < PIT_WIDTH
 	               && (unsigned)p->pointer_y < PIT_HEIGHT;
 	int x = visible ? p->pointer_x : -1, y = visible ? p->pointer_y : -1;
-	if (x == p->drawn_x && y == p->drawn_y)
+	uint64_t due = st_mouse_paint_deadline(&p->pointer_paint, x, y);
+	if (due == UINT64_MAX)
 		return 0;
 	uint64_t now;
 	int      status = st_time_monotonic_ms(&now);
 	if (status)
 		return status;
-	if (wake && now < p->next_pointer_ms) {
-		if (*wake > p->next_pointer_ms)
-			*wake = p->next_pointer_ms;
+	if (wake && now < due) {
+		if (*wake > due)
+			*wake = due;
 		return 0;
 	}
 	status = st_console_set_indexed_pointer(p->config->console, x, y, visible ? &p->pointer : NULL);
-	if (!status) {
-		p->drawn_x         = x;
-		p->drawn_y         = y;
-		p->next_pointer_ms = now + 10; /* 100 Hz for motion alone. */
-	}
+	if (!status)
+		st_mouse_paint_record(&p->pointer_paint, x, y, now);
 	return status;
 }
 
@@ -357,7 +355,7 @@ play(void *ctx, const uint8_t *track, size_t size)
 int
 st_term_pit_run(st_term_session_t *session, const struct st_term_config *config)
 {
-	struct pit_session       p = {.session = session, .config = config, .drawn_x = -1, .drawn_y = -1};
+	struct pit_session       p = {.session = session, .config = config};
 	struct st_console_config original, page;
 	st_console_snapshot_t   *snapshot = NULL;
 	uint32_t                 caps;

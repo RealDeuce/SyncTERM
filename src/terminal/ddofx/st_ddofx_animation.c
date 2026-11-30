@@ -402,6 +402,8 @@ st_ddofx_place_animation(struct st_ddofx *ddo, unsigned id, unsigned owner, int 
 		a->frozen = false;
 		deadline(ddo->graphics->animations);
 	}
+	else if (a->x == x && a->y == y)
+		return;
 	a->x = x;
 	a->y = y;
 	if (a->shown)

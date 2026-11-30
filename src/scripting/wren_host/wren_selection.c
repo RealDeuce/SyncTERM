@@ -14,6 +14,8 @@
 #include "st_builtin_fonts.h"
 #include "st_console.h"
 #include "st_cterm.h"
+#include "st_mouse_paint.h"
+#include "st_time.h"
 #include "st_term.h"
 #include "wren_host_internal.h"
 
@@ -26,10 +28,10 @@ struct text_selection {
 	uint32_t                *palette;
 	uint32_t                 columns;
 	uint32_t                 rows;
-	int32_t                  start_x;
-	int32_t                  start_y;
-	int32_t                  end_x;
-	int32_t                  end_y;
+	uint32_t                 start_x;
+	uint32_t                 start_y;
+	uint32_t                 end_x;
+	uint32_t                 end_y;
 	bool                     rectangular;
 	struct st_term_text_view view;
 };
@@ -43,15 +45,25 @@ window_coordinate(int32_t pixel, uint64_t origin, uint32_t cell_size)
 	return cell > INT32_MAX ? INT32_MAX : (int32_t)cell;
 }
 
+static uint32_t
+clamp_coordinate(int32_t value, uint32_t limit)
+{
+	if (value < 0)
+		return 0;
+	if ((uint32_t)value >= limit)
+		return limit - 1;
+	return (uint32_t)value;
+}
+
 static void
 selection_end(struct text_selection *selection, int32_t x, int32_t y, int32_t pixel_x, int32_t pixel_y)
 {
-	selection->end_x = selection->view.console == NULL
-	                       ? x
-	                       : window_coordinate(pixel_x, selection->view.x, selection->view.cell_width);
-	selection->end_y = selection->view.console == NULL
-	                       ? y
-	                       : window_coordinate(pixel_y, selection->view.y, selection->view.cell_height);
+	if (selection->view.console != NULL) {
+		x = window_coordinate(pixel_x, selection->view.x, selection->view.cell_width);
+		y = window_coordinate(pixel_y, selection->view.y, selection->view.cell_height);
+	}
+	selection->end_x = clamp_coordinate(x, selection->columns);
+	selection->end_y = clamp_coordinate(y, selection->rows);
 }
 
 static uint32_t
@@ -109,23 +121,13 @@ highlight_cell(const struct text_selection *selection, struct st_console_cell *c
 	cell->flags &= ~ST_CONSOLE_CELL_CONCEAL;
 }
 
-static uint32_t
-clamp_coordinate(int32_t value, uint32_t limit)
-{
-	if (value < 0)
-		return 0;
-	if ((uint32_t)value >= limit)
-		return limit - 1;
-	return (uint32_t)value;
-}
-
 static bool
 cell_selected(const struct text_selection *selection, uint32_t x, uint32_t y)
 {
-	uint32_t start_x = clamp_coordinate(selection->start_x, selection->columns);
-	uint32_t start_y = clamp_coordinate(selection->start_y, selection->rows);
-	uint32_t end_x   = clamp_coordinate(selection->end_x, selection->columns);
-	uint32_t end_y   = clamp_coordinate(selection->end_y, selection->rows);
+	uint32_t start_x = selection->start_x;
+	uint32_t start_y = selection->start_y;
+	uint32_t end_x   = selection->end_x;
+	uint32_t end_y   = selection->end_y;
 
 	if (selection->rectangular) {
 		uint32_t left   = start_x < end_x ? start_x : end_x;
@@ -188,6 +190,37 @@ paint_selection(struct text_selection *selection)
 	if (result == 0)
 		result = st_console_present(selection->console);
 	return result;
+}
+
+/* Every input sample updates the gesture. Wait only as long as a pending
+ * change of selected cells can remain unpainted. */
+static int
+selection_event(struct text_selection *selection, struct st_mouse_paint *paint, struct st_console_event *event)
+{
+	st_console_t *input = selection->context->console;
+	for (;;) {
+		uint64_t due = st_mouse_paint_deadline(paint, selection->end_x, selection->end_y);
+		if (due == UINT64_MAX)
+			return st_console_event_wait(input, event);
+		uint64_t now;
+		int status = st_time_monotonic_ms(&now);
+		if (status)
+			return status;
+		if (now >= due) {
+			status = paint_selection(selection);
+			if (status)
+				return status;
+			st_mouse_paint_record(paint, selection->end_x, selection->end_y, now);
+			return st_console_event_wait(input, event);
+		}
+		struct timespec deadline;
+		status = st_time_utc_deadline_after_ms(&deadline, (int64_t)(due - now));
+		if (status)
+			return status;
+		status = st_console_event_timedwait(input, event, &deadline);
+		if (status != IO_ERROR_TIMED_OUT)
+			return status;
+	}
 }
 
 static bool
@@ -424,9 +457,9 @@ st_wren_mouse_drag_select(struct st_wren_context *context, bool rectangular)
 	selection.start_x = selection.end_x;
 	selection.start_y = selection.end_y;
 	selection_end(&selection, gesture->end_x, gesture->end_y, gesture->end_pixel_x, gesture->end_pixel_y);
-	result = paint_selection(&selection);
+	struct st_mouse_paint paint = {0};
 	while (result == 0) {
-		result = st_console_event_wait(context->console, &event);
+		result = selection_event(&selection, &paint, &event);
 		if (result != 0)
 			break;
 		if (event.type != ST_CONSOLE_EVENT_MOUSE) {
@@ -442,7 +475,6 @@ st_wren_mouse_drag_select(struct st_wren_context *context, bool rectangular)
 			gesture->end_y       = event.data.mouse.y;
 			gesture->end_pixel_x = event.data.mouse.pixel_x;
 			gesture->end_pixel_y = event.data.mouse.pixel_y;
-			result               = paint_selection(&selection);
 		}
 		else if (event.data.mouse.action == ST_CONSOLE_MOUSE_BUTTON
 		         && (event.data.mouse.buttons & ST_CONSOLE_MOUSE_BUTTON_LEFT) == 0) {

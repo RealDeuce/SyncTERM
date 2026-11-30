@@ -671,10 +671,14 @@ move_handle(struct st_ddofx *ddo, int dx, int dy)
 			break;
 		case FRAME_SCROLL_X:
 		case FRAME_SCROLL_Y:
+		{
+			int x = w->x, y = w->y;
 			change_origin(w, drag->origin_x + (drag->part == FRAME_SCROLL_X ? dx : 0),
 			    drag->origin_y + (drag->part == FRAME_SCROLL_Y ? dy : 0), true);
-			refresh(ddo, st_ddofx_window_interior(w));
+			if (x != w->x || y != w->y)
+				refresh(ddo, st_ddofx_window_interior(w));
 			return;
+		}
 		default:
 			return;
 	}

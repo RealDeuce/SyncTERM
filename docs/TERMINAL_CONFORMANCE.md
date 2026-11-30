@@ -301,7 +301,9 @@ paths preserve input order when RIP3 suspends drawing. The `term_key_forward`
 test checks hook timing, replacement, hotkey activation and exact wire order
 on CP437 and UTF-8 connections. Claimed mouse events synchronize held buttons
 so a local gesture cannot appear later as a fresh guest press. Graphics
-receives pointer coordinates only for forwarded events.
+receives pointer coordinates only for forwarded events. Drag-to-copy paints changes
+to the selected cells at up to 100 Hz and takes the final endpoint from the
+release. Mixed-width scrollback repaints its hover title when the URL changes.
 
 `cterm` and the connected ANSI margins suites cover screen-clear history bounds
 for ED2 and FF, with origin mode on/off, and preserved rows outside the cleared

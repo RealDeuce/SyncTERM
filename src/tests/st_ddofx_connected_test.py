@@ -2909,6 +2909,21 @@ def check_pointers(t, root, mouse):
     frame = t.exchange(commands(b"3SMP,1", b"3MPT,BAD.MPT", b"3MPL,1,MISSING", b"3SMP,1"))
     check(frame, (69,55,3), (70,55,167), (71,55,165))
     assert list(frame.primary[55*640+69:55*640+72]) == [165]*3
+    # Keep background animation paused. A final mouse move must still paint
+    # after the burst, while a coordinate query sees the last input sample.
+    frame = t.exchange(commands(b"~PAUSEBAK"))
+    m = frame.metadata
+    started = time.monotonic()
+    for x in range(90, 230):
+        px = m["destination_x"] + (2*x+1)*m["destination_width"]//(2*m["plane_width"])
+        py = m["destination_y"] + 111*m["destination_height"]//(2*m["plane_height"])
+        t.client.mouse(px, py)
+    last = t.client.wait_for(lambda f: pixel(f, 228, 55) == f.palette[3])
+    frames = last.metadata["generation"] - m["generation"]
+    assert frames <= 2 + 100 * (time.monotonic() - started), frames
+    check(last, (69,55,165), (229,55,167))
+    t.exchange(commands(b"3MINF", b"~UNPAUSEBAK"), b"229,55,0\xff")
+    mouse(70, 55, 0)
     check(t.exchange(commands(b"3SMP,100")), (69,55,165), (70,54,170), (71,54,0), (72,54,15))
     check(t.exchange(commands(b"3MVIS,0")), (70,54,165))
     mouse(0, 0, 0)

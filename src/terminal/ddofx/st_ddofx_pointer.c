@@ -5,6 +5,7 @@
 #include "st_ddofx_graphics_internal.h"
 #include "st_ddofx_resource.h"
 #include "st_ddofx_script.h"
+#include "st_mouse_paint.h"
 #include "st_time.h"
 #include "string_util.h"
 
@@ -28,6 +29,7 @@ struct st_ddofx_pointers {
 	struct profile profiles[POINTERS];
 	unsigned       animation;
 	uint64_t       due;
+	struct st_mouse_paint paint;
 };
 
 static int
@@ -126,6 +128,9 @@ st_ddofx_pointer_refresh(struct st_ddofx *ddo)
 		(void)st_console_set_indexed_pointer(g->display, m->x - p->hot_x, m->y - p->hot_y, &p->image);
 	else
 		(void)st_console_set_indexed_pointer(g->display, 0, 0, NULL);
+	uint64_t now;
+	if (m->pointers && !st_time_monotonic_ms(&now))
+		st_mouse_paint_record(&m->pointers->paint, m->x, m->y, now);
 }
 
 void
@@ -226,13 +231,19 @@ st_ddofx_pointer_command(struct st_ddofx *ddo, const struct st_ddofx_sink *sink,
 uint32_t
 st_ddofx_pointer_wait_ms(const struct st_ddofx *ddo)
 {
-	if (!ddo->graphics || !ddo->graphics->mouse.pointers || ddo->background_paused || ddo->pointer_paused)
+	if (!ddo->graphics || !ddo->graphics->mouse.pointers || ddo->pointer_paused)
 		return UINT32_MAX;
 	const struct st_ddofx_pointers *p = ddo->graphics->mouse.pointers;
 	uint64_t                        now;
-	if (!p->animation || st_time_monotonic_ms(&now) != 0)
+	const struct st_ddofx_mouse_state *m = &ddo->graphics->mouse;
+	uint64_t due = UINT64_MAX;
+	if (m->visibility_changed && p->current.loaded && !m->hidden && !m->outside)
+		due = st_mouse_paint_deadline(&p->paint, m->x, m->y);
+	if (p->animation && !ddo->background_paused && p->due < due)
+		due = p->due;
+	if (due == UINT64_MAX || st_time_monotonic_ms(&now) != 0)
 		return UINT32_MAX;
-	return p->due > now ? (uint32_t)(p->due - now) : 0;
+	return due > now ? (uint32_t)(due - now) : 0;
 }
 
 void
@@ -241,10 +252,14 @@ st_ddofx_pointer_poll(struct st_ddofx *ddo)
 	if (st_ddofx_pointer_wait_ms(ddo))
 		return;
 	struct st_ddofx_pointers *p    = ddo->graphics->mouse.pointers;
-	struct profile           *anim = &p->profiles[p->animation - 1];
 	uint64_t                  now;
 	if (st_time_monotonic_ms(&now) != 0)
 		return;
+	if (!p->animation || ddo->background_paused || now < p->due) {
+		st_ddofx_pointer_refresh(ddo);
+		return;
+	}
+	struct profile *anim = &p->profiles[p->animation - 1];
 	p->due = now + FRAME_MS;
 	select_slot(ddo, (unsigned)anim->frame);
 	anim->frame += anim->direction;

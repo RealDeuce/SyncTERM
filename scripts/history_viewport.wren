@@ -141,7 +141,7 @@ class HistoryViewport {
     Screen.checked_(Clipboard.setText(parts.join()))
   }
 
-  link_(point, action) {
+  linkAt_(point) {
     if (point[0] < 0 || point[0] >= _width || point[1] < 0 || point[1] >= _height) return
     var hit = hit_(point)
     var col = (hit[1] / rowWidth_(_geometry.call(hit[0]))).floor
@@ -150,10 +150,7 @@ class HistoryViewport {
     if (cell == null || (cell.conceal && !cell.reveal)) return
     var id = cell.hyperlinkId
     var url = id == 0 ? source.urlAt(col, 0) : Hyperlinks[id]
-    if (url != null) {
-      _hoverUrl = url
-      if (action != null) action.call(id, url)
-    }
+    return url == null ? null : [id, url]
   }
 
   paint_() {
@@ -196,8 +193,14 @@ class HistoryViewport {
     prepare_()
     for (m in [Mouse.button1DragStart, Mouse.button1DragMove, Mouse.button1DragEnd,
         Mouse.button1Click, Mouse.move, Mouse.wheelUpPress, Mouse.wheelDownPress]) Input.enableMouseEvent(m)
+    var hoverId = 0
+    paint_()
     while (true) {
-      paint_()
+      var oldTop = _top
+      var oldLeft = _left
+      var oldUrl = _hoverUrl
+      var oldAnchor = _anchor
+      var oldFocus = _focus
       var ev = _anchor == null ? Input.next() : Input.next(60)
       if (ev == null && _anchor != null) {
         extend_()
@@ -212,17 +215,28 @@ class HistoryViewport {
         if (k == Key.pageDown || k == 76 || k == 108) move_(_visibleCount)
         if (k == Key.home) _top = 0
         if (k == Key.end) _top = _bottom
-        if (k == Key.f1 && help != null) help.call()
+        if (k == Key.f1 && help != null) {
+          help.call()
+          paint_()
+        }
       } else if (ev is MouseEvent) {
         var m = ev.event
         var p = pointer_(ev, false)
         if (m == Mouse.wheelUpPress) move_(-ev.wheelY.abs.max(1))
         if (m == Mouse.wheelDownPress) move_(ev.wheelY.abs.max(1))
-        if (m == Mouse.button1Click) link_(p, activate)
-        if (m == Mouse.move) {
-          _hoverUrl = null
-          if (hover != null) hover.call(0, null)
-          link_(p, hover)
+        if (m == Mouse.button1Click || m == Mouse.move) {
+          var link = linkAt_(p)
+          if (m == Mouse.button1Click) {
+            if (link != null) {
+              _hoverUrl = link[1]
+              if (activate != null) activate.call(link[0], link[1])
+            }
+          } else {
+            var id = link == null ? 0 : link[0]
+            _hoverUrl = link == null ? null : link[1]
+            if (id != hoverId && hover != null) hover.call(id, _hoverUrl)
+            hoverId = id
+          }
         }
         if (m == Mouse.button1DragStart) {
           select_(pointer_(ev, true), p, (ev.modifiers & Mod.alt) != 0)
@@ -236,6 +250,16 @@ class HistoryViewport {
           }
         }
       }
+      var changed = oldTop != _top || oldLeft != _left || oldUrl != _hoverUrl || oldAnchor != _anchor
+      if (!changed && _anchor != null) {
+        changed = oldFocus[0] != _focus[0]
+        if (!changed) {
+          // A rectangle can cross narrower cells in intervening rows.
+          var unit = _rect ? 1 : rowWidth_(_geometry.call(_focus[0]))
+          changed = (oldFocus[1] / unit).floor != (_focus[1] / unit).floor
+        }
+      }
+      if (changed) paint_()
     }
   }
 }

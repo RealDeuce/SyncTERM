@@ -82,7 +82,12 @@ def run(exe, reports):
                     assert frame.fast_blink and frame.fast_blink[offset // 8] & (0x80 >> (offset % 8))
                     # Plain URL detection also reads the original row.
                     client.mouse(*point(frame, 88, 36))
-                    client.wait_text('https://example.org/')
+                    hover = client.wait_text('https://example.org/')
+                    for x in range(89, 98):
+                        client.mouse(*point(frame, x, 36))
+                    stable = client.wait_for(lambda f: f.metadata['events_dequeued'] >=
+                                             hover.metadata['events_dequeued'] + 9)
+                    assert stable.metadata['generation'] == hover.metadata['generation']
                     # URL at source col 51, under pan of 40 cells. Select 'https'.
                     start = point(frame, 81, 36)
                     end = point(frame, 114, 36)

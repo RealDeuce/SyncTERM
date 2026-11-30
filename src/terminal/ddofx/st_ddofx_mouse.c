@@ -437,9 +437,10 @@ st_ddofx_mouse(struct st_ddofx *ddo, const struct st_console_event *event)
 	}
 	if (changed & buttons)
 		st_ddofx_sleep_arm(ddo);
+	bool outside   = mouse->outside;
 	bool moved     = sample_position(mouse, event->data.mouse.pixel_x, event->data.mouse.pixel_y);
 	mouse->buttons = buttons;
-	if (moved && mouse->pointers)
+	if (outside != mouse->outside && mouse->pointers)
 		st_ddofx_pointer_refresh(ddo);
 	if (mouse->ignore_hold) {
 		mouse->ignore_hold = buttons != 0;
