@@ -242,6 +242,7 @@ REFUSAL = (119, 29, 519, 86)
 WITHDRAWAL_PANEL = (VILLAGE_PANEL, "853597adadf589d0075020f87101b9e4f0bd2984e41308cec584f9087bc85771")
 # Original PTERM left clicks dismiss two pages and then choose Today in the restored log.
 SCREEN_CLICKS = {
+    "multiline-page-boundaries": {22: (500, 173)},  # Quit from the restored chat menu.
     "multiline-checkpoints-pending-log": {2: (637, 198), 4: (290, 158), 5: (178, 160)},
     "mouse-registration": {0: (270, 115), 1: (522, 47), 2: (326, 66), 6: (620, 180)},
 }
@@ -257,6 +258,9 @@ SLOT_SPIN = {
     0x618: "fd1d29bcc669b0e292315525d4e152ec1823bebd11f04309a9bc9df0a840f3a4",
     0x61f: "cecc6c595c47a8454d128a9bc9f865481e5dea8954782e9677f26aa5ceb8348a",
 }
+BOUNDARY_CAPTURES = ("equipment-shop-native-projectile-wrap", "magic-shop-native-wrap",
+                     "multiline-page-boundaries")
+
 SCREEN_CHECKS = {
     "mouse-registration": {
         0: ((225, 110, 415, 121), "46c752cd20579430a11fd899bb918fa8ad179b2cbabafd7185956798114add8a"),
@@ -360,6 +364,24 @@ SCREEN_CHECKS = {
         5: ((256, 29, 539, 89), "d1b94d427da720e01e4cb044acecea5cffb3d5b798094f33662985ddd0ba44dd"),
         7: ((256, 29, 539, 89), "0f7ae23bc91a956be23cd5574604c6fbd1d0309b57d32e6b539399e0477edea7"),
         9: ((6, 130, 640, 185), "0b12dca05178c2ff76bd574a4afed7637e8d2d2aa53fa07a497d9e24c7048919"),  # Shop, 109A and 1000 gp.
+    },
+    "magic-shop-native-wrap": {
+        # PTERM highlights the last ring, first ring, then last ring again.
+        5: ((539, 117, 547, 125), "cb4cdf1351c7b7812e52b873640ab20bd748a7142ffec144b18439bc8b833924"),
+        6: ((539, 87, 547, 95), "cb4cdf1351c7b7812e52b873640ab20bd748a7142ffec144b18439bc8b833924"),
+        7: ((539, 117, 547, 125), "cb4cdf1351c7b7812e52b873640ab20bd748a7142ffec144b18439bc8b833924"),
+        9: ((438, 174, 496, 184), "4eb9f6b4dc2b46a98d84ce0bba5ed1d68e4579e6d838de227351afbd24907af5"),  # 75000 gp after buying Penchand.
+    },
+    "multiline-page-boundaries": {
+        3: ((109, 34, 118, 142), "2bc6ea5bc4c5060774036b3d87507b643282ca5feda0690e7923f19af6138206"),  # Options at Joystick.
+        4: ((109, 34, 118, 142), "3e8dfdfba1dfd3b0f085c4a6728c24a896ab6bfa46dae58a6a39daca39cea1f8"),  # Options back at Alias.
+        9: ((149, 71, 191, 121), "8465830825be485d6332b62c4262faa0335d76185fc5d6868edf17ea13789fc6"),  # Up and Prev at the top.
+        14: ((149, 71, 191, 121), "0ca9d6cd605d7809080991faab49a02d81e4ae58dd15a755adb51fe9d623adf0"),  # Down leaves node 4 selected.
+        17: ((149, 71, 191, 121), "82f4a1baeab0acf107301a90d89623e26a7153b3d04f09fbbbbf74b32cbecd84"),  # Down and Next leave node 8 selected.
+        19: ((149, 71, 191, 121), "5bb64d5645bc9d69b6e52f1d1b5669d4de3d5acec8413cc41a494b3066cea25d"),  # Prev retains the relative row.
+        20: ((149, 71, 191, 121), "60733e07ab2937db385999c702ffd82cf6a4d4477de19e3fa8921c705afe92e5"),  # Bottom selects node 8.
+        21: ((149, 71, 191, 121), "8465830825be485d6332b62c4262faa0335d76185fc5d6868edf17ea13789fc6"),  # Top selects node 0.
+        22: ((424, 168, 618, 178), "073824e882a4b5904223f9a95c42dc4c77ee667fa89285bdec50b710e9f121bf"),  # Restored chat Quit.
     },
     "equipment-shop-native-projectiles": {
         10: (REFUSAL, "b4bcbc1785450d93d5e279d6a0c20f68dbc735cd8d3db08ae529c29ced1034ce"),  # wrong ammo
@@ -680,10 +702,11 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument("executable")
     parser.add_argument("--reports", required=True)
-    parser.add_argument("--capture", choices=("equipment-shop-native-projectile-wrap",))
+    parser.add_argument("--capture", action="append", choices=BOUNDARY_CAPTURES)
     args = parser.parse_args()
     if args.capture:
-        run(args, "CP437", capture=args.capture)
+        for capture in args.capture:
+            run(args, "CP437", capture=capture)
         sys.exit(0)
     run(args, "CP437", False)
     run(args, "UTF-8", True)
@@ -693,5 +716,5 @@ if __name__ == "__main__":
     run(args, "UTF-8", capture="multiline-checkpoints-pending-log")
     run(args, "UTF-8", capture="arena-projectile-style-1")
     for capture in SCREEN_CHECKS:
-        if capture != "equipment-shop-native-projectile-wrap":
+        if capture not in BOUNDARY_CAPTURES:
             run(args, "CP437", capture=capture)

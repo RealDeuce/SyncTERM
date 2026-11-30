@@ -209,6 +209,11 @@ if(BUILD_TESTING)
 				$<TARGET_FILE:syncterm_app> --reports ${CMAKE_BINARY_DIR}/reports/test-control
 				--capture equipment-shop-native-projectile-wrap)
 			set_tests_properties(syncterm_pit_projectile_wrap PROPERTIES TIMEOUT 30 LABELS "terminal;conformance")
+			add_test(NAME syncterm_pit_menu_boundaries
+				COMMAND Python3::Interpreter -B ${CMAKE_CURRENT_SOURCE_DIR}/tests/st_pit_test.py
+				$<TARGET_FILE:syncterm_app> --reports ${CMAKE_BINARY_DIR}/reports/test-control
+				--capture magic-shop-native-wrap --capture multiline-page-boundaries)
+			set_tests_properties(syncterm_pit_menu_boundaries PROPERTIES TIMEOUT 30 LABELS "terminal;conformance")
 			add_test(NAME syncterm_thieves_guild
 				COMMAND Python3::Interpreter -B ${CMAKE_CURRENT_SOURCE_DIR}/tests/st_thieves_guild_test.py
 				$<TARGET_FILE:syncterm_app> --reports ${CMAKE_BINARY_DIR}/reports/test-control)

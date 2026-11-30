@@ -473,10 +473,10 @@ buy_magic(struct game *g)
 		g->screen.visible = 1;
 		if (key == 'q')
 			return;
-		if (key == '8' && row)
-			--row;
-		if (key == '2' && row + 1 < count)
-			++row;
+		if (key == '8')
+			row = row ? row - 1 : count - 1;
+		else if (key == '2')
+			row = row + 1 < count ? row + 1 : 0;
 	}
 }
 

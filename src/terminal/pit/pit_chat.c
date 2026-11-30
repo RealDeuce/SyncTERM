@@ -137,11 +137,12 @@ pit_message_event(struct game *g, unsigned type)
 }
 
 static void
-page_row(struct game *g, unsigned node, unsigned first)
+page_row(struct game *g, unsigned node, unsigned row, bool selected)
 {
 	const uint8_t *p = pit_read(g, 3);
 	char           name[60], line[96];
-	if (node == g->node || !p[0] || p[1] || p[2] == 'P')
+	bool           available = node != g->node && p[0] && !p[1] && p[2] != 'P';
+	if (!available)
 		snprintf(name, sizeof(name), "%s",
 		    node == g->node ? "[<YOU ARE HERE>-------]"
 		    : !p[0]         ? "[<INACTIVE NODE>------]"
@@ -149,46 +150,39 @@ page_row(struct game *g, unsigned node, unsigned first)
 				    : "[ USER HAS BEEN PAGED ]");
 	else
 		pit_string(g, name, sizeof(name));
-	int y = 72 + 10 * (int)(node - first);
+	int      y  = 72 + 10 * (int)row;
+	unsigned bg = selected ? 4 : 0;
+	pit_fill(&g->screen, 1, 149, y, 190, y + 9, bg);
+	pit_fill(&g->screen, 1, 196, y, 516, y + 9, bg);
 	snprintf(line, sizeof(line), "%-3u", node);
 	pit_put(&g->screen, 1, 156, y, line, 15);
 	snprintf(line, sizeof(line), "%-35s", name);
-	pit_put(&g->screen, 1, 199, y, line, 11);
+	pit_put(&g->screen, 1, 199, y, line, available ? 14 : 11);
+}
+
+static void
+page_rows(struct game *g, unsigned first, unsigned last)
+{
+	pit_fill(&g->screen, 1, 149, 71, 190, 121, 0);
+	pit_fill(&g->screen, 1, 196, 71, 516, 121, 0);
+	for (unsigned node = first; node <= last; ++node)
+		page_row(g, node, node - first, false);
 }
 
 static void
 page_player(struct game *g)
 {
-	unsigned max = pit_number(g, 2), row = 0, first = 0;
-	int      key = 't';
+	unsigned max = pit_number(g, 2);
+	unsigned first = 0, last = max < 4 ? max : 4, row = 0, previous = 0;
+	pit_draw_scene(g, 98);
+	pit_catalog_arrows(&g->screen, 126, 63, 116);
+	page_rows(g, first, last);
+	page_row(g, first, row, true);
+	pit_present_dialog(g);
 	for (;;) {
-		if (key == 't' || key == 'b' || key == 'n' || key == 'p') {
-			pit_draw_scene(g, 98);
-			pit_catalog_arrows(&g->screen, 126, 63, 116);
-			for (unsigned i = first; i <= max && i < first + 5; ++i)
-				page_row(g, i, first);
-			if (key != 't' || row != first || g->page_max)
-				page_row(g, row, first);
-			page_row(g, row, first);
-			g->page_max = max;
-		}
-		key = pit_input(g, "82tbpnsq\r", true);
+		int key = pit_input(g, "82tbpnsq", true);
 		if (key == 'q')
-			break;
-		if (key == '8' || key == '2') {
-			unsigned next = key == '8' ? (row ? row - 1 : 0) : (row < max ? row + 1 : max);
-			if (next == row)
-				continue;
-			if (next < first || next >= first + 5) {
-				row = first = next;
-				key         = 'n';
-				continue;
-			}
-			page_row(g, row, first);
-			row = next;
-			page_row(g, row, first);
-			continue;
-		}
+			return;
 		if (key == 's') {
 			if (pit_number(g, 1)) {
 				char name[48], body[36] = "";
@@ -201,17 +195,55 @@ page_player(struct game *g)
 				g->screen.visible = 1;
 				pit_copy_page(&g->screen, 3, 1);
 			}
+			continue;
 		}
-		if (key == 't')
-			first = row = 0;
-		if (key == 'b')
-			first = row = max > 4 ? max - 4 : 0;
-		if (key == 'n')
-			first = row = (first + 5 <= max ? first + 5 : first);
-		if (key == 'p')
-			first = row = (first >= 5 ? first - 5 : 0);
+		switch (key) {
+			case '8':
+				if (!row)
+					continue;
+				previous = row--;
+				break;
+			case '2':
+				if (row == last - first)
+					continue;
+				previous = row++;
+				break;
+			case 't':
+				first    = 0;
+				previous = row;
+				row      = 0;
+				break;
+			case 'b':
+				first    = max > 4 ? max - 4 : 0;
+				previous = row;
+				row      = max - first;
+				break;
+			case 'p':
+				if (!first)
+					continue;
+				first = first > 5 ? first - 5 : 0;
+				break;
+			case 'n':
+				if (first + 5 > max)
+					continue;
+				first += 5;
+				break;
+		}
+		if (key != '8' && key != '2') {
+			last = first + 4 < max ? first + 4 : max;
+			page_rows(g, first, last);
+			pit_present_dialog(g);
+			if (row > last - first) {
+				previous = row;
+				row      = last - first;
+			}
+		}
+		/* The door sends the old row only if it still fits on this page. */
+		if (previous != row && previous <= last - first)
+			page_row(g, first + previous, previous, false);
+		page_row(g, first + row, row, true);
+		pit_present_dialog(g);
 	}
-	channel_count(g);
 }
 
 static void
@@ -311,8 +343,11 @@ pit_chat(struct game *g)
 			pit_copy_page(&g->screen, 0, 2);
 			g->screen.visible = 1;
 			page_player(g);
+			pit_draw_scene(g, 95);
 			pit_copy_page(&g->screen, 2, 1);
 			pit_present_dialog(g);
+			g->screen.shadow_depth = 2;
+			channel_count(g);
 		}
 		if (key == 'c') {
 			pit_copy_page(&g->screen, 0, 1);

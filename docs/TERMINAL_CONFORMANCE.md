@@ -62,6 +62,16 @@ checks the selected rows against PTERM, then verifies that Quit shows the
 Weapons shop with 109 Arrows and 1,000 gold. The replay follows both page-status
 exchanges and the village exit through the BBS prompt sent after the door returns.
 
+Two more PIT/PTERM 4.17 replays cover menu boundaries. The Magic Shop wraps
+from the first ring to the last and back, then buys Penchand for 25,000 gold.
+The bitmap test checks both highlights and the remaining balance after Quit.
+The multiline replay wraps Options from Alias to Joystick and back, then
+opens Page User with nodes 0 through 8. It checks the selected node and the
+door's row replies at the ends of both pages, including the shorter last page.
+Prev retains the relative row, Bottom selects the last node, and Top selects
+the first node. The replay clicks Quit in the restored chat menu and
+continues through the village exit.
+
 The single-line arena recordings cover firing with empty ammunition, firing at
 an adjacent opponent, and trying to fire without a ranged weapon. After a
 miss and a burst that exhausts the ammunition, the bitmap test checks the
