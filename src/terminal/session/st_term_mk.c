@@ -1976,18 +1976,8 @@ st_term_mk_run(st_term_session_t *session, const struct st_term_config *cfg)
 	struct st_console_font font;
 	if (!status && !st_builtin_font_get(0, 8, 8, &font))
 		status = IO_ERROR_NOT_SUPPORTED;
-	if (!status) {
-		struct st_console_config cfg_page = original;
-		cfg_page.columns                  = 40;
-		cfg_page.rows                     = 25;
-		cfg_page.cell_width = cfg_page.cell_height = 8;
-		cfg_page.pixel_width                       = 320;
-		cfg_page.pixel_height                      = 200;
-		cfg_page.aspect_width                      = 4;
-		cfg_page.aspect_height                     = 3;
-		cfg_page.preserve_window_size              = true;
-		status = st_console_replace_page(cfg->console, &cfg_page, &installed);
-	}
+	if (!status)
+		status = st_term_session_open_door_page(session, &original, 320, 200, &installed);
 	if (!status)
 		status = st_console_set_cursor(cfg->console, false, ST_CONSOLE_CURSOR_BLOCK);
 	if (!status) {

@@ -410,7 +410,7 @@ int
 st_term_pit_run(st_term_session_t *session, const struct st_term_config *config)
 {
 	struct pit_session       p = {.session = session, .config = config};
-	struct st_console_config original, page;
+	struct st_console_config original;
 	st_console_snapshot_t   *snapshot = NULL;
 	const char              *exit_notice = NULL;
 	uint32_t                 caps;
@@ -441,19 +441,8 @@ st_term_pit_run(st_term_session_t *session, const struct st_term_config *config)
 			memcpy(p.pointer.xor_mask, arrow.arrow, sizeof(arrow.arrow));
 		}
 	}
-	if (!status) {
-		page                      = original;
-		page.columns              = 80;
-		page.rows                 = 25;
-		page.cell_width           = 8;
-		page.cell_height          = 8;
-		page.pixel_width          = PIT_WIDTH;
-		page.pixel_height         = PIT_HEIGHT;
-		page.aspect_width         = 4;
-		page.aspect_height        = 3;
-		page.preserve_window_size = true;
-		status                    = st_console_replace_page(config->console, &page, &installed);
-	}
+	if (!status)
+		status = st_term_session_open_door_page(session, &original, PIT_WIDTH, PIT_HEIGHT, &installed);
 	if (!status)
 		status = st_console_set_palette(config->console, 0, ega, sizeof(ega) / sizeof(ega[0]));
 	if (!status)

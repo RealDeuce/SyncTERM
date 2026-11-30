@@ -14,7 +14,9 @@ one position on the line and preserves the cell, including its rendition.
 Connected bitmap tests exercise Wren shortcuts in the three native door
 clients using CP437 and UTF-8 sessions. PIT opens the Online Menu and the
 disconnect confirmation, restores the village on dismissal, and accepts the
-ordinary exit key. A separate confirmation during its handshake hangs up
+ordinary exit key. The Online Menu title is checked on both bitmap planes
+against the CP437 8×8 glyph inside PIT and the 8×16 glyph back at the BBS.
+A separate confirmation during its handshake hangs up
 without sending a game key. GTERM acknowledges a map record whose remaining
 bytes arrive while a dialog is open past the receive timeout. Metal Knights
 restores its splash artwork after the Online Menu and preserves a typed

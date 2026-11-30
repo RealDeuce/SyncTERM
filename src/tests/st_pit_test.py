@@ -93,6 +93,21 @@ def click(client, frame, x, y, buttons=1):
     point(client, frame, 639, 199, 0, 0)
 
 
+def check_menu_font(frame, height):
+    # Literal S from the bundled CP437 English font at each native height.
+    rows = {8: "78cce0701ccc7800", 16: "00007cc6c660380c06c6c67c00000000"}
+    assert (frame.metadata["cell_width"], frame.metadata["cell_height"]) == (8, height)
+    y, x = next((y, line.index("SyncTERM Online Menu")) for y, line in enumerate(frame.lines)
+                if "SyncTERM Online Menu" in line)
+    cell = frame.cells[y * frame.metadata["columns"] + x]
+    stride = frame.metadata["plane_width"]
+    for plane in (frame.primary, frame.alternate):
+        for dy, bits in enumerate(bytes.fromhex(rows[height])):
+            start = (height * y + dy) * stride + 8 * x
+            expected = [cell.foreground if bits & (0x80 >> dx) else cell.background for dx in range(8)]
+            assert list(plane[start:start + 8]) == expected, (height, dy, bits)
+
+
 def catalog(frame, selection):
     return (region(frame, (92, 10, 547, 21), CATALOG_TITLE)
             and region(frame, (218, 28, 249, 95), CATALOG_SCROLL)
@@ -523,7 +538,7 @@ def run(args, encoding, manual=False, capture="bbs-handoff-village-exit", zero_t
                                 if key == ord("x"):
                                     client.wait_for(village)
                                     client.command_key(44)
-                                    client.wait_text("SyncTERM Online Menu")
+                                    check_menu_font(client.wait_text("SyncTERM Online Menu"), 8)
                                     client.key("escape")
                                     client.wait_for(village)
                                     client.command_key(35)
@@ -567,6 +582,10 @@ def run(args, encoding, manual=False, capture="bbs-handoff-village-exit", zero_t
                     receive(peer, b"z")
                 assert not checks, checks
                 if capture == "bbs-handoff-village-exit" and not manual and not zero_time:
+                    client.command_key(44)
+                    check_menu_font(client.wait_text("SyncTERM Online Menu"), 16)
+                    client.key("escape")
+                    client.wait_text("BBS-PROMPT>")
                     # Cancel a second session while it is waiting for its first ACK.
                     invitation = b"".join(bytes.fromhex(r[2]) for r in
                                          itertools.takewhile(lambda r: r[1] == "host", rows))

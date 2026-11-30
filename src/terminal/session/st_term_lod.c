@@ -285,18 +285,8 @@ st_term_lod_run(st_term_session_t *session, const struct st_term_config *cfg, bo
 		status = st_console_get_config(cfg->console, &original);
 	if (!status)
 		status = st_console_snapshot_create(&saved, cfg->console);
-	if (!status) {
-		struct st_console_config page = original;
-		page.columns                  = 100;
-		page.rows                     = 75;
-		page.cell_width = page.cell_height = 8;
-		page.pixel_width                   = LOD_WIDTH;
-		page.pixel_height                  = LOD_HEIGHT;
-		page.aspect_width                  = 4;
-		page.aspect_height                 = 3;
-		page.preserve_window_size          = true;
-		status                             = st_console_replace_page(cfg->console, &page, &installed);
-	}
+	if (!status)
+		status = st_term_session_open_door_page(session, &original, LOD_WIDTH, LOD_HEIGHT, &installed);
 	if (!status)
 		status = st_console_set_cursor(cfg->console, false, ST_CONSOLE_CURSOR_BLOCK);
 	if (!status)

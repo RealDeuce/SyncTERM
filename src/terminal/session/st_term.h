@@ -301,6 +301,11 @@ int st_term_prepare_paste(char **result, size_t *result_size, const char *utf8, 
 int st_term_rip_wire_to_utf8(char *result, size_t capacity, size_t *result_size, const uint8_t *wire, size_t size,
     enum st_codepage codepage);
 
+/* Install a native door's bitmap page and matching 8x8 menu fonts. As with
+ * st_console_replace_page, installed tells the caller when to restore it. */
+int st_term_session_open_door_page(st_term_session_t *, const struct st_console_config *original,
+    uint32_t width, uint32_t height, bool *installed);
+
 /* Offer local input to connected UI before a native door translates the key.
  * A modal owns subsequent events through dismissal. CANCELLED ends the door. */
 int st_term_session_door_event(st_term_session_t *, const struct st_console_event *, bool *consumed);

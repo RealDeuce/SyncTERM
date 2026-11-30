@@ -3524,6 +3524,27 @@ st_term_session_prestel_frame(st_term_session_t *session, size_t *size)
 }
 
 int
+st_term_session_open_door_page(st_term_session_t *session, const struct st_console_config *original,
+    uint32_t width, uint32_t height, bool *installed)
+{
+	struct st_console_config page = *original;
+	page.cell_width = page.cell_height = 8;
+	page.columns              = width / page.cell_width;
+	page.rows                 = height / page.cell_height;
+	page.pixel_width          = width;
+	page.pixel_height         = height;
+	page.aspect_width         = 4;
+	page.aspect_height        = 3;
+	page.preserve_window_size = true;
+	int status = st_console_replace_page(session->config.console, &page, installed);
+	/* The bitmap renderer selects matching strikes for the UI's retained font IDs. */
+	st_font_catalog_t **fonts = &session->mode_fonts[0][page.cell_height];
+	if (!status && !*fonts)
+		status = st_font_catalog_create(fonts, session->config.console);
+	return status;
+}
+
+int
 st_term_session_door_event(st_term_session_t *session, const struct st_console_event *event, bool *consumed)
 {
 	const struct st_term_config *cfg = &session->config;
