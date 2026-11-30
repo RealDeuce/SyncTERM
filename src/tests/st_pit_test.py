@@ -212,7 +212,14 @@ LOCAL_DISMISSALS = {
 }
 WAGER_DIALOG = (195, 62, 441, 133)
 WAGER_FIELDS = (219, 90, 424, 119)
+# Original reel windows and raised handle before each result record.
+SLOT_SPIN = {
+    0x60f: "52fe3f197e8416961ea23b042b9c230fe33621035847ec2d118dfb8572fd21a6",
+    0x618: "fd1d29bcc669b0e292315525d4e152ec1823bebd11f04309a9bc9df0a840f3a4",
+    0x61f: "cecc6c595c47a8454d128a9bc9f865481e5dea8954782e9677f26aa5ceb8348a",
+}
 SCREEN_CHECKS = {
+    "display-gambling-slots-spin": {},
     "bbs-handoff-arena-save": {},
     "display-battle-log-instructions": {
         2: ((21, 31, 623, 151), "eccd8d41968fe2d78f68589d2898bec1bfa9c717bed480a85a5f9256709be78c"),
@@ -297,7 +304,8 @@ SCREEN_CHECKS = {
 
 def screen_reply(client, peer, chunk, keys, checks, clicks, capture):
     marker = chunk.find(b"\x05\x18\x01\x00")
-    if capture in ("display-gambling-local-wager", "roulette-wager-reedit") and marker > 0 and chunk[0] != 6:
+    wager_entry = capture in ("display-gambling-local-wager", "display-gambling-slots-spin", "roulette-wager-reedit")
+    if wager_entry and marker > 0 and chunk[0] != 6:
         for byte in chunk[:marker]:
             check = checks.pop(keys, None)
             if check:
@@ -390,6 +398,16 @@ def run(args, encoding, manual=False, capture="bbs-handoff-village-exit", zero_t
                 for index, (side, group) in enumerate(itertools.groupby(rows, key=lambda r: r[1])):
                     chunk = b"".join(bytes.fromhex(r[2]) for r in group)
                     if side == "host":
+                        if capture == "display-gambling-slots-spin" and host_bytes in SLOT_SPIN:
+                            # Deliver the pull ACK separately and hold each result until its
+                            # preceding frame has reached both bitmap blink planes.
+                            digest = SLOT_SPIN[host_bytes]
+                            if host_bytes == 0x60f:
+                                assert chunk.startswith(b"\x06\x06")
+                                peer.sendall(chunk[:2])
+                                chunk = chunk[2:]
+                                host_bytes += 2
+                            client.wait_for(lambda f: region(f, (392, 9, 640, 98), digest))
                         if zero_time and host_bytes == 0x585:
                             # Replace CHECK_TIME_LEFT in the original login. The live door
                             # returns to ANSI immediately after the zero record's ACK.

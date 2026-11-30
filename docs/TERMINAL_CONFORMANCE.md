@@ -71,12 +71,12 @@ held. A click during the Fire direction poll leaves the next wire key to the key
 
 ### PIT 4.17 dynamic screens
 
-The `st_pit_display` replay checks 99 screenshots from 31 original DOS door and
-PTERM 4.17 sessions. The PIT protocol project indexes 95 screenshots in
-`captures/pterm-display/screens.tsv`. Four additional [roulette screenshots](../src/terminal/pit/tests/reference/roulette)
+The `st_pit_display` replay checks 125 display expectations from 33 original DOS
+door and PTERM 4.17 sessions. Of those, 119 use screenshots indexed in the PIT
+protocol project's `captures/pterm-display/screens.tsv`. Four additional [roulette screenshots](../src/terminal/pit/tests/reference/roulette)
 were recorded here using PIT 4.17 and PTERM 4.17 on a private DOSBox display.
-The expected SHA-256 hashes cover 94 complete 640 × 200 EGA rasters and five
-input-field regions. Both rows in each scanline pair of the
+The expected SHA-256 hashes cover 118 complete 640 × 200 EGA rasters, five
+input-field regions and two date-corrected battle log rows. Both rows in each scanline pair of the
 640 × 400 DOS captures were verified identical before conversion. At the indexed
 serial byte each comparison uses one presented frame. Whole-frame checks include
 the footer and software pointer. Partial chat and page messages use the raw byte position.
@@ -123,6 +123,16 @@ visible while the door can already send ANSI. The connected bitmap test checks
 local dismissal by key and timeout, and checks framed dismissals for resume and
 the prior-hangup penalty.
 
+Twenty-four gambling checkpoints compare full frames on the original visible
+page in draw order. They cover the slot handle and each reel before the next
+result arrives, blackjack deals, hits, double-down and dealer reveals, the five
+Stud backs and faces, the Craps rolling pose and masked dice, and the roulette
+ball's movement, wrap and final parked position. The connected bitmap replay
+holds each slot result until both blink planes show the preceding reels. Paired
+DOS recordings with effects enabled and disabled check the card sound requests
+and frame delays. The timing reference is DOSBox at 18,000 fixed cycles with the
+stock PC speaker.
+
 The remaining captures cover tavern prices, advice, rankings, assassination,
 blackout and theft, results in all five gambling games, magic equipment,
 purchases, duplicate rings, identification and sale quotes, plus multiline chat
@@ -142,7 +152,7 @@ triggering input identifies the remaining dynamic fields and page changes.
 | Arena and duels | Other combat messages and gauges, multiweapon opponents, inventory and spell effects, ambushes and multiplayer turns. |
 | Bank, magic shop, battle log and instructions | Shop quantities, other equipment slots and quoted properties, previous-day logs and other instruction chapters. |
 | Tavern and rankings | Contestant details, challenge failures, and intermediate theft and encounter frames. |
-| Gambling | Additional hands and payouts and intermediate animation frames. |
+| Gambling | Additional hands and payout combinations. |
 | Multiline and sysop screens | Challenge and duel notices, remaining chat event types, sysop chat and their restored pages. |
 | Pointer and input | Cursor visibility in remaining prompts, held-button repeat and release timing, and temporary hitboxes independent of visible buttons. |
 

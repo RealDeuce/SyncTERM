@@ -76,10 +76,11 @@ key(void *ctx, const struct pit_screen *screen, bool mouse, uint64_t deadline)
 }
 
 static int
-draw(void *ctx, const struct pit_screen *s)
+frame(void *ctx, const struct pit_screen *s, unsigned milliseconds)
 {
 	struct replay *r = ctx;
 	if (r->snapshots && r->pos / 2 == r->snapshot_at) {
+		printf("page %u %u\n", s->visible, milliseconds);
 		for (int y = 0; y < PIT_HEIGHT; ++y) {
 			const uint8_t *row = s->pixels[s->visible][y];
 			uint8_t        cursor[16];
@@ -108,10 +109,17 @@ milliseconds(void *ctx, uint64_t *now)
 }
 
 static int
-frame(void *ctx, const struct pit_screen *s, unsigned milliseconds)
+draw(void *ctx, const struct pit_screen *s)
 {
-	(void)milliseconds;
-	return draw(ctx, s);
+	return frame(ctx, s, 0);
+}
+
+static void
+sound(void *ctx, unsigned index)
+{
+	struct replay *r = ctx;
+	if (r->snapshots && r->pos / 2 == r->snapshot_at)
+		printf("sound %u\n", index);
 }
 
 int
@@ -150,6 +158,7 @@ main(int argc, char **argv)
 	    .wire         = {.context = &r, .read = read_byte, .write = write_bytes},
 	    .draw         = draw,
 	    .frame        = frame,
+	    .sound        = sound,
 	    .next         = key,
 	    .milliseconds = r.timestamps ? milliseconds : NULL
         };

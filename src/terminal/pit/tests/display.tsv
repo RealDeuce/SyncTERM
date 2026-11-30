@@ -1,4 +1,4 @@
-capture	screenshot	serial_byte	sha256	region_xyxy_exclusive
+capture	screenshot	serial_byte	sha256	region_xyxy_exclusive	page
 arena-melee	arena-ready	2203	3d9f8c4a73d0f3ac9683f6773ec4b03797e6b4b178696234b9d9601d98b0e3cc
 arena-melee	arena-melee-direction	2213	fbdd716c8324ef2faaf118642823ea3f68fc3065ce7e2b84fed24e143f785f6c
 arena-melee	arena-swing	2271	64915e81c00aadc50b493a3d5ec3a084fd8db2d27f1deb47676202cc1d01b691
@@ -100,3 +100,27 @@ roulette-edit-dos	roulette-wager-twelve	1695	f163b6e21b576bd38eb6f1bb059d4502273
 roulette-edit-dos	roulette-wager-rejected	1697	32e8ec84e1487e9cb654f73183127fa782338660360d5de4aae043c319551c54
 battle-log-instructions	battle-log-row-one	1703	267b214b9ee6b0246af7ac3d15f6bd742fa7565e73bdaa3714ffdb01a167076f	21,31,623,41
 battle-log-instructions	battle-log-row-two	1766	1795fcc58d620781f2a54ee8d7f60d0b2135bb78b235e7a495be8c0700152a7b	21,31,623,51
+gambling-slots-spin	slots-right-busy	1700	c1f480bc7ee61090496d273cd864fa72f0796983c7c02952b937226acfd2acc7		1
+gambling-slots-spin	slots-all-busy-page1	1700	4e03b17034d777d7f6495b0828aeed4b58db813b821d072c1e1cde5bc6183d80		1
+gambling-slots-spin	slots-all-busy-page0	1700	4302d48688447e6d77cc9dabe55b2783edc9795c26b799e738798bb914ed1e8b		0
+gambling-slots-spin	slots-left-settled	1709	97d8f89521dcbf5ec5181c4bd9ec0e5db3f873f3935d97ab00dfcf15050fe0f8		0
+gambling-slots-spin	slots-center-settled	1718	07372ae3089ae800d03fa997dfa6369d38bf7ef90c5950b81b66db1bad9af0c2		0
+gambling-slots-spin	slots-right-settled	1727	f51565c69aa04c9af7597beeecd0d54822c328a163522d8cfb64d8a71fcdb3c8		0
+gambling-draw-sequence	gambling-blackjack-first-card	1709	4c9aa2fd0b56c4f88301ac260b399a965e503d3ba5e71519a93f07022f4c8ee1		0
+gambling-draw-sequence	gambling-blackjack-initial-deal	1709	192aabcfad5d76c7a87df02f58dc36248cdc673cf1c943a13599a14021ebc5ff		0
+gambling-draw-sequence	gambling-blackjack-hit-card	1719	a5dd50216f4aa7c7d05e7ed95362d516b8579e26286c966451c19aa1b9a9c237		0
+gambling-draw-sequence	gambling-blackjack-hole-card-revealed	1729	1dac7ba9b866490c978f82783da50c68f9e28081de40dbfee0cb21d167527dea		0
+gambling-draw-sequence	gambling-blackjack-double-card	1785	64602ac1c13a5a6beee4dd538efae073ae0f21c40b4e030652886028b850afb4		0
+gambling-draw-sequence	gambling-stud-all-covered	1846	df76b319ca9b0930bba083238632690b50c0c3321b02dfad9fb5f3205468d221		0
+gambling-draw-sequence	gambling-stud-first-reveal	1846	e5d768dc074bd5efae87cc2bd59c85a29ccbcce533d1b47b3eeb1bed77909ef1		0
+gambling-draw-sequence	gambling-stud-third-reveal	1846	add24dbeca5e76d1d3c1fc59193d6217004f1388e2210ca600448fbeb554684c		0
+gambling-draw-sequence	gambling-stud-last-reveal	1846	6c1c8e5ad4913a8c641f14d4a5062c785c051f35d209556fa59374a81f7ee8ed		0
+gambling-draw-sequence	gambling-craps-opening-roll	1899	dbc3d3f1a5a280038a23618e611693502dc092f74dc79692d3f2136973eff51e		3
+gambling-draw-sequence	gambling-craps-opening-dice	1899	8a6cb4c37e8e72f67a28551283cf004a120c1646d60b5862b73d9a7bd83df6f9		2
+gambling-draw-sequence	gambling-craps-follow-up-roll	1909	8fa1f2cf97c725a99e2812100c8cd7552902758c55d5409e524e06ce93c3bb7b		3
+gambling-draw-sequence	gambling-craps-follow-up-dice	1909	6f23df035fa2461f3d3fe28d3169995af1ace3b0bdce32c72bd37d4c30bd1f93		0
+gambling-draw-sequence	gambling-craps-eleven-dice	1929	3d13153793e53d5c1609eb9f672c04e1d98a5d9b41ad76b9ae54468448d8359f		2
+gambling-draw-sequence	gambling-roulette-first-ball-step	1981	84444966f685391cec304eb0a435cbd018c0f8f808322a1b88822d912f7148dd		0
+gambling-draw-sequence	gambling-roulette-first-pocket-update	1981	8368c97946f1352786933e095e3dcb906a8003997e98352a56b10dce5ffc4a6d		0
+gambling-draw-sequence	gambling-roulette-ball-wrap	1981	8c9ae02b3a7610e13ea14995adb4c8bba9ad14423d578ddd82bd2f8d56d4ea2b		0
+gambling-draw-sequence	gambling-roulette-parked-ball	1981	8e035694be40f8c4474f3f3192bd6e29dfacd22d6cb8ebd0678f48f90b190175		0

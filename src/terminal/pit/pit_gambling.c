@@ -5,6 +5,16 @@
 
 #include "pit_game.h"
 
+static void
+present(struct game *g, unsigned page, unsigned milliseconds)
+{
+	g->screen.visible = page;
+	if (milliseconds && g->host->frame)
+		pit_check(g, g->host->frame(g->host->wire.context, &g->screen, milliseconds));
+	else
+		pit_check(g, g->host->draw(g->host->wire.context, &g->screen));
+}
+
 static bool
 stake(struct game *g, uint32_t *wager, bool change)
 {
@@ -65,12 +75,21 @@ balance(struct game *g, uint32_t bet)
 }
 
 static void
-game_result(struct pit_screen *s, const char *outcome, const char *detail)
+game_result(struct pit_screen *s, unsigned page, const char *outcome, const char *detail)
 {
-	for (int y = 51; y <= 72; ++y)
-		memset(s->pixels[1][y] + 6, y < 62 ? 4 : 5, 152);
-	pit_center(s, 1, 6, 52, 151, outcome, 15);
-	pit_center(s, 1, 6, 63, 151, detail, 14);
+	pit_fill(s, page, 6, 51, 157, 61, 4);
+	pit_fill(s, page, 6, 62, 157, 72, 5);
+	pit_center(s, page, 6, 52, 151, outcome, 15);
+	pit_center(s, page, 6, 63, 151, detail, 14);
+}
+
+static void
+start_wager(struct game *g, uint32_t bet)
+{
+	game_result(&g->screen, 1, "", "");
+	balance(g, bet);
+	pit_copy_page(&g->screen, 1, 0);
+	g->screen.visible = 0;
 }
 
 static void
@@ -86,12 +105,21 @@ cards(struct game *g, uint8_t hand[5])
 }
 
 static void
-card_image(struct game *g, int x, int y, unsigned card)
+card_image(struct game *g, unsigned page, int x, int y, unsigned card)
 {
 	char name[20] = "COVER.PCC";
 	if (card < 52)
 		snprintf(name, sizeof(name), "CARD%u_%02u.PCC", 3 + card / 13, 1 + card % 13);
-	pit_check(g, pit_image(&g->screen, 1, x, y, pit_entry(pit_PITCRD_NDF, name), 0));
+	pit_check(g, pit_image(&g->screen, page, x, y, pit_entry(pit_PITCRD_NDF, name), 0));
+}
+
+static void
+deal_card(struct game *g, int x, int y, unsigned card)
+{
+	/* Stamp intervals in the stock PC-speaker and effects-off DOS captures. */
+	card_image(g, 0, x, y, card);
+	pit_sound(g, 0x31);
+	present(g, 0, g->player[0xd2] ? 188 : 8);
 }
 
 static unsigned
@@ -113,23 +141,36 @@ blackjack(struct game *g)
 	uint32_t bet       = 0;
 	uint8_t  player[5] = {0}, dealer[5] = {0};
 	unsigned np = 0, nd = 0;
-	bool     live = false, insurance = false, offer = false;
+	bool     first = true, live = false, insurance = false, offer = false;
 	const char *outcome = "", *detail = "";
 	for (;;) {
 		pit_village_screen(g, 73);
-		game_result(&g->screen, outcome, detail);
-		if (!np) {
-			card_image(g, 255, 3, 52);
-			card_image(g, 255, 53, 52);
+		game_result(&g->screen, 1, outcome, detail);
+		if (!np && !first) {
+			card_image(g, 1, 255, 3, 52);
+			card_image(g, 1, 255, 53, 52);
 		}
 		for (unsigned i = 0; i < np; ++i)
-			card_image(g, 255 + 77 * (int)i, 53, player[i]);
+			card_image(g, 1, 255 + 77 * (int)i, 53, player[i]);
 		for (unsigned i = 0; i < nd; ++i)
-			card_image(g, 255 + 77 * (int)i, 3, live && i == 1 ? 52 : dealer[i]);
+			card_image(g, 1, 255 + 77 * (int)i, 3, dealer[i]);
+		if (nd == 1)
+			card_image(g, 1, 332, 3, 52);
 		balance(g, bet);
-		if (!live) {
-			for (int y = 129; y < 173; ++y)
-				memset(g->screen.pixels[1][y] + 5, 7, 273);
+		if (live) {
+			pit_fill(&g->screen, 1, 5, 118, 139, 128, 7);
+			pit_fill(&g->screen, 1, 143, 118, 277, 128, 7);
+			pit_fill(&g->screen, 1, 143, offer ? 173 : 162, 277, 183, 7);
+		}
+		else
+			pit_fill(&g->screen, 1, 5, 129, 277, 172, 7);
+		pit_copy_page(&g->screen, 1, 0);
+		g->screen.visible = 0;
+		if (first) {
+			deal_card(g, 255, 3, 52);
+			deal_card(g, 255, 53, 52);
+			pit_copy_page(&g->screen, 0, 1);
+			first = false;
 		}
 		int key = pit_input(g, "cphsidq", true);
 		if (!live) {
@@ -142,9 +183,24 @@ blackjack(struct game *g)
 			if (key != 'p' || !stake(g, &bet, false))
 				continue;
 			outcome = detail = "";
+			pit_fill(&g->screen, 1, 143, 118, 277, 128, 7);
+			start_wager(g, bet);
 			cards(g, player);
 			cards(g, dealer);
-			np = nd   = 2;
+			if (np) {
+				pit_draw_scene(g, 73);
+				/* Clear the previous hand's card positions. */
+				for (int y = 3; y < 98; ++y)
+					memcpy(g->screen.pixels[0][y] + 255, g->screen.pixels[1][y] + 255, 4 * 77 + 69);
+				deal_card(g, 255, 3, 52);
+				deal_card(g, 255, 53, 52);
+			}
+			deal_card(g, 255, 53, player[0]);
+			deal_card(g, 255, 3, dealer[0]);
+			deal_card(g, 332, 53, player[1]);
+			deal_card(g, 332, 3, 52);
+			np        = 2;
+			nd        = 1;
 			insurance = false;
 			offer     = dealer[0] % 13 == 0;
 			live      = total(player, 2) != 21;
@@ -162,6 +218,8 @@ blackjack(struct game *g)
 		}
 		if (key == 'h') {
 			detail = "CARD DEALT...";
+			game_result(&g->screen, 0, "", detail);
+			deal_card(g, 255 + 77 * (int)np, 53, player[np]);
 			++np;
 			offer = false;
 			if (total(player, np) > 21) {
@@ -183,6 +241,8 @@ blackjack(struct game *g)
 			if (g->cash < amount)
 				continue;
 			detail = "DOUBLED DOWN...";
+			game_result(&g->screen, 0, "", detail);
+			deal_card(g, 255 + 77 * (int)np, 53, player[np]);
 			if (total(player, ++np) > 21) {
 				outcome = "YOU BUSTED!";
 				g->cash -= amount;
@@ -190,11 +250,17 @@ blackjack(struct game *g)
 				continue;
 			}
 		}
-		else
+		else {
 			detail = "STANDING PAT...";
+			game_result(&g->screen, 0, "", detail);
+		}
+		deal_card(g, 332, 3, dealer[1]);
+		nd = 2;
 		live = false;
-		while (nd < 5 && total(dealer, nd) < 17)
+		while (nd < 5 && total(dealer, nd) < 17) {
+			deal_card(g, 255 + 77 * (int)nd, 3, dealer[nd]);
 			++nd;
+		}
 		unsigned d = total(dealer, nd), p = total(player, np);
 		if (d > 21) {
 			outcome = "DEALER BUSTED!";
@@ -254,47 +320,130 @@ poker_payout(const uint8_t hand[5])
 }
 
 static void
-draw_dice(struct game *g, const uint8_t dice[2])
+mask_dice(struct pit_screen *s, unsigned page, const uint8_t dice[2])
 {
-	struct pit_screen *s = &g->screen;
-	pit_check(g, pit_image(s, 1, 333, 20, pit_entry(pit_PITPCX_NDF, "CRAP3.PCC"), 0));
-	/* CRAP3 has all seven pips. PTERM blanks the unused pips on each face. */
-	static const unsigned faces[] = {0, 8, 20, 28, 85, 93, 119};
-	const int             col[] = {0, 0, 0, 11, 23, 23, 23}, row[] = {0, 6, 12, 6, 0, 6, 12};
+	/* Inclusive rectangles removed from CRAP3's seven-pip template. */
+	static const uint8_t masks[6][2][4] = {
+		{{0, 0, 7, 17},  {23, 0, 30, 17}},
+		{{0, 0, 18, 11}, {23, 6, 30, 17}},
+		{{0, 0, 7, 11},  {23, 6, 30, 17}},
+		{{0, 6, 30, 11}},
+		{{0, 6, 7, 11},  {23, 6, 30, 11}},
+		{{11, 6, 18, 11}}
+	};
 	for (unsigned die = 0; die < 2; ++die) {
-		if (dice[die] < 1 || dice[die] > 6)
-			pit_leave(g, IO_ERROR_PROTOCOL);
-		for (unsigned pip = 0; pip < 7; ++pip) {
-			if (faces[dice[die]] & (1u << pip))
-				continue;
-			for (int y = 27 + row[pip]; y < 33 + row[pip]; ++y)
-				memset(s->pixels[1][y] + 344 + 66 * die + col[pip], 15, 8);
+		unsigned face = dice[die];
+		int x = 344 + 66 * (int)die;
+		for (unsigned j = 0; j < (face == 4 || face == 6 ? 1u : 2u); ++j) {
+			const uint8_t *r = masks[face - 1][j];
+			pit_fill(s, page, x + r[0], 27 + r[1], x + r[2], 27 + r[3], 15);
 		}
 	}
 }
 
 static void
-wheel_ball(struct game *g, unsigned ball, bool erase)
+dice_pose(struct game *g, unsigned page, bool rolling)
+{
+	pit_check(g, pit_image(&g->screen, page, rolling ? 327 : 333, rolling ? 13 : 20,
+	    pit_entry(pit_PITPCX_NDF, rolling ? "CRAP2.PCC" : "CRAP3.PCC"), 0));
+}
+
+static bool
+roll_dice(struct game *g, uint8_t dice[2], char *detail, size_t size)
+{
+	struct pit_screen *s = &g->screen;
+	unsigned point = 0;
+	for (;;) {
+		memcpy(dice, pit_read(g, 2), 2);
+		if (dice[0] < 1 || dice[0] > 6 || dice[1] < 1 || dice[1] > 6)
+			pit_leave(g, IO_ERROR_PROTOCOL);
+		pit_copy_page(s, 0, 3);
+		dice_pose(g, 3, true);
+		present(g, 3, point ? 31 : 42);
+		unsigned sum = dice[0] + dice[1];
+		if (!point) {
+			if (sum != 7 && sum != 11)
+				snprintf(detail, size, "POINT: %2u", sum);
+			pit_copy_page(s, 0, 1);
+			game_result(s, 1, "", detail);
+			dice_pose(g, 1, false);
+		}
+		pit_copy_page(s, 1, 2);
+		mask_dice(s, 2, dice);
+		present(g, 2, 11);
+		pit_copy_page(s, 2, 0);
+		present(g, 0, 18);
+		if (!point) {
+			if (sum == 7 || sum == 11)
+				return true;
+			point = sum;
+		}
+		else if (sum == point || sum == 7)
+			return sum == point;
+	}
+}
+
+static void
+reel_image(struct game *g, unsigned page, int reel, const char *name)
+{
+	pit_check(g, pit_image(&g->screen, page, 392 + reel * 54, 9, pit_entry(pit_PITBAR_NDF, name), 0));
+}
+
+static void
+reel_symbol(struct game *g, unsigned page, int reel, unsigned symbol)
+{
+	char name[16];
+	if (symbol >= 20)
+		pit_leave(g, IO_ERROR_PROTOCOL);
+	snprintf(name, sizeof(name), "BAR%02u.PCC", symbol);
+	reel_image(g, page, reel, name);
+}
+
+static void
+pull_handle(struct game *g, unsigned reels[3])
+{
+	struct pit_screen *s = &g->screen;
+	pit_copy_page(s, 0, 1);
+	pit_check(g, pit_image(s, 1, 493, 20, pit_entry(pit_PITPCX_NDF, "BANDIT2.PCC"), 0));
+	reel_image(g, 1, 2, "BUSY.PCC");
+	/* The traced center and left stamps finish 24 and 30 ms after the flip. */
+	present(g, 1, 24);
+	for (int i = 2; i >= 0; --i) {
+		reel_image(g, 1, i, "BUSY.PCC");
+		reel_image(g, 0, i, "BUSY.PCC");
+		if (i < 2)
+			present(g, 1, 6);
+	}
+	present(g, 0, 0);
+	for (int i = 0; i < 3; ++i) {
+		reels[i] = pit_number(g, 1);
+		reel_symbol(g, 0, i, reels[i]);
+		present(g, 0, 0);
+	}
+}
+
+static void
+wheel_ball(struct game *g, unsigned page, unsigned ball, bool erase)
 {
 	struct pit_screen *s   = &g->screen;
 	const uint8_t     *pos = pit_ROULETTE_NDF.data + 76 + 4 * ball;
 	int                x = pit_word(pos), y = pit_word(pos + 2);
 	if (erase) {
 		for (int row = y; row < y + 6; ++row)
-			memcpy(s->pixels[1][row] + x, s->pixels[2][row] + x, 12);
+			memcpy(s->pixels[page][row] + x, s->pixels[2][row] + x, 12);
 		return;
 	}
-	pit_check(g, pit_image(s, 1, x, y, pit_entry(pit_PITPCX_NDF, "BALL_M.PCC"), 1));
-	pit_check(g, pit_image(s, 1, x, y, pit_entry(pit_PITPCX_NDF, "BALL_I.PCC"), 2));
+	pit_check(g, pit_image(s, page, x, y, pit_entry(pit_PITPCX_NDF, "BALL_M.PCC"), 1));
+	pit_check(g, pit_image(s, page, x, y, pit_entry(pit_PITPCX_NDF, "BALL_I.PCC"), 2));
 }
 
 static void
-wheel_pocket(struct pit_screen *s, unsigned pocket)
+wheel_pocket(struct pit_screen *s, unsigned page, unsigned pocket)
 {
 	char text[16];
-	pit_field(s, 1, 407, 46, 429, 55, 0);
+	pit_field(s, page, 407, 46, 429, 55, 0);
 	snprintf(text, sizeof(text), "%-2u", pit_word(pit_ROULETTE_NDF.data + 2 * pocket));
-	pit_put(s, 1, 411, 47, text, 15);
+	pit_put(s, page, 411, 47, text, 15);
 }
 
 static void
@@ -302,8 +451,8 @@ wheel(struct game *g, unsigned pocket, unsigned ball, unsigned pick, unsigned pa
 {
 	struct pit_screen *s = &g->screen;
 	char               text[16];
-	wheel_ball(g, ball, false);
-	wheel_pocket(s, pocket);
+	wheel_ball(g, 1, ball, false);
+	wheel_pocket(s, 1, pocket);
 	snprintf(text, sizeof(text), "%-2u", pick);
 	pit_put(s, 1, 501, 77, text, 15);
 	pit_put(s, 1, 501, 88, parity ? "ODD" : "EVEN", 15);
@@ -312,7 +461,7 @@ wheel(struct game *g, unsigned pocket, unsigned ball, unsigned pick, unsigned pa
 static void
 machine(struct game *g, unsigned scene, int action)
 {
-	uint32_t bet    = 0;
+	uint32_t    bet = 0;
 	unsigned    pocket = 0, ball = 0, pick = 1, parity = 0, reels[3] = {0};
 	const char *outcome = "", *hand_name = "";
 	char        detail[36] = "";
@@ -325,23 +474,22 @@ machine(struct game *g, unsigned scene, int action)
 		pit_village_screen(g, scene);
 		if (scene == 74 && dealt)
 			for (unsigned i = 0; i < 5; ++i)
-				card_image(g, 242 + (int)i * 77, 52, hand[i]);
-		if (scene == 75)
+				card_image(g, 1, 242 + (int)i * 77, 52, hand[i]);
+		if (scene == 75) {
+			pit_copy_page(&g->screen, 1, 2);
 			wheel(g, pocket, ball, pick, parity);
-		if (scene == 76)
-			draw_dice(g, dice);
-		if (scene == 77) {
-			for (unsigned i = 0; i < 3; ++i) {
-				if (reels[i] >= 20)
-					pit_leave(g, IO_ERROR_PROTOCOL);
-				char name[16];
-				snprintf(name, sizeof(name), "BAR%02u.PCC", reels[i]);
-				pit_check(g, pit_image(&g->screen, 1, 392 + (int)i * 54, 9,
-						 pit_entry(pit_PITBAR_NDF, name), 0));
-			}
 		}
-		game_result(&g->screen, outcome, scene == 74 ? hand_name : detail);
+		if (scene == 76) {
+			dice_pose(g, 1, false);
+			mask_dice(&g->screen, 1, dice);
+		}
+		if (scene == 77)
+			for (int i = 0; i < 3; ++i)
+				reel_symbol(g, 1, i, reels[i]);
+		game_result(&g->screen, 1, outcome, scene == 74 ? hand_name : detail);
 		balance(g, bet);
+		pit_copy_page(&g->screen, 1, 0);
+		g->screen.visible = 0;
 		int k = pit_input(g,
 		    scene == 75   ? "cnoesq"
 		    : scene == 74 ? "cdq"
@@ -377,10 +525,14 @@ machine(struct game *g, unsigned scene, int action)
 		}
 		if (k != action || !stake(g, &bet, false))
 			continue;
-		pit_draw_scene(g, scene);
+		start_wager(g, bet);
 		int multiplier = -1;
 		if (scene == 74) {
 			cards(g, hand);
+			for (int i = 0; i < 5; ++i)
+				deal_card(g, 242 + i * 77, 52, 52);
+			for (int i = 0; i < 5; ++i)
+				deal_card(g, 242 + i * 77, 52, hand[i]);
 			dealt      = true;
 			multiplier = poker_payout(hand);
 			switch (multiplier) {
@@ -417,43 +569,31 @@ machine(struct game *g, unsigned scene, int action)
 			}
 		}
 		else if (scene == 75) {
+			wheel_ball(g, 0, ball, true);
+			present(g, 0, 0);
 			unsigned steps = pit_number(g, 1);
-			pit_copy_page(&g->screen, 1, 2);
-			wheel(g, pocket, ball, pick, parity);
-			balance(g, bet);
 			for (unsigned i = 0; i < steps; ++i) {
 				for (unsigned j = 0; j < 3; ++j) {
-					wheel_ball(g, ball, true);
 					ball = (ball + 1) % 24;
-					wheel_ball(g, ball, false);
-					if (g->host->frame)
-						pit_check(g,
-						    g->host->frame(g->host->wire.context, &g->screen, 18));
+					wheel_ball(g, 0, ball, false);
+					present(g, 0, 18);
+					wheel_ball(g, 0, ball, true);
 				}
 				pocket = (pocket + 1) % 38;
-				wheel_pocket(&g->screen, pocket);
+				wheel_pocket(&g->screen, 0, pocket);
+				present(g, 0, 0);
 			}
+			wheel_ball(g, 0, ball, false);
+			present(g, 0, 0);
 			unsigned v = pit_word(pit_ROULETTE_NDF.data + 2 * pocket);
 			multiplier = !v ? -1 : v == pick ? 10 : (v & 1) == parity ? 1 : -1;
 		}
 		else if (scene == 76) {
-			memcpy(dice, pit_read(g, 2), 2);
-			unsigned       point = dice[0] + dice[1], sum = point;
-			if (point != 7 && point != 11) {
-				do {
-					memcpy(dice, pit_read(g, 2), 2);
-					sum  = dice[0] + dice[1];
-				} while (sum != point && sum != 7);
-			}
-			multiplier = sum == point ? 1 : -1;
-			if (point != 7 && point != 11)
-				snprintf(detail, sizeof(detail), "POINT: %2u", point);
-			else
-				detail[0] = 0;
+			detail[0] = 0;
+			multiplier = roll_dice(g, dice, detail, sizeof(detail)) ? 1 : -1;
 		}
 		else {
-			for (unsigned i = 0; i < 3; ++i)
-				reels[i] = pit_number(g, 1);
+			pull_handle(g, reels);
 			unsigned a = reels[0], b = reels[1], c = reels[2];
 			if (a == b && b == c)
 				multiplier = a == 0 ? 25 : a == 10 ? 20 : a == 1 ? 15 : 10;

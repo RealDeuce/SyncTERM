@@ -1,6 +1,7 @@
 """Compare PTERM 4.17 screenshots at their recorded serial input boundary."""
 import csv
 import hashlib
+import itertools
 from pathlib import Path
 import subprocess
 import sys
@@ -24,27 +25,48 @@ FIRST_TICK_AFTER = {
 }
 
 
-def check(executable, directory, row, serial):
-    name, boundary, digest, *region = row
-    offset = int(boundary)
+def presentations(executable, directory, serial, boundary):
     output = directory / "frames.ega"
     args = [executable, str(serial), boundary, str(output), str(serial.with_suffix(".clock"))]
     if serial.stem in INTERRUPTED:
         args.append("--allow-eof")
-    subprocess.run(args, check=True)
-    pixels = output.read_bytes()
+    events = subprocess.check_output(args, text=True).splitlines()
+    return events, output.read_bytes()
+
+
+def check(rows, events, pixels):
+    pages = [int(event.split()[1]) for event in events if event.startswith("page ")]
     size = 640 * 200
-    assert len(pixels) % size == 0
-    for start in range(0, len(pixels), size):
-        # A completed key or record can present more than one page at this offset.
-        frame = memoryview(pixels)[start:start + size]
-        if region:
-            left, top, right, bottom = map(int, region[0].split(","))
-            assert 0 <= left < right <= 640 and 0 <= top < bottom <= 200
-            frame = b"".join(frame[640*y + left:640*y + right] for y in range(top, bottom))
-        if hashlib.sha256(frame).hexdigest() == digest:
-            return
-    raise AssertionError(f"{name} at serial byte {offset}, {len(pixels) // size} presentations")
+    assert len(pixels) == len(pages) * size
+    first = 0
+    for capture, name, boundary, digest, *options in rows:
+        region, page = (options + ["", ""])[:2]
+        # Draw checkpoints indexed to the same record must occur in order.
+        for i in range(first if page else 0, len(pages)):
+            if page and pages[i] != int(page):
+                continue
+            frame = memoryview(pixels)[i*size:(i+1)*size]
+            if region:
+                left, top, right, bottom = map(int, region.split(","))
+                assert 0 <= left < right <= 640 and 0 <= top < bottom <= 200
+                frame = b"".join(frame[640*y + left:640*y + right] for y in range(top, bottom))
+            if hashlib.sha256(frame).hexdigest() == digest:
+                first = i + 1
+                break
+        else:
+            raise AssertionError(f"{name} at serial byte {boundary}, pages {pages}")
+
+
+def check_card_pacing(executable, root, directory):
+    # The two DOS controls deal the same hands at the same wire offsets.
+    for capture, effects in (("gambling-draw-sequence", False), ("gambling-effects-timing", True)):
+        serial = directory / (capture + ".bin")
+        write_capture(root / ("display-" + capture + ".jsonl"), serial, timed=True)
+        for boundary, stamps in (("1709", 4), ("1846", 10)):
+            events, _ = presentations(executable, directory, serial, boundary)
+            paced = [event for event in events if event.startswith("sound ") or not event.endswith(" 0")]
+            stamp = ["sound 49", "page 0 188"] if effects else ["page 0 8"]
+            assert paced == stamp * stamps, (capture, boundary, paced)
 
 
 def main(executable):
@@ -52,7 +74,9 @@ def main(executable):
     with tempfile.TemporaryDirectory() as tmp:
         directory = Path(tmp)
         with (root / "display.tsv").open() as manifest:
-            for capture, *row in list(csv.reader(manifest, delimiter="\t"))[1:]:
+            rows = csv.reader(manifest, delimiter="\t")
+            next(rows)
+            for (capture, boundary), group in itertools.groupby(rows, key=lambda row: (row[0], row[2])):
                 serial = directory / (capture + ".bin")
                 if not serial.exists():
                     # carrier-loss.trace records 326 ms between the village
@@ -60,7 +84,8 @@ def main(executable):
                     write_capture(root / ("display-" + capture + ".jsonl"), serial, timed=True,
                                   first_tick_after=FIRST_TICK_AFTER.get(capture),
                                   disconnect_delay=326 if capture == "carrier-loss" else 0)
-                check(executable, directory, row, serial)
+                check(group, *presentations(executable, directory, serial, boundary))
+        check_card_pacing(executable, root, directory)
 
 
 if __name__ == "__main__":
