@@ -95,10 +95,12 @@ overview(const struct st_pixel_buffer *buf, const struct mk_screen *s)
 		}
 	}
 	uint32_t ink = indicator(s, 15);
+	int left = (15 * (int)s->left + s->pan_x + 7) / 15;
+	int top = (15 * (int)s->top + s->pan_y + 7) / 15;
 	for (unsigned y = 0; y < 12; ++y)
 		for (unsigned x = 0; x < 15; ++x)
 			if (!x || x == 14 || !y || y == 11)
-				pixel(buf, ox + s->left + x, oy + s->top + y, ink);
+				pixel(buf, ox + left + x, oy + top + y, ink);
 }
 
 static unsigned
@@ -121,6 +123,14 @@ small_glyph(unsigned char ch)
 	return at ? 70 + (unsigned)(at - marks) : 81;
 }
 
+static bool
+font_pixel(const struct mk_screen *s, unsigned char ch, unsigned row, unsigned col)
+{
+	unsigned left = col * 8 / 5, right = (col + 1) * 8 / 5;
+	unsigned mask = (255u >> left) ^ (255u >> right);
+	return (s->font[8 * ch + row] & mask) != 0;
+}
+
 static void
 lettering(const struct st_pixel_buffer *buf, const struct mk_screen *s, unsigned x, unsigned y, const char *str,
     unsigned max, uint32_t ink)
@@ -138,9 +148,7 @@ lettering(const struct st_pixel_buffer *buf, const struct mk_screen *s, unsigned
 				}
 				else {
 					/* Other CP437 characters in caller names and door mail. */
-					unsigned left = col * 8 / 5, right = (col + 1) * 8 / 5;
-					unsigned mask = (255u >> left) ^ (255u >> right);
-					lit           = (s->font[8 * ch + row] & mask) != 0;
+					lit = font_pixel(s, ch, row, col);
 				}
 				if (lit)
 					pixel(buf, x + col, y + row, ink);
@@ -157,8 +165,7 @@ label(const struct st_pixel_buffer *buf, const struct mk_screen *s, unsigned x, 
 }
 
 static void
-tile(const struct st_pixel_buffer *buf, const struct mk_screen *s, unsigned tx, unsigned ty, unsigned px,
-    unsigned py)
+tile(const struct st_pixel_buffer *buf, const struct mk_screen *s, unsigned tx, unsigned ty, int px, int py)
 {
 	unsigned              terrain = s->map->tiles[ty * s->map->width + tx];
 	unsigned              slot    = s->game ? mk_display_slot(s->game, tx, ty) : 0;
@@ -170,8 +177,8 @@ tile(const struct st_pixel_buffer *buf, const struct mk_screen *s, unsigned tx, 
 	    0x9a946b, 0x8b8267, 0x688587, 0x517b8c, 0xa6a993, 0xaa854b, 0x737778, 0x524e4c, 0x6d5555, 0x889349,
 	    0x908b79, 0x405262, 0x958351};
 	int                   klass            = mk_terrain_class(terrain);
-	for (unsigned y = 0; y < 15; ++y) {
-		for (unsigned x = 0; x < 15; ++x) {
+	for (int y = py < 5 ? 5 - py : 0; y < 15 && py + y < 185; ++y) {
+		for (int x = px < 5 ? 5 - px : 0; x < 15 && px + x < 230; ++x) {
 			uint32_t color = terrain_colors[klass >= 0 ? (unsigned)klass : 0];
 			if (s->atlas && (sprite || terrain < 155)) {
 				uint8_t idx = s->atlas->pixels[(ay + y) * 320 + ax + x];
@@ -181,12 +188,12 @@ tile(const struct st_pixel_buffer *buf, const struct mk_screen *s, unsigned tx, 
 			}
 			if (tx == s->x && ty == s->y && (x == 0 || y == 0 || x == 14 || y == 14))
 				color = 0xffffff;
+			if (!s->atlas && unit && unit->name[0] && x >= 5 && x < 10 && y >= 3 && y < 11
+			    && font_pixel(s, unit->name[0], y - 3, x - 5))
+				color = unit->owner == s->game->slot ? 0xffffff : 0xff9050;
 			pixel(buf, px + x, py + y, color);
 		}
 	}
-	if (!s->atlas && unit)
-		lettering(buf, s, px + 5, py + 3, (const char *)unit->name, 1,
-		    unit->owner == s->game->slot ? 0xffffff : 0xff9050);
 }
 
 static void
@@ -524,9 +531,10 @@ mk_screen_paint(void *ctx, const struct st_pixel_buffer *buf, struct st_console_
 	}
 	if (field && s->map) {
 		radar_strip(buf, s);
-		for (unsigned row = 0; row < 12 && s->top + row < s->map->height; ++row)
-			for (unsigned col = 0; col < 15 && s->left + col < s->map->width; ++col)
-				tile(buf, s, s->left + col, s->top + row, 5 + 15 * col, 5 + 15 * row);
+		int left = 15 * (int)s->left + s->pan_x, top = 15 * (int)s->top + s->pan_y;
+		for (int ty = top / 15; ty < s->map->height && ty * 15 < top + 180; ++ty)
+			for (int tx = left / 15; tx < s->map->width && tx * 15 < left + 225; ++tx)
+				tile(buf, s, tx, ty, 5 + tx * 15 - left, 5 + ty * 15 - top);
 		if (s->game && s->atlas && s->frame && (s->inspect || s->layout != MK_FIELD || s->overview))
 			inspection(buf, s);
 	}

@@ -35,6 +35,21 @@ def presentations(executable, directory, serial, boundary):
     return events, output.read_bytes()
 
 
+def roulette_background(frame, reference, x, y):
+    # Original BALL_M.PCC and BALL_I.PCC. A dot preserves the wheel pixel.
+    sprite = ("..00000000..", ".00fffff800.", "00ff77778800",
+              "00ff77778800", ".00f8888800.", "..00000000..")
+    restored = bytearray(frame)
+    for row, cells in enumerate(sprite):
+        for col, ink in enumerate(cells):
+            at = (y + row) * 640 + x + col
+            background = reference[at]
+            if frame[at] != (background if ink == "." else int(ink, 16)):
+                return None
+            restored[at] = background
+    return restored
+
+
 def check(rows, events, pixels):
     pages = [int(event.split()[1]) for event in events if event.startswith("page ")]
     size = 640 * 200
@@ -47,6 +62,15 @@ def check(rows, events, pixels):
             if page and pages[i] != int(page):
                 continue
             frame = memoryview(pixels)[i*size:(i+1)*size]
+            if name == "gambling-roulette-first-pocket-update":
+                # DOS captured the number between restoring and stamping the
+                # ball. Verify the concurrent sprite, then compare all 128000
+                # underlying pixels to DOS, using the verified first ball frame
+                # for the 12x6 patch where its wheel is unobstructed.
+                previous = memoryview(pixels)[(first-1)*size:first*size]
+                frame = roulette_background(frame, previous, 369, 22)
+                if frame is None:
+                    continue
             if region:
                 left, top, right, bottom = map(int, region.split(","))
                 assert 0 <= left < right <= 640 and 0 <= top < bottom <= 200
@@ -68,6 +92,34 @@ def check_card_pacing(executable, root, directory):
             paced = [event for event in events if event.startswith("sound ") or not event.endswith(" 0")]
             stamp = ["sound 49", "page 0 188"] if effects else ["page 0 8"]
             assert paced == stamp * stamps, (capture, boundary, paced)
+
+
+def check_roulette_motion(executable, directory):
+    serial = directory / "gambling-draw-sequence.bin"
+    events, pixels = presentations(executable, directory, serial, "1981")
+    holds = [int(event.split()[2]) for event in events if event.startswith("page ")]
+    moving = [i for i, hold in enumerate(holds) if hold]
+    # The original 0b spin covers 11 pockets in 616 ms.
+    assert len(moving) == 37 and sum(holds) == 616, holds
+    assert all(holds[i] in (16, 17) for i in moving[:-1]), holds
+    assert moving == list(range(moving[0], moving[0] + 37)), "extra presentation during spin"
+    def frame(i):
+        return memoryview(pixels)[i*128000:(i+1)*128000]
+    # The first ball is at (310,5). At the next refresh it is still on
+    # the segment to (337,9). Each vacated area must equal the bare wheel.
+    first, second, third = (frame(i) for i in moving[:3])
+    bare = roulette_background(first, third, 310, 5)
+    assert bare is not None
+    assert roulette_background(second, bare, 334, 9) == bare
+    assert roulette_background(third, bare, 353, 14) == bare
+    # Sample the 38-entry wheel's counter at every refresh. The 11 changes
+    # must land on the refresh nearest each original 56 ms pocket boundary.
+    def counter(i):
+        return b"".join(frame(i)[y*640+407:y*640+430] for y in range(46, 56))
+    parked = moving[-1] + 1
+    counters = [counter(i) for i in [*moving, parked]]
+    changes = [i for i in range(1, len(counters)) if counters[i] != counters[i-1]]
+    assert changes == [round(i * 0.056 * 60) for i in range(1, 12)], changes
 
 
 def check_projectile_motion(executable, root, directory):
@@ -129,6 +181,7 @@ def main(executable):
                                   first_tick_after=FIRST_TICK_AFTER.get(capture),
                                   disconnect_delay=326 if capture == "carrier-loss" else 0)
                 check(group, *presentations(executable, directory, serial, boundary))
+        check_roulette_motion(executable, directory)
         check_card_pacing(executable, root, directory)
         check_projectile_motion(executable, root, directory)
 

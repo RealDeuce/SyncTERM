@@ -246,16 +246,57 @@ list_buttons(struct mk_terminal *s, unsigned start, unsigned rows)
 			button(s, start + i, "", MK_LIST_CLICK + (int)i);
 }
 
+static void
+paint_screen(struct mk_terminal *s)
+{
+	s->status = st_console_modify_pixels(s->cfg->console, mk_screen_paint, &s->screen);
+	if (!s->status)
+		s->status = st_console_present(s->cfg->console);
+}
+
+/* A repeated arrow retargets the pan from the last displayed position. */
+static void
+pan_from(struct mk_screen *v, unsigned left, unsigned top)
+{
+	v->pan_x += 15 * ((int)left - (int)v->left);
+	v->pan_y += 15 * ((int)top - (int)v->top);
+}
+
 static int
 key(struct mk_terminal *s)
 {
 	if (s->status || s->done)
 		return -1;
-	mk_screen_layout(&s->screen);
-	s->status = st_console_modify_pixels(s->cfg->console, mk_screen_paint, &s->screen);
-	if (!s->status)
-		s->status = st_console_present(s->cfg->console);
+	struct mk_screen *v = &s->screen;
+	int pan_x = v->pan_x, pan_y = v->pan_y;
+	uint64_t start = 0;
+	if ((pan_x || pan_y) && st_time_monotonic_ms(&start))
+		v->pan_x = v->pan_y = 0;
+	mk_screen_layout(v);
+	paint_screen(s);
 	while (!s->status) {
+		unsigned wait = 100;
+		if (v->pan_x || v->pan_y) {
+			uint64_t now;
+			s->status = st_time_monotonic_ms(&now);
+			if (s->status)
+				break;
+			uint64_t elapsed = now - start;
+			/* Six refreshes over 100 ms, skipping expired frames. */
+			int frame = elapsed >= 100 ? 6 : (int)(elapsed * 60 + 30) / 1000;
+			int x = pan_x * (6 - frame) / 6, y = pan_y * (6 - frame) / 6;
+			if (v->pan_x != x || v->pan_y != y) {
+				v->pan_x = x;
+				v->pan_y = y;
+				paint_screen(s);
+				if (s->status)
+					break;
+				/* Poll input now and measure the next wait after rendering. */
+				wait = 0;
+			}
+			else
+				wait = (unsigned)((frame + 1) * 1000 + 30) / 60 - (unsigned)elapsed;
+		}
 		/* The door may time out between commands. Leave its entire ANSI suffix
 		 * in the session queue for the restored terminal. */
 		uint8_t b;
@@ -271,7 +312,7 @@ key(struct mk_terminal *s)
 			s->status = st_console_event_try(s->cfg->console, &e);
 		if (s->status == IO_ERROR_WOULD_BLOCK) {
 			struct timespec until;
-			s->status = st_time_utc_deadline_after_ms(&until, 100);
+			s->status = st_time_utc_deadline_after_ms(&until, wait);
 			if (!s->status)
 				s->status = st_console_wait_activity(s->cfg->console,
 				    st_connection_activity(s->cfg->connection), &until);
@@ -343,8 +384,8 @@ key(struct mk_terminal *s)
 				    && (e.data.mouse.buttons & ST_CONSOLE_MOUSE_BUTTON_LEFT)
 				    && e.data.mouse.pixel_x >= 5 && e.data.mouse.pixel_x < 230
 				    && e.data.mouse.pixel_y >= 5 && e.data.mouse.pixel_y < 185) {
-					unsigned x = s->screen.left + (unsigned)(e.data.mouse.pixel_x - 5) / 15;
-					unsigned y = s->screen.top + (unsigned)(e.data.mouse.pixel_y - 5) / 15;
+					unsigned x = (15 * (int)v->left + v->pan_x + mx - 5) / 15;
+					unsigned y = (15 * (int)v->top + v->pan_y + my - 5) / 15;
 					if (x < s->map.width && y < s->map.height) {
 						s->screen.x = x;
 						s->screen.y = y;
@@ -597,8 +638,11 @@ map_list(struct mk_terminal *s, bool creating)
 					break;
 				unsigned x = pan_limit((int)s->screen.x + dx * 7, s->map.width, 1);
 				unsigned y = pan_limit((int)s->screen.y + dy * 6, s->map.height, 1);
+				unsigned left = s->screen.left, top = s->screen.top;
 				center(s, x, y);
+				pan_from(&s->screen, left, top);
 			}
+			s->screen.pan_x = s->screen.pan_y = 0;
 			s->screen.game = &s->game;
 		}
 	}
@@ -1109,10 +1153,13 @@ radar(struct mk_terminal *s, enum mk_overview mode)
 		if (k == 13 || k == 27 || k < 0)
 			break;
 		if (direction(k, &dx, &dy)) {
+			unsigned left = v->left, top = v->top;
 			v->left = pan_limit((int)v->left + 2 * dx, s->map.width, 15);
 			v->top  = pan_limit((int)v->top + 2 * dy, s->map.height, 12);
+			pan_from(v, left, top);
 		}
 	}
+	v->pan_x = v->pan_y = 0;
 	v->x = v->left + cx;
 	v->y = v->top + cy;
 	if (v->x >= s->map.width)

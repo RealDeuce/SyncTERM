@@ -48,6 +48,7 @@ struct mk_screen {
 	unsigned           bars[10];
 	enum mk_overview   overview;
 	unsigned           left, top, x, y;
+	int                pan_x, pan_y; /* Displayed pixel offset from the logical viewport. */
 	char               lines[25][41];
 };
 

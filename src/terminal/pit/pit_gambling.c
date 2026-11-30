@@ -422,12 +422,22 @@ pull_handle(struct game *g, unsigned reels[3])
 	}
 }
 
-static void
-wheel_ball(struct game *g, unsigned page, unsigned ball, bool erase)
+struct ball_position {
+	int x, y;
+};
+
+static struct ball_position
+wheel_position(unsigned ball)
 {
-	struct pit_screen *s   = &g->screen;
-	const uint8_t     *pos = pit_ROULETTE_NDF.data + 76 + 4 * ball;
-	int                x = pit_word(pos), y = pit_word(pos + 2);
+	const uint8_t *pos = pit_ROULETTE_NDF.data + 76 + 4 * (ball % 24);
+	return (struct ball_position) {pit_word(pos), pit_word(pos + 2)};
+}
+
+static void
+wheel_ball(struct game *g, unsigned page, struct ball_position pos, bool erase)
+{
+	struct pit_screen *s = &g->screen;
+	int x = pos.x, y = pos.y;
 	if (erase) {
 		for (int row = y; row < y + 6; ++row)
 			memcpy(s->pixels[page][row] + x, s->pixels[2][row] + x, 12);
@@ -446,12 +456,69 @@ wheel_pocket(struct pit_screen *s, unsigned page, unsigned pocket)
 	pit_put(s, page, 411, 47, text, 15);
 }
 
+/* Three table positions per 56 ms pocket, sampled at 60 Hz. */
+static unsigned
+wheel_frame(unsigned stamps)
+{
+	return (stamps * 56 * 60 + 1500) / 3000;
+}
+
+static void
+spin_wheel(struct game *g, unsigned *ball, unsigned *pocket)
+{
+	wheel_ball(g, 0, wheel_position(*ball), true);
+	present(g, 0, 0);
+	unsigned steps = pit_number(g, 1);
+	unsigned stamps = 3 * steps;
+	uint64_t start;
+	pit_check(g, pit_milliseconds(g, &start));
+
+	/* Interpolate around the recorded polygon. Anchor each lap at index
+	 * zero and the last draw at the parked position on the nearest refresh. */
+	unsigned first = *ball + 1;
+	unsigned begin = 0, end = 0, pockets = 0;
+	for (unsigned f = 0; f < wheel_frame(stamps); ++f) {
+		if (f == wheel_frame(end) && end + 1 < stamps) {
+			begin = end;
+			end += 24 - (first + begin) % 24;
+			if (end >= stamps)
+				end = stamps - 1;
+		}
+		unsigned index = first + end;
+		struct ball_position pos = wheel_position(index);
+		if (f < wheel_frame(end)) {
+			unsigned count = wheel_frame(end) - wheel_frame(begin);
+			unsigned phase = (f - wheel_frame(begin)) * (end - begin);
+			index = first + begin + phase / count;
+			struct ball_position a = wheel_position(index), b = wheel_position(index + 1);
+			int part = (int)(phase % count), n = (int)count;
+			pos.x = (a.x * (n - part) + b.x * part + n / 2) / n;
+			pos.y = (a.y * (n - part) + b.y * part + n / 2) / n;
+		}
+		wheel_ball(g, 0, pos, false);
+		unsigned until = f + 1 == wheel_frame(stamps) ? steps * 56 : ((f + 1) * 1000 + 30) / 60;
+		if (g->host->frame_until)
+			pit_check(g, g->host->frame_until(g->host->wire.context, &g->screen, start + until));
+		else
+			present(g, 0, until - (f * 1000 + 30) / 60);
+		wheel_ball(g, 0, pos, true);
+		if (f + 1 == wheel_frame(3 * (pockets + 1))) {
+			++pockets;
+			*pocket = (*pocket + 1) % 38;
+			wheel_pocket(&g->screen, 0, *pocket);
+		}
+	}
+	*ball = (*ball + stamps) % 24;
+	wheel_ball(g, 0, wheel_position(*ball), false);
+	present(g, 0, 0);
+}
+
 static void
 wheel(struct game *g, unsigned pocket, unsigned ball, unsigned pick, unsigned parity)
 {
 	struct pit_screen *s = &g->screen;
 	char               text[16];
-	wheel_ball(g, 1, ball, false);
+	wheel_ball(g, 1, wheel_position(ball), false);
 	wheel_pocket(s, 1, pocket);
 	snprintf(text, sizeof(text), "%-2u", pick);
 	pit_put(s, 1, 501, 77, text, 15);
@@ -569,22 +636,7 @@ machine(struct game *g, unsigned scene, int action)
 			}
 		}
 		else if (scene == 75) {
-			wheel_ball(g, 0, ball, true);
-			present(g, 0, 0);
-			unsigned steps = pit_number(g, 1);
-			for (unsigned i = 0; i < steps; ++i) {
-				for (unsigned j = 0; j < 3; ++j) {
-					ball = (ball + 1) % 24;
-					wheel_ball(g, 0, ball, false);
-					present(g, 0, 18);
-					wheel_ball(g, 0, ball, true);
-				}
-				pocket = (pocket + 1) % 38;
-				wheel_pocket(&g->screen, 0, pocket);
-				present(g, 0, 0);
-			}
-			wheel_ball(g, 0, ball, false);
-			present(g, 0, 0);
+			spin_wheel(g, &ball, &pocket);
 			unsigned v = pit_word(pit_ROULETTE_NDF.data + 2 * pocket);
 			multiplier = !v ? -1 : v == pick ? 10 : (v & 1) == parity ? 1 : -1;
 		}

@@ -121,8 +121,22 @@ def run(exe, reports, codec):
             send(bytes.fromhex("137b") + exchanges[36][2:])
             replay(37, 44)
             expect(b"\1")
+            def selected_at_center(f):
+                return f.metadata["plane_width"] == 320 and all(
+                    plane[(95+y)*320+110+x] & 0xffffff == 0xffffff
+                    for plane in (f.primary, f.alternate) for y in (0, 14) for x in range(15))
+
+            def terrain(f, x):
+                return [plane[y*320+x:y*320+x+90] for plane in (f.primary, f.alternate)
+                        for y in range(30, 60)]
+
+            before = client.wait_for(selected_at_center)
+            shifted = terrain(before, 115)
+            assert shifted != terrain(before, 10)
             client.key("right")
-            client.key("enter")
+            client.wait_for(lambda f: selected_at_center(f) and terrain(f, 10) == shifted)
+            client.key("left")
+            client.key("enter")  # Exit during the return pan.
             client.text("v")
             client.key("enter")
             client.key("escape")

@@ -153,7 +153,11 @@ Twenty-four gambling checkpoints compare full frames on the original visible
 page in draw order. They cover the slot handle and each reel before the next
 result arrives, blackjack deals, hits, double-down and dealer reveals, the five
 Stud backs and faces, the Craps rolling pose and masked dice, and the roulette
-ball's movement, wrap and final parked position. The connected bitmap replay
+ball's movement, wrap and final parked position. The 11-pocket roulette replay
+checks 37 timed frames over 616 ms, all pocket changes, and intermediate ball
+pixels against the original mask and ink. DOS captured the first counter update
+with the ball erased. The replay checks the moving sprite and the original
+full-frame background at that boundary. The connected bitmap replay
 holds each slot result until both blink planes show the preceding reels. Paired
 DOS recordings with effects enabled and disabled check the card sound requests
 and frame delays. The timing reference is DOSBox at 18,000 fixed cycles with the
@@ -265,8 +269,11 @@ entry's cache, and returns to an ANSI status query in both CP437 and UTF-8.
 It also checks
 password rejection and enrollment, mail composition, preview downloads and
 cache reuse, built-in lobby and battlefield pixels in both render planes,
-timeouts, and buying a Soldier by mouse. The title illustration and its prompt
-stay visible until a keypress. The replay checks that the first lobby request
+timeouts, and buying a Soldier by mouse. Preview, radar and satellite arrow
+pans take six refreshes at 60 Hz. The renderer test checks sub-tile movement,
+selection and viewport clipping on both pixel planes. The connected test checks
+the seven-tile preview pan and exits during the return pan. The title
+illustration and its prompt stay visible until a keypress. The replay checks that the first lobby request
 waits for that keypress and that a door timeout during the pause returns to ANSI.
 The lobby uses the landscape and beveled panel from the DOS client. METAL.EXE draws 5×8 glyphs from DATA.PIC at a six-pixel
 horizontal pitch. Both render planes are checked against glyph masks from
