@@ -132,6 +132,23 @@ visible while the door can already send ANSI. The connected bitmap test checks
 local dismissal by key and timeout, and checks framed dismissals for resume and
 the prior-hangup penalty.
 
+The Arena projectile tests replay the original PTERM 4.17 spinning shot and
+northwest beam controls. The original delay routine at `0x5f7d` polls the BIOS
+tick count at `0040:006c`. Successive sprite holds are about 54.925 ms. A beam
+holds for one tick per half-tile stamp in each direction. SyncTERM targets
+60 Hz between these positions and retains the total travel and cleanup time.
+The two 12-tick recordings each take 659 ms in the replay clock.
+
+The tile checksums in `src/terminal/pit/tests/projectile-tiles.tsv` come from
+the original video-memory reads in the PIT project's
+`captures/arena-projectile-pixels.tsv`. They cover the spinning shot's 12
+stamps and the beam's six stamps, six erasures and final target restore.
+Two intermediate spin positions use the original RNG00 mask and ink planes
+composited over the captured floor. The impact replay checks all eight
+frame holds and restoration before the door supplies the damage record.
+Connected CP437 and UTF-8 tests hold the door's next attack word and check
+the restored target on both bitmap planes.
+
 Twenty-four gambling checkpoints compare full frames on the original visible
 page in draw order. They cover the slot handle and each reel before the next
 result arrives, blackjack deals, hits, double-down and dealer reveals, the five

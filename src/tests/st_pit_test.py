@@ -277,6 +277,7 @@ SCREEN_CHECKS = {
         ))
     },
     "arena-exit-native-retreat": {8: WITHDRAWAL_PANEL},
+    "arena-projectile-style-1": {},
     "arena-ranged-native-depletion": {
         # Original ARENA-A.PCC, placed by PTERM's direction reader at (207,146).
         3: ((207, 146, 431, 172), "39529d9460c2c9a211721dd9775ccef1df799cc2563b15b41faaad406c8ad5ca"),
@@ -368,6 +369,7 @@ def run(args, encoding, manual=False, capture="bbs-handoff-village-exit", zero_t
     checks = SCREEN_CHECKS.get(capture, {}).copy()
     keys = 0
     host_bytes = 0
+    shot_start = None
     pointer = capture == "multiline-weapon-shop"
     loot = capture == "victory-equipment-offers"
     offers = iter(OFFERS)
@@ -408,6 +410,14 @@ def run(args, encoding, manual=False, capture="bbs-handoff-village-exit", zero_t
                                 chunk = chunk[2:]
                                 host_bytes += 2
                             client.wait_for(lambda f: region(f, (392, 9, 640, 98), digest))
+                        if capture == "arena-projectile-style-1" and host_bytes == 0x807:
+                            shot_start = time.monotonic()  # direction ACK and first attack word
+                        if capture == "arena-projectile-style-1" and host_bytes == 0x811:
+                            # The client ACKed the first word after the shot. Hold the
+                            # next word and inspect the restored target on both planes.
+                            assert time.monotonic() - shot_start >= 0.65
+                            client.wait_for(lambda f: region(f, (340, 50, 360, 60),
+                                "409be187730d36a163523383a7f8edb48935b871b62086cb397b5d61d92dcdb8"))
                         if zero_time and host_bytes == 0x585:
                             # Replace CHECK_TIME_LEFT in the original login. The live door
                             # returns to ANSI immediately after the zero record's ACK.
@@ -486,6 +496,7 @@ def run(args, encoding, manual=False, capture="bbs-handoff-village-exit", zero_t
                     # The original recording stops at the input after the fifth step.
                     client.wait_for(lambda f: region(f, *checks[keys]))
                     del checks[keys]
+                if capture in ("arena-walk", "arena-projectile-style-1"):
                     assert not checks
                     client.key("escape", modifiers=2)
                     client.wait_for(lambda f: f.metadata["plane_height"] != 200)
@@ -544,5 +555,6 @@ if __name__ == "__main__":
     run(args, "CP437", capture="multiline-weapon-shop")
     run(args, "UTF-8", capture="victory-equipment-offers")
     run(args, "UTF-8", capture="multiline-checkpoints-pending-log")
+    run(args, "UTF-8", capture="arena-projectile-style-1")
     for capture in SCREEN_CHECKS:
         run(args, "CP437", capture=capture)

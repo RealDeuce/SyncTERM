@@ -17,6 +17,8 @@ struct pit_host {
 	/* The replay host supplies the recording clock for display timers. */
 	int             (*milliseconds)(void *, uint64_t *);
 	int             (*frame)(void *, const struct pit_screen *, unsigned milliseconds);
+	/* Present until this monotonic deadline. An expired frame may be skipped. */
+	int             (*frame_until)(void *, const struct pit_screen *, uint64_t deadline);
 	int             (*draw)(void *, const struct pit_screen *);
 	int             (*next)(void *, const struct pit_screen *, bool mouse, uint64_t deadline);
 	void            (*sound)(void *, unsigned);

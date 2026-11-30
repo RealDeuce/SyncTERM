@@ -88,6 +88,24 @@ display_frame(void *ctx, const struct pit_screen *s, unsigned milliseconds)
 }
 
 static int
+display_frame_until(void *ctx, const struct pit_screen *screen, uint64_t deadline)
+{
+	uint64_t now;
+	int status = st_time_monotonic_ms(&now);
+	if (status || now >= deadline)
+		return status;
+	status = draw(ctx, screen);
+	while (!status) {
+		status = st_time_monotonic_ms(&now);
+		if (status || now >= deadline)
+			break;
+		uint64_t delay = deadline - now;
+		st_thread_sleep(&(struct timespec) {(time_t)(delay / 1000), (long)(delay % 1000) * 1000000L}, NULL);
+	}
+	return status;
+}
+
+static int
 event_key(struct pit_session *p, const struct st_console_event *e)
 {
 	bool consumed;
@@ -451,13 +469,14 @@ st_term_pit_run(st_term_session_t *session, const struct st_term_config *config)
 	}
 	if (!status) {
 		const struct pit_host host = {
-		    .wire       = {.context = &p, .read = read_byte, .write = send_bytes},
-		    .frame      = display_frame,
-		    .draw       = draw,
-		    .next       = next,
-		    .sound      = sound,
-		    .music      = play,
-		    .local_wait = local_wait
+		    .wire        = {.context = &p, .read = read_byte, .write = send_bytes},
+		    .frame       = display_frame,
+		    .frame_until = display_frame_until,
+		    .draw        = draw,
+		    .next        = next,
+		    .sound       = sound,
+		    .music       = play,
+		    .local_wait  = local_wait
                 };
 		status = pit_client_run(&host, &exit_notice);
 		if (status == IO_ERROR_CANCELLED)

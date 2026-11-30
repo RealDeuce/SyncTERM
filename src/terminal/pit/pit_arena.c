@@ -188,11 +188,20 @@ setup(struct game *g, struct battle *b, bool resume)
 		refresh(g, b);
 }
 
-static void
-frame(struct game *g, unsigned milliseconds)
+/* PTERM polls the BIOS clock at 0040:006c for both its 2.5 and 25 ms
+ * delays. Either delay expires on the next 54.9254 ms tick. */
+enum { BIOS_TICK_US = 54925, PROJECTILE_FPS = 60 };
+
+static unsigned
+tick_ms(unsigned ticks)
 {
-	if (g->host->frame)
-		pit_check(g, g->host->frame(g->host->wire.context, &g->screen, milliseconds));
+	return (ticks * BIOS_TICK_US + 500) / 1000;
+}
+
+static unsigned
+tick_frame(unsigned ticks)
+{
+	return (ticks * BIOS_TICK_US * PROJECTILE_FPS + 500000) / 1000000;
 }
 
 static bool
@@ -229,17 +238,21 @@ static void
 actor_animation(struct game *g, struct tile t, unsigned id, unsigned first, bool hit)
 {
 	int x = 20 * (t.column - 44), y = 10 * (t.row - 3);
-	if (!on_screen(x, y))
+	if (!on_screen(x, y) || !g->host->frame_until)
 		return;
 	bool         defeated = !hit && first == 12;
 	struct patch original, base;
 	save_tile(g, 1, x, y, &original);
 	save_tile(g, hit ? 1 : 2, x, y, &base);
+	uint64_t now;
+	pit_check(g, pit_milliseconds(g, &now));
+	unsigned phase_us = (unsigned)(now % BIOS_TICK_US) * 1000 % BIOS_TICK_US;
+	uint64_t first_tick = now + (BIOS_TICK_US - phase_us + 999) / 1000;
 	for (unsigned i = 0; i < (hit ? 8u : 3u); ++i) {
 		if (!defeated || i)
 			restore_tile(g, &base, x, y);
 		pit_sprite(&g->screen, x, y, hit ? pit_PITMSL_NDF : pit_PITICN_NDF, id, first + i);
-		frame(g, hit ? 3 : 25);
+		pit_check(g, g->host->frame_until(g->host->wire.context, &g->screen, first_tick + tick_ms(i)));
 	}
 	if (defeated) {
 		restore_tile(g, &base, x, y);
@@ -249,6 +262,23 @@ actor_animation(struct game *g, struct tile t, unsigned id, unsigned first, bool
 	}
 	else
 		restore_tile(g, &original, x, y);
+	/* A hit may now block waiting for the door's damage record. */
+	if (hit)
+		pit_check(g, g->host->draw(g->host->wire.context, &g->screen));
+}
+
+/* A beam leaves its completed stamps on the page. Its temporary moving
+ * tip uses the same operation, including the background pass on retraction. */
+static void
+missile_stamp(struct game *g, int x, int y, unsigned id, unsigned cell, bool erase)
+{
+	if (erase) {
+		struct patch floor;
+		save_tile(g, 2, x, y, &floor);
+		restore_tile(g, &floor, x, y);
+	}
+	else
+		pit_sprite(&g->screen, x, y, pit_PITMSL_NDF, id, cell);
 }
 
 static void
@@ -256,48 +286,59 @@ projectile(struct game *g, struct tile origin, struct tile dest, unsigned id, un
 {
 	int      dr = dest.row - origin.row, dc = dest.column - origin.column;
 	unsigned distance = (unsigned)(abs(dr) > abs(dc) ? abs(dr) : abs(dc));
-	if (distance < 2 || distance > 31 || g->player[0x7d] || !g->host->frame)
+	if (distance < 2 || distance > 31 || (dr && dc && abs(dr) != abs(dc))
+	    || g->player[0x7d] || !g->host->frame_until)
 		return;
-	int                   dy = sign(dr), dx = sign(dc);
-	static const unsigned cells[9] = {5, 6, 7, 3, 0, 4, 0, 1, 2};
-	unsigned              cell     = cells[(dy + 1) * 3 + dx + 1];
-	struct patch          target, tile;
-	int                   x0 = (origin.column - 44) * 20, y0 = (origin.row - 3) * 10;
-	int                   tx = (dest.column - 44) * 20, ty = (dest.row - 3) * 10;
+	int x0 = (origin.column - 44) * 20, y0 = (origin.row - 3) * 10;
+	int tx = (dest.column - 44) * 20, ty = (dest.row - 3) * 10;
 	if (!on_screen(x0, y0) || !on_screen(tx, ty))
 		return;
-	save_tile(g, 1, tx, ty, &target);
-	if (style == 3) {
-		for (int draw = 1; draw >= 0; --draw) {
-			for (unsigned step = 2; step < 2 * distance; ++step) {
-				int x = x0 + 10 * dx * (int)step, y = y0 + 5 * dy * (int)step;
-				if (!on_screen(x, y))
-					break;
-				if (draw)
-					pit_sprite(&g->screen, x, y, pit_PITMSL_NDF, id, cell);
-				else {
-					save_tile(g, 2, x, y, &tile);
-					restore_tile(g, &tile, x, y);
-				}
-				frame(g, 3);
-			}
+
+	static const unsigned cells[9] = {5, 6, 7, 3, 0, 4, 0, 1, 2};
+	int dx = sign(dc), dy = sign(dr);
+	unsigned direction = cells[(dy + 1) * 3 + dx + 1];
+	bool beam = style == 3;
+	int stride = beam ? 10 : 20;
+	unsigned first = beam || style == 0 ? 2 : 1;
+	unsigned stamps = beam ? 2 * (distance - 1) : distance - first + 1;
+	unsigned ticks = beam ? 2 * stamps : stamps;
+	struct patch target;
+	if (beam)
+		save_tile(g, 1, tx, ty, &target);
+	uint64_t start;
+	pit_check(g, pit_milliseconds(g, &start));
+	for (unsigned tick = 0; tick < ticks; ++tick) {
+		unsigned step = tick % stamps;
+		bool erase = tick >= stamps;
+		unsigned cell = style == 0 ? 0 : style == 1 ? step % 8 : direction;
+		int offset = (int)(first + step) * stride;
+		int x = x0 + dx * offset, y = y0 + dy * (offset / 2);
+		if (beam)
+			missile_stamp(g, x, y, id, cell, erase);
+
+		/* Map each DOS stamp to the nearest 60 Hz frame. Interpolate only
+		 * between stamps, holding the last one for its original tick. */
+		unsigned begin = tick_frame(tick), end = tick_frame(tick + 1);
+		bool moving = step + 1 < stamps;
+		unsigned increment = moving ? 1 : end - begin;
+		for (unsigned f = begin; f < end; f += increment) {
+			int part = (int)(f - begin), count = (int)(end - begin);
+			int px = x + dx * ((stride * part + count / 2) / count);
+			int py = y + dy * ((stride / 2 * part + count / 2) / count);
+			struct patch saved;
+			save_tile(g, 1, px, py, &saved);
+			if (!beam || part)
+				missile_stamp(g, px, py, id, cell, erase);
+			unsigned next = f + increment;
+			unsigned until = next == tick_frame(ticks) ? tick_ms(ticks)
+			    : (next * 1000 + PROJECTILE_FPS / 2) / PROJECTILE_FPS;
+			pit_check(g, g->host->frame_until(g->host->wire.context, &g->screen, start + until));
+			restore_tile(g, &saved, px, py);
 		}
+	}
+	if (beam)
 		restore_tile(g, &target, tx, ty);
-	}
-	else {
-		for (unsigned i = style == 0 ? 2 : 1; i <= distance; ++i) {
-			int x = x0 + 20 * dx * (int)i, y = y0 + 10 * dy * (int)i;
-			if (!on_screen(x, y))
-				break;
-			save_tile(g, 1, x, y, &tile);
-			pit_sprite(&g->screen, x, y, pit_PITMSL_NDF, id,
-			    style == 0   ? 0
-			    : style == 1 ? (i - 1) % 8
-					 : cell);
-			frame(g, 3);
-			restore_tile(g, &tile, x, y);
-		}
-	}
+	pit_check(g, g->host->draw(g->host->wire.context, &g->screen));
 }
 
 static void

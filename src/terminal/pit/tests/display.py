@@ -11,7 +11,8 @@ from replay import write_capture
 
 
 # These wire captures end at an input wait or a transport disconnect.
-INTERRUPTED = {"arena-melee", "arena-mercy", "carrier-loss", "page-node1", "page-node2"}
+INTERRUPTED = {"arena-melee", "arena-mercy", "carrier-loss", "page-node1", "page-node2",
+               "arena-projectile-style-1", "arena-projectile-beam-diagonal"}
 
 
 # First local second change, indexed by the last acknowledged byte at the
@@ -69,6 +70,49 @@ def check_card_pacing(executable, root, directory):
             assert paced == stamp * stamps, (capture, boundary, paced)
 
 
+def check_projectile_motion(executable, root, directory):
+    with (root / "projectile-tiles.tsv").open() as manifest:
+        tiles = list(csv.DictReader(manifest, delimiter="\t"))
+    for recording, reference in (("style-1", "pixel-spin"), ("beam-diagonal", "pixel-beam")):
+        serial = directory / ("arena-projectile-" + recording + ".bin")
+        write_capture(root / (serial.stem + ".jsonl"), serial, timed=True)
+        events, pixels = presentations(executable, directory, serial, "2223")
+        holds = [int(event.split()[2]) for event in events if event.startswith("page ")]
+        frames = [memoryview(pixels)[i*128000:(i+1)*128000] for i in range(len(holds))]
+        assert holds[0] == 0 and 1 <= holds[1] <= 55 and holds[2:4] == [55, 55], holds[:4]
+        flight = frames[4:]
+        # Both original controls contain 12 BIOS-tick waits. The spinning
+        # object spans 12 tiles. The beam grows six half-tiles and erases six.
+        assert abs(sum(holds[4:]) - 12 * 54.9254) <= 1, holds
+        assert all(h in (16, 17) for h in holds[4:12]), holds[4:12]
+        starts = list(itertools.accumulate(holds[4:], initial=0))
+        for step, row in enumerate(r for r in tiles if r["capture"] == reference):
+            due = round(round(step * 0.0549254 * 60) * 1000 / 60)
+            frame = flight[-1] if row["operation"] == "restore-target" else flight[starts.index(due)]
+            x, y = int(row["x"]), int(row["y"])
+            tile = b"".join(frame[t*640+x:t*640+x+20] for t in range(y, y+10))
+            assert hashlib.sha256(tile).hexdigest() == row["after_tile_sha256"], (reference, step)
+        assert flight[-1][:64000] == frames[0][:64000], reference
+        if recording == "style-1":
+            # Original RNG00 AND/OR planes over the two captured floor tiles,
+            # at horizontal offsets 0, 7 and 13. Overlapping moves leave no trail.
+            for frame, expected in zip(flight, (
+                "b8e3d92d95217af63f6f9071623146ae83489bd995aed5da7183c6ee601c9888",
+                "ca5d897ce1cc571d0a899b4e95f3435d02b8d8e696eb8cfecdaeba33cf0f4041",
+                "98af2217eaf1bb6a42699929815398958cf4ba53895e8461878375f2f1a582f8",
+            )):
+                pixels = b"".join(frame[y*640+120:y*640+160] for y in range(50, 60))
+                assert hashlib.sha256(pixels).hexdigest() == expected
+            events, pixels = presentations(executable, directory, serial, "2253")
+            impact = [int(event.split()[2]) for event in events if event.startswith("page ")]
+            assert len(impact) == 9 and 1 <= impact[0] <= 55 and impact[-1] == 0, impact
+            assert all(h in (54, 55) for h in impact[1:8]), impact
+            restored = memoryview(pixels)[-128000:]
+            assert restored[:64000] == frames[0][:64000]
+        else:
+            assert flight[1][:64000] != flight[0][:64000], "beam tip did not advance"
+
+
 def main(executable):
     root = Path(__file__).resolve().parent
     with tempfile.TemporaryDirectory() as tmp:
@@ -86,6 +130,7 @@ def main(executable):
                                   disconnect_delay=326 if capture == "carrier-loss" else 0)
                 check(group, *presentations(executable, directory, serial, boundary))
         check_card_pacing(executable, root, directory)
+        check_projectile_motion(executable, root, directory)
 
 
 if __name__ == "__main__":

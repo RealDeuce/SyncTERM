@@ -103,9 +103,21 @@ static int
 milliseconds(void *ctx, uint64_t *now)
 {
 	const struct replay *r    = ctx;
-	uint64_t             last = r->pos ? r->timestamps[r->pos / 2 - 1] : 0;
+	uint64_t             last = r->timestamps && r->pos ? r->timestamps[r->pos / 2 - 1] : 0;
 	*now                      = r->now > last ? r->now : last;
 	return 0;
+}
+
+static int
+frame_until(void *ctx, const struct pit_screen *s, uint64_t deadline)
+{
+	struct replay *r = ctx;
+	uint64_t now;
+	milliseconds(ctx, &now);
+	if (now >= deadline)
+		return 0;
+	r->now = deadline;
+	return frame(ctx, s, (unsigned)(deadline - now));
 }
 
 static int
@@ -158,9 +170,10 @@ main(int argc, char **argv)
 	    .wire         = {.context = &r, .read = read_byte, .write = write_bytes},
 	    .draw         = draw,
 	    .frame        = frame,
+	    .frame_until  = frame_until,
 	    .sound        = sound,
 	    .next         = key,
-	    .milliseconds = r.timestamps ? milliseconds : NULL
+	    .milliseconds = milliseconds
         };
 	int status = pit_client_run(&host, NULL);
 	fprintf(stderr, "status %d, consumed %zu/%zu bytes\n", status, r.pos / 2, r.size / 2);
