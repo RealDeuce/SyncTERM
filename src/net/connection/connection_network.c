@@ -661,6 +661,7 @@ connect_network(st_connection_t **result, const struct st_profile *profile,
 		    "unable to connect to host");
 	}
 	st_connection_socket_diagnostic(hooks, "keepalive", socket_set_keepalive(socket, true));
+	st_connection_socket_diagnostic(hooks, "no delay", socket_set_no_delay(socket, true));
 	st_connection_socket_diagnostic(hooks, "send buffer", socket_set_send_buffer_size(socket, 1024U * 1024U));
 	st_connection_socket_diagnostic(hooks, "receive buffer",
 	    socket_set_receive_buffer_size(socket, 1024U * 1024U));
