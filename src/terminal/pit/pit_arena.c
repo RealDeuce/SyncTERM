@@ -393,10 +393,11 @@ arena_title(struct pit_screen *s, int x, int y, int width, const uint8_t *field,
 }
 
 static void
-combat_status(struct game *g, const struct battle *b)
+combat_actions(struct game *g, const struct battle *b)
 {
-	struct pit_screen  *s = &g->screen;
-	const struct actor *a = &b->actors[b->displayed_actor];
+	struct pit_screen *s = &g->screen;
+	/* Clear the direction keypad and any actions that are no longer available. */
+	pit_fill(s, 1, 207, 146, 430, 171, 7);
 	unsigned ammo = g->equipment[1][0x12];
 	if (b->attacks > 0) {
 		pit_menu_option(s, 1, 0, 14, 15);
@@ -409,7 +410,14 @@ combat_status(struct game *g, const struct battle *b)
 	}
 	if (b->mercy)
 		pit_menu_option(s, 1, 3, 14, 15);
+}
 
+static void
+combat_status(struct game *g, const struct battle *b)
+{
+	struct pit_screen  *s = &g->screen;
+	const struct actor *a = &b->actors[b->displayed_actor];
+	combat_actions(g, b);
 	struct pit_data font = s->font;
 	unsigned shadow = s->shadow_fg;
 	s->font = pit_entry(pit_PITFNT_NDF, "CHG9.FNT");
@@ -518,6 +526,17 @@ draw_combat(struct game *g, const struct battle *b)
 	combat_status(g, b);
 	if (b->message[0])
 		arena_message(&g->screen, false, b->message, b->message_colour);
+}
+
+static void
+present_combat_actions(struct game *g, const struct battle *b)
+{
+	/* Restore the Arena if an item or loot prompt replaced it. */
+	if (g->screen.menu == 37)
+		combat_actions(g, b);
+	else
+		draw_combat(g, b);
+	pit_check(g, g->host->draw(g->host->wire.context, &g->screen));
 }
 
 static void
@@ -1262,10 +1281,11 @@ pit_arena(struct game *g, bool resume)
 			player_message(g, &b, "You are DIZZY...", 4);
 			key = (int)pit_number(g, 2);
 		}
-		if (key == 'a' || key == 'f')
-			retry = !attack(g, &b, key == 'f');
-		else if (key == 'u')
-			retry = !use_item(g, &b);
+		if (key == 'a' || key == 'f' || key == 'u') {
+			retry = key == 'u' ? !use_item(g, &b) : !attack(g, &b, key == 'f');
+			if (b.count)
+				present_combat_actions(g, &b);
+		}
 		else if (key == 'b') {
 			if (!b.mercy)
 				retry = true;
@@ -1298,8 +1318,10 @@ pit_arena(struct game *g, bool resume)
 			pit_set_dword(g->player + 0x6b, pit_dword(g->player + 0x6b) + 1);
 			continue;
 		}
-		if (--b.initiative < 0)
+		if (--b.initiative < 0) {
 			refresh(g, &b);
+			present_combat_actions(g, &b);
+		}
 		int regeneration = (int16_t)pit_word(b.modifiers + 10);
 		if (regeneration)
 			player_message(g, &b,

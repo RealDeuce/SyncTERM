@@ -42,6 +42,18 @@ CATALOG_SCROLL = "958074a479fdb9624af255ff44d503e972f8b5e61e7c4766cdc1f4f3a7dbf7
 CATALOG_ROWS = ("1d251d555771543b58c5fc01943000d44870700f2bbd755813f2bfa6111b5bed",
                 "7aabd342f3f058f3f3b14f12e750328e164538e4bd533a2acd201409de53540e")
 
+# Attack and Fire from the original arena-moved-pterm.png. For empty
+# ammunition, clear Fire's PIT.MNU bounds to EGA 7 as PTERM does at 0xe15d.
+ARENA_ATTACK_FIRE = ((207, 146, 319, 172), "3ce668afd8c3e063a4b8c6bdda7e1a2f1f4a08bd19c9838ecda7a92cfbf77fdf")
+ARENA_ATTACK_ONLY = ((207, 146, 319, 172), "b22b3fe8be9b7b1085da7c08da14f4ba9c754f0bf26144a28d61f272394f0513")
+ARENA_RANGED_TURNS = {
+    2057: (ARENA_ATTACK_FIRE,),  # Fire direction cancelled.
+    2157: (ARENA_ATTACK_ONLY,),  # Burst used the last bullet.
+    # First east step, including both the vacated and occupied tiles.
+    2175: (ARENA_ATTACK_ONLY,
+           ((180, 70, 220, 80), "1ef11cffd956c3932e825cadf8ce3aa6912e4265aa042152d230757e3637c73a")),
+}
+
 
 def region(frame, bounds, digest):
     if (frame.metadata["plane_width"], frame.metadata["plane_height"]) != (640, 200):
@@ -486,6 +498,16 @@ def run(args, encoding, manual=False, capture="bbs-handoff-village-exit", zero_t
                             client.wait_for(lambda f: region(f, *checks[keys]))
                             host_bytes += 2
                             chunk = chunk[2:]
+                        if capture == "arena-ranged-native-depletion" and host_bytes in ARENA_RANGED_TURNS:
+                            ranged_turn = ARENA_RANGED_TURNS[host_bytes]
+                            # Release the key ACK, then look for the action strip
+                            # and, after the east step, the moved sprite in the same frame.
+                            if chunk.startswith(b"\x06\x06"):
+                                peer.sendall(chunk[:2])
+                                host_bytes += 2
+                                chunk = chunk[2:]
+                            assert chunk == bytes.fromhex("18 01 00 00 0f 1e 04")
+                            client.wait_for(lambda f: all(region(f, *view) for view in ranged_turn))
                         if capture == "display-gambling-slots-spin" and host_bytes in SLOT_SPIN:
                             # Deliver the pull ACK separately and hold each result until its
                             # preceding frame has reached both bitmap blink planes.

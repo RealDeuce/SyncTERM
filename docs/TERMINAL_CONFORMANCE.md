@@ -61,6 +61,10 @@ The single-line arena recordings cover firing with empty ammunition, firing at
 an adjacent opponent, and trying to fire without a ranged weapon. After a
 miss and a burst that exhausts the ammunition, the bitmap test checks the
 village panel against PTERM with 6,030 points, one win and zero bullets.
+The peer holds the next Arena turn record after canceling Fire, after spending
+the last bullet, and after moving east. The test compares the available actions
+on both bitmap planes and checks the moved sprite and action strip in the same
+frame.
 Two resumed fights begin with one loss and two active opponents. One player
 receives a mercy roll of 6 followed by 5, and the other cancels a melee attack
 and escapes through the wall opening. The test checks PTERM's mercy notice
