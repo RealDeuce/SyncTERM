@@ -17,7 +17,7 @@ struct pit_session {
 	const struct pit_screen          *screen;
 	int                               keys[64];
 	unsigned                          head, count;
-	bool                              close, mouse;
+	bool                              close, mouse, wait_mouse_release;
 	int                               pointer_x, pointer_y;
 	struct st_mouse_paint             pointer_paint;
 	struct st_console_indexed_pointer pointer;
@@ -146,17 +146,24 @@ event_key(struct pit_session *p, const struct st_console_event *e)
 		case ST_CONSOLE_EVENT_CODEPAGE_BYTE:
 			return e->data.codepage_byte;
 		case ST_CONSOLE_EVENT_MOUSE:
+			if (e->data.mouse.buttons != ST_CONSOLE_MOUSE_BUTTON_LEFT)
+				p->wait_mouse_release = false;
 			if (e->data.mouse.action == ST_CONSOLE_MOUSE_MOVE && p->pointer_x == e->data.mouse.pixel_x
 			    && p->pointer_y == e->data.mouse.pixel_y)
 				return 0;
 			p->pointer_x = e->data.mouse.pixel_x;
 			p->pointer_y = e->data.mouse.pixel_y;
-			if (p->mouse && p->screen && !p->screen->pointer_hidden
+			if (p->mouse && p->screen && !p->screen->pointer_hidden && !p->wait_mouse_release
 			    && (e->data.mouse.action == ST_CONSOLE_MOUSE_BUTTON || e->data.mouse.action == ST_CONSOLE_MOUSE_MOVE)
 			    && (e->data.mouse.buttons & ST_CONSOLE_MOUSE_BUTTON_LEFT)) {
 				int key = pit_mouse_key(p->screen, e->data.mouse.pixel_x, e->data.mouse.pixel_y);
-				if (key)
+				if (key) {
+					/* PTERM's menu redraw waits while only left is held. Raw editors
+					 * skip that redraw and can poll the same hitbox again. */
+					p->wait_mouse_release = !p->screen->editing
+					    && e->data.mouse.buttons == ST_CONSOLE_MOUSE_BUTTON_LEFT;
 					return PIT_MOUSE_KEY | key;
+				}
 			}
 			return 0;
 		default:

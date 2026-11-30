@@ -311,7 +311,7 @@ read_input(struct game *g, const char *allowed, bool framed, int event)
 			if (key <= 0 || key > 255 || g->suspended)
 				continue;
 			footer(g, "Sending Data...");
-			if (mouse_key || framed || (g->editing && g->editor_framed)) {
+			if (mouse_key || framed || (g->screen.editing && g->editor_framed)) {
 				int status = pit_key(&g->host->wire, (uint8_t)key, true);
 				if (status == PIT_KEY_INTERRUPTED)
 					key = announced_key(g);
@@ -370,10 +370,10 @@ sysop_dialog(struct game *g, unsigned event)
 		if (event != 13) {
 			if (remote && key == 15)
 				++toggles;
-			else if (remote && key == '\r' && g->editing && toggles == 1)
+			else if (remote && key == '\r' && g->screen.editing && toggles == 1)
 				g->editor_framed = true;
 			else if (!remote && toggles == 1) {
-				if (g->editing && !g->editor_framed)
+				if (g->screen.editing && !g->editor_framed)
 					raw(g, (uint8_t)key);
 				else
 					pit_check(g, pit_key(&g->host->wire, (uint8_t)key, false));
@@ -400,7 +400,7 @@ sysop_dialog(struct game *g, unsigned event)
 		}
 		show(g);
 	}
-	if (event == 13 && g->editing)
+	if (event == 13 && g->screen.editing)
 		g->editor_framed = true;
 	memcpy(&g->screen, g->saved_dialog, sizeof(g->screen));
 	free(g->saved_dialog);
@@ -417,7 +417,7 @@ edit_field(struct game *g, int x, int y, char *value, size_t cap, bool numeric,
 	if (hide_pointer)
 		s->pointer_hidden = true;
 	size_t n = strlen(value);
-	g->editing = true;
+	s->editing = true;
 	g->editor_framed = false;
 	for (;;) {
 		int stride = 1 + ((s->font.data[0] + 0x60u) & 255);
@@ -441,7 +441,7 @@ edit_field(struct game *g, int x, int y, char *value, size_t cap, bool numeric,
 		}
 	}
 	s->pointer_hidden = hidden;
-	g->editing = false;
+	s->editing = false;
 	g->editor_framed = false;
 }
 

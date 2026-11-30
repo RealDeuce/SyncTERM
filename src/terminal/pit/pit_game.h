@@ -18,7 +18,7 @@ struct game {
 	jmp_buf            exit;
 	int                result;
 	struct pit_screen *saved_dialog, *saved_page;
-	bool               chat, duel, editing, editor_framed, sysop_chat;
+	bool               chat, duel, editor_framed, sysop_chat;
 	unsigned           node, channels, page_max, chat_line;
 	int                log_count;
 	bool               mouse, multiline, suspended, in_arena;

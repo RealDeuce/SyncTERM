@@ -104,6 +104,8 @@ dismissal, the replay compares Fast Login and that same row with the original
 PTERM Fast Login screenshot. The connected mouse-registration replay checks
 the restored area on both bitmap planes, the framed clicks and raw Returns,
 and clicks on the former music and menu buttons after each prompt advances.
+It holds Color Yes through the door's acknowledgment, drags onto Music Yes,
+then releases and clicks Music No. The wire must carry one answer per question.
 
 The village character-reset recording comes from the original DOS PIT and
 PTERM 4.17 with a disposable level-3 player. The player chose Suicide twice,

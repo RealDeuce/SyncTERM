@@ -386,9 +386,12 @@ def screen_reply(client, peer, chunk, keys, checks, clicks, capture):
         check = checks.pop(keys, None)
         if check:
             frame = client.wait_for(lambda f: region(f, *check))
-            click(client, frame, 499, 174)
-            receive(peer, bytes.fromhex("05 18 01 00 51 5e 1e 04"))
-            peer.sendall(b"\x06\x06")
+            # The raw editor in the original received two Q frames during one hold.
+            for x, action in ((499, 1), (500, 0)):
+                point(client, frame, x, 174, action, 1)
+                receive(peer, bytes.fromhex("05 18 01 00 51 5e 1e 04"))
+                peer.sendall(b"\x06\x06")
+            point(client, frame, 500, 174, 1, 0)
         client.text("2")
         client.key("enter")
         keys += 2
@@ -406,6 +409,18 @@ def screen_reply(client, peer, chunk, keys, checks, clicks, capture):
             # Attack hitbox sends nothing before the recorded keypad 5.
             click(client, frame, 265, 153)
         key = chr(chunk[4])
+        if capture == "mouse-registration" and keys == 0:
+            # Move within Color Yes while the door still owes the click its ACK.
+            x, y = clicks[keys]
+            point(client, frame, x, y, 1, 1)
+            receive(peer, chunk)
+            point(client, frame, x + 1, y, 0, 1)
+            client.wait_for(lambda f: f.metadata["events_dequeued"] >= frame.metadata["events_dequeued"] + 2)
+            return keys + 1
+        if capture == "mouse-registration" and keys == 1:
+            # Keep holding through the screen change and drag onto Music Yes.
+            point(client, frame, 300, 47, 0, 1)
+            point(client, frame, 300, 47, 1, 0)
         if capture == "mouse-registration" and keys == 2:
             click(client, frame, 522, 47)  # The previous music buttons have gone.
         if keys in clicks:
