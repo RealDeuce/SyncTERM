@@ -14,7 +14,6 @@ foreach(item "Unifont (SyncTERM Unicode)" UNSCII "Noto Emoji" "Noto Color Emoji"
 	PipeWire PulseAudio "Core Audio" libsndfile WinMM "Apple DLS" "ALSA Sequencer"
 	FluidSynth libADLMIDI
 	"DOS emulator (static libdosbox)"
-	"DDO F/X packages (libzip)"
 	"MOD and S3M (libopenmpt)"
 	"GLX"
 	"Wayland EGL (EGL and wayland-egl)"
@@ -28,6 +27,9 @@ foreach(item "Unifont (SyncTERM Unicode)" UNSCII "Noto Emoji" "Noto Color Emoji"
 		message(FATAL_ERROR "Configuration report omitted ${item}")
 	endif()
 endforeach()
+if(NOT rows MATCHES [=[ST_BUILD_OPTION\("Archives", "libzip( \((runtime loaded|static|shared)\))?", (true|false)\)]=])
+	message(FATAL_ERROR "Build Options omitted the libzip archive capability")
+endif()
 foreach(row IN LISTS rows)
 	if(NOT row MATCHES [=[^ST_BUILD_OPTION\("([^"]+)", "([^"]+)", (.+)\)$]=])
 		message(FATAL_ERROR "Invalid generated Build Options row: ${row}")

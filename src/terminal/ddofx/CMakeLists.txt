@@ -1,15 +1,5 @@
 # Copyright (c) 2026 Stephen Hurd; SPDX-License-Identifier: BSD-2-Clause
 include("${CMAKE_CURRENT_LIST_DIR}/../../../cmake/SynctermDependencies.cmake")
-syncterm_dependency(NAME LIBZIP PACKAGE libzip HEADER zip.h LIBRARIES zip DEFAULT RUNTIME FEATURE ST_DDOFX_LIBZIP PROBE [=[
-#include <zip.h>
-int main(void) {
-	zip_t *zip = zip_open("test.zip", ZIP_RDONLY | ZIP_CHECKCONS, 0);
-	int (*volatile attributes)(zip_t *, zip_uint64_t, zip_flags_t, zip_uint8_t *, zip_uint32_t *)
-		= zip_file_get_external_attributes;
-	if (zip) zip_discard(zip);
-	return attributes == 0;
-}
-]=])
 include("${CMAKE_CURRENT_LIST_DIR}/../../../cmake/SynctermCheckC17Source.cmake")
 if(WIN32)
 	syncterm_check_c17_source([=[

@@ -6620,6 +6620,11 @@ exercise_build_options_contract(st_wren_host_t *public_host)
 	}
 	uint32_t    console = st_console_build_features(), audio = audio_compiled_backends();
 	const char *crypto = st_crypto_provider_name();
+	const char *libzip_linkage = ST_WREN_TEST_LIBZIP_LINKAGE;
+	const char *libzip = strcmp(libzip_linkage, "RUNTIME") == 0 ? "libzip (runtime loaded)"
+	                     : strcmp(libzip_linkage, "STATIC") == 0 ? "libzip (static)"
+	                     : strcmp(libzip_linkage, "SHARED") == 0 ? "libzip (shared)"
+	                                                            : "libzip";
 
 	const struct {
 		const char *category, *name;
@@ -6639,7 +6644,7 @@ exercise_build_options_contract(st_wren_host_t *public_host)
 	    {"Terminal", "Baseline JPEG support", st_pixel_image_jpeg_compiled()},
 	    {"Terminal", "JPEG XL support", st_pixel_image_jxl_compiled()},
 	    {"Terminal", "DOS emulator (static libdosbox)", ST_WREN_TEST_DOSBOX},
-	    {"Terminal", "DDO F/X packages (libzip)", ST_WREN_TEST_LIBZIP},
+	    {"Archives", libzip, ST_WREN_TEST_LIBZIP},
 	    {"Video", "SDL", (console & ST_CONSOLE_BUILD_SDL) != 0},
 	    {"Video", "X11 Support", (console & ST_CONSOLE_BUILD_X11) != 0},
 	    {"Video", "Xinerama", (console & ST_CONSOLE_BUILD_XINERAMA) != 0},

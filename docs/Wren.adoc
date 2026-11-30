@@ -5627,12 +5627,12 @@ Custom for that entry. The getter and a `null` argument use Program Settings.
 
 | `buildOptions`
 | List of `[category, displayName, enabled]` rows describing this
-  executable's fonts, crypto, terminal, video, input, audio and MIDI build features. For optional
+  executable's fonts, crypto, terminal, archives, video, input, audio and MIDI build features. For optional
   libraries, `enabled` reports compiled support without opening the library or a device.
-  Rows cover DDO F/X module playback and package extraction, controller input
-  libraries, GLX, Wayland EGL, Slang presets and the testing bitmap backend. MIDI labels
-  include runtime-loaded, static, shared or system linkage when compiled; each row
-  retains exactly three elements.
+  Rows cover MOD and S3M playback, libzip archive support, controller input
+  libraries, GLX, Wayland EGL, Slang presets and the testing bitmap backend.
+  Libzip and MIDI labels include their linkage when compiled. Each row retains
+  exactly three elements.
   For decoder availability, use `PixelBuffer.jxlSupported` instead.
 
 | `licenses`

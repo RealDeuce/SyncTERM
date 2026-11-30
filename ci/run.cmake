@@ -153,7 +153,7 @@ if(CI_PROFILE STREQUAL libdosbox OR _dos_toolchain)
 	ci_command(libdosbox-configure "${CMAKE_COMMAND}" -S "${CI_SOURCE_DIR}/ci/libdosbox" -B "${_dos_build}" ${_dos_toolchain})
 	file(READ "${_dos_build}/prefix.txt" _dos_prefix)
 	ci_command(libdosbox-build "${CMAKE_COMMAND}" --build "${_dos_build}" --config MinSizeRel)
-	set(_dos_options -DST_LIBDOSBOX=ON "-Dlibdosbox_DIR=${_dos_prefix}/lib/cmake/libdosbox" -DST_DDOFX_LIBZIP=ON)
+	set(_dos_options -DST_LIBDOSBOX=ON "-Dlibdosbox_DIR=${_dos_prefix}/lib/cmake/libdosbox" -DST_LIBZIP=ON)
 	if(CMAKE_HOST_WIN32)
 		# The installed release archives use the release MSVC runtime.
 		list(APPEND _dos_options "-DCMAKE_TRY_COMPILE_CONFIGURATION=${CI_BUILD_TYPE}")
@@ -172,7 +172,7 @@ else()
 endif()
 if((CMAKE_HOST_WIN32 OR CMAKE_HOST_APPLE OR _cross) AND NOT CI_PROFILE STREQUAL minimal)
 	# Distribution builds include these adapters even on a clean SDK.
-	list(APPEND _options -DST_TRACKER_OPENMPT=ON -DST_DDOFX_LIBZIP=ON -DST_CONTROLLER_USE_HIDAPI=ON
+	list(APPEND _options -DST_TRACKER_OPENMPT=ON -DST_LIBZIP=ON -DST_CONTROLLER_USE_HIDAPI=ON
 		-DST_AUDIO_FILE_SNDFILE=ON -DST_PIXEL_IMAGE_JPEG=ON -DST_PIXEL_IMAGE_JXL=ON)
 	if(CMAKE_HOST_APPLE AND NOT _cross)
 		list(APPEND _options -DST_CONTROLLER_USE_LIBUSB=ON)
