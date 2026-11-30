@@ -56,6 +56,11 @@ sale recording finishes with 1,223 gold and all three equipment slots cleared.
 The projectile recording checks both highlighted quotes, all six lot sizes,
 three refusal messages, and the final shop panel with 999 bullets and zero gold.
 The expected pixels come from PTERM 4.17 at the corresponding user inputs.
+A separate multiline PIT/PTERM 4.17 recording wraps the projectile selection in
+both directions, presses an unbound key and buys 100 Arrows. The bitmap test
+checks the selected rows against PTERM, then verifies that Quit shows the
+Weapons shop with 109 Arrows and 1,000 gold. The replay follows both page-status
+exchanges and the village exit through the BBS prompt sent after the door returns.
 
 The single-line arena recordings cover firing with empty ammunition, firing at
 an adjacent opponent, and trying to fire without a ranged weapon. After a

@@ -164,11 +164,12 @@ catalog_input(struct game *g, const char *title, const struct pit_shop_item *ite
 	for (;;) {
 		unsigned old = *row;
 		int      key = pit_input(g, "82bhq", true);
-		if (key == '8' && old)
-			--*row;
-		else if (key == '2' && old + 1 < count)
-			++*row;
-		else if (key != '8' && key != '2')
+		/* PIT tracks the same row on the door side and wraps at both ends. */
+		if (key == '8')
+			*row = old ? old - 1 : count - 1;
+		else if (key == '2')
+			*row = old + 1 < count ? old + 1 : 0;
+		else
 			return key;
 		if (old != *row) {
 			/* PTERM's rows share a scanline. Paint the new selection last. */

@@ -353,6 +353,14 @@ SCREEN_CHECKS = {
         7: (SALE_DIALOG, "fd1286e4d12a027dfa5e151a63a211b7fb1a3404d59b1ef26738e3c955acbe6a"),  # fourth haggle
         18: (VILLAGE_PANEL, "05bd460f1ce2017d62af3f966bacca0946f02805a4b10a2e7114a81abc39facd"),  # 1223 gp.
     },
+    "equipment-shop-native-projectile-wrap": {
+        # Original PTERM 4.17: Up from the first row, Down from the last,
+        # then Up again and an unbound Z before buying.
+        4: ((256, 29, 539, 89), "0f7ae23bc91a956be23cd5574604c6fbd1d0309b57d32e6b539399e0477edea7"),
+        5: ((256, 29, 539, 89), "d1b94d427da720e01e4cb044acecea5cffb3d5b798094f33662985ddd0ba44dd"),
+        7: ((256, 29, 539, 89), "0f7ae23bc91a956be23cd5574604c6fbd1d0309b57d32e6b539399e0477edea7"),
+        9: ((6, 130, 640, 185), "0b12dca05178c2ff76bd574a4afed7637e8d2d2aa53fa07a497d9e24c7048919"),  # Shop, 109A and 1000 gp.
+    },
     "equipment-shop-native-projectiles": {
         10: (REFUSAL, "b4bcbc1785450d93d5e279d6a0c20f68dbc735cd8d3db08ae529c29ced1034ce"),  # wrong ammo
         13: (REFUSAL, "184278a2743193c2fb37da97f631b52c7edd19b2447c11d595e08dc462828faa"),  # cost
@@ -672,7 +680,11 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument("executable")
     parser.add_argument("--reports", required=True)
+    parser.add_argument("--capture", choices=("equipment-shop-native-projectile-wrap",))
     args = parser.parse_args()
+    if args.capture:
+        run(args, "CP437", capture=args.capture)
+        sys.exit(0)
     run(args, "CP437", False)
     run(args, "UTF-8", True)
     run(args, "CP437", capture="multiline-checkpoints-village", zero_time=True)
@@ -681,4 +693,5 @@ if __name__ == "__main__":
     run(args, "UTF-8", capture="multiline-checkpoints-pending-log")
     run(args, "UTF-8", capture="arena-projectile-style-1")
     for capture in SCREEN_CHECKS:
-        run(args, "CP437", capture=capture)
+        if capture != "equipment-shop-native-projectile-wrap":
+            run(args, "CP437", capture=capture)
