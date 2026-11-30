@@ -292,6 +292,13 @@ SCREEN_CHECKS = {
         6: ((0, 8, 640, 188), "bf9dd59ed504dd60defae9eb61c005227651eb74f96adc743863bef6a3fab12a"),
     },
     "audio-arena-defeat": {},
+    # PIT/PTERM 4.17 DOS pair, S/N then S/Y, before the next framed key.
+    "village-character-reset": {
+        2: ((0, 8, 640, 188), "8a2b318da5c032bc9bcbc1d318d76ad5812414f0cdaea2e660a5468f8cb42295"),
+        3: ((0, 8, 640, 188), "f42521bacffd37e030cdb8a0136cdc37f662ad6eadc99fbd80a4b9bca00817be"),
+        4: ((0, 8, 640, 188), "8a2b318da5c032bc9bcbc1d318d76ad5812414f0cdaea2e660a5468f8cb42295"),
+        5: ((0, 8, 640, 188), "749bf01d1392c67e41d353c8dfb2e5db6d6d029beb5263aaee08f958ab892782"),
+    },
     # Original arena-walk-0 through arena-walk-5 frames, covering the complete
     # playfield, combat panels and action buttons above the persistent footer.
     "arena-walk": {
@@ -557,7 +564,8 @@ def run(args, encoding, manual=False, capture="bbs-handoff-village-exit", zero_t
                     client.key("escape", modifiers=2)
                     client.wait_for(lambda f: f.metadata["plane_height"] != 200)
                     peer.sendall(b"\r\nBBS-PROMPT>")
-                if pointer or loot or capture in ("returning-resurrection-killer", "audio-arena-defeat", "mouse-registration"):
+                if pointer or loot or capture in ("returning-resurrection-killer", "audio-arena-defeat",
+                                                  "mouse-registration", "village-character-reset"):
                     assert not pointer or not actions
                     assert not loot or next(offers, None) is None
                     peer.sendall(b"\r\nBBS-PROMPT>")

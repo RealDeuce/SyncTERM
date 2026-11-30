@@ -537,6 +537,28 @@ new_player(struct game *g)
 }
 
 static void
+reset_character(struct game *g)
+{
+	/* PTERM 4.17 uses the same reset at 0x7745 for Suicide and the demo level cap. */
+	g->player[0x4a] = 1;
+	pit_set_word(g->player + 0x4b, 1);
+	pit_set_word(g->player + 0x4d, 10);
+	pit_set_word(g->player + 0x4f, 10);
+	g->player[0x51] = 1;
+	g->player[0x52] = 2;
+	memset(g->player + 0x53, 0, 0x7e - 0x53); /* Equipment, inventory, balances and ailments. */
+	g->cash = g->starting_cash;
+	g->bank = 0;
+	pit_set_dword(g->player + 0x73, g->cash);
+	memset(g->player + 0xd7, 0, 5); /* Pending assassins and hangup. */
+	pit_set_word(g->player + 0xdf, 0);
+	g->player[0x105] = 0;
+	g->player[0x106] = 50;
+	pit_set_word(g->player + 0x123, 0);
+	pit_equipment(g);
+}
+
+static void
 login(struct game *g, const char **exit_notice)
 {
 	g->multiline = pit_number(g, 2) != 0;
@@ -623,14 +645,7 @@ login(struct game *g, const char **exit_notice)
 	if (pit_number(g, 1) && pit_word(g->player + 0x4b) >= 8) {
 		pit_draw_scene(g, 19);
 		pit_input(g, NULL, true);
-		pit_equipment(g);
-		g->player[0x4b] = 1;
-		g->player[0x4c] = 0;
-		g->player[0x4d] = g->player[0x4f] = 10;
-		g->player[0x4e] = g->player[0x50] = 0;
-		memset(g->player + 0x51, 0, 0x7e - 0x51);
-		g->cash = g->starting_cash;
-		g->bank = 0;
+		reset_character(g);
 	}
 	unsigned level  = pit_word(g->player + 0x4b);
 	g->player[0x51] = level < 10 ? 1 : level < 50 ? 2 : level < 200 ? 3 : 4;
@@ -869,7 +884,7 @@ village(struct game *g)
 	int key = 0;
 	for (;;) {
 		pit_village_screen(g, 30);
-		if (key == 'o' || key == '*')
+		if (key == 'o' || key == '*' || key == 's')
 			pit_present_dialog(g);
 		if (key)
 			pit_page_check(g);
@@ -893,8 +908,9 @@ village(struct game *g)
 				break;
 			case 's':
 				pit_draw_scene(g, 93);
+				pit_present_dialog(g);
 				if (pit_input(g, "yn", true) == 'y')
-					pit_leave(g, 0);
+					reset_character(g);
 				break;
 			case '!':
 				if (g->multiline)

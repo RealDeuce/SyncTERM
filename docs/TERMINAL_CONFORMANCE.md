@@ -105,6 +105,14 @@ PTERM Fast Login screenshot. The connected mouse-registration replay checks
 the restored area on both bitmap planes, the framed clicks and raw Returns,
 and clicks on the former music and menu buttons after each prompt advances.
 
+The village character-reset recording comes from the original DOS PIT and
+PTERM 4.17 with a disposable level-3 player. The player chose Suicide twice,
+declined once, confirmed once, then exited with X. The connected replay checks
+the confirmation and both resulting village screens against PTERM. On Yes,
+PTERM reads the melee, ranged and armor records, keeps the alias, and returns
+directly to the village. The DOS door saved level 1, 10/10 health, 200 gold on
+hand and zero in the bank on normal exit.
+
 The Healer and Options captures cover entry, the price and status fields,
 raw amount and alias editing, cure and potion feedback, and the temporary
 Yes/No and ANSI menu buttons. Both dialogs are checked over the village
