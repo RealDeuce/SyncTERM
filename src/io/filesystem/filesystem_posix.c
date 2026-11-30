@@ -4,6 +4,7 @@
  */
 
 #include <sys/types.h>
+#include <dirent.h>
 #include <errno.h>
 #include <fcntl.h>
 #include <limits.h>
@@ -17,7 +18,9 @@
 #include <utime.h>
 
 #include "filesystem.h"
+#include "filesystem_directory_internal.h"
 #include "io_error.h"
+#include "path.h"
 
 static int
 fs_errno_error(int error)
@@ -117,6 +120,169 @@ fs_open(FILE **result, const char *path, const char *mode)
 	if (stream == NULL)
 		return fs_errno_error(errno);
 	*result = stream;
+	return 0;
+}
+
+struct fs_directory {
+	int fd;
+};
+
+static int
+open_directory(fs_directory_t **result, int parent, const char *name, int flags)
+{
+	int fd = openat(parent, name, O_RDONLY | O_DIRECTORY | O_CLOEXEC | flags);
+	if (fd < 0)
+		return fs_errno_error(errno);
+	fs_directory_t *directory = malloc(sizeof(*directory));
+	if (directory == NULL) {
+		(void)close(fd);
+		return IO_ERROR_OUT_OF_MEMORY;
+	}
+	directory->fd = fd;
+	*result       = directory;
+	return 0;
+}
+
+int
+fs_directory_open(fs_directory_t **result, const char *root)
+{
+	return open_directory(result, AT_FDCWD, root, 0);
+}
+
+int
+fs_directory_child(fs_directory_t **result, fs_directory_t *parent, const char *name, bool create)
+{
+	if (!path_untrusted_component_valid(name))
+		return IO_ERROR_INVALID_ARGUMENT;
+	int status = open_directory(result, parent->fd, name, O_NOFOLLOW);
+	if (status == IO_ERROR_NOT_FOUND && create) {
+		if (mkdirat(parent->fd, name, 0777) && errno != EEXIST)
+			return fs_errno_error(errno);
+		status = open_directory(result, parent->fd, name, O_NOFOLLOW);
+	}
+	return status;
+}
+
+void
+fs_directory_close(fs_directory_t *directory)
+{
+	(void)close(directory->fd);
+	free(directory);
+}
+
+int
+fs_directory_visit(fs_directory_t *directory, int (*visit)(const char *, void *), void *context)
+{
+	int fd = openat(directory->fd, ".", O_RDONLY | O_DIRECTORY | O_CLOEXEC);
+	if (fd < 0)
+		return fs_errno_error(errno);
+	DIR *entries = fdopendir(fd);
+	if (entries == NULL) {
+		int status = fs_errno_error(errno);
+		(void)close(fd);
+		return status;
+	}
+	int status = 0;
+	while (!status) {
+		errno                = 0;
+		struct dirent *entry = readdir(entries);
+		if (entry == NULL) {
+			if (errno != 0)
+				status = fs_errno_error(errno);
+			break;
+		}
+		if (path_untrusted_component_valid(entry->d_name))
+			status = visit(entry->d_name, context);
+	}
+	if (closedir(entries) && !status)
+		status = fs_errno_error(errno);
+	return status;
+}
+
+static void
+file_identity(struct fs_file_identity *identity, const struct stat *info)
+{
+	if (identity != NULL)
+		*identity = (struct fs_file_identity) {(uint64_t)info->st_dev, (uint64_t)info->st_ino};
+}
+
+int
+fs_directory_info(struct fs_info *info, struct fs_file_identity *identity, fs_directory_t *directory,
+    const char *name)
+{
+	if (!path_untrusted_component_valid(name))
+		return IO_ERROR_INVALID_ARGUMENT;
+	struct stat native;
+	if (fstatat(directory->fd, name, &native, AT_SYMLINK_NOFOLLOW))
+		return fs_errno_error(errno);
+	int status = fs_stat_result(info, &native);
+	if (status == 0)
+		file_identity(identity, &native);
+	return status;
+}
+
+static int
+directory_file(FILE **result, struct fs_file_identity *identity, fs_directory_t *directory, const char *name,
+    bool create)
+{
+	if (directory != NULL && !path_untrusted_component_valid(name))
+		return IO_ERROR_INVALID_ARGUMENT;
+	int flags = O_CLOEXEC | O_NONBLOCK;
+	if (directory != NULL)
+		flags |= O_NOFOLLOW;
+	flags |= create ? O_RDWR | O_CREAT | O_EXCL : O_RDONLY;
+	int fd = openat(directory != NULL ? directory->fd : AT_FDCWD, name, flags, 0666);
+	if (fd < 0)
+		return fs_errno_error(errno);
+	struct stat native;
+	int         status = 0;
+	if (fstat(fd, &native))
+		status = fs_errno_error(errno);
+	else if (!S_ISREG(native.st_mode))
+		status = S_ISDIR(native.st_mode) ? IO_ERROR_IS_DIRECTORY : IO_ERROR_NOT_SUPPORTED;
+	else {
+		file_identity(identity, &native);
+		FILE *stream = fdopen(fd, create ? "w+b" : "rb");
+		if (stream != NULL) {
+			*result = stream;
+			return 0;
+		}
+		status = fs_errno_error(errno);
+		if (create) {
+			struct fs_file_identity opened;
+			file_identity(&opened, &native);
+			(void)fs_directory_remove_file(directory, name, &opened);
+		}
+	}
+	(void)close(fd);
+	return status;
+}
+
+int
+fs_directory_read(FILE **result, struct fs_file_identity *identity, fs_directory_t *directory, const char *name)
+{
+	return directory_file(result, identity, directory, name, false);
+}
+
+int
+fs_directory_create_file(FILE **result, struct fs_file_identity *identity, fs_directory_t *directory,
+    const char *name)
+{
+	return directory_file(result, identity, directory, name, true);
+}
+
+int
+fs_directory_remove_file(fs_directory_t *directory, const char *name, const struct fs_file_identity *identity)
+{
+	struct fs_info          info;
+	struct fs_file_identity current;
+	int                     status = fs_directory_info(&info, &current, directory, name);
+	if (status)
+		return status;
+	if (info.kind != FS_ENTRY_FILE || !fs_file_identity_equal(identity, &current))
+		return IO_ERROR_CONFLICT;
+	if (unlinkat(directory->fd, name, 0))
+		return fs_errno_error(errno);
 	return 0;
 }
 

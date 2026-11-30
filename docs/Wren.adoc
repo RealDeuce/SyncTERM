@@ -7173,6 +7173,106 @@ during generation) — the returned `File`s have `null` `.token`,
 so picker uploads in such sessions don't persist across
 reconnects but otherwise behave normally.
 
+=== ZIP [[zip]]
+
+`import "syncterm" for ZIP` exposes synchronous ZIP operations. These calls run
+on the calling Wren VM and can block while processing large archives.
+`ZIP.available` reports whether the libzip backend can be used. When the backend
+is unavailable, ZIP operations return `FileError` with `IOErr.notSupported`.
+
+Archive inputs and files added to an archive use readable `File` grants,
+including read grants from the file picker. ZIP opens the granted pathname
+independently, flushes any pending writes on the grant, and preserves the
+script's stream and offset. Disk destinations use `Directory`
+grants such as `Cache`, `Download`, or a directory obtained from either.
+ZIP applies the destination's <<filename-policy,filename policy>> to each
+path component.
+
+[options="header",cols="2,3"]
+|===
+| Method | Result
+
+| `ZIP.create(directory, name, source)`
+| Create a new archive under one child name and return its closed `File` grant.
+  Existing names produce `IOErr.alreadyExists`. Pass a Map of relative member
+  names to readable Files for an explicit layout, or pass a Directory to pack
+  its visible regular files and subdirectories recursively. A Directory source
+  contributes its contents and includes empty subdirectories. An empty source
+  creates a valid empty archive. Creation uses Deflate for file data.
+
+| `ZIP.entries(archive)`
+| Return a List in archive order. Each item is a Map with `name`, `kind`
+  (`"file"`, `"directory"`, or `"other"`), `size` (uncompressed bytes), and
+  `compressedSize` (compressed bytes).
+
+| `ZIP.extractAll(archive, directory)`,
+  `ZIP.extractAll(archive, directory, overwrite)`
+| Extract regular files and empty directories under the granted Directory.
+  Create missing parent directories. Return `null` on success.
+
+| `ZIP.extractFiles(archive, directory, selection)`,
+  `ZIP.extractFiles(archive, directory, selection, overwrite)`
+| Extract regular files from a List of exact member names, retaining their
+  paths, or from a Map of exact names to relative output paths. Return `null`
+  on success.
+
+| `ZIP.read(archive, member)`, `ZIP.read(archive, member, maxBytes)`
+| Return the contents of one regular file as a byte String. An empty file
+  returns `""`.
+
+| `ZIP.readWON(archive, member)`, `ZIP.readWON(archive, member, maxBytes)`
+| Read one regular file and parse its contents with <<won,WON.deserialize>>.
+  Return the parsed value or the original <<wonerror,WONError>>, with the
+  parser's byte offset.
+|===
+
+Look up member names exactly as listed, including case and Unicode spelling.
+ZIP file paths use forward slashes. Disk destinations and names for new
+archives are normalized to NFC and restricted to relative paths with portable
+components. Paths that collide after normalization or case folding are
+refused. A Map can give a selected member a different safe output path.
+Archive links and special entries are listed as `"other"` and refused by
+extraction. Encrypted members can be listed and produce `IOErr.passwordRequired`
+on extraction. ZIP extraction creates ordinary files and directories with
+host defaults for their permissions and times.
+
+Both memory methods default to a 64 MiB uncompressed limit. An explicit
+`maxBytes` must be an integer from zero to the VM String length limit
+(2,147,483,647 bytes on supported targets). Members beyond the chosen limit
+return `IOErr.messageTooLarge`. Wrong types, unsafe paths supplied by the caller,
+invalid limits, and invalid grants abort the calling fiber. Archive and
+filesystem failures return `FileError`.
+
+==== Direct writes
+
+Disk extraction checks the selected paths and collisions before writing, then
+processes members in archive order. Overwriting defaults to `false`. With
+`true`, an existing regular output file is removed before its replacement is
+created. ZIP refuses links, special files, and any output that would replace
+the input archive.
+
+Each file is decompressed once directly to its final path, with no temporary
+disk space. Another process can see a file as it is being written. A read,
+CRC, write, or close failure stops the batch and attempts to remove the
+incomplete output. Completed files and created directories remain. Once an
+overwrite begins, an error can leave the previous file removed.
+
+[source,wren]
+----
+import "syncterm" for ZIP, Download, Error
+
+if (Download == null) Fiber.abort("Download directory unavailable")
+var bundle = Download.list["bundle.zip"]
+if (bundle == null) Fiber.abort("bundle.zip is missing")
+var manifest = ZIP.readWON(bundle, "manifest.won")
+if (manifest is Error) Fiber.abort(manifest)
+
+var output = Download.createDir("bundle")
+if (output is Error) Fiber.abort(output)
+var result = ZIP.extractFiles(bundle, output, {"assets/logo.bin": "logo.bin"})
+if (result is Error) Fiber.abort(result)
+----
+
 === Hook
 
 The dispatcher registry.  See <<hook-events,Hook Events>> for the

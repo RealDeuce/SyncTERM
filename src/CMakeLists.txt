@@ -958,6 +958,11 @@ if(BUILD_TESTING)
 					$<TARGET_FILE:syncterm_app> ${_variant})
 				set_tests_properties(syncterm_control_${_variant} PROPERTIES TIMEOUT 90)
 			endforeach()
+			add_test(NAME syncterm_wren_zip
+				COMMAND Python3::Interpreter -B ${CMAKE_CURRENT_SOURCE_DIR}/tests/st_wren_zip_test.py
+					$<TARGET_FILE:syncterm_app> $<BOOL:$<TARGET_EXISTS:st_dep_libzip>>
+					--reports ${CMAKE_BINARY_DIR}/reports/test-control)
+			set_tests_properties(syncterm_wren_zip PROPERTIES TIMEOUT 60 LABELS "wren;filesystem")
 			foreach(_case draw widget radio input form color menubar spinbox
 					popup help progress menu logview console main_menu_address settings entry_editor
 					list style theme_indicator button checkbox date palette statusbar pixels

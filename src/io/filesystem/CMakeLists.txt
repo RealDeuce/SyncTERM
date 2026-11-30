@@ -33,6 +33,8 @@ else()
 		list(APPEND _filesystem_posix_probe_definitions -D_GNU_SOURCE)
 	endif()
 	set(_filesystem_posix_probe [=[
+#include <dirent.h>
+#include <fcntl.h>
 #include <stdio.h>
 #include <sys/stat.h>
 #include <sys/statvfs.h>
@@ -51,6 +53,11 @@ int main(void)
 	struct utimbuf times = {0, 0};
 	(void)fileno(stdin);
 	(void)fstat(0, &status);
+	(void)openat(AT_FDCWD, ".", O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC);
+	(void)fstatat(AT_FDCWD, ".", &status, AT_SYMLINK_NOFOLLOW);
+	(void)mkdirat(AT_FDCWD, ".", 0700);
+	(void)unlinkat(AT_FDCWD, ".", 0);
+	(void)fdopendir(0);
 	(void)lstat(".", &status);
 	(void)ftruncate(0, (off_t)0);
 	(void)ftello(stdin);
@@ -66,15 +73,15 @@ int main(void)
 		${_filesystem_saved_required_definitions}
 		${_filesystem_posix_probe_definitions})
 	syncterm_check_c17_source("${_filesystem_posix_probe}"
-		SYNCTERM_FILESYSTEM_POSIX_ENV_BASELINE)
-	if(NOT SYNCTERM_FILESYSTEM_POSIX_ENV_BASELINE)
+		SYNCTERM_FILESYSTEM_POSIX_ENV_DIRECTORY_BASELINE)
+	if(NOT SYNCTERM_FILESYSTEM_POSIX_ENV_DIRECTORY_BASELINE)
 		set(CMAKE_REQUIRED_DEFINITIONS
 			${_filesystem_saved_required_definitions}
 			${_filesystem_posix_probe_definitions}
 			-D_FILE_OFFSET_BITS=64)
 		syncterm_check_c17_source("${_filesystem_posix_probe}"
-			SYNCTERM_FILESYSTEM_POSIX_ENV_LARGEFILE_BASELINE)
-		if(SYNCTERM_FILESYSTEM_POSIX_ENV_LARGEFILE_BASELINE)
+			SYNCTERM_FILESYSTEM_POSIX_ENV_DIRECTORY_LARGEFILE_BASELINE)
+		if(SYNCTERM_FILESYSTEM_POSIX_ENV_DIRECTORY_LARGEFILE_BASELINE)
 			list(APPEND SYNCTERM_FILESYSTEM_POSIX_DEFINITIONS
 				_FILE_OFFSET_BITS=64)
 		endif()
@@ -84,8 +91,8 @@ int main(void)
 	unset(_filesystem_saved_required_definitions)
 	unset(_filesystem_posix_probe_definitions)
 	unset(_filesystem_posix_probe)
-	if(NOT SYNCTERM_FILESYSTEM_POSIX_ENV_BASELINE AND
-	    NOT SYNCTERM_FILESYSTEM_POSIX_ENV_LARGEFILE_BASELINE)
+	if(NOT SYNCTERM_FILESYSTEM_POSIX_ENV_DIRECTORY_BASELINE AND
+	    NOT SYNCTERM_FILESYSTEM_POSIX_ENV_DIRECTORY_LARGEFILE_BASELINE)
 		message(FATAL_ERROR
 			"The selected programming environment does not declare the required filesystem APIs with 64-bit off_t")
 	endif()

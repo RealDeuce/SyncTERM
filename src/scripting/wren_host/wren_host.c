@@ -834,6 +834,8 @@ st_wren_bind_method(WrenVM *vm, const char *module, const char *class_name, bool
 	if (method == NULL && strcmp(module, "syncterm") == 0)
 		method = st_wren_fs_bind_method(class_name, is_static, signature);
 	if (method == NULL && strcmp(module, "syncterm") == 0)
+		method = st_wren_zip_bind_method(class_name, is_static, signature);
+	if (method == NULL && strcmp(module, "syncterm") == 0)
 		method = st_wren_digest_bind_method(class_name, is_static, signature);
 	if (method == NULL && strcmp(module, "syncterm") == 0
 	    && (st_wren_context_from_vm(vm)->event == NULL

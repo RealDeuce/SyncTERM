@@ -24,7 +24,7 @@ limitations; it does not authorize implementing every omitted C facility.
 == Result and how to read this report
 
 The review covers 83 project-owned public headers, 2,578 named native items,
-and 133 explicitly excluded implementation/vendor/test headers. Every inventoried
+and 134 explicitly excluded implementation/vendor/test headers. Every inventoried
 item has a disposition. The initial review recorded 51 finding topics, including
 broader API-scope decisions, plus one stale documentation finding. Twenty-three topics
 (upload authority, custom-font codepages, font-load results, SFTP entry metadata,

@@ -436,6 +436,18 @@ const char             *st_wren_file_read_path(WrenVM *vm, int slot);
 char       *st_wren_file_upload_path(WrenVM *vm, int slot);
 bool        st_wren_file_claim_write(WrenVM *vm, int slot, const char *operation, FILE **stream);
 void        st_wren_file_write_error(WrenVM *vm, int native_error, const char *message);
+struct st_wren_zip_grant {
+	const char *path;
+	size_t root_length;
+	bool relaxed;
+};
+
+bool st_wren_zip_directory_grant(WrenVM *vm, int slot, struct st_wren_zip_grant *grant);
+bool st_wren_zip_file_grant(WrenVM *vm, int slot, struct st_wren_zip_grant *grant);
+bool st_wren_zip_leaf_valid(const char *name, bool relaxed);
+bool st_wren_zip_push_file(WrenVM *vm, int directory_slot, const char *path);
+WrenForeignMethodFn st_wren_zip_bind_method(const char *class_name, bool is_static, const char *signature);
+
 const char *st_wren_directory_path(WrenVM *vm, int slot);
 bool        st_wren_connected_capture_paused(const struct st_wren_connected *connected);
 int         st_wren_connected_capture_start(struct st_wren_connected *connected, FILE *stream, bool raw);

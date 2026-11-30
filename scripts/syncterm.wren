@@ -2576,6 +2576,48 @@ class WONErr {
   static trailingData  { 6 }
 }
 
+class ZIP {
+  foreign static available
+  foreign static entries(archive)
+
+  static create(directory, name, source) {
+    if (source is Map) return create_(directory, name, pairs_(source))
+    if (!(source is Directory)) Fiber.abort("ZIP.create requires a Map or Directory source")
+    return create_(directory, name, source)
+  }
+
+  static extractAll(archive, directory) { extractAll(archive, directory, false) }
+  static extractAll(archive, directory, overwrite) {
+    return extract_(archive, directory, null, overwrite, false)
+  }
+
+  static extractFiles(archive, directory, selection) { extractFiles(archive, directory, selection, false) }
+  static extractFiles(archive, directory, selection, overwrite) {
+    if (selection is Map) return extract_(archive, directory, pairs_(selection), overwrite, true)
+    if (!(selection is List)) Fiber.abort("ZIP.extractFiles requires a List or Map selection")
+    return extract_(archive, directory, selection, overwrite, false)
+  }
+
+  static read(archive, member) { read(archive, member, 67108864) }
+  foreign static read(archive, member, maxBytes)
+
+  static readWON(archive, member) { readWON(archive, member, 67108864) }
+  static readWON(archive, member, maxBytes) {
+    var bytes = read(archive, member, maxBytes)
+    if (bytes is Error) return bytes
+    return WON.deserialize(bytes)
+  }
+
+  static pairs_(map) {
+    var pairs = []
+    for (key in map.keys) pairs.add([key, map[key]])
+    return pairs
+  }
+
+  foreign static create_(directory, name, source)
+  foreign static extract_(archive, directory, selection, overwrite, mapped)
+}
+
 // Canonical emoji metadata shared by menu, picker and connected VMs.
 class EmojiEntry {
   construct from_(id) { _id = id }

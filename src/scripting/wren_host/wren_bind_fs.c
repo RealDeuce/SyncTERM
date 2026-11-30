@@ -69,6 +69,7 @@ struct st_wren_file {
 	char                           *path;
 	char                           *token;
 	FILE                           *stream;
+	size_t                          root_length;
 	enum file_direction             direction;
 	unsigned int                    rights;
 	enum st_wren_picker_disposition disposition;
@@ -80,6 +81,7 @@ struct st_wren_directory {
 	struct st_wren_context  *context;
 	struct entry_cache_owner owner;
 	char                    *path;
+	size_t                   root_length;
 	bool                     relaxed;
 };
 
@@ -421,7 +423,8 @@ directory_child(WrenVM *vm, char **path)
 
 static bool
 push_file_full(WrenVM *vm, int slot, const char *path, unsigned int rights,
-    enum st_wren_picker_disposition disposition, const char *token, const struct entry_cache_owner *owner)
+    enum st_wren_picker_disposition disposition, const char *token, const struct entry_cache_owner *owner,
+    size_t root_length)
 {
 	struct st_wren_file *file;
 
@@ -435,6 +438,7 @@ push_file_full(WrenVM *vm, int slot, const char *path, unsigned int rights,
 	    .token       = token == NULL ? NULL : strdup(token),
 	    .rights      = rights,
 	    .disposition = disposition,
+	    .root_length = root_length,
 	};
 	if (owner != NULL)
 		file->owner = *owner;
@@ -464,7 +468,7 @@ st_wren_file_push(WrenVM *vm, int slot, const char *path, enum st_wren_picker_di
 		(void)st_consent_token_sign(&token, key, path);
 	if (disposition != ST_WREN_PICKER_DISPOSITION_NONE && disposition != ST_WREN_PICKER_DISPOSITION_READ)
 		rights = FILE_RIGHT_WRITE;
-	bool result = push_file_full(vm, slot, path, rights, disposition, token, NULL);
+	bool result = push_file_full(vm, slot, path, rights, disposition, token, NULL, 0);
 
 	st_crypto_clear(key, sizeof(key));
 	free(token);
@@ -472,7 +476,8 @@ st_wren_file_push(WrenVM *vm, int slot, const char *path, enum st_wren_picker_di
 }
 
 static bool
-push_directory(WrenVM *vm, int slot, const char *path, bool relaxed, const struct entry_cache_owner *owner)
+push_directory(WrenVM *vm, int slot, const char *path, bool relaxed, const struct entry_cache_owner *owner,
+    size_t root_length)
 {
 	struct st_wren_directory *directory;
 	char                     *absolute = absolute_path(path);
@@ -483,10 +488,11 @@ push_directory(WrenVM *vm, int slot, const char *path, bool relaxed, const struc
 	wrenGetVariable(vm, "syncterm", "Directory", slot + 1);
 	directory  = wrenSetSlotNewForeign(vm, slot, slot + 1, sizeof(*directory));
 	*directory = (struct st_wren_directory) {
-	    .magic   = ST_WREN_DIRECTORY_MAGIC,
-	    .context = st_wren_context_from_vm(vm),
-	    .path    = absolute,
-	    .relaxed = relaxed,
+	    .magic       = ST_WREN_DIRECTORY_MAGIC,
+	    .context     = st_wren_context_from_vm(vm),
+	    .path        = absolute,
+	    .relaxed     = relaxed,
+	    .root_length = root_length == 0 ? strlen(absolute) : root_length,
 	};
 	if (owner != NULL)
 		directory->owner = *owner;
@@ -564,10 +570,11 @@ fn_directory_list(WrenVM *vm)
 		}
 		wrenSetSlotString(vm, 1, entry->name);
 		if (info.kind == FS_ENTRY_DIRECTORY)
-			pushed = push_directory(vm, 2, path, directory->relaxed, &directory->owner);
+			pushed = push_directory(vm, 2, path, directory->relaxed, &directory->owner,
+			    directory->root_length);
 		else
 			pushed = push_file_full(vm, 2, path, FILE_RIGHT_READ | FILE_RIGHT_WRITE,
-			    ST_WREN_PICKER_DISPOSITION_NONE, NULL, &directory->owner);
+			    ST_WREN_PICKER_DISPOSITION_NONE, NULL, &directory->owner, directory->root_length);
 		free(path);
 		if (!pushed) {
 			push_error(vm, IO_ERROR_OUT_OF_MEMORY, 0, "Directory entry allocation failed");
@@ -598,7 +605,7 @@ fn_directory_create(WrenVM *vm)
 		if (fclose(stream) != 0)
 			push_errno_error(vm, errno, "New file close failed");
 		else if (!push_file_full(vm, 0, path, FILE_RIGHT_READ | FILE_RIGHT_WRITE,
-			     ST_WREN_PICKER_DISPOSITION_NONE, NULL, &directory->owner))
+			     ST_WREN_PICKER_DISPOSITION_NONE, NULL, &directory->owner, directory->root_length))
 			push_error(vm, IO_ERROR_OUT_OF_MEMORY, 0, "File grant allocation failed");
 	}
 	free(path);
@@ -617,7 +624,7 @@ fn_directory_create_dir(WrenVM *vm)
 	status = fs_create_directory(path);
 	if (status != 0)
 		push_error(vm, status, errno, "Directory creation failed");
-	else if (!push_directory(vm, 0, path, directory->relaxed, &directory->owner))
+	else if (!push_directory(vm, 0, path, directory->relaxed, &directory->owner, directory->root_length))
 		push_error(vm, IO_ERROR_OUT_OF_MEMORY, 0, "Directory grant allocation failed");
 	free(path);
 }
@@ -1403,6 +1410,49 @@ st_wren_directory_path(WrenVM *vm, int slot)
 	return directory->path;
 }
 
+bool
+st_wren_zip_directory_grant(WrenVM *vm, int slot, struct st_wren_zip_grant *grant)
+{
+	if (st_wren_directory_path(vm, slot) == NULL) {
+		st_wren_abort(vm, "ZIP requires a valid Directory grant");
+		return false;
+	}
+	const struct st_wren_directory *directory = wrenGetSlotForeign(vm, slot);
+	*grant = (struct st_wren_zip_grant) {directory->path, directory->root_length, directory->relaxed};
+	return true;
+}
+
+bool
+st_wren_zip_file_grant(WrenVM *vm, int slot, struct st_wren_zip_grant *grant)
+{
+	const char *path = st_wren_file_read_path(vm, slot);
+	if (path == NULL) {
+		st_wren_abort(vm, "ZIP requires a readable File grant");
+		return false;
+	}
+	struct st_wren_file *file = wrenGetSlotForeign(vm, slot);
+	if (!file_flush(vm, file))
+		return false;
+	*grant = (struct st_wren_zip_grant) {path, file->root_length, false};
+	return true;
+}
+
+bool
+st_wren_zip_leaf_valid(const char *name, bool relaxed)
+{
+	return clean_name(name, relaxed);
+}
+
+bool
+st_wren_zip_push_file(WrenVM *vm, int directory_slot, const char *path)
+{
+	const struct st_wren_directory *directory   = wrenGetSlotForeign(vm, directory_slot);
+	struct entry_cache_owner        owner       = directory->owner;
+	size_t                          root_length = directory->root_length;
+	return push_file_full(vm, 0, path, FILE_RIGHT_READ | FILE_RIGHT_WRITE, ST_WREN_PICKER_DISPOSITION_NONE,
+	    NULL, &owner, root_length);
+}
+
 static void
 fn_file_token(WrenVM *vm)
 {
@@ -1487,7 +1537,7 @@ fn_host_cache(WrenVM *vm)
 		profile = &host->selected;
 	if (host->bbs_list == NULL || profile == NULL
 	    || st_bbs_list_cache_path(&path, host->bbs_list, profile->name) != 0
-	    || fs_create_directories(path) != 0 || !push_directory(vm, 0, path, false, NULL))
+	    || fs_create_directories(path) != 0 || !push_directory(vm, 0, path, false, NULL, 0))
 		wrenSetSlotNull(vm, 0);
 	free(path);
 }
@@ -1508,7 +1558,7 @@ st_wren_entry_cache_push(WrenVM *vm, const struct st_wren_bbs_record *record, ui
 		status = fs_create_directories(path);
 	if (status != 0)
 		push_error(vm, status, 0, "Entry cache unavailable");
-	else if (!push_directory(vm, 0, path, false, &owner))
+	else if (!push_directory(vm, 0, path, false, &owner, 0))
 		push_error(vm, IO_ERROR_OUT_OF_MEMORY, 0, "Entry cache allocation failed");
 	free(path);
 }
@@ -1552,7 +1602,7 @@ fn_host_download(WrenVM *vm)
 		profile = &host->selected;
 	path = profile == NULL ? NULL : profile->download_directory;
 	if (profile == NULL || dangerous_download(path) || fs_get_info(&info, path) != 0
-	    || info.kind != FS_ENTRY_DIRECTORY || !push_directory(vm, 0, path, true, NULL))
+	    || info.kind != FS_ENTRY_DIRECTORY || !push_directory(vm, 0, path, true, NULL, 0))
 		wrenSetSlotNull(vm, 0);
 }
 
@@ -1589,7 +1639,7 @@ fn_host_open_local(WrenVM *vm)
 	}
 	token = wrenGetSlotString(vm, 1);
 	if (st_consent_token_verify(&path, key, token) != ST_CRYPTO_OK
-	    || !push_file_full(vm, 0, path, FILE_RIGHT_READ, ST_WREN_PICKER_DISPOSITION_READ, token, NULL))
+	    || !push_file_full(vm, 0, path, FILE_RIGHT_READ, ST_WREN_PICKER_DISPOSITION_READ, token, NULL, 0))
 		wrenSetSlotNull(vm, 0);
 
 finished:

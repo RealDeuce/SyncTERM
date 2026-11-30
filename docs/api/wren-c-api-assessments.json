@@ -3591,6 +3591,10 @@
       "reason": "Private component representation/callback plumbing behind the public component owner."
     },
     {
+      "path": "src/io/filesystem/filesystem_directory_internal.h",
+      "reason": "Private component representation/callback plumbing behind the public component owner."
+    },
+    {
       "path": "src/io/path/path_internal.h",
       "reason": "Private component representation/callback plumbing behind the public component owner."
     },

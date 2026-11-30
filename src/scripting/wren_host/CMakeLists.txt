@@ -106,6 +106,7 @@ add_library(st_wren_host STATIC
 	wren_bind_core.c
 	wren_bind_won.c
 	wren_bind_fs.c
+	wren_bind_zip.c
 	wren_bind_digest.c
 	wren_bind_hyperlinks.c
 	wren_sftp.c
@@ -140,6 +141,11 @@ target_link_libraries(st_wren_host
 		syncterm_io_error syncterm_path syncterm_file_map
 		syncterm_string_compat syncterm_filesystem
 		syncterm_value_convert st_consent_token st_crypto)
+if(TARGET st_dep_libzip)
+	target_link_libraries(st_wren_host PRIVATE st_dep_libzip syncterm_dynamic_library)
+	target_compile_definitions(st_wren_host PRIVATE ST_WREN_HAVE_LIBZIP=1
+		ST_WREN_LIBZIP_LINKED=$<NOT:$<STREQUAL:$<TARGET_PROPERTY:st_dep_libzip,ST_DEP_LINKAGE>,RUNTIME>>)
+endif()
 if(TARGET st_dosbox)
 	target_link_libraries(st_wren_host PRIVATE st_dosbox)
 	target_compile_definitions(st_wren_host PRIVATE ST_HAVE_DOSBOX)

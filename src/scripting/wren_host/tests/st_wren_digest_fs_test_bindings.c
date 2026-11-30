@@ -55,7 +55,7 @@ st_wren_test_digest_push_grant(WrenVM *vm, const char *path, bool stale, bool sa
 {
 	const struct entry_cache_owner owner = {.generation = UINT64_MAX, .identity = UINT64_MAX};
 	if (stale)
-		(void)push_file_full(vm, 1, path, FILE_RIGHT_READ, ST_WREN_PICKER_DISPOSITION_READ, NULL, &owner);
+		(void)push_file_full(vm, 1, path, FILE_RIGHT_READ, ST_WREN_PICKER_DISPOSITION_READ, NULL, &owner, 0);
 	else
 		(void)st_wren_file_push(vm, 1, path,
 		    save ? ST_WREN_PICKER_DISPOSITION_OVERWRITE : ST_WREN_PICKER_DISPOSITION_READ, !save);
