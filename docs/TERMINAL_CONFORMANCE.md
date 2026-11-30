@@ -154,6 +154,11 @@ visible while the door can already send ANSI. The connected bitmap test checks
 local dismissal by key and timeout, and checks framed dismissals for resume and
 the prior-hangup penalty.
 
+The fresh and resumed single-line Arena replays check that sample 52
+(`BATTLE02.VOC`) is requested after the player modifier record (`#PP_10`) is
+acknowledged, before the positions arrive, matching PTERM 4.17's call at
+`0x1503c`. They also check for a duplicate request at the end of setup.
+
 The Arena projectile tests replay the original PTERM 4.17 spinning shot and
 northwest beam controls. The original delay routine at `0x5f7d` polls the BIOS
 tick count at `0040:006c`. Successive sprite holds are about 54.925 ms. A beam

@@ -12,7 +12,8 @@ from replay import write_capture
 
 # These wire captures end at an input wait or a transport disconnect.
 INTERRUPTED = {"arena-melee", "arena-mercy", "carrier-loss", "page-node1", "page-node2",
-               "arena-projectile-style-1", "arena-projectile-beam-diagonal"}
+               "arena-projectile-style-1", "arena-projectile-beam-diagonal",
+               "audio-arena-defeat-entrance"}
 
 
 # First local second change, indexed by the last acknowledged byte at the
@@ -92,6 +93,20 @@ def check_card_pacing(executable, root, directory):
             paced = [event for event in events if event.startswith("sound ") or not event.endswith(" 0")]
             stamp = ["sound 49", "page 0 188"] if effects else ["page 0 8"]
             assert paced == stamp * stamps, (capture, boundary, paced)
+
+
+def check_arena_entrance_sound(executable, root, directory):
+    # PTERM 4.17 calls sample 52 at 0x1503c after #PP_10 and before
+    # reading the first position. Check both fresh and resumed battles.
+    for capture, modifiers, setup_end in (
+        ("arena-victory", "2348", "2408"),
+        ("audio-arena-defeat", "2166", "2217"),
+    ):
+        serial = directory / (capture + "-entrance.bin")
+        write_capture(root / (capture + ".jsonl"), serial, timed=True)
+        for boundary, count in ((modifiers, 1), (setup_end, 0)):
+            events, _ = presentations(executable, directory, serial, boundary)
+            assert events.count("sound 52") == count, (capture, boundary, events)
 
 
 def check_roulette_motion(executable, directory):
@@ -183,6 +198,7 @@ def main(executable):
                 check(group, *presentations(executable, directory, serial, boundary))
         check_roulette_motion(executable, directory)
         check_card_pacing(executable, root, directory)
+        check_arena_entrance_sound(executable, root, directory)
         check_projectile_motion(executable, root, directory)
 
 

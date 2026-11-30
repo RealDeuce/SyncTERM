@@ -164,6 +164,8 @@ setup(struct game *g, struct battle *b, bool resume)
 		b->actors[0].hp = pit_word(b->actors[0].descriptor + 0x18);
 		return;
 	}
+	/* PTERM 4.17 cues the Arena entrance before reading the positions. */
+	pit_sound(g, 52);
 	if (!resume) {
 		const uint8_t *p = pit_read(g, 2 * b->count);
 		for (unsigned i = 0; i < b->count; ++i)
@@ -1229,7 +1231,6 @@ pit_arena(struct game *g, bool resume)
 	g->in_arena     = true;
 	g->battle       = &b;
 	setup(g, &b, resume);
-	pit_sound(g, 52);
 	draw_combat(g, &b);
 	bool retry = false;
 	while (b.count) {
