@@ -232,6 +232,14 @@ SCREEN_CHECKS = {
     "returning-resurrection-killer": {
         1: ((0, 7, 640, 188), "799085afdf7540e70517200aa8c5c0ae9c0ea606deb3641c7fcb045a9e887f73"),
     },
+    # PTERM's original lobby, both dialogs, and the active caller after each Quit.
+    "display-healer-options-arena": {
+        2: ((0, 8, 640, 188), "bf9dd59ed504dd60defae9eb61c005227651eb74f96adc743863bef6a3fab12a"),
+        3: ((0, 8, 640, 188), "c97835eb6d237d280ae0055983931bc9eaded64d119abe44be4c2ebc5b1163e6"),
+        4: ((0, 8, 640, 188), "bf9dd59ed504dd60defae9eb61c005227651eb74f96adc743863bef6a3fab12a"),
+        5: ((0, 8, 640, 188), "ddc2f63e33ffdbaade2b8ed94a0043a5b7a06bf8326dd426afe85d50b975c7d3"),
+        6: ((0, 8, 640, 188), "bf9dd59ed504dd60defae9eb61c005227651eb74f96adc743863bef6a3fab12a"),
+    },
     "audio-arena-defeat": {},
     # Original arena-walk-0 through arena-walk-5 frames, covering the complete
     # playfield, combat panels and action buttons above the persistent footer.

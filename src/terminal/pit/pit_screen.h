@@ -27,12 +27,16 @@ struct pit_pointer {
 	uint8_t mask[8][16], arrow[8][16];
 };
 
+struct pit_choice;
+
 struct pit_screen {
 	uint8_t  pixels[4][PIT_HEIGHT][PIT_WIDTH];
 	unsigned visible, drawing, menu;
 	/* GLF buttons refer to immutable arguments in the current scene. */
 	const uint8_t  *buttons[16];
 	unsigned        button_count;
+	const struct pit_choice *choices;
+	size_t choice_count;
 	bool            menu_hits, dismiss_on_click, pointer_hidden;
 	struct pit_data font;
 	unsigned        text_mode, shadow_fg, shadow_bg;
@@ -64,5 +68,6 @@ void pit_catalog_controls(struct pit_screen *, const char *title);
 void pit_catalog_row(struct pit_screen *, unsigned row, bool selected, const struct pit_shop_item *,
     const char *currency);
 void pit_offer_details(struct pit_screen *, enum pit_offer_type, const uint8_t *found, const uint8_t *owned);
+void pit_option_choices(struct pit_screen *, bool menu_type);
 int  pit_mouse_key(const struct pit_screen *, int x, int y);
 #endif

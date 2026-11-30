@@ -400,7 +400,7 @@ sysop_dialog(struct game *g, unsigned event)
 }
 
 static void
-edit(struct game *g, int x, int y, char *value, size_t cap, bool numeric, unsigned colour)
+edit(struct game *g, int x, int y, char *value, size_t cap, bool numeric, unsigned colour, unsigned background)
 {
 	bool hidden = g->screen.pointer_hidden;
 	if (g->screen.menu == 7 || colour)
@@ -413,12 +413,12 @@ edit(struct game *g, int x, int y, char *value, size_t cap, bool numeric, unsign
 			struct pit_screen *s      = &g->screen;
 			int                stride = 1 + ((s->font.data[0] + 0x60u) & 255);
 			int                height = s->font.data[1];
-			pit_fill(s, s->visible, x, y, x + (int)cap * stride - 1, y + height - 1, 0);
+			pit_fill(s, s->visible, x, y, x + (int)cap * stride - 1, y + height - 1, background);
 			unsigned mode = s->text_mode;
 			s->text_mode  = 0;
 			for (size_t i = 0; i <= n; ++i) {
 				uint8_t ch = i == n ? '_' : (uint8_t)value[i];
-				pit_text(s, s->visible, x + (int)i * stride, y, &ch, 1, colour, 0);
+				pit_text(s, s->visible, x + (int)i * stride, y, &ch, 1, colour, background);
 			}
 			s->text_mode = mode;
 		}
@@ -447,13 +447,19 @@ edit(struct game *g, int x, int y, char *value, size_t cap, bool numeric, unsign
 void
 pit_edit(struct game *g, int x, int y, char *value, size_t cap, bool numeric)
 {
-	edit(g, x, y, value, cap, numeric, 0);
+	edit(g, x, y, value, cap, numeric, 0, 0);
+}
+
+void
+pit_edit_blue(struct game *g, int x, int y, char *value, size_t cap, bool numeric)
+{
+	edit(g, x, y, value, cap, numeric, 14, 9);
 }
 
 void
 pit_edit_message(struct game *g, int x, int y, char *value, size_t cap, unsigned colour)
 {
-	edit(g, x, y, value, cap, false, colour);
+	edit(g, x, y, value, cap, false, colour, 0);
 }
 
 void
@@ -807,13 +813,15 @@ static void
 village(struct game *g)
 {
 	pit_village_events(g);
-	bool returning = false;
+	int key = 0;
 	for (;;) {
 		pit_village_screen(g, 30);
-		if (returning)
+		if (key == 'o' || key == '*')
+			pit_present_dialog(g);
+		if (key)
 			pit_page_check(g);
-		returning = true;
-		int key = pit_input(g, "x+-iwm*lgaos!ct", true);
+		key = pit_input(g, "x+-iwm*lgaos!ct", true);
+		g->screen.visible = 1;
 		switch (key) {
 			case 'x':
 				pit_closing_status(g, "YOU ARE EXITING NORMALLY");
@@ -857,7 +865,7 @@ village(struct game *g)
 				pit_magic_shop(g);
 				break;
 			case '*':
-				pit_healer(g);
+				pit_healer(g, false);
 				break;
 			case 'l':
 				pit_log(g);
@@ -904,65 +912,117 @@ pit_client_run(const struct pit_host *host)
 	return status;
 }
 
+static const unsigned option_offsets[] = {2, 0x7e, 0xa2, 0xcf, 0xd0, 0xd2, 0xd3, 0xd4, 0xd5, 0xd6};
+
+static void
+option_field(struct pit_screen *s, unsigned page, unsigned row, unsigned colour)
+{
+	int top = 33 + 11 * (int)row;
+	pit_field(s, page, row < 3 ? 247 : 456, top, row < 3 ? 572 : row == 7 ? 529 : 493, top + 9, colour);
+}
+
+static void
+option_value(struct game *g, unsigned page, unsigned row)
+{
+	struct pit_screen *s     = &g->screen;
+	uint8_t           *value = g->player + option_offsets[row];
+	int                y     = 34 + 11 * (int)row;
+	option_field(s, page, row, 0);
+	if (row < 3)
+		pit_text(s, page, 251, y, value, 35, 15, 255);
+	else {
+		const char *text = row == 7 ? (*value == 0      ? "ENHANCED"
+						  : *value == 1 ? "REGULAR "
+								: "NONE    ")
+		                            : (*value ? "YES" : "NO");
+		pit_put(s, page, 460, y, text, 15);
+	}
+}
+
 void
 pit_options(struct game *g)
 {
-	static const size_t offsets[] = {2, 0x7e, 0xa2, 0xcf, 0xd0, 0xd2, 0xd3, 0xd4, 0xd5, 0xd6};
-	static const char  *labels[]  = {"Alias", "Attack phrase", "Losing phrase", "Color monitor", "BBS music",
-	      "Sound effects", "Victory status", "Menu type", "Mouse", "Joystick"};
-	unsigned            row       = 0;
+	struct pit_screen *s = &g->screen;
+	pit_copy_page(s, s->visible, 1);
+	pit_copy_page(s, 1, 2);
+	pit_draw_scene(g, 94);
+	pit_catalog_arrows(s, 78, 52, 123);
+	for (unsigned i = 0; i < 10; ++i)
+		option_value(g, 1, i);
+	pit_present_dialog(g);
+	unsigned row = 0;
+	pit_put(s, 0, 109, 34, ">", 14);
 	for (;;) {
-		pit_draw_scene(g, 94);
-		pit_label(g, 114, 34 + (int)row * 11, ">");
-		for (unsigned i = 0; i < 10; ++i) {
-			const uint8_t *value = g->player + offsets[i];
-			if (i < 3)
-				pit_text(&g->screen, 1, 245, 34 + (int)i * 11, value, 35, 15, 0);
-			else {
-				const char *choice = i == 7 ? (*value == 0      ? "Enhanced"
-								  : *value == 1 ? "Regular"
-										: "None")
-				                            : (*value ? "Yes" : "No");
-				pit_label(g, 445, 34 + (int)i * 11, choice);
-			}
-		}
-		pit_label(g, 320, 175, labels[row]);
-		int key = pit_input(g, "82eq", true);
-		if (key == 'q')
+		int y   = 34 + 11 * (int)row;
+		int key = pit_input(g, "82eq\r", true);
+		if (key == 'q') {
+			pit_copy_page(s, 2, 1);
+			s->visible = 1;
 			return;
-		if (key == '2') {
-			row = (row + 1) % 10;
+		}
+		if (key == '8' || key == '2') {
+			pit_fill(s, 0, 109, y, 117, y + 8, 0);
+			row = (row + (key == '2' ? 1 : 9)) % 10;
+			pit_put(s, 0, 109, 34 + 11 * (int)row, ">", 14);
 			continue;
 		}
-		if (key == '8') {
-			row = (row + 9) % 10;
-			continue;
-		}
-		uint8_t *field = g->player + offsets[row];
+		uint8_t *field = g->player + option_offsets[row];
 		if (row < 3) {
-			do {
-				char value[36];
-				memcpy(value, field, 35);
-				value[35] = 0;
-				pit_edit(g, 300, 150, value, sizeof(value), false);
+			char value[36];
+			memcpy(value, field, 35);
+			value[35] = 0;
+			for (;;) {
+				option_field(s, 0, row, 9);
+				pit_edit_blue(g, 249, y, value, sizeof(value), false);
 				if (row == 0) {
+					pit_copy_page(s, 0, 3);
+					s->visible = 3;
+					show(g);
+					pit_draw_scene(g, 10);
+					s->visible = 0;
+					show(g);
 					if (pit_read_byte(g) != 5 || pit_number(g, 1) != 6
 					    || pit_number(g, 1) != 15)
 						pit_leave(g, IO_ERROR_PROTOCOL);
-					if (pit_number(g, 2))
+					unsigned duplicate = pit_number(g, 2);
+					s->visible         = 3;
+					show(g);
+					pit_copy_page(s, 3, 0);
+					s->visible = 0;
+					if (duplicate)
 						continue;
 				}
 				memcpy(field, value, strlen(value) + 1);
 				break;
-			} while (true);
-		}
-		else if (row == 7) {
-			key    = pit_input(g, "ern", true);
-			*field = key == 'e' ? 0 : key == 'r' ? 1 : 2;
+			}
 		}
 		else {
-			*field   = pit_input(g, "yn", true) == 'y';
-			g->mouse = g->player[0xd5] != 0;
+			bool ansi = row == 7;
+			pit_copy_page(s, 0, 1);
+			pit_option_choices(s, ansi);
+			option_field(s, 1, row, 9);
+			s->shadow_depth = 2;
+			if (!ansi)
+				pit_put(s, 1, 502, y, "<--<<", 15);
+			if (row == 8)
+				g->mouse = false;
+			pit_present_dialog(g);
+			if (ansi) {
+				key    = pit_input(g, "ern", true);
+				*field = key == 'e' ? 0 : key == 'r' ? 1 : 2;
+			}
+			else
+				*field = pit_input(g, "yn", true) == 'y';
+			g->mouse   = g->player[0xd5] != 0;
+			s->choices = NULL;
+			pit_copy_page(s, 0, 1);
+			pit_fill(s, 1, 65, 154, 572, 164, 7);
+			pit_menu_option(s, 1, 0, 14, 15);
+			pit_menu_option(s, 1, 1, 14, 15);
+			if (!ansi)
+				pit_fill(s, 1, 502, y, 547, y + 9, 7);
+			pit_present_dialog(g);
 		}
+		option_value(g, 0, row);
 	}
 }

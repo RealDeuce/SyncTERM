@@ -60,8 +60,8 @@ held. A click during the Fire direction poll leaves the next wire key to the key
 
 ### PIT 4.17 dynamic screens
 
-The `st_pit_display` replay checks all 48 screenshots indexed by
-`captures/pterm-display/screens.tsv` in the PIT protocol project. Its 20 wire
+The `st_pit_display` replay checks 71 screenshots indexed by
+`captures/pterm-display/screens.tsv` in the PIT protocol project. Its 23 wire
 captures come from the original DOS door and PTERM 4.17. Each expected SHA-256
 covers 640 × 200 EGA palette indices. Both rows in each scanline pair of the
 640 × 400 DOS captures were verified identical before conversion. At the indexed
@@ -70,6 +70,12 @@ software pointer. Partial chat and page messages use the raw byte position.
 The original draw traces establish the local second change during input waits
 and the delay between the final byte and carrier loss.
 See the [screenshot manifest](../src/terminal/pit/tests/display.tsv).
+
+The Healer and Options captures cover entry, the price and status fields,
+raw amount and alias editing, cure and potion feedback, and the temporary
+Yes/No and ANSI menu buttons. Both dialogs are checked over the village
+and the Arena lobby, including the restored screen immediately after Quit.
+The connected Arena lobby replay checks the restored menu at its next input wait.
 
 The comparisons cover the Arena action and direction prompts, melee, ranged
 fire, mercy, loot, rewards and defeat. The PIT project's `docs/assets.adoc`
@@ -95,10 +101,10 @@ triggering input identifies the remaining dynamic fields and page changes.
 
 | Screen or routine | What still needs comparison |
 | --- | --- |
-| Startup and Options | Color, music and menu-style selection, alias retries, registration fields, Immortals table, option editors and their temporary buttons. |
+| Startup and Options | Startup preferences, registration fields, the Immortals table and rejected alias edits. |
 | Persistent footer | Retry and suspended states, and the five-minute adjustment events. |
-| Arena and duels | Other combat messages and gauges, multiweapon opponents, inventory and spell effects, ambushes, multiplayer turns, and lobby restoration. |
-| Bank, healer, magic shop, battle log and instructions | Amount and quantity editors, other equipment slots and quoted properties, log and instruction navigation. |
+| Arena and duels | Other combat messages and gauges, multiweapon opponents, inventory and spell effects, ambushes and multiplayer turns. |
+| Bank, magic shop, battle log and instructions | Bank amounts, shop quantities, other equipment slots and quoted properties, log and instruction navigation. |
 | Tavern and rankings | Contestant details, challenge failures, and intermediate theft and encounter frames. |
 | Gambling | Additional hands and payouts, bet and number editors, and intermediate animation frames. |
 | Multiline and sysop screens | Challenge and duel notices, remaining chat event types, sysop chat and their restored pages. |

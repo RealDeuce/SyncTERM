@@ -297,7 +297,7 @@ pit_chat(struct game *g)
 		if (key == '*') {
 			pit_copy_page(&g->screen, 0, 2);
 			g->screen.visible = 1;
-			pit_healer(g);
+			pit_healer(g, false);
 			pit_copy_page(&g->screen, 2, 1);
 			pit_present_dialog(g);
 			channel_count(g);

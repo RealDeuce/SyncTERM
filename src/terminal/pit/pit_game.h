@@ -42,6 +42,7 @@ struct game {
 };
 
 int            pit_milliseconds(struct game *, uint64_t *);
+void           pit_edit_blue(struct game *, int x, int y, char *, size_t, bool numeric);
 void           pit_edit_message(struct game *, int x, int y, char *, size_t, unsigned colour);
 void           pit_leave(struct game *, int);
 void           pit_check(struct game *, int);
@@ -80,7 +81,7 @@ void    pit_village_events(struct game *);
 void    pit_tavern(struct game *);
 void    pit_rankings(struct game *);
 void    pit_bank(struct game *, bool);
-void    pit_healer(struct game *);
+void    pit_healer(struct game *, bool alternate);
 void    pit_weapons(struct game *);
 void    pit_magic_shop(struct game *);
 void    pit_log(struct game *);

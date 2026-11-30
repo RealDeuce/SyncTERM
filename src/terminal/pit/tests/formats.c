@@ -102,6 +102,25 @@ arena_image(void)
 }
 
 static bool
+option_hits(void)
+{
+	struct pit_screen *s = calloc(1, sizeof(*s));
+	if (!s)
+		return false;
+	bool ok = !pit_scene(s, pit_PIT_GLF, 94) && pit_mouse_key(s, 322, 154) == 'Q'
+	          && pit_mouse_key(s, 0, 0) == '\r';
+	pit_option_choices(s, false);
+	ok = ok && pit_mouse_key(s, 65, 154) == 'Y' && pit_mouse_key(s, 572, 164) == 'N'
+	     && !pit_mouse_key(s, 316, 160) && !pit_mouse_key(s, 0, 0);
+	pit_option_choices(s, true);
+	ok = ok && pit_mouse_key(s, 229, 164) == 'E' && pit_mouse_key(s, 236, 154) == 'R'
+	     && pit_mouse_key(s, 407, 154) == 'N' && !pit_mouse_key(s, 322, 165)
+	     && !pit_scene(s, pit_PIT_GLF, 94) && pit_mouse_key(s, 572, 164) == 'Q';
+	free(s);
+	return ok;
+}
+
+static bool
 voices(void)
 {
 	uint32_t hash = UINT32_C(2166136261);
@@ -133,5 +152,5 @@ voices(void)
 int
 main(void)
 {
-	return wire_test() && arena_image() && voices() ? EXIT_SUCCESS : EXIT_FAILURE;
+	return wire_test() && arena_image() && option_hits() && voices() ? EXIT_SUCCESS : EXIT_FAILURE;
 }

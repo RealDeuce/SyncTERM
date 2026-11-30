@@ -1275,17 +1275,21 @@ pit_arena(struct game *g, bool resume)
 void
 pit_arena_menu(struct game *g)
 {
+	int key = 0;
 	for (;;) {
 		g->screen.menu = 36;
 		pit_village_screen(g, 64);
+		if (key == 'o' || key == '*')
+			pit_present_dialog(g);
 		pit_page_check(g);
-		int key = pit_input(g, "abcdefghijkl*o+-q", true);
+		key = pit_input(g, "abcdefghijkl*o+-q", true);
+		g->screen.visible = 1;
 		if (key == 'q')
 			return;
 		if (key == 'o')
 			pit_options(g);
 		else if (key == '*')
-			pit_healer(g);
+			pit_healer(g, true);
 		else if (key == '+' || key == '-')
 			pit_bank(g, key == '+');
 		else

@@ -23,45 +23,127 @@ own(struct game *g, unsigned id, bool owned)
 		g->player[0x5b + id / 8] &= (uint8_t)~mask;
 }
 
-void
-pit_healer(struct game *g)
+static void
+healer_message(struct pit_screen *s, unsigned page, const char *text)
 {
+	pit_field(s, page, 187, 90, 450, 99, 9);
+	pit_center(s, page, 187, 91, 264, text, 15);
+}
+
+static void
+healer_prices(struct game *g, unsigned level, unsigned missing, unsigned rows)
+{
+	char text[80];
+	for (unsigned row = 0; row < rows; ++row) {
+		int top = 104 + 11 * (int)row;
+		if (row == 1)
+			snprintf(text, sizeof(text), "%3u %s/health", 2 * level, g->abbreviation);
+		else {
+			uint64_t cost = row == 0 ? (uint64_t)missing * 2 * level : level * (row == 5 ? 100u : 5u);
+			snprintf(text, sizeof(text), "%7llu %s", (unsigned long long)cost, g->abbreviation);
+		}
+		pit_field(&g->screen, 1, 353, top, 450, top + 9, 0);
+		pit_center(&g->screen, 1, 353, top + 1, 98, text, 14);
+	}
+}
+
+static unsigned
+healer_amount(struct game *g, unsigned limit)
+{
+	struct pit_screen *s        = &g->screen;
+	char               value[5] = "", text[24];
+	pit_fill(s, 0, 187, 90, 450, 99, 7);
+	pit_put(s, 0, 189, 91, "Max Healable:", 14);
+	snprintf(text, sizeof(text), "%-4u", limit);
+	pit_put(s, 0, 279, 91, text, 15);
+	pit_put(s, 0, 317, 91, "Heal Amount:", 14);
+	unsigned amount;
+	do {
+		pit_field(s, 0, 398, 90, 450, 99, 9);
+		pit_edit_blue(g, 401, 91, value, sizeof(value), true);
+		amount = (unsigned)strtoul(value, NULL, 10);
+	} while (amount > limit);
+	return amount;
+}
+
+void
+pit_healer(struct game *g, bool alternate)
+{
+	struct pit_screen *s     = &g->screen;
+	unsigned           level = pit_word(g->player + 0x4b), hp = pit_word(g->player + 0x4f);
+	unsigned           maximum = pit_word(g->player + 0x4d), missing = maximum > hp ? maximum - hp : 0;
+	const char        *waiting = "The healer patiently waits...", *chant = "The healer begins chanting...";
+	const char        *poor = "You do not have enough money!";
+	pit_copy_page(s, 1, 3);
+	pit_draw_scene(g, 39);
+	healer_message(s, 1, waiting);
+	healer_prices(g, level, missing, 6);
+	pit_present_dialog(g);
+	pit_check(g,
+	    pit_image(s, 1, 193, 21, pit_entry(pit_PITPCX_NDF, alternate ? "HEALER1.PCC" : "HEALER0.PCC"), 0));
+	if (g->host->frame)
+		pit_check(g, g->host->frame(g->host->wire.context, s, 500));
+	pit_present_dialog(g);
 	for (;;) {
-		pit_draw_scene(g, 39);
-		unsigned level = pit_word(g->player + 0x4b), hp = pit_word(g->player + 0x4f),
-			 maximum = pit_word(g->player + 0x4d);
-		int key          = pit_input(g, "aspdbhq", true);
-		if (key == 'q')
+		int key = pit_input(g, "aspdbhq", true);
+		if (key == 'q') {
+			pit_copy_page(s, 3, 1);
+			s->visible = 1;
 			return;
+		}
+		const char *message;
 		if (key == 'a' || key == 's') {
-			unsigned amount = maximum > hp ? maximum - hp : 0;
-			if (key == 's') {
-				char str[9] = "";
-				pit_edit(g, 390, 115, str, sizeof(str), true);
-				unsigned long v = strtoul(str, NULL, 10);
-				amount          = v <= amount ? (unsigned)v : 0;
-			}
-			uint64_t price = (uint64_t)amount * 2 * level;
-			if (price <= g->cash) {
-				pit_set_word(g->player + 0x4f, hp + amount);
-				g->cash -= (uint32_t)price;
+			unsigned amount = missing, unit = level * 2;
+			unsigned limit = unit && g->cash / unit < missing ? g->cash / unit : missing;
+			if (!missing)
+				message = "You are already healed!";
+			else if (!limit || (key == 'a' && limit < missing))
+				message = poor;
+			else {
+				if (key == 's')
+					amount = healer_amount(g, limit);
+				if (amount) {
+					healer_message(s, 0, chant);
+					pit_check(g, g->host->draw(g->host->wire.context, s));
+					pit_sound(g, alternate ? 55 : 54);
+					missing -= amount;
+					pit_set_word(g->player + 0x4f, maximum - missing);
+					g->cash -= amount * unit;
+				}
+				healer_prices(g, level, missing, 2);
+				pit_present_dialog(g);
+				message = waiting;
 			}
 		}
 		else if (key == 'h') {
 			unsigned id = g->options[2];
-			if (!owns(g, id) && g->cash >= 100u * level) {
+			if (owns(g, id))
+				message = "You already have a HEALING POTION...";
+			else if (g->cash < 100 * level)
+				message = poor;
+			else {
 				own(g, id, true);
 				++g->player[0x5a];
-				g->cash -= 100u * level;
+				g->cash -= 100 * level;
+				message = "You bought a HEALING POTION...";
 			}
 		}
 		else {
 			unsigned offset = key == 'p' ? 0x7b : key == 'd' ? 0x7c : 0x7d;
-			if (g->player[offset] && g->cash >= 5u * level) {
-				g->cash -= 5u * level;
+			if (!g->player[offset])
+				message = key == 'p'   ? "You are not POISONED..."
+				          : key == 'd' ? "You are not DISEASED..."
+				                       : "You are not BLIND...";
+			else if (g->cash < 5 * level)
+				message = poor;
+			else {
+				g->cash -= 5 * level;
 				g->player[offset] = 0;
+				message           = chant;
+				pit_sound(g, alternate ? 55 : 54);
 			}
 		}
+		healer_message(s, 0, message);
 	}
 }
 

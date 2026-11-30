@@ -234,9 +234,23 @@ coord(const uint8_t *a)
 	return value < 0x8000 ? (int)value : (int)value - 65536;
 }
 
+struct pit_choice {
+	int left, right;
+	unsigned key, style;
+	const char *caption;
+};
+
 int
 pit_mouse_key(const struct pit_screen *s, int x, int y)
 {
+	if (s->choices) {
+		for (size_t i = 0; i < s->choice_count; ++i) {
+			const struct pit_choice *c = &s->choices[i];
+			if (x >= c->left && x <= c->right && y >= 154 && y <= 164)
+				return (int)c->key;
+		}
+		return 0;
+	}
 	if (s->dismiss_on_click)
 		return x >= 0 && x < PIT_WIDTH && y >= 0 && y < PIT_HEIGHT ? ' ' : 0;
 	for (unsigned i = 0; i < s->button_count; ++i) {
@@ -333,6 +347,26 @@ button(struct pit_screen *s, unsigned p, int x, int y, int r, int b, unsigned ke
 	int top  = y + 1 + max(0, (b - y - 1 - s->font.data[1]) / 2);
 	text_run(s, p, left, top, text, n, fg, fill_color(style), (int)key, hi);
 	shape(s, 0x19, p, x, y, r, b, 0, style);
+}
+
+void
+pit_option_choices(struct pit_screen *s, bool menu_type)
+{
+	static const struct pit_choice boolean[] = {
+	    {65, 314, 'Y', 2, "YES"}, {322, 572, 'N', 4, "NO"}
+	};
+	static const struct pit_choice ansi[] = {
+	    {65, 229, 'E', 3, "ENHANCED ANSI"}, {236, 400, 'R', 2, "REGULAR ANSI"}, {407, 572, 'N', 4, "NONE"}
+	};
+	s->choices = menu_type ? ansi : boolean;
+	s->choice_count = menu_type ? sizeof(ansi) / sizeof(*ansi) : sizeof(boolean) / sizeof(*boolean);
+	if (menu_type)
+		pit_fill(s, 1, 65, 154, 572, 164, 7);
+	for (size_t i = 0; i < s->choice_count; ++i) {
+		const struct pit_choice *c = &s->choices[i];
+		button(s, 1, c->left, 154, c->right, 164, c->key, 14, 15, c->style,
+		    (const uint8_t *)c->caption, strlen(c->caption));
+	}
 }
 
 void
@@ -546,6 +580,7 @@ pit_scene(struct pit_screen *s, struct pit_data lib, unsigned scene)
 	size_t at = pit_dword(slot.data + 2), end = pit_dword(slot.data + 8);
 	if (end > lib.size || at > end)
 		return IO_ERROR_INVALID_FORMAT;
+	s->choices          = NULL;
 	s->dismiss_on_click = false;
 	s->button_count     = 0;
 	s->menu_hits        = false;
