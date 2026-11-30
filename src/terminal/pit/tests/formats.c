@@ -124,6 +124,14 @@ option_hits(void)
 	ok = ok && pit_mouse_key(s, 229, 164) == 'E' && pit_mouse_key(s, 236, 154) == 'R'
 	     && pit_mouse_key(s, 407, 154) == 'N' && !pit_mouse_key(s, 322, 165)
 	     && !pit_scene(s, pit_PIT_GLF, 94) && pit_mouse_key(s, 572, 164) == 'Q';
+	ok = ok && !pit_scene(s, pit_PIT_GLF, 9) && pit_mouse_key(s, 275, 42) == 'Y';
+	pit_signup_menu_choices(s);
+	ok = ok && !pit_mouse_key(s, 275, 42) && !pit_mouse_key(s, 275, 60)
+	     && pit_mouse_key(s, 275, 61) == 'E' && pit_mouse_key(s, 378, 71) == 'E'
+	     && !pit_mouse_key(s, 379, 61) && pit_mouse_key(s, 386, 61) == 'R'
+	     && pit_mouse_key(s, 489, 71) == 'R' && !pit_mouse_key(s, 496, 71)
+	     && pit_mouse_key(s, 497, 61) == 'N' && pit_mouse_key(s, 602, 71) == 'N'
+	     && !pit_mouse_key(s, 603, 71) && !pit_mouse_key(s, 602, 72);
 	free(s);
 	return ok;
 }

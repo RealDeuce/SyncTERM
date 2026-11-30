@@ -490,15 +490,29 @@ registration_field(struct game *g, int top, char *value, size_t cap)
 static void
 new_player(struct game *g)
 {
+	struct pit_screen *s = &g->screen;
 	pit_equipment(g);
+	pit_fill(s, 1, 0, 0, PIT_WIDTH - 1, 187, 0);
 	pit_draw_scene(g, 8);
+	pit_present_dialog(g);
 	pit_input(g, "yn", true);
 	if (g->host->music)
 		pit_check(g, g->host->music(g->host->wire.context, pit_01_ans.data, pit_01_ans.size));
+	pit_fill(s, 1, 0, 0, PIT_WIDTH - 1, 187, 0);
 	pit_draw_scene(g, 9);
-	pit_input(g, "yn", true);
-	pit_label(g, 300, 62, "(E)nhanced / (R)egular / (N)one");
-	pit_input(g, "ern", true);
+	pit_present_dialog(g);
+	int music = pit_input(g, "yn", true);
+	pit_fill(s, 1, 275, 42, 602, 52, 7);
+	pit_put(s, 1, 276, 42, music == 'y' ? "YES, BBS Music Active" : "NO, BBS Music Inactive", 15);
+	pit_signup_menu_choices(s);
+	pit_present_dialog(g);
+	int menu = pit_input(g, "ern", true);
+	s->choice_count = 0; /* The raw signup fields have no mouse bindings. */
+	pit_fill(s, 1, 275, 61, 602, 71, 7);
+	const char *caption = menu == 'e' ? "ENHANCED ANSI MENUS"
+	                      : menu == 'r' ? "REGULAR ANSI MENUS"
+	                                    : "EXPERT MODE/NO MENUS";
+	pit_put(s, 1, 275, 62, caption, 15);
 	for (;;) {
 		char alias[36] = "";
 		registration_field(g, 75, alias, sizeof(alias));
@@ -513,6 +527,8 @@ new_player(struct game *g)
 	phrase[0] = 0;
 	registration_field(g, 103, phrase, sizeof(phrase));
 	pit_draw_scene(g, 11);
+	s->dismiss_on_click = true;
+	pit_present_dialog(g);
 	pit_input(g, NULL, true);
 	player(g);
 }

@@ -205,7 +205,10 @@ REFUSAL = (119, 29, 519, 86)
 # Both withdrawal captures start with one loss, and leave two active Thieves.
 WITHDRAWAL_PANEL = (VILLAGE_PANEL, "853597adadf589d0075020f87101b9e4f0bd2984e41308cec584f9087bc85771")
 # Original PTERM left clicks dismiss two pages and then choose Today in the restored log.
-SCREEN_CLICKS = {"multiline-checkpoints-pending-log": {2: (637, 198), 4: (290, 158), 5: (178, 160)}}
+SCREEN_CLICKS = {
+    "multiline-checkpoints-pending-log": {2: (637, 198), 4: (290, 158), 5: (178, 160)},
+    "mouse-registration": {0: (270, 115), 1: (522, 47), 2: (326, 66), 6: (620, 180)},
+}
 LOCAL_DISMISSALS = {
     "display-arena-save": ((165, 58, 473, 139), "ebd7da842b7d48192423988c9134b9762f0acc6d9215100213c7cdbe9922dcde"),
     "display-arena-forfeit": ((165, 58, 473, 139), "7539b77c5262c29913ca55fc51205de5ba9aa35632b943ca2cc2f3432894d0b4"),
@@ -219,6 +222,13 @@ SLOT_SPIN = {
     0x61f: "cecc6c595c47a8454d128a9bc9f865481e5dea8954782e9677f26aa5ceb8348a",
 }
 SCREEN_CHECKS = {
+    "mouse-registration": {
+        0: ((225, 110, 415, 121), "46c752cd20579430a11fd899bb918fa8ad179b2cbabafd7185956798114add8a"),
+        1: ((7, 9, 631, 128), "9088904e9b553bf9b5a2bb668661a33b238e13abd3f40edd68e7da27b19c7d77"),
+        2: ((7, 9, 631, 128), "dd3e35573fc3f0f8dccaed7bde812e2d42235148b66779d56bf9ba4c58e8844b"),
+        3: ((7, 9, 631, 128), "ee172ef0ac5ab471fe3f7335613ea5ce2f6fc53a2793bdbab559e71c5f43af93"),
+        6: ((7, 128, 631, 188), "aafdc6637d87911a0dce00532a4cf6ef4cce236c037c0c3e672d7acfaebf64a4"),
+    },
     "display-gambling-slots-spin": {},
     "bbs-handoff-arena-save": {},
     "display-battle-log-instructions": {
@@ -304,6 +314,24 @@ SCREEN_CHECKS = {
 
 
 def screen_reply(client, peer, chunk, keys, checks, clicks, capture):
+    if capture == "mouse-registration":
+        if chunk == b"\r":
+            # Signup clears the menu hitboxes before accepting the raw alias.
+            frame = client.wait_for(lambda f: region(f, *checks[keys]))
+            del checks[keys]
+            click(client, frame, 326, 66)
+            client.key("enter")
+            receive(peer, chunk)
+            return keys + 1
+        if chunk.startswith(b"\x06\x06\r\r"):
+            # The door groups the alias-result ACK, both raw phrase Returns
+            # and the framed Space from clicking the confirmation.
+            receive(peer, chunk[:2])
+            for _ in range(2):
+                client.key("enter")
+                receive(peer, b"\r")
+            chunk = chunk[4:]
+            keys += 2
     marker = chunk.find(b"\x05\x18\x01\x00")
     wager_entry = capture in ("display-gambling-local-wager", "display-gambling-slots-spin", "roulette-wager-reedit")
     if wager_entry and marker > 0 and chunk[0] != 6:
@@ -353,6 +381,8 @@ def screen_reply(client, peer, chunk, keys, checks, clicks, capture):
             # Attack hitbox sends nothing before the recorded keypad 5.
             click(client, frame, 265, 153)
         key = chr(chunk[4])
+        if capture == "mouse-registration" and keys == 2:
+            click(client, frame, 522, 47)  # The previous music buttons have gone.
         if keys in clicks:
             assert check, "A click must wait for its recorded screen"
             click(client, frame, *clicks[keys])
@@ -501,7 +531,7 @@ def run(args, encoding, manual=False, capture="bbs-handoff-village-exit", zero_t
                     client.key("escape", modifiers=2)
                     client.wait_for(lambda f: f.metadata["plane_height"] != 200)
                     peer.sendall(b"\r\nBBS-PROMPT>")
-                if pointer or loot or capture in ("returning-resurrection-killer", "audio-arena-defeat"):
+                if pointer or loot or capture in ("returning-resurrection-killer", "audio-arena-defeat", "mouse-registration"):
                     assert not pointer or not actions
                     assert not loot or next(offers, None) is None
                     peer.sendall(b"\r\nBBS-PROMPT>")

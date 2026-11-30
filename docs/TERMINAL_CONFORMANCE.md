@@ -80,18 +80,24 @@ held. A click during the Fire direction poll leaves the next wire key to the key
 
 ### PIT 4.17 dynamic screens
 
-The `st_pit_display` replay checks 125 display expectations from 33 original DOS
-door and PTERM 4.17 sessions. Of those, 119 use screenshots indexed in the PIT
+The `st_pit_display` replay checks 129 display expectations from 33 original DOS
+door and PTERM 4.17 sessions. Of those, 123 use screenshots indexed in the PIT
 protocol project's `captures/pterm-display/screens.tsv`. Four additional [roulette screenshots](../src/terminal/pit/tests/reference/roulette)
 were recorded here using PIT 4.17 and PTERM 4.17 on a private DOSBox display.
-The expected SHA-256 hashes cover 118 complete 640 × 200 EGA rasters, five
-input-field regions and two date-corrected battle log rows. Both rows in each scanline pair of the
+The expected SHA-256 hashes cover 118 complete 640 × 200 EGA rasters, eight signup screens above the footer
+(excluding the pointer at the top left), one input field and two date-corrected battle log rows. Both rows in each scanline pair of the
 640 × 400 DOS captures were verified identical before conversion. At the indexed
 serial byte each comparison uses one presented frame. Whole-frame checks include
 the footer and software pointer. Partial chat and page messages use the raw byte position.
 The original draw traces establish the local second change during input waits
 and the delay between the final byte and carrier loss.
 See the [screenshot manifest](../src/terminal/pit/tests/display.tsv).
+
+The signup replay follows the color and music prompts, the three ANSI menu
+buttons, the accepted choice beside the alias and phrase fields, and the final
+notice. The connected mouse-registration replay checks the framed clicks and
+raw Returns against the original wire recording, including clicks on the former
+music and menu buttons after each prompt advances.
 
 The Healer and Options captures cover entry, the price and status fields,
 raw amount and alias editing, cure and potion feedback, and the temporary
@@ -177,7 +183,7 @@ triggering input identifies the remaining dynamic fields and page changes.
 
 | Screen or routine | What still needs comparison |
 | --- | --- |
-| Startup and Options | Startup preferences, registration fields, the Immortals table and rejected alias edits. |
+| Startup and Options | Alternate signup answer captions, the Immortals table and rejected alias edits. |
 | Persistent footer | Retry and suspended states, and the five-minute adjustment events. |
 | Arena and duels | Other combat messages and gauges, multiweapon opponents, inventory and spell effects, ambushes and multiplayer turns. |
 | Bank, magic shop, battle log and instructions | Shop quantities, other equipment slots and quoted properties, previous-day logs and other instruction chapters. |

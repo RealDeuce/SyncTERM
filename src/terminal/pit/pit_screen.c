@@ -246,7 +246,7 @@ pit_mouse_key(const struct pit_screen *s, int x, int y)
 	if (s->choices) {
 		for (size_t i = 0; i < s->choice_count; ++i) {
 			const struct pit_choice *c = &s->choices[i];
-			if (x >= c->left && x <= c->right && y >= 154 && y <= 164)
+			if (x >= c->left && x <= c->right && y >= s->choice_top && y <= s->choice_top + 10)
 				return (int)c->key;
 		}
 		return 0;
@@ -349,6 +349,28 @@ button(struct pit_screen *s, unsigned p, int x, int y, int r, int b, unsigned ke
 	shape(s, 0x19, p, x, y, r, b, 0, style);
 }
 
+static void
+draw_choices(struct pit_screen *s, int top, const struct pit_choice *choices, size_t count)
+{
+	s->choices = choices;
+	s->choice_count = count;
+	s->choice_top = top;
+	for (size_t i = 0; i < count; ++i) {
+		const struct pit_choice *c = &choices[i];
+		button(s, 1, c->left, top, c->right, top + 10, c->key, 14, 15, c->style,
+		    (const uint8_t *)c->caption, strlen(c->caption));
+	}
+}
+
+void
+pit_signup_menu_choices(struct pit_screen *s)
+{
+	static const struct pit_choice choices[] = {
+	    {275, 378, 'E', 3, "ENHANCED"}, {386, 489, 'R', 2, "REGULAR"}, {497, 602, 'N', 4, "NONE"}
+	};
+	draw_choices(s, 61, choices, sizeof(choices) / sizeof(*choices));
+}
+
 void
 pit_option_choices(struct pit_screen *s, bool menu_type)
 {
@@ -358,15 +380,12 @@ pit_option_choices(struct pit_screen *s, bool menu_type)
 	static const struct pit_choice ansi[] = {
 	    {65, 229, 'E', 3, "ENHANCED ANSI"}, {236, 400, 'R', 2, "REGULAR ANSI"}, {407, 572, 'N', 4, "NONE"}
 	};
-	s->choices = menu_type ? ansi : boolean;
-	s->choice_count = menu_type ? sizeof(ansi) / sizeof(*ansi) : sizeof(boolean) / sizeof(*boolean);
-	if (menu_type)
+	if (menu_type) {
 		pit_fill(s, 1, 65, 154, 572, 164, 7);
-	for (size_t i = 0; i < s->choice_count; ++i) {
-		const struct pit_choice *c = &s->choices[i];
-		button(s, 1, c->left, 154, c->right, 164, c->key, 14, 15, c->style,
-		    (const uint8_t *)c->caption, strlen(c->caption));
+		draw_choices(s, 154, ansi, sizeof(ansi) / sizeof(*ansi));
 	}
+	else
+		draw_choices(s, 154, boolean, sizeof(boolean) / sizeof(*boolean));
 }
 
 void
