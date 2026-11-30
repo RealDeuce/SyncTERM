@@ -557,12 +557,22 @@ login(struct game *g)
 	pit_string(g, reg, sizeof(reg));
 	pit_string(g, serial, sizeof(serial));
 	pit_string(g, date, sizeof(date));
-	pit_number(g, 2);
+	unsigned version = pit_number(g, 2);
+	struct pit_screen *s = &g->screen;
+	pit_fill(s, 1, 0, 0, PIT_WIDTH - 1, 184, 0);
 	pit_draw_scene(g, 13);
-	pit_label(g, 277, 94, reg);
-	pit_label(g, 277, 105, serial);
-	pit_label(g, 277, 116, date);
-	if (pit_input(g, "yn", true) == 'n') {
+	char title[48];
+	snprintf(title, sizeof(title), "THE PIT v%u.%02u (Registered)", version / 100, version % 100);
+	pit_put(s, 1, 73, 55, title, 14);
+	s->font = pit_entry(pit_PITFNT_NDF, "CHG9.FNT");
+	s->shadow_fg = 12;
+	pit_put(s, 1, 223, 94, reg, 12);
+	pit_put(s, 1, 223, 105, serial, 12);
+	pit_put(s, 1, 223, 116, date, 12);
+	pit_present_dialog(g);
+	int fast = pit_input(g, "yn", true);
+	s->visible = 1;
+	if (fast == 'n') {
 		pit_draw_scene(g, 15);
 		if (pit_input(g, "yn", true) == 'y') {
 			unsigned count = pit_number(g, 2);
@@ -668,18 +678,25 @@ pit_bank(struct game *g, bool deposit)
 	uint32_t  limit  = *dest >= 99999999 ? 0 : 99999999 - *dest;
 	if (limit > *source)
 		limit = *source;
+	struct pit_screen *s = &g->screen;
+	pit_copy_page(s, 1, 3);
 	pit_draw_scene(g, 38);
-	char text[60];
-	snprintf(text, sizeof(text), "%u", (unsigned)limit);
-	pit_label(g, 390, 100, text);
+	pit_caption(s, 215, 94, 423, 104, 14, 7,
+	    deposit ? "DEPOSIT MONEY INTO BANK" : "WITHDRAW MONEY FROM BANK");
+	char text[16];
+	snprintf(text, sizeof(text), "%-8u", (unsigned)limit);
+	pit_put(s, 1, 265, 112, text, 14);
+	pit_present_dialog(g);
 	for (;;) {
 		int      key    = pit_input(g, "asc", true);
 		uint32_t amount = limit;
 		if (key == 'c')
-			return;
+			break;
 		if (key == 's') {
 			char value[9] = "";
-			pit_edit(g, 390, 125, value, sizeof(value), true);
+			pit_fill(s, 0, 334, 113, 414, 121, 9);
+			pit_edit_blue(g, 334, 113, value, sizeof(value), true);
+			pit_field(s, 0, 332, 112, 415, 121, 0);
 			unsigned long requested = strtoul(value, NULL, 10);
 			if (!requested || requested > limit)
 				continue;
@@ -687,35 +704,38 @@ pit_bank(struct game *g, bool deposit)
 		}
 		*source -= amount;
 		*dest += amount;
-		return;
+		break;
 	}
+	pit_copy_page(s, 3, 1);
+	s->visible = 1;
 }
 
 static void
 instructions(struct game *g)
 {
-	unsigned page = 0;
+	static const unsigned starts[] = {2, 8, 16, 23, 27, 30, 31, 32, 41, 43, 44, 45, 46, 47, 48, 49};
+	struct pit_screen *s = &g->screen;
 	for (;;) {
-		pit_check(g, pit_scene(&g->screen, pit_INSTRUCT_GLF, page));
-		if (page)
-			pit_check(g, pit_scene(&g->screen, pit_INSTRUCT_GLF, 1));
-		int key = pit_input(g, page ? "npcq" : "abcdefghijklmnoq", true);
-		if (key == 'q') {
-			if (!page)
-				return;
-			continue;
+		pit_check(g, pit_scene(s, pit_INSTRUCT_GLF, 0));
+		int key = pit_input(g, "abcdefghijklmnoq", true);
+		if (key == 'q')
+			return;
+		unsigned first = starts[key - 'a'], last = starts[key - 'a' + 1] - 1, page = first;
+		for (;;) {
+			pit_check(g, pit_scene(s, pit_INSTRUCT_GLF, 1));
+			pit_check(g, pit_scene_layer(s, pit_INSTRUCT_GLF, page));
+			if (page == first)
+				pit_fill(s, 1, 235, 153, 404, 163, 7);
+			if (page == last)
+				pit_fill(s, 1, 58, 153, 227, 163, 7);
+			key = pit_input(g, "npc", true);
+			if (key == 'c')
+				break;
+			if (key == 'n' && page < last)
+				++page;
+			if (key == 'p' && page > first)
+				--page;
 		}
-		if (!page) {
-			static const unsigned chapter[] = {2, 8, 16, 23, 27, 30, 31, 32, 41, 43, 44, 45, 46, 47,
-			    48};
-			page                            = chapter[key - 'a'];
-		}
-		else if (key == 'c')
-			page = 0;
-		else if (key == 'n' && page + 2 < pit_word(pit_INSTRUCT_GLF.data))
-			++page;
-		else if (key == 'p' && page > 1)
-			--page;
 	}
 }
 

@@ -298,6 +298,8 @@ pit_chat(struct game *g)
 			pit_copy_page(&g->screen, 0, 2);
 			g->screen.visible = 1;
 			pit_healer(g, false);
+			pit_draw_scene(g, 95);
+			g->screen.shadow_depth = 2;
 			pit_copy_page(&g->screen, 2, 1);
 			pit_present_dialog(g);
 			channel_count(g);

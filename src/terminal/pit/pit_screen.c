@@ -572,6 +572,16 @@ pit_catalog_row(struct pit_screen *s, unsigned row, bool selected, const struct 
 int
 pit_scene(struct pit_screen *s, struct pit_data lib, unsigned scene)
 {
+	s->choices          = NULL;
+	s->dismiss_on_click = false;
+	s->button_count     = 0;
+	s->menu_hits        = false;
+	return pit_scene_layer(s, lib, scene);
+}
+
+int
+pit_scene_layer(struct pit_screen *s, struct pit_data lib, unsigned scene)
+{
 	static const unsigned lengths[] = {6, 10, 10, 10, 10, 2, 1, 1, 2, 14, 14, 8, 2, 1, 1, 3, 2, 9, 11, 11, 12,
 	    12, 10, 15, 10, 10, 10, 1, 1, 9, 11, 15, 8};
 	struct pit_data       slot      = slice(lib, 2 + 6 * scene, 12);
@@ -580,10 +590,6 @@ pit_scene(struct pit_screen *s, struct pit_data lib, unsigned scene)
 	size_t at = pit_dword(slot.data + 2), end = pit_dword(slot.data + 8);
 	if (end > lib.size || at > end)
 		return IO_ERROR_INVALID_FORMAT;
-	s->choices          = NULL;
-	s->dismiss_on_click = false;
-	s->button_count     = 0;
-	s->menu_hits        = false;
 	while (at < end) {
 		unsigned op = lib.data[at++];
 		if (op >= sizeof(lengths) / sizeof(*lengths) || lengths[op] > end - at)

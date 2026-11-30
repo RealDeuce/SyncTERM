@@ -54,6 +54,7 @@ void    pit_caption(struct pit_screen *, int x, int y, int right, int bottom, un
 void    pit_put(struct pit_screen *, unsigned page, int x, int y, const char *text, unsigned colour);
 void pit_sprite(struct pit_screen *, int x, int y, struct pit_data library, unsigned index, unsigned cell);
 int  pit_scene(struct pit_screen *, struct pit_data library, unsigned scene);
+int  pit_scene_layer(struct pit_screen *, struct pit_data library, unsigned scene);
 uint8_t pit_pointer_colour(const struct pit_pointer *, int x, int y, uint8_t background);
 int  pit_load_pointer(struct pit_pointer *);
 int  pit_image(struct pit_screen *, unsigned page, int x, int y, struct pit_data image, unsigned operation);

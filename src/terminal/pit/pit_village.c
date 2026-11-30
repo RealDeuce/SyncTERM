@@ -628,36 +628,55 @@ log_line(struct game *g, unsigned index, int row)
 	char text[90];
 	pit_string(g, text, sizeof(text));
 	unsigned color = pit_number(g, 1) & 15;
-	if (row >= 0)
-		pit_text(&g->screen, 1, 16, 30 + row * 12, (const uint8_t *)text, strlen(text), color, 0);
+	if (row >= 0) {
+		g->screen.shadow_fg = color;
+		pit_put(&g->screen, 0, 21, 31 + row * 10, text, color);
+	}
 	return true;
 }
 
 static void
-log_rows(struct game *g, unsigned first)
+log_rows(struct game *g, unsigned first, bool today)
 {
+	g->screen.font = pit_entry(pit_PITFNT_NDF, "CHG9.FNT");
 	unsigned shown = 0;
 	while (shown < 11 && log_line(g, first + shown, (int)shown))
 		++shown;
-	log_line(g, first + shown, -1);
+	bool more = log_line(g, first + shown, -1);
+	struct pit_screen *s = &g->screen;
+	s->shadow_fg = 4;
+	pit_put(s, 0, 21, 31 + 10 * (int)shown,
+	    more ? "<More on Next Page>" : today ? "[End of Today's Log]" : "[End of Yesterday's Log]", 4);
+	const uint8_t *date = g->header + (today ? 0x10 : 0x0c);
+	char heading[20];
+	snprintf(heading, sizeof(heading), "%02u/%02u/%02u", (unsigned)date[0], (unsigned)date[1],
+	    (unsigned)pit_word(date + 2) % 100);
+	s->shadow_fg = 14;
+	pit_put(s, 0, 102, 19, heading, 14);
 }
 
 void
 pit_log(struct game *g)
 {
 	unsigned first = 0;
+	bool today = true;
 	pit_draw_scene(g, 79);
+	pit_present_dialog(g);
 	pit_page_check(g);
-	log_rows(g, first);
+	log_rows(g, first, today);
 	for (;;) {
 		int key = pit_input(g, "tynq", true);
-		if (key == 'q')
+		if (key == 'q') {
+			g->screen.visible = 1;
 			return;
+		}
 		/* Even a failed seek updates the count. A failed open retains it. */
 		if (key != 'n' || (int)(first + 11) < g->log_count) {
 			first = key == 'n' ? first + 11 : 0;
-			pit_draw_scene(g, 79);
-			log_rows(g, first);
+			if (key != 'n')
+				today = key == 't';
+			pit_copy_page(&g->screen, 1, 0);
+			log_rows(g, first, today);
 		}
 		pit_page_check(g);
 	}
