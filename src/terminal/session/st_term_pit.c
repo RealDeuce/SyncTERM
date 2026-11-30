@@ -21,7 +21,7 @@ struct pit_session {
 	int                               pointer_x, pointer_y;
 	struct st_mouse_paint             pointer_paint;
 	struct st_console_indexed_pointer pointer;
-	audio_stream_t                   *effects;
+	array_list_t                      effects;
 };
 
 static const uint32_t ega[] = {0, 0x0000aa, 0x00aa00, 0x00aaaa, 0xaa0000, 0xaa00aa, 0xaa5500, 0xaaaaaa, 0x555555,
@@ -293,18 +293,27 @@ next(void *ctx, const struct pit_screen *s, bool mouse, uint64_t deadline)
 	}
 }
 
-static void
-sound(void *ctx, unsigned index)
+static audio_stream_t *
+effect_channel(array_list_t *channels, audio_engine_t *engine)
 {
-	struct pit_session *p = ctx;
-	if (!p->config->audio)
-		return;
-	if (!p->effects) {
-		audio_engine_t *engine;
-		if (st_audio_runtime_acquire(p->config->audio, &engine)
-		    || audio_stream_create(&p->effects, engine, 0, 0))
-			return;
+	for (size_t i = 0; i < array_list_count(*channels); ++i) {
+		audio_stream_t *stream = (*channels)[i];
+		if (audio_stream_is_idle(stream))
+			return stream;
 	}
+	audio_stream_t *stream;
+	if (audio_stream_create(&stream, engine, 0, 0))
+		return NULL;
+	if (!array_list_append(channels, stream)) {
+		audio_stream_destroy(stream);
+		return NULL;
+	}
+	return stream;
+}
+
+void
+st_term_pit_play_effect(array_list_t *channels, audio_engine_t *engine, unsigned index)
+{
 	size_t   count;
 	unsigned rate;
 	int16_t *mono = pit_decode_voice(index, &count, &rate);
@@ -321,11 +330,28 @@ sound(void *ctx, unsigned index)
 			int16_t  sample = (int16_t)(a + (int64_t)(b - a) * frac / AUDIO_SAMPLE_RATE);
 			stereo[2 * i] = stereo[2 * i + 1] = sample;
 		}
-		audio_stream_clear(p->effects);
-		if (audio_stream_append_take(p->effects, stereo, frames, NULL))
+		audio_stream_t *stream = effect_channel(channels, engine);
+		if (!stream || audio_stream_append_take(stream, stereo, frames, NULL))
 			free(stereo);
 	}
 	free(mono);
+}
+
+void
+st_term_pit_free_effects(array_list_t *channels)
+{
+	for (size_t i = 0; i < array_list_count(*channels); ++i)
+		audio_stream_destroy((*channels)[i]);
+	array_list_free(channels);
+}
+
+static void
+sound(void *ctx, unsigned index)
+{
+	struct pit_session *p = ctx;
+	audio_engine_t     *engine;
+	if (p->config->audio && !st_audio_runtime_acquire(p->config->audio, &engine))
+		st_term_pit_play_effect(&p->effects, engine, index);
 }
 
 static int
@@ -438,7 +464,7 @@ st_term_pit_run(st_term_session_t *session, const struct st_term_config *config)
 		if (!status && restore != IO_ERROR_NOT_SUPPORTED)
 			status = restore;
 	}
-	audio_stream_destroy(p.effects);
+	st_term_pit_free_effects(&p.effects);
 	st_console_snapshot_destroy(snapshot);
 	int restore = st_connection_set_binary_mode(config->connection, binary);
 	st_term_session_release_wire(session, &p);

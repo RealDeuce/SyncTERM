@@ -10,7 +10,7 @@ target_link_libraries(st_term PUBLIC st_controller st_musicomm st_connection st_
 	st_session_history st_skypix st_rip154 st_igs_terminal PRIVATE st_pit st_lod st_mk syncterm_value_convert st_tracker st_thieves_guild st_ddofx st_file_lock syncterm_string_util st_graphics_input st_rip3_native_window st_big_terminal st_audio st_ooii st_unicode_text st_utf8 st_time
 	st_rip3_commands st_rip3_storage st_pixel_image st_fonts st_unicode_compare
 	syncterm_filesystem syncterm_path
-	syncterm_threads
+	syncterm_threads syncterm_array_list
 	syncterm_io_error)
 set_target_properties(st_term PROPERTIES C_STANDARD ${SYNCTERM_C_STANDARD}
 	C_STANDARD_REQUIRED YES C_EXTENSIONS NO)
@@ -23,6 +23,11 @@ else()
 endif()
 
 if(BUILD_TESTING)
+	syncterm_add_test_case(st_terminal_tests st_term_pit_audio_test tests/st_term_pit_audio_test.c)
+	target_link_libraries(st_term_pit_audio_test PRIVATE st_term st_audio syncterm_array_list)
+	set_target_properties(st_term_pit_audio_test PROPERTIES C_STANDARD 17 C_STANDARD_REQUIRED YES C_EXTENSIONS NO)
+	add_test(NAME pit_effect_overlap COMMAND st_terminal_tests st_term_pit_audio_test)
+
 	add_executable(st_term_rip3_view_test ../rip3/tests/st_term_rip3_view_test.c)
 	target_link_libraries(st_term_rip3_view_test PRIVATE st_term st_rip3 syncterm_array_list)
 	syncterm_target_atomics(st_term_rip3_view_test)
