@@ -15,6 +15,9 @@ endif()
 set(_st_wren_scripts
 	${CMAKE_CURRENT_SOURCE_DIR}/../../../scripts/ddofx_editor.wren
 	${CMAKE_CURRENT_SOURCE_DIR}/../../../scripts/syncterm.wren
+	${CMAKE_CURRENT_SOURCE_DIR}/../../../scripts/package_manifest.wren
+	${CMAKE_CURRENT_SOURCE_DIR}/../../../scripts/package_manager.wren
+	${CMAKE_CURRENT_SOURCE_DIR}/../../../scripts/menu_packages.wren
 	${CMAKE_CURRENT_SOURCE_DIR}/../../../scripts/syncterm_menu.wren
 	${CMAKE_CURRENT_SOURCE_DIR}/../../../scripts/syncterm_picker.wren
 	${CMAKE_CURRENT_SOURCE_DIR}/../../../scripts/picker_bootstrap.wren
@@ -107,6 +110,10 @@ add_library(st_wren_host STATIC
 	wren_bind_won.c
 	wren_bind_fs.c
 	wren_bind_zip.c
+	wren_package_manifest.c
+	wren_packages.c
+	wren_package_commit.c
+	wren_package_ui.c
 	wren_bind_digest.c
 	wren_bind_hyperlinks.c
 	wren_sftp.c
@@ -140,7 +147,7 @@ target_link_libraries(st_wren_host
 		st_fonts st_font_catalog st_settings st_theme st_time st_pixel_image st_serial
 		syncterm_io_error syncterm_path syncterm_file_map
 		syncterm_string_compat syncterm_filesystem
-		syncterm_value_convert st_consent_token st_crypto)
+		syncterm_value_convert st_consent_token st_crypto syncterm_str_list st_webget st_file_lock st_hex syncterm_ini)
 if(TARGET st_dep_libzip)
 	target_link_libraries(st_wren_host PRIVATE st_dep_libzip syncterm_dynamic_library)
 	target_compile_definitions(st_wren_host PRIVATE ST_WREN_HAVE_LIBZIP=1

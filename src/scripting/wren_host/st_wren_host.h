@@ -69,6 +69,10 @@ struct st_wren_host_config {
 };
 
 /* The console and paths remain borrowed for the host's lifetime. */
+/* Package export uses the same manifest validation as the interactive manager. */
+int st_wren_build_package(const struct st_app_paths *paths, const char *manifest, char **result);
+void st_wren_host_check_package_updates(st_wren_host_t *host);
+
 int  st_wren_host_create(st_wren_host_t **result, const struct st_wren_host_config *config);
 void st_wren_host_destroy(st_wren_host_t *host);
 bool st_wren_host_safe_mode(const st_wren_host_t *host);

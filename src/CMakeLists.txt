@@ -968,6 +968,11 @@ if(BUILD_TESTING)
 					$<TARGET_FILE:syncterm_app> ${_variant})
 				set_tests_properties(syncterm_control_${_variant} PROPERTIES TIMEOUT 90)
 			endforeach()
+			add_test(NAME syncterm_wren_packages
+				COMMAND Python3::Interpreter -B ${CMAKE_CURRENT_SOURCE_DIR}/tests/st_wren_packages_test.py
+					$<TARGET_FILE:syncterm_app> $<BOOL:$<TARGET_EXISTS:st_dep_libzip>>
+					--reports ${CMAKE_BINARY_DIR}/reports/test-control)
+			set_tests_properties(syncterm_wren_packages PROPERTIES TIMEOUT 120 LABELS "wren;filesystem")
 			add_test(NAME syncterm_wren_script_data
 				COMMAND Python3::Interpreter -B ${CMAKE_CURRENT_SOURCE_DIR}/tests/st_wren_script_data_test.py
 					$<TARGET_FILE:syncterm_app> --reports ${CMAKE_BINARY_DIR}/reports/test-control)

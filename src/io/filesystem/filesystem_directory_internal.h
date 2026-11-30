@@ -34,6 +34,9 @@ int fs_directory_create_file(FILE **result, struct fs_file_identity *identity, f
 /* Only remove the regular directory entry we inspected or created. */
 int fs_directory_remove_file(fs_directory_t *directory, const char *name, const struct fs_file_identity *identity);
 
+/* Publish a sibling regular file exclusively. */
+int fs_directory_move_file(fs_directory_t *directory, const char *source, const char *destination);
+
 static inline bool
 fs_file_identity_equal(const struct fs_file_identity *left, const struct fs_file_identity *right)
 {

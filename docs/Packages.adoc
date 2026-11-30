@@ -1,0 +1,125 @@
+= SyncTERM packages
+
+Open *Package Manager* from the disconnected Settings screen. Use *Registries*
+to configure hosted lists, *Installed Packages* to manage activation or
+uninstall, and *Check for Updates* to review new releases. Registry browsing
+uses the last validated download.
+
+== Publishing a registry
+
+Serve a plain UTF-8 WON document at a stable HTTP or HTTPS URL, for example
+`https://example.org/syncterm/registry.won`.
+
+[source,text]
+----
+{
+  "schema": 1,
+  "packages": [
+    {"name": "Example Terminal", "url": "https://example.org/releases/terminal.zip"},
+    {"name": "Example Themes", "url": "https://example.org/releases/themes.zip"}
+  ]
+}
+----
+
+Schema 1 requires the ordered `packages` list. Each row has a nonempty
+`name` and an absolute HTTP or HTTPS `url` pointing to a release ZIP.
+An empty list is valid. Use each exact release URL once per list. Multiple
+registries may list the same release.
+
+SyncTERM stores each validated list with its ETag and Last-Modified values,
+keyed by the configured URL. *Refresh Registries* revalidates the lists.
+HTTP 304 reuses the cached document. An invalid response or connection failure
+leaves the previous validated document available. Changing a registry's
+display name keeps the cached list. Editing the registry URL uses that URL's
+cache.
+
+== Building a release
+
+Put a `package.won` manifest alongside the directories containing the
+listed files.
+
+[source,text]
+----
+{
+  "schema": 1,
+  "id": "example-terminal",
+  "name": "Example Terminal",
+  "version": 3,
+  "versionLabel": "2.0 beta 3",
+  "url": "https://example.org/releases/terminal.zip",
+  "dependencies": ["https://example.org/releases/common.zip"],
+  "files": [
+    "scripts/example_terminal.wren",
+    "dosbox-x/EXAMPLE/TERM.EXE",
+    "RIP/EXAMPLE.ICN",
+    "themes/example.ini"
+  ],
+  "auto": {
+    "connected": ["example_terminal"]
+  }
+}
+----
+
+- Choose a stable lowercase storage `id` of up to 48 letters, digits, or
+  hyphens, starting with a letter or digit. Each ID is reserved to one
+  canonical URL.
+- Increase the positive integer `version` for every update. The optional
+  `versionLabel` is for display. Keep `url` stable as new ZIPs are published.
+- Use absolute HTTP or HTTPS release ZIP URLs in `dependencies`. Dependencies
+  can be hosted independently of registries. Use an empty list for a package
+  with no dependencies.
+- List the regular payload files in `files`. Paths use forward slashes and
+  their first component selects the existing SyncTERM scripts, DOSBox,
+  global RIP, or themes directory. Scripts and themes go directly in their
+  directories as `.wren` and `.ini` files. Global RIP resources have bare
+  filenames. DOS payloads can use subdirectories. Paths use portable
+  components, NFC UTF-8, and unique spelling under case folding.
+- The optional `auto` map lists root Wren module names, without extensions,
+  for `connected`, `menu`, or `picker`. Include each module in `files`.
+
+In the manager select *Build ZIP* and choose the local `package.won` in the
+file picker. The review shows which files will be read from that directory.
+From a shell, run:
+
+[source,sh]
+----
+syncterm --build-package /path/to/package.won
+----
+
+The result is `<id>-<version>.zip` in the application's default Downloads
+directory. The shell command prints the path. Existing archives at that
+filename cause an error. Publish the ZIP at the canonical manifest URL.
+
+== Installation, updates, and data
+
+The manager lists registry contents separately from installed packages. A
+release found through an alternate URL is fetched from its canonical URL
+before installation. Dependencies are resolved by URL. An installed
+dependency satisfies the requirement. Users review the selected releases,
+required dependencies and auto-load entries before publication. HTTP
+sources are identified during review. Package requests can follow up to
+five redirects, with HTTPS retained once it is in use.
+
+Both *Manual* and *Auto* install all payloads into the existing consumer
+directories. Manual leaves Wren modules available for per-entry selection.
+Auto also runs the declared entries when their VMs are created. Mode
+changes affect the next connected session and the next application launch
+for menu or picker scripts.
+
+*Check at Startup* defaults to off. When enabled, startup refreshes registries
+and checks each installed package's canonical ZIP separately. Only higher
+integer versions appear in the approval list. Delisting a package or removing
+a registry leaves the installed package and its update source available.
+
+Packages may create `ScriptData/packages/<id>` for shared state and
+`Cache/packages/<id>` for per-entry state. The installer leaves both paths
+for the package to create on demand. Updating or uninstalling preserves
+their contents. Uninstall is blocked while an installed package depends
+on the selected package.
+
+Manager state lives in the per-user `packages/` directory. Downloaded
+registries and release archives live separately in the system cache.
+Publication checks ownership and stages approved payloads next to their
+destinations. A journal restores the previous installation or finishes
+cleanup on restart. Locally edited payloads cause a conflict at update or
+uninstall. Package ZIP operations require libzip.

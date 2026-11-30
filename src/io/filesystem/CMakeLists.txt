@@ -57,6 +57,7 @@ int main(void)
 	(void)fstatat(AT_FDCWD, ".", &status, AT_SYMLINK_NOFOLLOW);
 	(void)mkdirat(AT_FDCWD, ".", 0700);
 	(void)unlinkat(AT_FDCWD, ".", 0);
+	(void)linkat(AT_FDCWD, ".", AT_FDCWD, ".", 0);
 	(void)fdopendir(0);
 	(void)lstat(".", &status);
 	(void)ftruncate(0, (off_t)0);
@@ -73,15 +74,15 @@ int main(void)
 		${_filesystem_saved_required_definitions}
 		${_filesystem_posix_probe_definitions})
 	syncterm_check_c17_source("${_filesystem_posix_probe}"
-		SYNCTERM_FILESYSTEM_POSIX_ENV_DIRECTORY_BASELINE)
-	if(NOT SYNCTERM_FILESYSTEM_POSIX_ENV_DIRECTORY_BASELINE)
+		SYNCTERM_FILESYSTEM_POSIX_ENV_PUBLISH_BASELINE)
+	if(NOT SYNCTERM_FILESYSTEM_POSIX_ENV_PUBLISH_BASELINE)
 		set(CMAKE_REQUIRED_DEFINITIONS
 			${_filesystem_saved_required_definitions}
 			${_filesystem_posix_probe_definitions}
 			-D_FILE_OFFSET_BITS=64)
 		syncterm_check_c17_source("${_filesystem_posix_probe}"
-			SYNCTERM_FILESYSTEM_POSIX_ENV_DIRECTORY_LARGEFILE_BASELINE)
-		if(SYNCTERM_FILESYSTEM_POSIX_ENV_DIRECTORY_LARGEFILE_BASELINE)
+			SYNCTERM_FILESYSTEM_POSIX_ENV_PUBLISH_LARGEFILE_BASELINE)
+		if(SYNCTERM_FILESYSTEM_POSIX_ENV_PUBLISH_LARGEFILE_BASELINE)
 			list(APPEND SYNCTERM_FILESYSTEM_POSIX_DEFINITIONS
 				_FILE_OFFSET_BITS=64)
 		endif()
@@ -91,8 +92,8 @@ int main(void)
 	unset(_filesystem_saved_required_definitions)
 	unset(_filesystem_posix_probe_definitions)
 	unset(_filesystem_posix_probe)
-	if(NOT SYNCTERM_FILESYSTEM_POSIX_ENV_DIRECTORY_BASELINE AND
-	    NOT SYNCTERM_FILESYSTEM_POSIX_ENV_DIRECTORY_LARGEFILE_BASELINE)
+	if(NOT SYNCTERM_FILESYSTEM_POSIX_ENV_PUBLISH_BASELINE AND
+	    NOT SYNCTERM_FILESYSTEM_POSIX_ENV_PUBLISH_LARGEFILE_BASELINE)
 		message(FATAL_ERROR
 			"The selected programming environment does not declare the required filesystem APIs with 64-bit off_t")
 	endif()

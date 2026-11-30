@@ -286,6 +286,24 @@ fs_directory_remove_file(fs_directory_t *directory, const char *name, const stru
 	return 0;
 }
 
+int
+fs_directory_move_file(fs_directory_t *directory, const char *source, const char *destination)
+{
+	if (!path_untrusted_component_valid(source) || !path_untrusted_component_valid(destination))
+		return IO_ERROR_INVALID_ARGUMENT;
+	struct fs_info info;
+	int status = fs_directory_info(&info, NULL, directory, source);
+	if (status)
+		return status;
+	if (info.kind != FS_ENTRY_FILE)
+		return IO_ERROR_CONFLICT;
+	if (linkat(directory->fd, source, directory->fd, destination, 0))
+		return fs_errno_error(errno);
+	if (unlinkat(directory->fd, source, 0))
+		return fs_errno_error(errno);
+	return 0;
+}
+
 int64_t
 fs_stream_size(FILE *stream)
 {

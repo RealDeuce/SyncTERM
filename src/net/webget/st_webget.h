@@ -50,6 +50,8 @@ struct st_webget_request {
 	st_webget_validate_fn               validate;
 	void                               *validate_context;
 	const struct st_tls_client_options *tls_options;
+	unsigned int maximum_redirects; /* zero keeps direct-only behavior */
+	bool revalidate;                /* bypass freshness, retain validators */
 };
 
 enum st_webget_outcome {

@@ -20,6 +20,7 @@ enum st_command_action {
 	ST_COMMAND_HELP,
 	ST_COMMAND_VERSION,
 	ST_COMMAND_TERMINFO,
+	ST_COMMAND_BUILD_PACKAGE,
 };
 
 struct st_command_line {
@@ -30,6 +31,7 @@ struct st_command_line {
 	const char                       *settings_path;
 	const char                       *list_path;
 	const char                       *wren_script;
+	const char                       *package_manifest;
 	const char                       *url;
 	enum st_console_backend           backend;
 	enum st_console_text_presentation text_presentation;

@@ -1,0 +1,163 @@
+import "syncterm" for FilePickerOptions, Host
+import "syncterm_menu" for PackageManager
+import "menu_ui" for MenuUi
+import "ui_popup" for Alert, Confirm
+import "ui_help" for Help
+
+class PackageMenu {
+  static call_(command, a, b, c) { PackageManager.request(command, a, b, c) }
+  static call_(command) { call_(command, null, null, null) }
+
+  static report_(app, result) {
+    if (result is String) Alert.show(app, "Package Manager", result)
+    return !(result is String)
+  }
+
+  static review_(app, title, lines) {
+    if (lines.count == 0) return true
+    var viewer = Help.new(title, lines.join("\n"))
+    viewer.preformatted = true
+    viewer.fitToScreen(72, 21)
+    app.modal(viewer)
+    return Confirm.show(app, "Continue with these changes?")
+  }
+
+  static install_(app, urls, automatic) { install_(app, urls, automatic, null) }
+
+  static install_(app, urls, automatic, registry) {
+    var summary = call_("plan", urls, automatic, null)
+    if (!report_(app, summary)) return
+    if (registry != null && registry.startsWith("http://")) summary.add("Registry source uses HTTP: " + registry)
+    if (review_(app, "Review Package Changes", summary)) {
+      if (report_(app, call_("apply"))) Alert.show(app, "Package Manager", "Package changes applied.")
+    } else {
+      call_("cancel")
+    }
+  }
+
+  static registryEdit_(app, entry) {
+    var oldName = entry == null ? "" : entry[0]
+    var oldUrl = entry == null ? "" : entry[1]
+    var name = MenuUi.prompt(app, "Registry", "Name", oldName, 255, false)
+    if (name == null || name == "") return
+    var url = MenuUi.prompt(app, "Registry", "Registry WON URL", oldUrl, 4096, false)
+    if (url == null || url == "") return
+    report_(app, call_("setRegistry", entry == null ? null : oldUrl, name, url))
+  }
+
+  static browse_(app, entry) {
+    var data = call_("registry", entry[1], false, null)
+    if (!report_(app, data)) return
+    var rows = data[0]
+    if (rows.count == 0) {
+      Alert.show(app, entry[0], "This registry has no releases.")
+      return
+    }
+    var i = MenuUi.choice(app, entry[0], rows.map {|row| row[0] }.toList, 0)
+    if (i == null) return
+    var mode = MenuUi.choice(app, "Install " + rows[i][0], ["Manual", "Auto"], 0)
+    if (mode != null) install_(app, [rows[i][1]], mode == 1, entry[1])
+  }
+
+  static registries_(app) {
+    while (true) {
+      var data = call_("registries")
+      if (!report_(app, data)) return
+      var rows = data[0]
+      var choices = rows.map {|row| row[0] }.toList
+      choices.add("Add Registry")
+      choices.add("Refresh Registries")
+      var index = MenuUi.choice(app, "Registries", choices, 0)
+      if (index == null) return
+      if (index == rows.count) {
+        registryEdit_(app, null)
+      } else if (index == rows.count + 1) {
+        var failures = []
+        for (entry in rows) {
+          var result = call_("registry", entry[1], true, null)
+          if (result is String || result[1] != null) failures.add(entry[0])
+        }
+        if (failures.count > 0) Alert.show(app, "Refresh Registries", "Could not refresh " + failures.join(", "))
+      } else {
+        var entry = rows[index]
+        var action = MenuUi.choice(app, entry[0], ["Browse Packages", "Edit Registry", "Remove Registry"], 0, entry[1])
+        if (action == 0) browse_(app, entry)
+        if (action == 1) registryEdit_(app, entry)
+        if (action == 2 && Confirm.show(app, "Remove %(entry[0])?")) {
+          report_(app, call_("setRegistry", entry[1], null, null))
+        }
+      }
+    }
+  }
+
+  static installed_(app) {
+    var rows = call_("installed")
+    if (!report_(app, rows)) return
+    if (rows.count == 0) {
+      Alert.show(app, "Installed Packages", "No packages are installed.")
+      return
+    }
+    var index = MenuUi.choice(app, "Installed Packages", rows.map {|row| row[0] }.toList, 0)
+    if (index == null) return
+    var entry = rows[index]
+    var mode = entry[2] == "Manual" ? "Auto" : "Manual"
+    var action = MenuUi.choice(app, entry[0], ["Switch to " + mode, "Uninstall"], 0, entry[1])
+    if (action == 0) {
+      var events = call_("activation", entry[1], null, null)
+      if (!report_(app, events)) return
+      if (events.count > 0 && !review_(app, "Package Entry Points", events)) return
+      if (Confirm.show(app, "Switch to %(mode)? Entry points change when their VM is next created.")) {
+        report_(app, call_("mode", entry[1], mode == "Auto", null))
+      }
+    }
+    if (action == 1 && Confirm.show(app, "Uninstall this package and keep its saved data?")) {
+      report_(app, call_("remove", entry[1], null, null))
+    }
+  }
+
+  static updates_(app) {
+    var data = call_("updates")
+    if (!report_(app, data)) return
+    var rows = data[0]
+    if (data[1] > 0) Alert.show(app, "Package Updates", "Some installed releases could not be checked.")
+    if (rows.count == 0) {
+      if (data[1] == 0) Alert.show(app, "Package Updates", "No updates available.")
+      return
+    }
+    var choices = rows.map {|row| row[0] }.toList
+    choices.add("Review all updates")
+    var index = MenuUi.choice(app, "Package Updates", choices, 0)
+    if (index == null) return
+    var urls = index == rows.count ? rows.map {|row| row[1] }.toList : [rows[index][1]]
+    install_(app, urls, false)
+  }
+
+  static build_(app) {
+    var file = Host.pickFile(null, "package.won", FilePickerOptions.fileMustExist, "Build Package ZIP")
+    if (file == null || !report_(app, file)) return
+    var files = call_("preview", file, null, null)
+    if (!report_(app, files)) return
+    var preview = [file.path]
+    preview.addAll(files)
+    if (!review_(app, "Build Package ZIP", preview)) return
+    var result = call_("build", file, null, null)
+    Alert.show(app, "Build Package ZIP", result)
+  }
+
+  static run(app) {
+    while (true) {
+      var data = call_("registries")
+      if (!report_(app, data)) return
+      var setting = data[1] ? "On" : "Off"
+      var choice = MenuUi.choice(app, "Package Manager", [
+        "Registries", "Installed Packages", "Check for Updates", "Check at Startup (" + setting + ")", "Build ZIP"
+      ], 0)
+      if (choice == null) return
+      if (choice == 0) registries_(app)
+      if (choice == 1) installed_(app)
+      if (choice == 2) updates_(app)
+      if (choice == 3) report_(app, call_("startup", !data[1], null, null))
+      if (choice == 4) build_(app)
+    }
+  }
+}

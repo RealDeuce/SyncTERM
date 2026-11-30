@@ -64,6 +64,7 @@ st_app_paths_platform_init(struct st_app_paths *paths)
 	paths->keys_file          = st_app_path_join(data, "syncterm.ssh");
 	paths->scripts_directory  = st_app_path_join(data, "scripts");
 	paths->script_data_directory = st_app_path_join(data, "script-data");
+	paths->packages_directory = st_app_path_join(data, "packages");
 	paths->scalers_directory  = st_app_path_join(data, "scalers");
 	paths->themes_directory   = st_app_path_join(data, "themes");
 	paths->dosbox_directory = st_app_path_join(data, "dosbox-x");
@@ -73,7 +74,7 @@ st_app_paths_platform_init(struct st_app_paths *paths)
 	free(data);
 	data = NULL;
 	if (paths->settings_file == NULL || paths->personal_list == NULL || paths->shared_list == NULL
-	    || paths->keys_file == NULL || paths->script_data_directory == NULL || paths->scripts_directory == NULL || paths->scalers_directory == NULL
+	    || paths->keys_file == NULL || paths->packages_directory == NULL || paths->script_data_directory == NULL || paths->scripts_directory == NULL || paths->scalers_directory == NULL
 	    || paths->themes_directory == NULL || paths->rip_data_directory == NULL)
 		goto no_memory;
 	return 0;

@@ -117,7 +117,8 @@ See link:docs/Emulations.adoc[the terminal emulation manuals] for protocol
 syntax, commands, replies and compatibility limits.
 
 See link:docs/Manual.txt[the user manual], link:docs/HACKING.adoc[the development
-guide], and link:docs/Wren.adoc[the Wren API manual]. Development rules are in
+guide], link:docs/Wren.adoc[the Wren API manual], and
+link:docs/Packages.adoc[the package and registry formats]. Development rules are in
 link:AGENTS.md[AGENTS.md]. Licensing information is in link:LICENSE[LICENSE]
 and the component notices.
 

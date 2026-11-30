@@ -46,6 +46,7 @@ st_app_paths_dispose(struct st_app_paths *paths)
 	free(paths->keys_file);
 	free(paths->scripts_directory);
 	free(paths->script_data_directory);
+	free(paths->packages_directory);
 	free(paths->scalers_directory);
 	free(paths->themes_directory);
 	memset(paths, 0, sizeof(*paths));
@@ -98,6 +99,8 @@ st_app_paths_init(struct st_app_paths *paths, const struct st_app_path_overrides
 		if (status == 0)
 			status = replace_path(&value.script_data_directory, overrides->script_data_directory);
 		if (status == 0)
+			status = replace_path(&value.packages_directory, overrides->packages_directory);
+		if (status == 0)
 			status = replace_path(&value.scalers_directory, overrides->scalers_directory);
 		if (status == 0)
 			status = replace_path(&value.themes_directory, overrides->themes_directory);
@@ -111,7 +114,7 @@ st_app_paths_init(struct st_app_paths *paths, const struct st_app_path_overrides
 	if (value.settings_file == NULL || value.personal_list == NULL || value.cache_directory == NULL
 	    || value.dosbox_directory == NULL || value.rip_data_directory == NULL || value.system_cache_directory == NULL
 	    || value.cached_system_list == NULL || value.download_directory == NULL || value.keys_file == NULL
-	    || value.scripts_directory == NULL || value.script_data_directory == NULL
+	    || value.scripts_directory == NULL || value.script_data_directory == NULL || value.packages_directory == NULL
 	    || value.scalers_directory == NULL
 	    || value.themes_directory == NULL) {
 		status = IO_ERROR_OUT_OF_MEMORY;

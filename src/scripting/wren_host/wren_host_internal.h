@@ -263,10 +263,14 @@ struct st_embedded_script {
 
 extern const struct st_embedded_script st_wren_embedded_scripts[];
 
+struct st_packages;
+
 struct st_wren_host {
 	WrenVM                          *vm;
 	struct st_emoji_locale          *emoji_locale;
 	WrenVM                          *picker_vm;
+	struct st_packages *packages;
+	bool packages_ready;
 	struct st_wren_host_config       config;
 	struct st_bbs_list              *bbs_list;
 	struct st_wren_bbs_model         bbs_model;
@@ -411,6 +415,7 @@ WrenForeignClassMethods st_wren_fs_bind_class(const char *class_name);
 bool st_wren_file_push(WrenVM *vm, int slot, const char *path, enum st_wren_picker_disposition disposition,
     bool picker_read);
 void st_wren_won_deserialize(WrenVM *vm);
+void st_wren_won_deserialize_package(WrenVM *vm);
 void st_wren_won_error_allocate(WrenVM *vm);
 void st_wren_won_error_finalize(void *data);
 void st_wren_won_error_code(WrenVM *vm);

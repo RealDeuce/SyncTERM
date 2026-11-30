@@ -7,6 +7,7 @@
 
 #include "io_error.h"
 #include "wren_host_internal.h"
+#include "wren_package_internal.h"
 
 static void
 zip_unavailable(WrenVM *vm)
@@ -53,6 +54,7 @@ zip_unavailable(WrenVM *vm)
 	 X(zip_int64_t, get_num_entries, (zip_t *, zip_flags_t))                                 \
 	 X(zip_t *, open_from_source, (zip_source_t *, int, zip_error_t *))                      \
 	 X(int, set_file_compression, (zip_t *, zip_uint64_t, zip_int32_t, zip_uint32_t))        \
+	 X(zip_source_t *, source_buffer_create, (const void *, zip_uint64_t, int, zip_error_t *)) \
 	 X(void, source_free, (zip_source_t *))                                                  \
 	 X(zip_source_t *, source_function_create, (zip_source_callback, void *, zip_error_t *)) \
 	 X(zip_int64_t, source_seek_compute_offset,                                              \
@@ -93,6 +95,8 @@ struct zip_input {
 };
 
 struct zip_job {
+	const void *bytes;
+	size_t byte_count;
 	const char              *member;
 	char                    *path;
 	char                    *key;
@@ -1173,7 +1177,8 @@ write_zip(FILE *output, const struct zip_jobs *jobs, int *native_error)
 		}
 		sources[i].grant = &job->source;
 		zip.error_init(&error);
-		source = zip.source_function_create(zip_stream_command, &sources[i], &error);
+		source = job->bytes == NULL ? zip.source_function_create(zip_stream_command, &sources[i], &error)
+		                            : zip.source_buffer_create(job->bytes, job->byte_count, 0, &error);
 		if (source == NULL)
 			status = zip_error_status(&error, native_error);
 		zip.error_fini(&error);
@@ -1263,6 +1268,205 @@ finished:
 	dispose_jobs(&jobs);
 	free(name);
 }
+struct st_package_zip {
+	struct zip_input input;
+};
+
+bool
+st_package_zip_available(void)
+{
+	return zip_available();
+}
+
+int
+st_package_zip_open(struct st_package_zip **result, const char *path)
+{
+	if (!zip_available())
+		return IO_ERROR_NOT_SUPPORTED;
+	struct st_package_zip *archive = calloc(1, sizeof(*archive));
+	if (archive == NULL)
+		return IO_ERROR_OUT_OF_MEMORY;
+	struct st_wren_zip_grant grant = {.path = path};
+	int native_error = 0;
+	int status = open_archive(&archive->input, &grant, &native_error);
+	if (!status) {
+		zip_int64_t count = zip.get_num_entries(archive->input.archive, 0);
+		if (count < 0 || count > ST_PACKAGE_ENTRY_LIMIT + 1)
+			status = IO_ERROR_MESSAGE_TOO_LARGE;
+		else
+			status = catalog_archive(&archive->input, true, &native_error);
+	}
+	if (status)
+		st_package_zip_close(archive);
+	else
+		*result = archive;
+	return status;
+}
+
+void
+st_package_zip_close(struct st_package_zip *archive)
+{
+	if (archive != NULL) {
+		close_archive(&archive->input);
+		free(archive);
+	}
+}
+
+int
+st_package_zip_manifest(struct st_package_zip *archive, char **text, size_t *length)
+{
+	size_t index;
+	int status = find_entry(&archive->input, "package.won", &index);
+	if (status)
+		return status;
+	const struct zip_entry *entry = &archive->input.entries[index];
+	if (entry->kind != MEMBER_FILE || entry->stat.size == 0)
+		return IO_ERROR_INVALID_FORMAT;
+	if (entry->stat.size > ST_PACKAGE_DOCUMENT_LIMIT)
+		return IO_ERROR_MESSAGE_TOO_LARGE;
+	status = member_supported(entry);
+	if (status)
+		return status;
+	size_t size = (size_t)entry->stat.size;
+	char *buffer = malloc(size);
+	if (buffer == NULL)
+		return IO_ERROR_OUT_OF_MEMORY;
+	int native_error = 0;
+	zip_file_t *member = zip.fopen_index(archive->input.archive, index, 0);
+	status = member == NULL ? zip_error_status(zip.get_error(archive->input.archive), &native_error)
+	                        : read_member(member, size, NULL, buffer, &native_error);
+	if (status)
+		free(buffer);
+	else {
+		*text = buffer;
+		*length = size;
+	}
+	return status;
+}
+
+static bool
+package_directory_is_used(const char *name, str_list_t files)
+{
+	size_t length = strlen(name);
+	if (length == 0 || name[length - 1] != '/')
+		return false;
+	for (size_t i = 0; files != NULL && files[i] != NULL; ++i)
+		if (strncmp(files[i], name, length) == 0)
+			return true;
+	return false;
+}
+
+int
+st_package_zip_verify(struct st_package_zip *archive, str_list_t files)
+{
+	uint64_t total = 0;
+	size_t regular = 0;
+	struct zip_jobs jobs = {0};
+	int status = 0;
+	for (size_t i = 0; !status && i < archive->input.count; ++i) {
+		const struct zip_entry *entry = &archive->input.entries[i];
+		const char *name = entry->stat.name;
+		status = member_supported(entry);
+		if (status)
+			break;
+		if (entry->kind == MEMBER_DIRECTORY) {
+			if (!package_directory_is_used(name, files))
+				status = IO_ERROR_INVALID_FORMAT;
+			continue;
+		}
+		++regular;
+		if (strcmp(name, "package.won") && !str_list_contains(files, name))
+			status = IO_ERROR_INVALID_FORMAT;
+		else if (entry->stat.size > ST_PACKAGE_PAYLOAD_LIMIT - total)
+			status = IO_ERROR_MESSAGE_TOO_LARGE;
+		else {
+			total += entry->stat.size;
+			struct zip_job job = {.path = strdup(name), .kind = MEMBER_FILE};
+			status = job.path == NULL ? IO_ERROR_OUT_OF_MEMORY : add_job(&jobs, job);
+			if (status)
+				free(job.path);
+		}
+	}
+	if (!status && regular != str_list_count(files) + 1)
+		status = IO_ERROR_INVALID_FORMAT;
+	if (!status)
+		status = validate_jobs(&jobs);
+	dispose_jobs(&jobs);
+	return status;
+}
+
+int
+st_package_zip_write_member(struct st_package_zip *archive, const char *name, FILE *out)
+{
+	size_t index;
+	int status = find_entry(&archive->input, name, &index);
+	if (status)
+		return status;
+	const struct zip_entry *entry = &archive->input.entries[index];
+	if (entry->kind != MEMBER_FILE)
+		return IO_ERROR_INVALID_FORMAT;
+	int native_error = 0;
+	zip_file_t *member = zip.fopen_index(archive->input.archive, index, 0);
+	return member == NULL ? zip_error_status(zip.get_error(archive->input.archive), &native_error)
+	                       : read_member(member, entry->stat.size, out, NULL, &native_error);
+}
+
+int
+st_package_zip_build(FILE *out, const char *source, const char *manifest, size_t length, str_list_t files)
+{
+	if (!zip_available())
+		return IO_ERROR_NOT_SUPPORTED;
+	struct zip_jobs jobs = {0};
+	size_t count = str_list_count(files);
+	size_t root_length = strlen(source);
+	uint64_t total = length;
+	struct zip_job manifest_job = {
+	    .bytes = manifest, .byte_count = length, .path = strdup("package.won"), .kind = MEMBER_FILE,
+	};
+	int status = manifest_job.path == NULL ? IO_ERROR_OUT_OF_MEMORY : add_job(&jobs, manifest_job);
+	if (status)
+		free(manifest_job.path);
+	for (size_t i = 0; !status && i < count; ++i) {
+		const char *relative = files[i];
+		char *path = NULL;
+		struct zip_job job = {.kind = MEMBER_FILE};
+		status = path_join_alloc(&path, source, relative);
+		if (status)
+			break;
+		job.source = (struct st_wren_zip_grant) {path, root_length, false};
+		job.path = strdup(relative);
+		if (job.path == NULL)
+			status = IO_ERROR_OUT_OF_MEMORY;
+		FILE *input;
+		if (!status)
+			status = open_granted_file(&input, NULL, &job.source);
+		if (!status) {
+			int64_t size = fs_stream_size(input);
+			if (fclose(input) != 0)
+				status = IO_ERROR_IO;
+			else if (size < 0)
+				status = (int)size;
+			else if ((uint64_t)size > ST_PACKAGE_PAYLOAD_LIMIT - total)
+				status = IO_ERROR_MESSAGE_TOO_LARGE;
+			else
+				total += (uint64_t)size;
+		}
+		if (!status)
+			status = add_job(&jobs, job);
+		if (status) {
+			free(path);
+			free(job.path);
+		}
+	}
+	if (!status)
+		status = validate_jobs(&jobs);
+	int native_error = 0;
+	if (!status && out != NULL)
+		status = write_zip(out, &jobs, &native_error);
+	dispose_jobs(&jobs);
+	return status;
+}
+
 #else
  #define fn_zip_entries zip_unavailable
  #define fn_zip_read    zip_unavailable
@@ -1274,6 +1478,44 @@ zip_available(void)
 {
 	return false;
 }
+bool st_package_zip_available(void) { return false; }
+int st_package_zip_open(struct st_package_zip **out, const char *path)
+{
+	(void)out;
+	(void)path;
+	return IO_ERROR_NOT_SUPPORTED;
+}
+void st_package_zip_close(struct st_package_zip *archive) { (void)archive; }
+int st_package_zip_manifest(struct st_package_zip *archive, char **text, size_t *length)
+{
+	(void)archive;
+	(void)text;
+	(void)length;
+	return IO_ERROR_NOT_SUPPORTED;
+}
+int st_package_zip_verify(struct st_package_zip *archive, str_list_t files)
+{
+	(void)archive;
+	(void)files;
+	return IO_ERROR_NOT_SUPPORTED;
+}
+int st_package_zip_write_member(struct st_package_zip *archive, const char *name, FILE *out)
+{
+	(void)archive;
+	(void)name;
+	(void)out;
+	return IO_ERROR_NOT_SUPPORTED;
+}
+int st_package_zip_build(FILE *out, const char *source, const char *manifest, size_t length, str_list_t files)
+{
+	(void)out;
+	(void)source;
+	(void)manifest;
+	(void)length;
+	(void)files;
+	return IO_ERROR_NOT_SUPPORTED;
+}
+
 #endif
 
 static void

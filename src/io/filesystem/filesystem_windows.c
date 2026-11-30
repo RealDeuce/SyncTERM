@@ -838,3 +838,22 @@ fs_directory_remove_file(fs_directory_t *directory, const char *name, const stru
 	CloseHandle(handle);
 	return status;
 }
+
+int
+fs_directory_move_file(fs_directory_t *directory, const char *source, const char *destination)
+{
+	wchar_t *from = NULL, *to = NULL;
+	struct fs_info info;
+	int status = fs_directory_info(&info, NULL, directory, source);
+	if (!status && info.kind != FS_ENTRY_FILE)
+		status = IO_ERROR_CONFLICT;
+	if (!status)
+		status = directory_child_path(&from, directory, source);
+	if (!status)
+		status = directory_child_path(&to, directory, destination);
+	if (!status && !MoveFileExW(from, to, 0))
+		status = fs_windows_error(GetLastError());
+	free(from);
+	free(to);
+	return status;
+}

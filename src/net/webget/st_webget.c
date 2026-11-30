@@ -26,6 +26,7 @@
 
 struct cache_info {
 	char    *url;
+	char    *effective_url;
 	char    *etag;
 	char    *last_modified;
 	int64_t  response_time;
@@ -48,6 +49,8 @@ struct transport {
 };
 
 struct response_info {
+	char *location;
+	bool follow_redirects;
 	int      status;
 	bool     chunked;
 	bool     have_length;
@@ -94,6 +97,7 @@ static void
 free_cache_info(struct cache_info *info)
 {
 	free(info->url);
+	free(info->effective_url);
 	free(info->etag);
 	free(info->last_modified);
 	memset(info, 0, sizeof(*info));
@@ -120,6 +124,9 @@ load_cache_info(struct cache_info *info, const char *path)
 	{
 		const char *value = ini_section_find(root, "URL");
 		if (value != NULL && (info->url = strdup(value)) == NULL)
+			status = IO_ERROR_OUT_OF_MEMORY;
+		value = ini_section_find(root, "EffectiveURL");
+		if (status == 0 && value != NULL && (info->effective_url = strdup(value)) == NULL)
 			status = IO_ERROR_OUT_OF_MEMORY;
 		value = ini_section_find(root, "ETag");
 		if (status == 0 && value != NULL && (info->etag = strdup(value)) == NULL)
@@ -166,6 +173,8 @@ write_cache_info(const struct cache_info *info, const char *path)
 	} while (0)
 	if (info->url != NULL)
 		SET_INFO(ini_section_set_string(root, "URL", info->url, &ini_default_style));
+	if (info->effective_url != NULL)
+		SET_INFO(ini_section_set_string(root, "EffectiveURL", info->effective_url, &ini_default_style));
 	if (info->etag != NULL)
 		SET_INFO(ini_section_set_string(root, "ETag", info->etag, &ini_default_style));
 	if (info->last_modified != NULL)
@@ -394,6 +403,13 @@ download_header(void *context, const char *name, char *value)
 		if (strlen(value) != 7 || ascii_case_ncompare(value, "chunked", 7) != 0)
 			return IO_ERROR_NOT_SUPPORTED;
 		response->chunked = true;
+	}
+	else if (response->follow_redirects && strlen(name) == 8 && ascii_case_ncompare(name, "Location", 8) == 0) {
+		if (response->location != NULL)
+			return IO_ERROR_PROTOCOL;
+		response->location = strdup(value);
+		if (response->location == NULL)
+			return IO_ERROR_OUT_OF_MEMORY;
 	}
 	else if (strlen(name) == 4 && ascii_case_ncompare(name, "ETag", 4) == 0) {
 		free(response->etag);
@@ -624,6 +640,100 @@ make_request(char **result, const struct st_http_endpoint *url, const struct cac
 	    sizeof(headers) / sizeof(headers[0]));
 }
 
+/* Remove dot segments from the path while preserving the authority and query. */
+static void
+normalize_redirect(char *url)
+{
+	char *authority = strstr(url, "://") + 3;
+	char *path = authority + strcspn(authority, "/?");
+	if (*path != '/')
+		return;
+	char *query = path + strcspn(path, "?");
+	char *out = path;
+	for (char *part = path; part < query;) {
+		char *end = part + 1;
+		while (end < query && *end != '/')
+			++end;
+		size_t length = (size_t)(end - part);
+		bool dot = length == 2 && part[1] == '.';
+		bool parent = length == 3 && part[1] == '.' && part[2] == '.';
+		if (parent && out > path) {
+			--out;
+			while (out > path && *out != '/')
+				--out;
+		}
+		if (dot || parent) {
+			if (end == query)
+				*out++ = '/';
+		}
+		else {
+			memmove(out, part, length);
+			out += length;
+		}
+		part = end;
+	}
+	memmove(out, query, strlen(query) + 1);
+}
+
+/* Resolve the Location using the current request's origin and path. Keep the
+ * query as wire text. The endpoint parser checks the resulting authority. */
+static int
+redirect_url(char **result, const struct st_http_endpoint *endpoint, bool encrypted, const char *location)
+{
+	if (location == NULL || !*location || strlen(location) > 4096 || strpbrk(location, "#\\") != NULL)
+		return IO_ERROR_PROTOCOL;
+	for (const unsigned char *p = (const unsigned char *)location; *p; ++p)
+		if (*p <= ' ' || *p >= 0x7f)
+			return IO_ERROR_PROTOCOL;
+	if (ascii_case_ncompare(location, "https://", 8) == 0
+	    || ascii_case_ncompare(location, "http://", 7) == 0) {
+		if (encrypted && ascii_case_ncompare(location, "https://", 8) != 0)
+			return IO_ERROR_PERMISSION_DENIED;
+		*result = strdup(location);
+		if (*result == NULL)
+			return IO_ERROR_OUT_OF_MEMORY;
+		normalize_redirect(*result);
+		return 0;
+	}
+	if (location[strcspn(location, "/?:")] == ':')
+		return IO_ERROR_PROTOCOL;
+	const char *scheme = encrypted ? "https:" : "http:";
+	const char *authority = endpoint->authority;
+	const char *target = endpoint->target;
+	size_t prefix = 0;
+	size_t origin_separators = 2;
+	if (location[0] == '/' && location[1] == '/') {
+		origin_separators = 0;
+		authority = "";
+	}
+	else if (location[0] == '?')
+		prefix = strcspn(target, "?");
+	else if (location[0] != '/') {
+		size_t end = strcspn(target, "?");
+		while (end > 0 && target[end - 1] != '/')
+			--end;
+		prefix = end;
+	}
+	size_t length = strlen(scheme) + origin_separators + strlen(authority) + prefix + strlen(location) + 1;
+	char *combined = malloc(length);
+	if (combined == NULL)
+		return IO_ERROR_OUT_OF_MEMORY;
+	(void)snprintf(combined, length, "%s%s%s%.*s%s", scheme, origin_separators ? "//" : "",
+	    authority, (int)prefix, target, location);
+	normalize_redirect(combined);
+	*result = combined;
+	return 0;
+}
+
+static void
+clear_response(struct response_info *response)
+{
+	free(response->location);
+	free(response->etag);
+	free(response->last_modified);
+	*response = (struct response_info) {0};
+}
+
 int
 st_webget(struct st_webget_result *result, const struct st_webget_request *request)
 {
@@ -642,6 +752,9 @@ st_webget(struct st_webget_result *result, const struct st_webget_request *reque
 	char                *metadata_new_name = NULL;
 	char                *metadata_new_path = NULL;
 	char                *wire_request      = NULL;
+	char                *redirect          = NULL;
+	const char          *effective;
+	unsigned int         redirects         = 0;
 	FILE                *output            = NULL;
 	uint64_t             total             = 0;
 	size_t               maximum;
@@ -654,10 +767,11 @@ st_webget(struct st_webget_result *result, const struct st_webget_request *reque
 	    || !path_untrusted_component_valid(request->output_name))
 		return IO_ERROR_INVALID_ARGUMENT;
 	maximum = request->maximum_size == 0 ? ST_WEBGET_DEFAULT_MAX_SIZE : request->maximum_size;
-	bool encrypted = ascii_case_ncompare(request->url, "https://", 8) == 0;
-	if (!encrypted && ascii_case_ncompare(request->url, "http://", 7) != 0)
+	effective = request->url;
+	bool encrypted = ascii_case_ncompare(effective, "https://", 8) == 0;
+	if (!encrypted && ascii_case_ncompare(effective, "http://", 7) != 0)
 		return IO_ERROR_INVALID_ARGUMENT;
-	status = st_http_parse_endpoint(&url, request->url + (encrypted ? 8 : 7), encrypted ? 443 : 80, false);
+	status = st_http_parse_endpoint(&url, effective + (encrypted ? 8 : 7), encrypted ? 443 : 80, false);
 	if (status < 0)
 		goto cleanup;
 	metadata_name     = suffix_name(request->cache_key, ".cacheinfo");
@@ -690,7 +804,7 @@ st_webget(struct st_webget_result *result, const struct st_webget_request *reque
 		}
 	}
 	status = fs_get_info(&existing, output_path);
-	if (status == 0 && existing.kind == FS_ENTRY_FILE && cache_is_fresh(&cache, time(NULL))) {
+	if (status == 0 && existing.kind == FS_ENTRY_FILE && !request->revalidate && cache_is_fresh(&cache, time(NULL))) {
 		result->outcome = ST_WEBGET_FRESH_CACHE;
 		result->size    = existing.size;
 		status          = 0;
@@ -698,15 +812,20 @@ st_webget(struct st_webget_result *result, const struct st_webget_request *reque
 	}
 	if (status != 0 && status != IO_ERROR_NOT_FOUND)
 		goto cleanup;
+	bool have_body = status == 0 && existing.kind == FS_ENTRY_FILE;
 	status = socket_runtime_init();
 	if (status < 0)
 		goto cleanup;
 	runtime = true;
-	status  = connect_transport(&transport, &url, encrypted, request);
+request_url:
+	status = connect_transport(&transport, &url, encrypted, request);
 	if (status < 0)
 		goto cleanup;
-	conditional = cache.etag != NULL || cache.last_modified != NULL;
-	status      = make_request(&wire_request, &url, &cache);
+	struct cache_info empty = {0};
+	const char *cached_effective = cache.effective_url != NULL ? cache.effective_url : cache.url;
+	conditional = have_body && strcmp(effective, cached_effective) == 0
+	              && (cache.etag != NULL || cache.last_modified != NULL);
+	status = make_request(&wire_request, &url, conditional ? &cache : &empty);
 	if (status < 0)
 		goto cleanup;
 	if (!report_progress(request, ST_WEBGET_REQUESTING, 0, 0, false)) {
@@ -722,9 +841,36 @@ st_webget(struct st_webget_result *result, const struct st_webget_request *reque
 		status = IO_ERROR_CANCELLED;
 		goto cleanup;
 	}
+	response.follow_redirects = request->maximum_redirects != 0;
 	status = st_http_read_response(&reader, false, &response.status, download_header, &response);
 	if (status < 0)
 		goto cleanup;
+	if (response.status == 301 || response.status == 302 || response.status == 303
+	    || response.status == 307 || response.status == 308) {
+		if (redirects == request->maximum_redirects) {
+			status = IO_ERROR_PROTOCOL;
+			goto cleanup;
+		}
+		char *next = NULL;
+		status = redirect_url(&next, &url, encrypted, response.location);
+		if (status)
+			goto cleanup;
+		free(redirect);
+		redirect = next;
+		effective = redirect;
+		++redirects;
+		close_transport(&transport);
+		st_http_endpoint_dispose(&url);
+		clear_response(&response);
+		reader = (struct st_http_reader) {0};
+		free(wire_request);
+		wire_request = NULL;
+		encrypted = ascii_case_ncompare(effective, "https://", 8) == 0;
+		status = st_http_parse_endpoint(&url, effective + (encrypted ? 8 : 7), encrypted ? 443 : 80, false);
+		if (status)
+			goto cleanup;
+		goto request_url;
+	}
 	if (response.chunked)
 		response.have_length = false;
 	if (response.status == 304) {
@@ -821,6 +967,12 @@ st_webget(struct st_webget_result *result, const struct st_webget_request *reque
 	status = fs_rename(temporary_path, output_path);
 	if (status < 0)
 		goto cleanup;
+	free(cache.effective_url);
+	cache.effective_url = request->maximum_redirects ? strdup(effective) : NULL;
+	if (request->maximum_redirects && cache.effective_url == NULL) {
+		status = IO_ERROR_OUT_OF_MEMORY;
+		goto cleanup;
+	}
 	free(cache.etag);
 	free(cache.last_modified);
 	cache.etag          = response.etag == NULL ? NULL : strdup(response.etag);
@@ -863,8 +1015,8 @@ cleanup:
 	}
 	st_file_lock_release(lock);
 	free(wire_request);
-	free(response.etag);
-	free(response.last_modified);
+	clear_response(&response);
+	free(redirect);
 	free_cache_info(&cache);
 	st_http_endpoint_dispose(&url);
 	free(output_path);

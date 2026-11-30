@@ -399,3 +399,10 @@ foreign class DirectoryEntry {
   foreign sortOrder=(value)
   foreign toString
 }
+
+
+// Commands are bound only in the trusted application menu. Package manifests
+// and approved operations are owned by the separate package manager.
+class PackageManager {
+  foreign static request(action, first, second, third)
+}

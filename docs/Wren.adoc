@@ -1118,6 +1118,15 @@ implementation modules are optional: their errors are logged while the
 embedded picker bootstrap and recovery surface remain available.  A missing
 `FilePicker` class enters recovery when the picker is invoked.
 
+=== Packaged Scripts
+
+A link:Packages.adoc[SyncTERM package] can install root Wren modules for
+selection in the BBS entry editor. When a package is in Auto mode, its
+declared modules also run for their `connected`, `menu`, or `picker` events
+after the normal event scripts. Use `ScriptData/packages/<id>` for shared
+state and `Cache/packages/<id>` for per-entry state. Packages create these
+directories as needed.
+
 === Per-Connection Scripts
 
 A personal directory entry may contain an ordered `WrenScripts` INI value:

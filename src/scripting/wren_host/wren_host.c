@@ -29,6 +29,7 @@
 #include "st_utf8.h"
 #include "string_compat.h"
 #include "wren_host_internal.h"
+#include "wren_package_internal.h"
 
 #define ST_WREN_MAX_MODULE_SIZE   (4U * 1024U * 1024U)
 #define ST_WREN_FIRST_CUSTOM_FONT ST_BUILTIN_FONT_COUNT
@@ -776,6 +777,8 @@ st_wren_load_module(WrenVM *vm, const char *name)
 	bool                 picker = event != NULL && strcmp(event, "picker") == 0;
 	char                *source;
 
+	if (strcmp(name, "package_manifest") == 0 || strcmp(name, "package_manager") == 0)
+		return result;
 	if (!module_name_valid(name)) {
 		result.source = "Fiber.abort(\"invalid module name\")";
 		return result;
@@ -857,8 +860,11 @@ st_wren_bind_method(WrenVM *vm, const char *module, const char *class_name, bool
 		method = st_wren_repl_bind_method(class_name, is_static, signature);
 	if (method == NULL && strcmp(module, "syncterm") == 0)
 		method = st_wren_core_bind_method(class_name, is_static, signature);
-	else if (method == NULL && vm == host->vm && strcmp(module, "syncterm_menu") == 0)
+	else if (method == NULL && vm == host->vm && strcmp(module, "syncterm_menu") == 0) {
 		method = st_wren_menu_bind_method(class_name, is_static, signature);
+		if (method == NULL)
+			method = st_package_menu_bind(class_name, is_static, signature);
+	}
 	/* Shared declarations may name a known capability owned by another VM.
 	 * An unknown declaration must remain NULL so Wren rejects the module. */
 	if (method == NULL && strcmp(module, "syncterm") == 0
@@ -984,6 +990,20 @@ st_wren_interpret_event_scripts(WrenVM *vm, const char *event)
 		free(source);
 	}
 	st_wren_directory_entries_dispose(&user);
+	if (host->packages_ready && !host->config.safe_mode) {
+		str_list_t modules = NULL;
+		if (st_packages_autoload(host->packages, event, &modules) == 0) {
+			for (size_t i = 0; modules != NULL && modules[i] != NULL; ++i) {
+				if (wrenHasModule(vm, modules[i]) || !module_name_valid(modules[i]))
+					continue;
+				char *source = read_named_source(host->config.paths->scripts_directory, NULL, modules[i]);
+				if (source == NULL || wrenInterpret(vm, modules[i], source) != WREN_RESULT_SUCCESS)
+					fprintf(stderr, "[packages] Unable to load %s for %s\n", modules[i], event);
+				free(source);
+			}
+		}
+		str_list_free(&modules);
+	}
 	return success ? 0 : IO_ERROR_INVALID_FORMAT;
 }
 
@@ -2119,7 +2139,13 @@ st_wren_host_create(st_wren_host_t **result, const struct st_wren_host_config *c
 		return IO_ERROR_OUT_OF_MEMORY;
 	}
 	host->menu.vm = host->vm;
-	status        = st_wren_interpret_event_scripts(host->vm, "menu");
+	if (st_packages_open(&host->packages, config->paths) == 0 && !config->safe_mode) {
+		int recovery = st_packages_recover(host->packages);
+		host->packages_ready = recovery == 0;
+		if (recovery)
+			fprintf(stderr, "[packages] %s\n", st_packages_error(host->packages, recovery));
+	}
+	status = st_wren_interpret_event_scripts(host->vm, "menu");
 	if (status != 0 || !wrenHasModule(host->vm, "main_menu")
 	    || !wrenHasVariable(host->vm, "main_menu", "MainMenu")) {
 		st_wren_host_destroy(host);
@@ -2169,6 +2195,7 @@ st_wren_host_destroy(st_wren_host_t *host)
 		host->hyperlink_root_registered = false;
 	}
 	st_wren_picker_host_dispose(host);
+	st_packages_close(host->packages);
 	if (host->vm != NULL && host->menu_prompt != NULL)
 		wrenReleaseHandle(host->vm, host->menu_prompt);
 	if (host->vm != NULL && host->menu_status_clear != NULL)

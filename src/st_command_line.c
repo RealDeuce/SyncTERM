@@ -153,6 +153,22 @@ st_command_line_parse(struct st_command_line *result, int argc, char *const argv
 		*result       = parsed;
 		return 0;
 	}
+#if ST_CONSOLE_TEST
+	if (argc == 5 && strcmp(argv[1], "--build-package") == 0 && argv[2][0] != 0
+	    && strcmp(argv[3], "--test-directory") == 0 && argv[4][0] != 0) {
+		parsed.action = ST_COMMAND_BUILD_PACKAGE;
+		parsed.package_manifest = argv[2];
+		parsed.test_directory = argv[4];
+		*result = parsed;
+		return 0;
+	}
+#endif
+	if (argc == 3 && strcmp(argv[1], "--build-package") == 0 && argv[2][0] != 0) {
+		parsed.action = ST_COMMAND_BUILD_PACKAGE;
+		parsed.package_manifest = argv[2];
+		*result = parsed;
+		return 0;
+	}
 	for (int i = 1; i < argc; ++i) {
 		const char   *argument = argv[i];
 		const char   *value;

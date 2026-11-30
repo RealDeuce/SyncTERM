@@ -49,6 +49,7 @@ struct won_parser {
 	const char *end; /* one-past-end */
 	const char *pos; /* current cursor */
 	int         depth;
+	bool        abort_on_error;
 };
 
 void
@@ -143,6 +144,13 @@ won_set_error(WrenVM *vm, struct won_parser *p, enum won_err_code code, const ch
 	va_start(ap, fmt);
 	vsnprintf(msg, sizeof msg, fmt, ap);
 	va_end(ap);
+
+	if (p->abort_on_error) {
+		char detail[240];
+		(void)snprintf(detail, sizeof(detail), "%s at byte %td", msg, p->pos - p->src);
+		st_wren_abort(vm, detail);
+		return false;
+	}
 
 	wrenEnsureSlots(vm, 2);
 	wrenGetVariable(vm, "syncterm", "WONError", 1);
@@ -611,8 +619,8 @@ parse_value(WrenVM *vm, struct won_parser *p, int slot)
 	return ok;
 }
 
-void
-st_wren_won_deserialize(WrenVM *vm)
+static void
+deserialize(WrenVM *vm, bool abort_on_error)
 {
 	if (wrenGetSlotType(vm, 1) != WREN_TYPE_STRING) {
 		st_wren_abort(vm, "WON.deserialize: argument must be a String");
@@ -640,6 +648,7 @@ st_wren_won_deserialize(WrenVM *vm)
 	    .end   = text + len,
 	    .pos   = text,
 	    .depth = 0,
+	    .abort_on_error = abort_on_error,
 	};
 
 	wrenEnsureSlots(vm, 3);
@@ -651,4 +660,16 @@ st_wren_won_deserialize(WrenVM *vm)
 	free(text);
 	/* slot 0 holds either the parsed value (success) or a WONError
 	 * (failure — recoverable; the script can `is WONError` check). */
+}
+
+void
+st_wren_won_deserialize(WrenVM *vm)
+{
+	deserialize(vm, false);
+}
+
+void
+st_wren_won_deserialize_package(WrenVM *vm)
+{
+	deserialize(vm, true);
 }

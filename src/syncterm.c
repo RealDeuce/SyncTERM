@@ -274,7 +274,7 @@ application_paths(struct st_app_paths *paths, const struct st_command_line *comm
     const struct st_application_host *frontend)
 {
 	struct st_app_path_overrides overrides = {0};
-	char                        *files[12] = {0};
+	char                        *files[13] = {0};
 	int                          status    = 0;
 	const char                  *directory = frontend == NULL ? NULL : frontend->directory;
 #if ST_CONSOLE_TEST
@@ -283,7 +283,7 @@ application_paths(struct st_app_paths *paths, const struct st_command_line *comm
 #endif
 	if (directory != NULL) {
 		const char *names[] = {"syncterm.ini", "syncterm.lst", "shared.lst", "cache", "downloads",
-		    "keys.ini", "scripts", "themes", "RIP", "scalers", "dosbox-x", "script-data"};
+		    "keys.ini", "scripts", "themes", "RIP", "scalers", "dosbox-x", "script-data", "packages"};
 		for (size_t i = 0; i < sizeof(names) / sizeof(*names) && status == 0; ++i)
 			status = path_join_alloc(&files[i], directory, names[i]);
 		overrides = (struct st_app_path_overrides) {
@@ -299,6 +299,7 @@ application_paths(struct st_app_paths *paths, const struct st_command_line *comm
 		    .scalers_directory  = files[9],
 		    .dosbox_directory   = files[10],
 		    .script_data_directory = files[11],
+		    .packages_directory = files[12],
 		};
 	}
 	if (command->settings_path != NULL)
@@ -344,6 +345,7 @@ usage(FILE *stream, const char *program)
 
 	fprintf(stream,
 	    "usage: %s [options] [URL]\n\n"
+	    "  --build-package path  build a release ZIP from a local package.won\n"
 	    "options:\n"
 	    "  -4            only resolve IPv4 addresses\n"
 	    "  -6            only resolve IPv6 addresses\n"
@@ -1459,6 +1461,17 @@ run_application(int argc, char **argv, const struct st_application_host *fronten
 		fprintf(stderr, "SyncTERM: cannot select application paths (%d)\n", status);
 		goto finished;
 	}
+	if (command.action == ST_COMMAND_BUILD_PACKAGE) {
+		char *archive = NULL;
+		status = st_wren_build_package(&paths, command.package_manifest, &archive);
+		if (!status)
+			printf("%s\n", archive);
+		else
+			fprintf(stderr, "SyncTERM: package build failed for %s (%d)\n", command.package_manifest, status);
+		free(archive);
+		st_app_paths_dispose(&paths);
+		return status == 0 ? 0 : 1;
+	}
 	status = st_settings_load(&paths);
 	if (status != 0) {
 		fprintf(stderr, "SyncTERM: cannot load settings (%d)\n", status);
@@ -1615,6 +1628,7 @@ run_application(int argc, char **argv, const struct st_application_host *fronten
 		goto finished;
 	}
 	(void)st_wren_host_refresh_web_lists(host);
+	st_wren_host_check_package_updates(host);
 	st_profile_init(&selected);
 	profile_initialized = true;
 	for (;;) {

@@ -6,6 +6,7 @@ import "menu_ui" for ChoiceViewState, MenuUi
 import "ui_style" for Theme
 import "menu_bbs_editor" for BbsEditor
 import "menu_theme_editor" for ThemeEditor
+import "menu_packages" for PackageMenu
 import "ui_popup" for Alert, Confirm, PopStatus
 import "ui_help" for Help
 
@@ -18,6 +19,7 @@ class SettingsMenu {
     if (value == 1) return "Set the connection, terminal, and file defaults used when creating new directory entries."
     if (value == 2) return "Change the current display size and mode. This selects the local directory display."
     if (value == 3) return "Manage additional local font files and their assigned font slots."
+    if (value == 12) return "Browse registries, install and update packages, or build a release ZIP."
     if (value == 11) return "Run DOS programs. Type EXIT to return to Settings."
     if (value == 10) return "Configure the Amiga font families used by Amiga display modes."
     if (value == 4) return "Configure application behavior, display, sound, hardware, and colours. Changes remain a draft until you save."
@@ -44,7 +46,7 @@ class SettingsMenu {
         "Build Options\n:  Display features selected at build time\n" +
         "Licenses\n:  Read bundled software and font license notices"
     if (!connected) {
-      text = text + "\nAlt-B\n:  View scrollback of the last session"
+      text = text + "\nPackage Manager\n:  Browse registries and manage packages\nAlt-B\n:  View scrollback of the last session"
     }
     if (!connected && Menu.dosShellAvailable) text = text + "\nDOS Shell\n:  Run DOS programs. Type EXIT to return."
     if (!connected && Menu.encryptionAvailable) {
@@ -71,6 +73,7 @@ class SettingsMenu {
       rows.add([8, "List Encryption"])
     }
     if (!connected && Menu.dosShellAvailable) rows.add([11, "DOS Shell"])
+    if (!connected) rows.add([12, "Package Manager"])
     return rows
   }
 
@@ -101,6 +104,10 @@ class SettingsMenu {
 
   static runAction(app, picked, connected, onComment) {
     if (picked == 0) return webLists_(app)
+    if (picked == 12 && !connected) {
+      PackageMenu.run(app)
+      return false
+    }
     if (picked == 1) {
       var changed = BbsEditor.edit(app, Menu.defaults, true, false)
       // Reloading the model would discard defaults accepted for this
