@@ -526,9 +526,12 @@ new_player(struct game *g)
 	registration_field(g, 89, phrase, sizeof(phrase));
 	phrase[0] = 0;
 	registration_field(g, 103, phrase, sizeof(phrase));
+	pit_copy_page(s, 1, 3);
 	pit_draw_scene(g, 11);
 	s->dismiss_on_click = true;
 	pit_present_dialog(g);
+	/* Page 0 shows the notice. Keep its bevel off the backing page's footer. */
+	pit_copy_page(s, 3, 1);
 	pit_input(g, NULL, true);
 	player(g);
 }

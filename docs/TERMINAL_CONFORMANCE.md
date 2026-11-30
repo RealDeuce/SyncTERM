@@ -97,9 +97,11 @@ See the [screenshot manifest](../src/terminal/pit/tests/display.tsv).
 
 The signup replay follows the color and music prompts, the three ANSI menu
 buttons, the accepted choice beside the alias and phrase fields, and the final
-notice. The connected mouse-registration replay checks the framed clicks and
-raw Returns against the original wire recording, including clicks on the former
-music and menu buttons after each prompt advances.
+notice through its bottom bevel on the first row of the status bar. After
+dismissal, the replay compares Fast Login and that same row with the original
+PTERM Fast Login screenshot. The connected mouse-registration replay checks
+the restored area on both bitmap planes, the framed clicks and raw Returns,
+and clicks on the former music and menu buttons after each prompt advances.
 
 The Healer and Options captures cover entry, the price and status fields,
 raw amount and alias editing, cure and potion feedback, and the temporary

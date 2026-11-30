@@ -228,6 +228,9 @@ SCREEN_CHECKS = {
         2: ((7, 9, 631, 128), "dd3e35573fc3f0f8dccaed7bde812e2d42235148b66779d56bf9ba4c58e8844b"),
         3: ((7, 9, 631, 128), "ee172ef0ac5ab471fe3f7335613ea5ce2f6fc53a2793bdbab559e71c5f43af93"),
         6: ((7, 128, 631, 188), "aafdc6637d87911a0dce00532a4cf6ef4cce236c037c0c3e672d7acfaebf64a4"),
+        # Fast Login after dismissing the notice, including the top of the footer.
+        # The mouse from the dismissal is at (620,180).
+        7: ((0, 128, 616, 189), "6e0ae797092978ab5daea492198d55e9da75a06da8ce37978b26d2a44a86cfef"),
     },
     "display-gambling-slots-spin": {},
     "bbs-handoff-arena-save": {},

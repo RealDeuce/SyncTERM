@@ -96,7 +96,8 @@ registration-local-fields	registration-alias	1188	592661fc254525bb743631abd3d59b
 registration-local-fields	registration-alias-typed	1191	c4ba1ed8a8030df76a8c7d47ac2b763caa079d9cd6cf8ac60a34eb741081f1e8	0,8,640,188	0
 registration-local-fields	registration-attack-phrase	1221	ef04519acb6d9b78d9c07b0fd25f6721c1224b023741f4de07280f1fdde7d401	0,8,640,188	0
 registration-local-fields	registration-losing-phrase	1233	74ba2e1180dbc28c21a2ae4d111987d4feef2e957d87655c00e828ef053b907c	0,8,640,188	0
-registration-local-fields	registration-confirm	1245	2428c263bf206bbd14568bda520551fa08ccda075db9f5c7f73ee72b10b1a1dc	0,8,640,188	0
+registration-local-fields	registration-confirm	1245	4083a4ed5701192e350cb2a80bd81ad7aa054dfa23f3b00b3b06c79dd89819ab	0,8,640,189	0
+registration-local-fields	startup-fast-login	1633	24ca0ae866e62e52593ee76d31b2c1cedcef36676442ddef9198fde48d7acdcb	0,8,640,189	0
 challenge-offline-victory	offline-victory-comment	2895	8db964c44d7a8c6201f7468ec614825b19db483d419ed8d194327bc2060cb7b8	248,94,574,104
 roulette-edit-dos	roulette-number	1660	7bbad8efb4d1f4476bfcee0b11f5b27759bf9cca2bc12861c55f9ef067fb33e4
 roulette-edit-dos	roulette-wager-one	1683	db8ab0bdccfffee5ee60d905af509c64fde81dda6e9ab3d9a98672a885f2b8b1
