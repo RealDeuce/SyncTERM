@@ -74,6 +74,7 @@ main(void)
 	overrides.shared_list        = shared;
 	overrides.cache_directory    = cache;
 	overrides.download_directory = download;
+	overrides.script_data_directory = ST_APP_PATHS_TEST_DIRECTORY "/test-script-data";
 	int status                   = st_app_paths_init(&paths, &overrides);
 	if (status != 0) {
 		fprintf(stderr, "app paths init returned %d\n", status);
@@ -87,6 +88,7 @@ main(void)
 	CHECK(strcmp(paths.shared_list, shared) == 0);
 	CHECK(strcmp(paths.cache_directory, cache) == 0);
 	CHECK(strcmp(paths.download_directory, download) == 0);
+	CHECK(strcmp(paths.script_data_directory, overrides.script_data_directory) == 0);
 	CHECK(strstr(paths.cached_system_list, "System List.lst") != NULL);
 	CHECK(st_app_paths_prepare_settings(&paths) == 0);
 	CHECK(st_app_paths_prepare_personal_list(&paths) == 0);

@@ -274,7 +274,7 @@ application_paths(struct st_app_paths *paths, const struct st_command_line *comm
     const struct st_application_host *frontend)
 {
 	struct st_app_path_overrides overrides = {0};
-	char                        *files[11] = {0};
+	char                        *files[12] = {0};
 	int                          status    = 0;
 	const char                  *directory = frontend == NULL ? NULL : frontend->directory;
 #if ST_CONSOLE_TEST
@@ -283,7 +283,7 @@ application_paths(struct st_app_paths *paths, const struct st_command_line *comm
 #endif
 	if (directory != NULL) {
 		const char *names[] = {"syncterm.ini", "syncterm.lst", "shared.lst", "cache", "downloads",
-		    "keys.ini", "scripts", "themes", "RIP", "scalers", "dosbox-x"};
+		    "keys.ini", "scripts", "themes", "RIP", "scalers", "dosbox-x", "script-data"};
 		for (size_t i = 0; i < sizeof(names) / sizeof(*names) && status == 0; ++i)
 			status = path_join_alloc(&files[i], directory, names[i]);
 		overrides = (struct st_app_path_overrides) {
@@ -298,6 +298,7 @@ application_paths(struct st_app_paths *paths, const struct st_command_line *comm
 		    .rip_data_directory = files[8],
 		    .scalers_directory  = files[9],
 		    .dosbox_directory   = files[10],
+		    .script_data_directory = files[11],
 		};
 	}
 	if (command->settings_path != NULL)

@@ -242,6 +242,7 @@ src/config/app_paths/st_app_paths.h	field:st_app_path_overrides.download_directo
 src/config/app_paths/st_app_paths.h	field:st_app_path_overrides.keys_file	19	const char *	paths.application
 src/config/app_paths/st_app_paths.h	field:st_app_path_overrides.scripts_directory	20	const char *	paths.application
 src/config/app_paths/st_app_paths.h	field:st_app_path_overrides.themes_directory	21	const char *	paths.application
+src/config/app_paths/st_app_paths.h	field:st_app_path_overrides.script_data_directory	25	const char *	paths.application
 src/config/app_paths/st_app_paths.h	field:st_app_paths.settings_file	25	char *	paths.application
 src/config/app_paths/st_app_paths.h	field:st_app_paths.personal_list	26	char *	paths.application
 src/config/app_paths/st_app_paths.h	field:st_app_paths.shared_list	27	char *	paths.application
@@ -252,6 +253,7 @@ src/config/app_paths/st_app_paths.h	field:st_app_paths.download_directory	31	cha
 src/config/app_paths/st_app_paths.h	field:st_app_paths.keys_file	32	char *	paths.application
 src/config/app_paths/st_app_paths.h	field:st_app_paths.scripts_directory	33	char *	paths.application
 src/config/app_paths/st_app_paths.h	field:st_app_paths.themes_directory	34	char *	paths.application
+src/config/app_paths/st_app_paths.h	field:st_app_paths.script_data_directory	42	char *	paths.application
 src/config/app_paths/st_app_paths.h	function:st_app_paths_init	37	int (struct st_app_paths *, const struct st_app_path_overrides *)	paths.application
 src/config/app_paths/st_app_paths.h	function:st_app_paths_dispose	39	void (struct st_app_paths *)	paths.application
 src/config/app_paths/st_app_paths.h	function:st_app_paths_prepare_settings	42	int (const struct st_app_paths *)	paths.application

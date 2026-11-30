@@ -22,6 +22,7 @@ struct st_app_path_overrides {
 	const char *scalers_directory;
 	const char *themes_directory;
 	const char *dosbox_directory;
+	const char *script_data_directory;
 };
 
 struct st_app_paths {
@@ -38,6 +39,7 @@ struct st_app_paths {
 	char *scalers_directory;
 	char *themes_directory;
 	char *dosbox_directory;
+	char *script_data_directory;
 };
 
 int  st_app_paths_init(struct st_app_paths *paths, const struct st_app_path_overrides *overrides);

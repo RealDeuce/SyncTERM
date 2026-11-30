@@ -79,6 +79,7 @@ def check_results(root, available):
         assert list((downloads / "output").iterdir()) == []
         return
     config = b'{"answer":[42,true]}'
+    assert (root / "script-data" / "manifest.won").read_bytes() == config
     assert (downloads / "output" / "nested" / "data.bin").read_bytes() == config
     assert (downloads / "output" / "café.txt").read_bytes() == b"unicode"
     assert (downloads / "output" / "empty").is_dir()

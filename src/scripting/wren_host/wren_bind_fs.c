@@ -1542,6 +1542,27 @@ fn_host_cache(WrenVM *vm)
 	free(path);
 }
 
+static void
+fn_host_script_data(WrenVM *vm)
+{
+	struct st_wren_host       *host    = st_wren_host_from_vm(vm);
+	struct st_wren_context    *context = st_wren_context_from_vm(vm);
+	const struct st_app_paths *paths   = host->config.paths;
+
+	if ((vm != host->vm && context->connected == NULL) || paths == NULL
+	    || paths->script_data_directory == NULL) {
+		wrenSetSlotNull(vm, 0);
+		return;
+	}
+
+	char          *path = absolute_path(paths->script_data_directory);
+	struct fs_info info;
+	if (path == NULL || fs_create_directories(path) != 0 || fs_get_link_info(&info, path) != 0
+	    || info.kind != FS_ENTRY_DIRECTORY || !push_directory(vm, 0, path, false, NULL, 0))
+		wrenSetSlotNull(vm, 0);
+	free(path);
+}
+
 void
 st_wren_entry_cache_push(WrenVM *vm, const struct st_wren_bbs_record *record, uint64_t generation,
     uint64_t identity)
@@ -1681,6 +1702,7 @@ static const struct fs_binding bindings[] = {
     {"FileError", false, "message",          fn_file_error_message  },
     {"FileError", false, "toString",         fn_file_error_string   },
     {"Host",      true,  "cacheDirectory",   fn_host_cache          },
+    {"Host",      true,  "scriptDataDirectory", fn_host_script_data },
     {"Host",      true,  "downloadDir",      fn_host_download       },
     {"Host",      true,  "uploadPath",       fn_host_upload         },
     {"Host",      true,  "openLocalFile(_)", fn_host_open_local     },

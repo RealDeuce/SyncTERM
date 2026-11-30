@@ -219,6 +219,10 @@ and return zero or negative `IO_ERROR_*`.
 caller-provided struct; `overrides` and its strings are borrowed only during
 initialization.  Dispose with `st_app_paths_dispose(paths)`.
 
+`script_data_directory` defaults to the per-user `script-data/` directory.
+It has its own path override. The Wren host prepares it when issuing a
+`ScriptData` grant.
+
 The preparation functions take a completed `st_app_paths` and create the
 minimum required hierarchy:
 

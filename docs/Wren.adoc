@@ -949,8 +949,8 @@ The currently embedded scripts are:
 |===
 
 The `syncterm` module is loaded on demand the first time something
-imports it.  Its top level obtains host-created `Cache` and `Download`
-objects where that VM has them.  The auto-load embeds run when their
+imports it. Its top level obtains host-created `Cache`, `ScriptData`, and
+`Download` grants available to that VM.  The auto-load embeds run when their
 owning VM is created: once per application for `menu` and `picker`, and
 once per BBS session for `connected`.
 
@@ -1544,7 +1544,7 @@ numeric choice indexes as appropriate or host dialogs fail closed.
 
 Every reconnect rebuilds the connected VM from scratch.  Connected
 scripts needing cross-session state must persist it through an
-authorized `Cache` / `Download` file or picker token.  Menu scripts can
+authorized `Cache`, `ScriptData`, or `Download` file or picker token.  Menu scripts can
 keep ordinary Wren state for the application lifetime, but durable
 changes still require the explicit model save methods.
 
@@ -6354,8 +6354,8 @@ severe; `debug` is the least.
 
 Module-private bridge for state the host owns but Wren shouldn't
 be able to construct directly.  The members below are foreigns;
-the `Cache` / `Download` module-level vars (see below) are
-pre-bound from these at module load.
+`Cache`, `ScriptData`, and `Download` are bound from these getters at module
+load.
 
 [options="header",cols="2,3"]
 |===
@@ -6379,6 +6379,11 @@ pre-bound from these at module load.
   (`SYNCTERM_PATH_CACHE`).  No Wren-visible `Directory` constructor exists,
   so this is the only path to that root.  Use the module-level `Cache`
   binding instead in most code.
+
+| `Host.scriptDataDirectory`
+| Returns a fresh `Directory` for the per-user <<script-data,shared script-data directory>>,
+  creating it if needed. Returns `null` in the file-picker VM or when the directory
+  cannot be prepared. Use the module-level `ScriptData` binding in most code.
 
 | `Host.downloadDir`
 | Returns a fresh `Directory` rooted at the BBS's configured
@@ -6453,7 +6458,7 @@ pre-bound from these at module load.
   file's content has changed since consent (SHA-256 mismatch).
   The reconstructed `File` is read-only.  This is the only path by
   which Wren can construct a `File` for a path outside the sandboxed
-  `Cache` / `Download` roots; the token *is* the consent.
+  `Cache`, `ScriptData`, and `Download` roots; the token *is* the consent.
 
 | `Host.uploadArrow`, `Host.uploadArrow = b`,
   `Host.downloadArrow`, `Host.downloadArrow = b`
@@ -6655,10 +6660,9 @@ meaningful there.
 
 === Cache [[cache]]
 
-Module-level `Directory` injected from C (pre-bound from
-`Host.cacheDirectory`), pointing at SyncTERM's per-user cache
-directory (`SYNCTERM_PATH_CACHE`).  Use this for script-private
-state that should survive restarts.
+`Cache` is a module-level `Directory` bound from `Host.cacheDirectory`.
+It points to the active BBS entry's directory in SyncTERM's per-user cache
+(`SYNCTERM_PATH_CACHE`). Use it for per-entry state that should survive restarts.
 
 The visible `syncterm-cache-name.txt` file in each BBS cache records its entry
 name. It is reserved for SyncTERM and excluded from script cache grants and
@@ -6695,9 +6699,9 @@ if (!firstRun) System.print(result)
 //   Cache.list["RIP"].list["icons.dat"]       → File inside /RIP
 ----
 
-There is no Wren-callable factory for `Directory` — `Cache`,
-`Download`, and `Cache.list[someSubdir]` (and the analogous
-`Download.list[...]`) are the only paths to one.
+Connected scripts obtain their filesystem roots through `Cache`, `ScriptData`,
+and `Download`. Use a root's `list` or `createDir(name)` to obtain a grant for a
+subdirectory.
 
 `Download` is a module-level `Directory` binding pre-bound from
 `Host.downloadDir` at import time.  It is `null` when the
@@ -6714,6 +6718,53 @@ script then enqueues uploads by token (`File.token`); the worker
 re-opens the source via `Host.openLocalFile(token)`.  Use
 `Host.uploadPath` to feed the configured `UploadPath` to the
 picker as `initialDir`.
+
+=== ScriptData [[script-data]]
+
+Import `ScriptData` from `syncterm` for data shared across BBS entries and
+application restarts. The connected and main-menu VMs receive the same
+per-user directory, including when the menu has no active connection.
+`ScriptData` is `null` in the file-picker VM or when the directory cannot be
+prepared. Each VM binds it when it loads `syncterm`. Call
+`Host.scriptDataDirectory` to retry after correcting a filesystem problem.
+
+The host creates `script-data/` as needed. These are the default paths.
+
+[options="header",cols="1,3"]
+|===
+| Platform | Script data directory
+
+| Linux / *BSD
+| `$XDG_DATA_HOME/syncterm/script-data/` +
+  (default `~/.local/share/syncterm/script-data/`)
+
+| macOS
+| `~/Library/Application Support/SyncTERM/script-data/`
+
+| Windows
+| `%APPDATA%\SyncTERM\script-data\`
+
+| Haiku
+| `~/config/settings/SyncTERM/script-data/`
+|===
+
+`ScriptData` and its subdirectories use Cache's <<filename-policy,portable
+filename rules>>. The Wren module loader looks in the scripts directory.
+Scripts that previously saved shared state in `Download` can explicitly copy
+their files to `ScriptData`.
+
+[source,wren]
+----
+import "syncterm" for ScriptData, Error, WON
+
+if (ScriptData == null) Fiber.abort("Shared script data is unavailable")
+var saved = ScriptData.replace("preferences.won", WON.serialize({"palette": "amber"}))
+if (saved is Error) Fiber.abort(saved)
+----
+
+`Directory.replace` publishes the complete file atomically. Coordinate
+read-modify-write sequences in the application when multiple writers may
+update the same file.
 
 === Filesystem results [[filesystem-results]]
 
@@ -6777,7 +6828,7 @@ handle was created.
 | A Map keyed by entry name; values are `File` objects for regular
   files and `Directory` objects for subdirectories.  Symlinks, device
   nodes, FIFOs, etc. are silently skipped.  Names are filtered by the
-  policy of the directory's Cache or Download root.  Each read enumerates
+  policy of the grant's root. Each read enumerates
   the directory afresh; cache the value if you'll touch it more than once.
   Use this to obtain handles to existing files, or to walk a tree.
   Returns `FileError` on failure; never returns a partial Map.
@@ -6849,7 +6900,7 @@ stream is open.  Stored metadata properties do not access the filesystem.
 
 ==== Filename Policies [[filename-policy]]
 
-Directories below `Cache` use the strict portable cache-name policy:
+`Cache`, `ScriptData`, and their subdirectories use the strict portable cache-name policy:
 
 * Length 1..64 bytes.
 * Characters from `[A-Za-z0-9._-]` only.
@@ -6873,7 +6924,7 @@ checks and filesystem access.
 
 Every `File` carries rights assigned by the host when it is created:
 
-* Files reached through `Cache` or `Download` are read/write.
+* Files reached through `Cache`, `ScriptData`, or `Download` are read/write.
 * Files returned by `Host.pickFile` / `Host.pickFiles`, or reconstructed
   by `Host.openLocalFile`, are read-only.  `open()` uses `rb`; write
   methods and `mtime=()` abort the fiber.  Read-consuming bindings such
@@ -6973,10 +7024,10 @@ does not broaden its authority.
 
 | `File.token`
 | Opaque consent token for picker-sourced `File`s; `null` for
-  `File`s obtained via `Cache` / `Download` Directory listings.  Persist this in WON next to the path string and pass
-  back to `Host.openLocalFile` on resume to re-construct the
-  `File` at the same absolute path.  See "Picker consent tokens"
-  below.
+  `File`s obtained from `Cache`, `ScriptData`, or `Download`. Persist the token
+  in WON next to the path string and pass it to `Host.openLocalFile` on
+  resume to reconstruct the `File` at the same absolute path. See
+  <<picker-tokens,Picker consent tokens>>.
 
 | `File.digest(algorithm)`
 | Hash the complete file using a <<digest,`Digest`>> algorithm. Returns a raw-byte
@@ -7122,11 +7173,9 @@ need pending output flush it and report any failure normally.
 
 ==== Picker consent tokens [[picker-tokens]]
 
-Wren scripts must not synthesize `File` foreigns from arbitrary
-paths — that's the whole point of the `Cache` / `Download`
-sandboxed roots and the relaxed-name predicate.  The escape
-hatch is `Host.pickFile` / `Host.pickFiles`, where the isolated
-picker interaction is the user's signal of consent.
+For files outside the `Cache`, `ScriptData`, and `Download` roots, scripts
+obtain `File` grants through `Host.pickFile` or `Host.pickFiles`. The isolated
+picker interaction supplies the user's consent.
 
 To let queued picker-sourced uploads survive a disconnect, the
 picker mints a *capability token* at consent time: an
@@ -7184,7 +7233,7 @@ Archive inputs and files added to an archive use readable `File` grants,
 including read grants from the file picker. ZIP opens the granted pathname
 independently, flushes any pending writes on the grant, and preserves the
 script's stream and offset. Disk destinations use `Directory`
-grants such as `Cache`, `Download`, or a directory obtained from either.
+grants such as `Cache`, `ScriptData`, `Download`, or one of their subdirectories.
 ZIP applies the destination's <<filename-policy,filename policy>> to each
 path component.
 

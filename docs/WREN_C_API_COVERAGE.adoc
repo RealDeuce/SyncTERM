@@ -23,7 +23,7 @@ limitations; it does not authorize implementing every omitted C facility.
 
 == Result and how to read this report
 
-The review covers 83 project-owned public headers, 2,578 named native items,
+The review covers 83 project-owned public headers, 2,580 named native items,
 and 134 explicitly excluded implementation/vendor/test headers. Every inventoried
 item has a disposition. The initial review recorded 51 finding topics, including
 broader API-scope decisions, plus one stale documentation finding. Twenty-three topics
@@ -172,7 +172,7 @@ ids refer to the full mappings in the JSON, including VM-specific restrictions.
 | link:../src/base/threads/st_threads.h[base/threads/st_threads.h] | 0 | 0 | 0 | 45 | 0 | +host.st_threads+
 | link:../src/base/time/st_time.h[base/time/st_time.h] | 1 | 2 | 0 | 5 | 0 | +time.clock+, +time.deadline+, +time.precision+
 | link:../src/base/value_convert/value_convert.h[base/value_convert/value_convert.h] | 2 | 0 | 11 | 0 | 0 | +utility.conversion+, +utility.estimates+
-| link:../src/config/app_paths/st_app_paths.h[config/app_paths/st_app_paths.h] | 0 | 0 | 0 | 26 | 0 | +paths.application+
+| link:../src/config/app_paths/st_app_paths.h[config/app_paths/st_app_paths.h] | 0 | 0 | 0 | 28 | 0 | +paths.application+
 | link:../src/config/bbs_list/st_bbs_list.h[config/bbs_list/st_bbs_list.h] | 75 | 14 | 0 | 11 | 0 | +bbs.cache-result+, +bbs.diagnostics+, +bbs.load-status+, +bbs.mutation-status+, +bbs.provenance+, +bbs.refresh-detail+, +bbs.source-values+, +bbs.transaction-owner+, +bbs.workflow+
 | link:../src/config/consent_token/st_consent_token.h[config/consent_token/st_consent_token.h] | 0 | 0 | 0 | 4 | 0 | +consent.signer+
 | link:../src/config/ini/ini.h[config/ini/ini.h] | 0 | 0 | 58 | 0 | 0 | +config.ini+

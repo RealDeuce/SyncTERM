@@ -1948,6 +1948,7 @@ class Host {
   foreign static themeData
   foreign static defaultThemeData
   foreign static cacheDirectory
+  foreign static scriptDataDirectory
   foreign static downloadDir
   foreign static uploadPath
   // initialDir may be a String path, a Directory foreign (uses its
@@ -2375,6 +2376,10 @@ foreign class SFTPError is Error {
 // Cache singleton.  Bound at module-load time so any script that
 // `import "syncterm" for Cache`s sees a fully-formed Directory.
 var Cache = Host.cacheDirectory
+
+// Shared script data for connected sessions and the menu.
+var ScriptData = Host.scriptDataDirectory
+
 // Download root - null when the BBS's DownloadPath is empty, set to
 // $HOME, or doesn't exist as a directory on disk (see
 // Host.downloadDir docstring).  Bound at module-load time, like

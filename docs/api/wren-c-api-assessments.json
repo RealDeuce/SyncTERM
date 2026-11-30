@@ -825,9 +825,9 @@
     },
     "paths.application": {
       "status": "host-owned",
-      "wren": "Menu.fileLocations; Host.cacheDirectory/downloadDir/uploadPath; typed Settings",
+      "wren": "Menu.fileLocations; Host.cacheDirectory/scriptDataDirectory/downloadDir/uploadPath; typed Settings",
       "reason": "Application startup resolves and prepares configuration/list/cache/key/script/theme roots. Scripts receive locations or confined directory capabilities where appropriate; they cannot reinitialize process path ownership, swap every root, or mint grants by writing path overrides. Relevant fileLocations output is descriptive, not arbitrary file authority.",
-      "vm": "menu for global locations; connected for per-entry grants",
+      "vm": "menu and connected for shared script data; connected for per-entry grants",
       "evidence": [
         {
           "path": "scripts/syncterm_menu.wren",
@@ -836,6 +836,10 @@
         {
           "path": "scripts/syncterm.wren",
           "anchor": "foreign static cacheDirectory"
+        },
+        {
+          "path": "docs/Wren.adoc",
+          "anchor": "=== ScriptData [[script-data]]"
         }
       ]
     },

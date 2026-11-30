@@ -1,4 +1,4 @@
-import "syncterm" for ZIP, Cache, Download, Conn, File, FileError, Hook, IOErr, WON, WONError
+import "syncterm" for ZIP, Cache, ScriptData, Download, Conn, File, FileError, Hook, IOErr, WON, WONError
 
 class Check {
   static that(value, message) {
@@ -62,6 +62,7 @@ if (files.containsKey("unavailable")) {
   Check.that(ZIP.extractFiles(archive, files["select"], {"nested/data.bin": "copy.bin"}) == null, "member map")
   Check.that(ZIP.extractFiles(archive, files["select"], []) == null, "empty selection")
   Check.that(ZIP.extractFiles(archive, Cache, {"good.won": "zip-check/manifest.won"}) == null, "Cache grant")
+  Check.that(ZIP.extractFiles(archive, ScriptData, {"good.won": "manifest.won"}) == null, "ScriptData grant")
   Check.aborts(Fn.new { ZIP.extractFiles(archive, Cache, {"good.won": "bad name/manifest.won"}) })
   Check.error(ZIP.extractFiles(archive, files["select"], ["empty/"]), IOErr.isDirectory)
   Check.error(ZIP.extractFiles(archive, files["select"], ["absent"]), IOErr.notFound)
