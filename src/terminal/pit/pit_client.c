@@ -400,66 +400,53 @@ sysop_dialog(struct game *g, unsigned event)
 }
 
 static void
-edit(struct game *g, int x, int y, char *value, size_t cap, bool numeric, unsigned colour, unsigned background)
+edit_field(struct game *g, int x, int y, char *value, size_t cap, bool numeric,
+    unsigned colour, unsigned background, bool hide_pointer)
 {
-	bool hidden = g->screen.pointer_hidden;
-	if (g->screen.menu == 7 || colour)
-		g->screen.pointer_hidden = true;
-	size_t n         = strlen(value);
-	g->editing       = true;
+	struct pit_screen *s = &g->screen;
+	bool hidden = s->pointer_hidden;
+	if (hide_pointer)
+		s->pointer_hidden = true;
+	size_t n = strlen(value);
+	g->editing = true;
 	g->editor_framed = false;
 	for (;;) {
-		if (colour) {
-			struct pit_screen *s      = &g->screen;
-			int                stride = 1 + ((s->font.data[0] + 0x60u) & 255);
-			int                height = s->font.data[1];
-			pit_fill(s, s->visible, x, y, x + (int)cap * stride - 1, y + height - 1, background);
-			unsigned mode = s->text_mode;
-			s->text_mode  = 0;
-			for (size_t i = 0; i <= n; ++i) {
-				uint8_t ch = i == n ? '_' : (uint8_t)value[i];
-				pit_text(s, s->visible, x + (int)i * stride, y, &ch, 1, colour, background);
-			}
-			s->text_mode = mode;
+		int stride = 1 + ((s->font.data[0] + 0x60u) & 255);
+		int height = s->font.data[1];
+		pit_fill(s, s->visible, x, y, x + (int)cap * stride - 1, y + height - 1, background);
+		unsigned mode = s->text_mode;
+		s->text_mode = 0;
+		for (size_t i = 0; i <= n; ++i) {
+			uint8_t ch = i == n ? '_' : (uint8_t)value[i];
+			pit_text(s, s->visible, x + (int)i * stride, y, &ch, 1, colour, background);
 		}
-		else
-			pit_label(g, x, y, value);
+		s->text_mode = mode;
 		int key = pit_input(g, numeric ? "0123456789\b\r" : NULL, false);
-		if (key == '\r') {
-			g->screen.pointer_hidden = hidden;
-			g->editing       = false;
-			g->editor_framed = false;
-			return;
-		}
-		if (key == '\b' && n) {
-			value[--n] = ' ';
-			if (!colour)
-				pit_label(g, x, y, value);
-			value[n] = 0;
-		}
+		if (key == '\r')
+			break;
+		if (key == '\b' && n)
+			value[--n] = 0;
 		else if (key >= 32 && key < 127 && n + 1 < cap) {
 			value[n++] = (char)key;
-			value[n]   = 0;
+			value[n] = 0;
 		}
 	}
+	s->pointer_hidden = hidden;
+	g->editing = false;
+	g->editor_framed = false;
 }
 
 void
-pit_edit(struct game *g, int x, int y, char *value, size_t cap, bool numeric)
+pit_edit_number(struct game *g, int x, int y, char *value, size_t cap, unsigned background, bool hide_pointer)
 {
-	edit(g, x, y, value, cap, numeric, 0, 0);
+	edit_field(g, x, y, value, cap, true, 14, background, hide_pointer);
 }
 
 void
-pit_edit_blue(struct game *g, int x, int y, char *value, size_t cap, bool numeric)
+pit_edit_text(struct game *g, int x, int y, char *value, size_t cap, unsigned colour, unsigned background,
+    bool hide_pointer)
 {
-	edit(g, x, y, value, cap, numeric, 14, 9);
-}
-
-void
-pit_edit_message(struct game *g, int x, int y, char *value, size_t cap, unsigned colour)
-{
-	edit(g, x, y, value, cap, false, colour, 0);
+	edit_field(g, x, y, value, cap, false, colour, background, hide_pointer);
 }
 
 void
@@ -480,6 +467,18 @@ player(struct game *g)
 }
 
 static void
+registration_field(struct game *g, int top, char *value, size_t cap)
+{
+	struct pit_screen *s = &g->screen;
+	pit_present_dialog(g);
+	pit_field(s, 0, 275, top, 602, top + 10, 9);
+	pit_edit_text(g, 277, top + 1, value, cap, 14, 9, true);
+	s->visible = 1;
+	pit_fill(s, 1, 275, top, 602, top + 10, 7);
+	pit_put(s, 1, 275, top + 1, value, 14);
+}
+
+static void
 new_player(struct game *g)
 {
 	pit_equipment(g);
@@ -493,7 +492,7 @@ new_player(struct game *g)
 	pit_input(g, "ern", true);
 	for (;;) {
 		char alias[36] = "";
-		pit_edit(g, 300, 77, alias, sizeof(alias), false);
+		registration_field(g, 75, alias, sizeof(alias));
 		if (pit_read_byte(g) != 5 || pit_number(g, 1) != 6 || pit_number(g, 1) != 15)
 			pit_leave(g, IO_ERROR_PROTOCOL);
 		if (!pit_number(g, 2))
@@ -501,9 +500,9 @@ new_player(struct game *g)
 		pit_label(g, 338, 125, "Choose another alias");
 	}
 	char phrase[36] = "";
-	pit_edit(g, 300, 91, phrase, sizeof(phrase), false);
+	registration_field(g, 89, phrase, sizeof(phrase));
 	phrase[0] = 0;
-	pit_edit(g, 300, 105, phrase, sizeof(phrase), false);
+	registration_field(g, 103, phrase, sizeof(phrase));
 	pit_draw_scene(g, 11);
 	pit_input(g, NULL, true);
 	player(g);
@@ -695,7 +694,7 @@ pit_bank(struct game *g, bool deposit)
 		if (key == 's') {
 			char value[9] = "";
 			pit_fill(s, 0, 334, 113, 414, 121, 9);
-			pit_edit_blue(g, 334, 113, value, sizeof(value), true);
+			pit_edit_number(g, 334, 113, value, sizeof(value), 9, true);
 			pit_field(s, 0, 332, 112, 415, 121, 0);
 			unsigned long requested = strtoul(value, NULL, 10);
 			if (!requested || requested > limit)
@@ -993,7 +992,7 @@ pit_options(struct game *g)
 			value[35] = 0;
 			for (;;) {
 				option_field(s, 0, row, 9);
-				pit_edit_blue(g, 249, y, value, sizeof(value), false);
+				pit_edit_text(g, 249, y, value, sizeof(value), 14, 9, true);
 				if (row == 0) {
 					pit_copy_page(s, 0, 3);
 					s->visible = 3;

@@ -60,7 +60,7 @@ healer_amount(struct game *g, unsigned limit)
 	unsigned amount;
 	do {
 		pit_field(s, 0, 398, 90, 450, 99, 9);
-		pit_edit_blue(g, 401, 91, value, sizeof(value), true);
+		pit_edit_number(g, 401, 91, value, sizeof(value), 9, true);
 		amount = (unsigned)strtoul(value, NULL, 10);
 	} while (amount > limit);
 	return amount;

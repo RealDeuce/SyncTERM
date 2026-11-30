@@ -25,7 +25,7 @@ FIRST_TICK_AFTER = {
 
 
 def check(executable, directory, row, serial):
-    name, boundary, digest = row
+    name, boundary, digest, *region = row
     offset = int(boundary)
     output = directory / "frames.ega"
     args = [executable, str(serial), boundary, str(output), str(serial.with_suffix(".clock"))]
@@ -38,6 +38,10 @@ def check(executable, directory, row, serial):
     for start in range(0, len(pixels), size):
         # A completed key or record can present more than one page at this offset.
         frame = memoryview(pixels)[start:start + size]
+        if region:
+            left, top, right, bottom = map(int, region[0].split(","))
+            assert 0 <= left < right <= 640 and 0 <= top < bottom <= 200
+            frame = b"".join(frame[640*y + left:640*y + right] for y in range(top, bottom))
         if hashlib.sha256(frame).hexdigest() == digest:
             return
     raise AssertionError(f"{name} at serial byte {offset}, {len(pixels) // size} presentations")

@@ -42,8 +42,9 @@ struct game {
 };
 
 int            pit_milliseconds(struct game *, uint64_t *);
-void           pit_edit_blue(struct game *, int x, int y, char *, size_t, bool numeric);
-void           pit_edit_message(struct game *, int x, int y, char *, size_t, unsigned colour);
+void           pit_edit_number(struct game *, int x, int y, char *, size_t, unsigned background, bool hide_pointer);
+void           pit_edit_text(struct game *, int x, int y, char *, size_t, unsigned colour, unsigned background,
+                   bool hide_pointer);
 void           pit_leave(struct game *, int);
 void           pit_check(struct game *, int);
 const uint8_t *pit_read(struct game *, size_t);
@@ -56,7 +57,6 @@ void           pit_arena_closing(struct game *);
 void           pit_sound(struct game *, unsigned);
 void           pit_label(struct game *, int, int, const char *);
 int            pit_input(struct game *, const char *, bool);
-void           pit_edit(struct game *, int, int, char *, size_t, bool);
 void           pit_equipment(struct game *);
 
 enum {

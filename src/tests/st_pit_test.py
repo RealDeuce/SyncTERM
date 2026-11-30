@@ -210,7 +210,19 @@ LOCAL_DISMISSALS = {
     "display-arena-save": ((165, 58, 473, 139), "ebd7da842b7d48192423988c9134b9762f0acc6d9215100213c7cdbe9922dcde"),
     "display-arena-forfeit": ((165, 58, 473, 139), "7539b77c5262c29913ca55fc51205de5ba9aa35632b943ca2cc2f3432894d0b4"),
 }
+WAGER_DIALOG = (195, 62, 441, 133)
+WAGER_FIELDS = (219, 90, 424, 119)
 SCREEN_CHECKS = {
+    "roulette-wager-reedit": {
+        10: (WAGER_FIELDS, "756fef404c2a96d06f4ed4b7b1a18bd5cb639d22b5b5bffe3297be5cd145ed10"),
+        14: (WAGER_FIELDS, "dbf5433c315c05c3fd29eef1eb83901b6051dfe4d32303bf1dec9ebd7e2d2071"),
+        16: (WAGER_FIELDS, "4c2a02cc2b9f335795dc99197fdbb83d90cb3db3412904353fa22fe81457cae9"),
+    },
+    "display-gambling-local-wager": {
+        4: (WAGER_DIALOG, "d1788b58f8421eb40c2b2c0ebbadae639cb89ae80ef4c4be9ac5976658e4f697"),
+        6: (WAGER_DIALOG, "8820a08215000b684fc2e7009e1e993f67a8b043289550c961c7519c1031a50b"),
+        8: (WAGER_DIALOG, "ed1c80322dd683df060b29a12e658944e95cc9c54e6213a9389ad91e9dccd07b"),
+    },
     "display-arena-save": {1: ((170, 72, 470, 126), "a38848439c175d6f3195de9e1f33b10b2acab86acc5127b22476f17fb59cae5f")},
     "display-arena-forfeit": {1: ((170, 72, 470, 126), "a38848439c175d6f3195de9e1f33b10b2acab86acc5127b22476f17fb59cae5f")},
     "display-hangup-penalty": {1: ((80, 16, 560, 151), "692e688c584db6cad1f404f9dee90010b00a37c0181016e21343704d0333659e")},
@@ -281,6 +293,27 @@ SCREEN_CHECKS = {
 
 def screen_reply(client, peer, chunk, keys, checks, clicks, capture):
     marker = chunk.find(b"\x05\x18\x01\x00")
+    if capture in ("display-gambling-local-wager", "roulette-wager-reedit") and marker > 0 and chunk[0] != 6:
+        for byte in chunk[:marker]:
+            check = checks.pop(keys, None)
+            if check:
+                client.wait_for(lambda f: region(f, *check))
+            if capture == "display-gambling-local-wager" and keys == 4:
+                client.text("5")
+                receive(peer, b"5")
+                client.key("backspace")
+                receive(peer, b"\x08")
+                client.wait_for(lambda f: region(f, *check))
+            if byte == 13:
+                client.key("enter")
+            elif byte == 8:
+                client.key("backspace")
+            else:
+                client.text(chr(byte))
+            receive(peer, bytes([byte]))
+            keys += 1
+        chunk = chunk[marker:]
+        marker = 0
     if chunk == b"2\r":
         # PTERM's mouse-multiline-node1 recording clicks Quit through the
         # node-number dialog. The door ACKs the click and keeps editing.
@@ -402,7 +435,7 @@ def run(args, encoding, manual=False, capture="bbs-handoff-village-exit"):
                     if capture == "display-arena-save":
                         client.key("enter")
                 prompt = client.wait_text("BBS-PROMPT>")
-                if capture in LOCAL_DISMISSALS:
+                if capture in LOCAL_DISMISSALS or capture == "roulette-wager-reedit":
                     client.text("z")
                     receive(peer, b"z")
                 assert not checks, checks

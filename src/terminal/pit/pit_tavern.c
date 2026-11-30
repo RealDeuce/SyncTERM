@@ -188,7 +188,9 @@ rank_menu(struct game *g, bool assassin, const uint32_t *prices)
 			pit_copy_page(&g->screen, 1, 2);
 			pit_draw_scene(g, key == 'v' ? 82 : assassin ? 87 : 85);
 			char value[5] = "";
-			pit_edit(g, 300, 121, value, sizeof(value), true);
+			pit_present_dialog(g);
+			pit_edit_number(g, 298, 159, value, sizeof(value), 9, false);
+			g->screen.visible = 1;
 			unsigned rank = (unsigned)strtoul(value, NULL, 10);
 			pit_copy_page(&g->screen, 2, 1);
 			if (!rank)
@@ -237,8 +239,9 @@ rank_menu(struct game *g, bool assassin, const uint32_t *prices)
 							if (pit_arena(g, false)) {
 								char comment[31] = "";
 								pit_draw_scene(g, 102);
-								pit_edit(g, 180, 125, comment, sizeof(comment),
-								    false);
+								pit_present_dialog(g);
+								pit_edit_text(g, 250, 95, comment, sizeof(comment), 14, 9, false);
+								g->screen.visible = 1;
 							}
 						}
 						ranks(g, &r, assassin);

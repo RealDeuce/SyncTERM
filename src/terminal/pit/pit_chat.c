@@ -197,7 +197,7 @@ page_player(struct game *g)
 				pit_draw_scene(g, 100);
 				pit_caption(&g->screen, 190, 82, 530, 98, 14, 7, name);
 				pit_present_dialog(g);
-				pit_edit_message(g, 199, 103, body, sizeof(body), 14);
+				pit_edit_text(g, 199, 103, body, sizeof(body), 14, 0, true);
 				g->screen.visible = 1;
 				pit_copy_page(&g->screen, 3, 1);
 			}
@@ -239,10 +239,13 @@ wait_challenge(struct game *g, bool incoming)
 static void
 challenge(struct game *g)
 {
-	char number[5] = "";
+	char number[4] = "";
 	pit_draw_scene(g, 96);
+	pit_present_dialog(g);
 	for (;;) {
-		pit_edit(g, 300, 115, number, sizeof(number), true);
+		g->screen.visible = 0;
+		pit_edit_number(g, 369, 124, number, sizeof(number), 0, false);
+		g->screen.visible = 1;
 		unsigned node = (unsigned)strtoul(number, NULL, 10);
 		if (!node)
 			return;
@@ -290,7 +293,7 @@ pit_chat(struct game *g)
 			char msg[46] = "";
 			pit_copy_page(&g->screen, 0, 1);
 			g->screen.visible = 0;
-			pit_edit_message(g, 126, 140, msg, sizeof(msg), 11);
+			pit_edit_text(g, 126, 140, msg, sizeof(msg), 11, 0, true);
 			pit_field(&g->screen, 1, 124, 139, 553, 148, 0);
 			pit_present_dialog(g);
 		}

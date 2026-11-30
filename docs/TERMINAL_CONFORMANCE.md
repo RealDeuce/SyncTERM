@@ -60,13 +60,15 @@ held. A click during the Fire direction poll leaves the next wire key to the key
 
 ### PIT 4.17 dynamic screens
 
-The `st_pit_display` replay checks 86 screenshots indexed by
-`captures/pterm-display/screens.tsv` in the PIT protocol project. Its 27 wire
-captures come from the original DOS door and PTERM 4.17. Each expected SHA-256
-covers 640 × 200 EGA palette indices. Both rows in each scanline pair of the
+The `st_pit_display` replay checks 99 screenshots from 31 original DOS door and
+PTERM 4.17 sessions. The PIT protocol project indexes 95 screenshots in
+`captures/pterm-display/screens.tsv`. Four additional [roulette screenshots](../src/terminal/pit/tests/reference/roulette)
+were recorded here using PIT 4.17 and PTERM 4.17 on a private DOSBox display.
+The expected SHA-256 hashes cover 94 complete 640 × 200 EGA rasters and five
+input-field regions. Both rows in each scanline pair of the
 640 × 400 DOS captures were verified identical before conversion. At the indexed
-serial byte the test compares whole presented frames, including the footer and
-software pointer. Partial chat and page messages use the raw byte position.
+serial byte each comparison uses one presented frame. Whole-frame checks include
+the footer and software pointer. Partial chat and page messages use the raw byte position.
 The original draw traces establish the local second change during input waits
 and the delay between the final byte and carrier loss.
 See the [screenshot manifest](../src/terminal/pit/tests/display.tsv).
@@ -84,6 +86,18 @@ withdrawal limit. Other controls cover Fast Login and recovery, the instruction
 index and Arena chapter navigation, and both pages of the battle log. The two log
 expectations correct the original DOS date `11/29/126` to `11/29/26` by moving
 the last two digit glyphs left six pixels in the reference image.
+
+The wager checks cover the empty and typed Amount field, its separate prompt,
+and the no-bets dismissal. The connected blackjack case types a digit, erases
+it, submits `11` and verifies the raw bytes and both bitmap planes. The roulette
+wager regression combines a reference login with four observed spin counts
+and the wager edits `1`, `12`, `124` against an initial balance of 61. It
+continues the rejected wager with Backspace and Return, another spin and a
+normal exit. The connected test compares the prefilled and rejected wagers
+against the DOS captures and sends a text key at the BBS prompt after Quit.
+The original roulette session also checks the prefilled number picker.
+Registration and offline victory use the input-field regions specified in the
+manifest. The chat challenge number uses a whole-frame check.
 
 The comparisons cover the Arena action and direction prompts, melee, ranged
 fire, mercy, loot, rewards and defeat. The PIT project's `docs/assets.adoc`
@@ -114,7 +128,7 @@ triggering input identifies the remaining dynamic fields and page changes.
 | Arena and duels | Other combat messages and gauges, multiweapon opponents, inventory and spell effects, ambushes and multiplayer turns. |
 | Bank, magic shop, battle log and instructions | Shop quantities, other equipment slots and quoted properties, previous-day logs and other instruction chapters. |
 | Tavern and rankings | Contestant details, challenge failures, and intermediate theft and encounter frames. |
-| Gambling | Additional hands and payouts, bet and number editors, and intermediate animation frames. |
+| Gambling | Additional hands and payouts and intermediate animation frames. |
 | Multiline and sysop screens | Challenge and duel notices, remaining chat event types, sysop chat and their restored pages. |
 | Pointer and input | Cursor visibility in remaining prompts, held-button repeat and release timing, and temporary hitboxes independent of visible buttons. |
 

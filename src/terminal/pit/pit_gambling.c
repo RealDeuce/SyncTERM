@@ -8,21 +8,43 @@
 static bool
 stake(struct game *g, uint32_t *wager, bool change)
 {
+	struct pit_screen *s = &g->screen;
 	if (change || !*wager || *wager > g->cash) {
-		char          text[12] = "";
-		unsigned long value;
-		do {
-			pit_draw_scene(g, 72);
-			pit_edit(g, 280, 105, text, sizeof(text), true);
-			value = strtoul(text, NULL, 10);
-		} while (value > 25000 || value > g->cash);
-		*wager = (uint32_t)value;
+		char text[6] = "";
+		if (*wager)
+			snprintf(text, sizeof(text), "%u", (unsigned)*wager);
+		const char *prompt = *wager ? NULL : "PLACE YOUR BET!";
+		pit_copy_page(s, 1, 3);
+		pit_draw_scene(g, 72);
+		pit_present_dialog(g);
+		for (;;) {
+			if (prompt) {
+				pit_field(s, 0, 225, 108, 414, 118, 0);
+				pit_center(s, 0, 227, 109, 187, prompt, 15);
+			}
+			pit_edit_number(g, 278, 91, text, sizeof(text), 1, true);
+			unsigned amount = (unsigned)strtoul(text, NULL, 10);
+			if (amount > 25000)
+				prompt = "THE MAXIMUM BET IS 25,000!";
+			else if (amount > g->cash)
+				prompt = "YOU DON'T HAVE THAT MUCH!";
+			else {
+				*wager = amount;
+				break;
+			}
+		}
+		pit_copy_page(s, 3, 1);
+		s->visible = 1;
 	}
 	if (change || !*wager)
 		return false;
 	if (!g->player[0x106]) {
+		pit_copy_page(s, 1, 3);
 		pit_draw_scene(g, 106);
+		pit_present_dialog(g);
 		pit_input(g, NULL, true);
+		pit_copy_page(s, 3, 1);
+		s->visible = 1;
 		return false;
 	}
 	--g->player[0x106];
@@ -96,6 +118,10 @@ blackjack(struct game *g)
 	for (;;) {
 		pit_village_screen(g, 73);
 		game_result(&g->screen, outcome, detail);
+		if (!np) {
+			card_image(g, 255, 3, 52);
+			card_image(g, 255, 53, 52);
+		}
 		for (unsigned i = 0; i < np; ++i)
 			card_image(g, 255 + 77 * (int)i, 53, player[i]);
 		for (unsigned i = 0; i < nd; ++i)
@@ -330,13 +356,18 @@ machine(struct game *g, unsigned scene, int action)
 			continue;
 		}
 		if (scene == 75 && k == 'n') {
-			char          text[12];
+			struct pit_screen *s = &g->screen;
+			char text[3];
 			unsigned long value;
 			snprintf(text, sizeof(text), "%u", pick);
+			pit_present_dialog(g);
+			pit_field(s, 0, 498, 76, 528, 85, 1);
+			pit_put(s, 0, 530, 77, "<-[1-36]", 14);
 			do {
-				pit_edit(g, 200, 110, text, sizeof(text), true);
+				pit_edit_number(g, 501, 77, text, sizeof(text), 1, true);
 				value = strtoul(text, NULL, 10);
 			} while (!value || value > 36);
+			s->visible = 1;
 			pick = (unsigned)value;
 			continue;
 		}
