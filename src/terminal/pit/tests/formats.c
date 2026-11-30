@@ -68,6 +68,14 @@ wire_test(void)
 	    || s.pos != sizeof(inbound) - 1 || s.written != sizeof(replies)
 	    || memcmp(s.output, replies, sizeof(replies)))
 		return false;
+	/* A timed pass can cross an outgoing player key just like a session event.
+	 * Only consume the announcement while waiting for the local key's ACK. */
+	static const uint8_t timed_pass[] = {5, 24, 1, 0, 254, 0xf1, 0xe1, 4};
+	s = (struct serial) {.input = timed_pass, .size = sizeof(timed_pass)};
+	if (pit_key(&wire, '8', true) != PIT_KEY_INTERRUPTED || s.pos != 1 || s.written != 8
+	    || pit_receive(&wire, 1, &record) || record.bytes[0] != 254 || s.pos != s.size
+	    || s.written != 10 || s.output[8] != 6 || s.output[9] != 6 || s.retries)
+		return false;
 	s = (struct serial) {.input = frame, .size = sizeof(frame) - 1};
 	return pit_receive(&wire, 1, &record) == IO_ERROR_NOT_CONNECTED && !record.size && !s.written;
 }

@@ -220,21 +220,10 @@ music(struct game *g)
 
 static void sysop_dialog(struct game *, unsigned);
 
+/* The door has announced a key or event with ENQ. */
 static int
-remote_key(struct game *g)
+announced_key(struct game *g)
 {
-	unsigned byte = pit_read_byte(g);
-	if (byte == 27 && !g->sysop_chat) {
-		music(g);
-		return -1;
-	}
-	if (byte == 24 && g->chat) {
-		pit_check(g, pit_receive_record(&g->host->wire, 1, &g->record, true));
-		pit_message_event(g, g->record.bytes[0]);
-		return -1;
-	}
-	if (byte != 5)
-		return (int)byte;
 	unsigned key = pit_number(g, 1);
 	if (key != 6)
 		return (int)key;
@@ -285,6 +274,22 @@ remote_key(struct game *g)
 }
 
 static int
+remote_key(struct game *g)
+{
+	unsigned byte = pit_read_byte(g);
+	if (byte == 27 && !g->sysop_chat) {
+		music(g);
+		return -1;
+	}
+	if (byte == 24 && g->chat) {
+		pit_check(g, pit_receive_record(&g->host->wire, 1, &g->record, true));
+		pit_message_event(g, g->record.bytes[0]);
+		return -1;
+	}
+	return byte == 5 ? announced_key(g) : (int)byte;
+}
+
+static int
 read_input(struct game *g, const char *allowed, bool framed, int event)
 {
 	for (;;) {
@@ -298,25 +303,29 @@ read_input(struct game *g, const char *allowed, bool framed, int event)
 			pit_closing_status(g, "PLAYER HUNGUP...");
 		if (key < 0)
 			pit_leave(g, key);
-		bool remote = key == PIT_REMOTE;
-		bool mouse_key = (key & PIT_MOUSE_KEY) != 0;
-		if (remote)
+		if (key == PIT_REMOTE)
 			key = remote_key(g);
-		else if (mouse_key)
+		else {
+			bool mouse_key = (key & PIT_MOUSE_KEY) != 0;
 			key &= ~PIT_MOUSE_KEY;
+			if (key <= 0 || key > 255 || g->suspended)
+				continue;
+			footer(g, "Sending Data...");
+			if (mouse_key || framed || (g->editing && g->editor_framed)) {
+				int status = pit_key(&g->host->wire, (uint8_t)key, true);
+				if (status == PIT_KEY_INTERRUPTED)
+					key = announced_key(g);
+				else
+					pit_check(g, status);
+			}
+			else
+				raw(g, (uint8_t)key);
+		}
 		if (event && (key == event || (event == PIT_CHALLENGE_STATUS && key >= event)))
 			return key;
 		if (key <= 0 || key > 255 || g->suspended)
 			continue;
 		int lower = key >= 'A' && key <= 'Z' ? key - 'A' + 'a' : key;
-
-		if (!remote) {
-			footer(g, "Sending Data...");
-			if (mouse_key || framed || (g->editing && g->editor_framed))
-				pit_check(g, pit_key(&g->host->wire, (uint8_t)key));
-			else
-				raw(g, (uint8_t)key);
-		}
 		if (allowed && !strchr(allowed, lower))
 			continue;
 		return framed ? lower : key;
@@ -367,7 +376,7 @@ sysop_dialog(struct game *g, unsigned event)
 				if (g->editing && !g->editor_framed)
 					raw(g, (uint8_t)key);
 				else
-					pit_check(g, pit_key(&g->host->wire, (uint8_t)key));
+					pit_check(g, pit_key(&g->host->wire, (uint8_t)key, false));
 			}
 			continue;
 		}

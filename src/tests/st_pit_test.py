@@ -213,6 +213,7 @@ LOCAL_DISMISSALS = {
 WAGER_DIALOG = (195, 62, 441, 133)
 WAGER_FIELDS = (219, 90, 424, 119)
 SCREEN_CHECKS = {
+    "bbs-handoff-arena-save": {},
     "display-battle-log-instructions": {
         2: ((21, 31, 623, 151), "eccd8d41968fe2d78f68589d2898bec1bfa9c717bed480a85a5f9256709be78c"),
     },
@@ -389,6 +390,12 @@ def run(args, encoding, manual=False, capture="bbs-handoff-village-exit"):
                 for index, (side, group) in enumerate(itertools.groupby(rows, key=lambda r: r[1])):
                     chunk = b"".join(bytes.fromhex(r[2]) for r in group)
                     if side == "host":
+                        if capture == "bbs-handoff-arena-save" and host_bytes == 0x778:
+                            # The original door has begun announcing expiry. Cross it with a
+                            # direction key which the door discards while waiting for its ACK.
+                            assert chunk == bytes.fromhex("05 18 01 00 06 09 1e 04")
+                            client.text("8")
+                            receive(peer, bytes.fromhex("05 18 01 00 38 37 1e 04"))
                         # Stop between the first row's colour and the second row's open record.
                         if capture == "display-battle-log-instructions" and host_bytes == 0x62b:
                             client.wait_for(lambda f: region(f, (21, 31, 623, 41),
@@ -444,7 +451,7 @@ def run(args, encoding, manual=False, capture="bbs-handoff-village-exit"):
                     if capture == "display-arena-save":
                         client.key("enter")
                 prompt = client.wait_text("BBS-PROMPT>")
-                if capture in LOCAL_DISMISSALS or capture == "roulette-wager-reedit":
+                if capture in LOCAL_DISMISSALS or capture in ("roulette-wager-reedit", "bbs-handoff-arena-save"):
                     client.text("z")
                     receive(peer, b"z")
                 assert not checks, checks

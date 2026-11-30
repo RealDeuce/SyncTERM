@@ -52,6 +52,9 @@ The direction poll checks the full ARENA-A.PCC keypad. The resurrection-killer
 recording checks the title, killer's taunt, priest's message and cleared area
 against the DOS capture, excluding the pointer and persistent footer. A lethal
 enemy volley also runs through its final dismissal and back to ANSI.
+The connected Arena expiry test crosses a direction key with the door's expiry
+announcement, checks both event acknowledgments and the battle-save decision,
+then checks that a key typed at the restored BBS prompt reaches the peer.
 The village mouse test compares the presented ARROW7 pointer against PTERM's
 near/far screenshots and checks that the underlying village pixels stay intact.
 It exercises repeated motion within one logical pixel, the 100 Hz cursor update
