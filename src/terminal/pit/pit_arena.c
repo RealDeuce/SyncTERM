@@ -79,16 +79,6 @@ sign(int n)
 }
 
 static void
-walk(struct tile from, struct tile to, unsigned *pose, unsigned *step)
-{
-	static const unsigned faces[9] = {3, 3, 1, 0, 0, 1, 0, 2, 2};
-	static const unsigned cells[4] = {0, 1, 0, 2};
-	int                   dr = sign(to.row - from.row), dc = sign(to.column - from.column);
-	*pose = 3 * faces[(dr + 1) * 3 + dc + 1] + cells[*step % 4];
-	++*step;
-}
-
-static void
 refresh(struct game *g, struct battle *b)
 {
 	const uint8_t *p = pit_read(g, 4 * b->count);
@@ -232,6 +222,32 @@ restore_tile(struct game *g, const struct patch *patch, int x, int y)
 {
 	for (int row = 0; row < 10; ++row)
 		memcpy(g->screen.pixels[1][y + row] + x, patch->pixels[row], 20);
+}
+
+static void
+walk(struct game *g, struct battle *b, struct actor *a, struct tile to)
+{
+	static const unsigned faces[9] = {3, 3, 1, 0, 0, 1, 0, 2, 2};
+	static const unsigned cells[4] = {0, 1, 0, 2};
+	struct tile *pos = a ? &a->pos : &b->player;
+	unsigned    *pose = a ? &a->pose : &b->pose, *step = a ? &a->step : &b->step;
+	int          dr = sign(to.row - pos->row), dc = sign(to.column - pos->column);
+	int          x = 20 * (pos->column - 44), y = 10 * (pos->row - 3);
+	*pose = 3 * faces[(dr + 1) * 3 + dc + 1] + cells[*step % 4];
+	++*step;
+	*pos = to;
+
+	/* Attacks animate on page 1 before the next full combat redraw. */
+	if (visible(g, b, a)) {
+		if (on_screen(x, y)) {
+			struct patch floor;
+			save_tile(g, 2, x, y, &floor);
+			restore_tile(g, &floor, x, y);
+		}
+		pit_sprite(&g->screen, 20 * (to.column - 44), 10 * (to.row - 3),
+		    pit_PITICN_NDF, a ? a->descriptor[0x87] : 67, *pose);
+		pit_check(g, g->host->draw(g->host->wire.context, &g->screen));
+	}
 }
 
 static void
@@ -786,8 +802,7 @@ enemy_turns(struct game *g, struct battle *b)
 		else if (retreat || a->attacks > 0) {
 			struct tile pos = position(pit_read(g, 2));
 			pit_sound(g, a->descriptor[0x82]);
-			walk(a->pos, pos, &a->pose, &a->step);
-			a->pos = pos;
+			walk(g, b, a, pos);
 			if (retreat && same(pos, b->wall))
 				reward(g, b, a, true);
 		}
@@ -1263,8 +1278,7 @@ pit_arena(struct game *g, bool resume)
 			struct tile t = direction(b.player, key);
 			pit_sound(g, 35);
 			if (passable(&b, t) && occupant(&b, t) < 0) {
-				walk(b.player, t, &b.pose, &b.step);
-				b.player = t;
+				walk(g, &b, NULL, t);
 				if (same(t, b.wall))
 					break;
 			}
@@ -1464,8 +1478,7 @@ peer_turn(struct game *g, struct battle *b)
 		unsigned result = pit_number(g, 1);
 		if (result == 0 || result == 2) {
 			struct tile pos = position(pit_read(g, 2));
-			walk(a->pos, pos, &a->pose, &a->step);
-			a->pos = pos;
+			walk(g, b, a, pos);
 			if (result == 2) {
 				reward(g, b, a, true);
 				return false;
@@ -1535,8 +1548,7 @@ pit_duel(struct game *g, bool incoming)
 		if (key >= '1' && key <= '9') {
 			struct tile t = direction(b.player, key);
 			if (passable(&b, t) && occupant(&b, t) < 0) {
-				walk(b.player, t, &b.pose, &b.step);
-				b.player = t;
+				walk(g, &b, NULL, t);
 				if (same(t, b.wall))
 					break;
 			}

@@ -65,6 +65,8 @@ and escapes through the wall opening. The test checks PTERM's mercy notice
 and the village panel showing three losses in both cases. The walk recording
 compares all 640 × 188 game-area pixels at rest and after each of five eastward
 moves with the original `arena-walk-0` through `arena-walk-5` PTERM frames.
+The peer acknowledges each step and withholds the next turn record until the
+new walking pose and the vacated tile match on both bitmap planes.
 The direction poll checks the full ARENA-A.PCC keypad. The resurrection-killer
 recording checks the title, killer's taunt, priest's message and cleared area
 against the DOS capture, excluding the pointer and persistent footer. A lethal

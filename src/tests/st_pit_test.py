@@ -430,6 +430,14 @@ def run(args, encoding, manual=False, capture="bbs-handoff-village-exit", zero_t
                 for index, (side, group) in enumerate(itertools.groupby(rows, key=lambda r: r[1])):
                     chunk = b"".join(bytes.fromhex(r[2]) for r in group)
                     if side == "host":
+                        if capture == "arena-walk" and keys >= 3:
+                            # ACK the step, then hold the door's next turn record.
+                            # The player should already occupy the destination.
+                            assert chunk.startswith(b"\x06\x06\x18")
+                            peer.sendall(chunk[:2])
+                            client.wait_for(lambda f: region(f, *checks[keys]))
+                            host_bytes += 2
+                            chunk = chunk[2:]
                         if capture == "display-gambling-slots-spin" and host_bytes in SLOT_SPIN:
                             # Deliver the pull ACK separately and hold each result until its
                             # preceding frame has reached both bitmap blink planes.
