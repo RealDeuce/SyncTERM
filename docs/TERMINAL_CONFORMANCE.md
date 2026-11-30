@@ -162,6 +162,16 @@ The fresh and resumed single-line Arena replays check that sample 52
 (`BATTLE02.VOC`) is requested after the player modifier record (`#PP_10`) is
 acknowledged, before the positions arrive, matching PTERM 4.17's call at
 `0x1503c`. They also check for a duplicate request at the end of setup.
+PTERM's entrance trace shows the combat panel before the cue, then the actors
+and wall as their coordinates become available. The connected resume
+replay holds the local position until the opponent panel is visible, then
+holds the first turn marker until both starting sprites are visible.
+The Healing Elixir replay compares the restored playfield before the item
+descriptor and the updated health and result text before the next turn marker.
+Those expectations use the original `arena-local-item-use` display trace and
+the corresponding PTERM image. The tavern replay checks the debited cash
+before the advice selector, using the unchanged cash field from the advice
+screenshot and its earlier draw in `tavern-rankings.trace`.
 
 The Arena projectile tests replay the original PTERM 4.17 spinning shot and
 northwest beam controls. The original delay routine at `0x5f7d` polls the BIOS

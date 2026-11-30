@@ -107,6 +107,8 @@ def check_arena_entrance_sound(executable, root, directory):
         for boundary, count in ((modifiers, 1), (setup_end, 0)):
             events, _ = presentations(executable, directory, serial, boundary)
             assert events.count("sound 52") == count, (capture, boundary, events)
+            if count:
+                assert "page 1 0" in events[:events.index("sound 52")], (capture, boundary, events)
 
 
 def check_roulette_motion(executable, directory):

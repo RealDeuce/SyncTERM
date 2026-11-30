@@ -405,8 +405,9 @@ pit_tavern(struct game *g)
 		else if (key == 't') {
 			if (g->cash) {
 				--g->cash;
-				unsigned advice = pit_number(g, 1);
 				tavern_menu(g, last);
+				pit_check(g, g->host->draw(g->host->wire.context, &g->screen));
+				unsigned advice = pit_number(g, 1);
 				pit_draw_scene(g, 46);
 				const int y[] = {62, 77, 90, 103};
 				for (unsigned i = 0; i < 4; ++i)

@@ -95,7 +95,7 @@ refresh(struct game *g, struct battle *b)
 }
 
 static void
-setup(struct game *g, struct battle *b, bool resume)
+receive_combatants(struct game *g, struct battle *b, bool resume)
 {
 	b->count = resume ? pit_word(pit_read(g, 4)) : pit_number(g, 1);
 	if (!b->count || b->count > 20)
@@ -162,22 +162,7 @@ setup(struct game *g, struct battle *b, bool resume)
 		if (b->count != 1)
 			pit_leave(g, IO_ERROR_PROTOCOL);
 		b->actors[0].hp = pit_word(b->actors[0].descriptor + 0x18);
-		return;
 	}
-	/* PTERM 4.17 cues the Arena entrance before reading the positions. */
-	pit_sound(g, 52);
-	if (!resume) {
-		const uint8_t *p = pit_read(g, 2 * b->count);
-		for (unsigned i = 0; i < b->count; ++i)
-			b->actors[i].pos = position(p + 2 * i);
-	}
-	b->player      = position(pit_read(g, 2));
-	b->wall.row    = (int)pit_number(g, 1);
-	b->wall.column = (int)pit_number(g, 1);
-	b->hp          = pit_word(g->player + 0x4f);
-	b->max_hp      = pit_word(g->player + 0x4d);
-	if (!resume)
-		refresh(g, b);
 }
 
 /* PTERM polls the BIOS clock at 0040:006c for both its 2.5 and 25 ms
@@ -417,7 +402,6 @@ combat_status(struct game *g, const struct battle *b)
 {
 	struct pit_screen  *s = &g->screen;
 	const struct actor *a = &b->actors[b->displayed_actor];
-	combat_actions(g, b);
 	struct pit_data font = s->font;
 	unsigned shadow = s->shadow_fg;
 	s->font = pit_entry(pit_PITFNT_NDF, "CHG9.FNT");
@@ -448,6 +432,13 @@ combat_status(struct game *g, const struct battle *b)
 	struct pit_data face = pit_entry(pit_PITFAC_NDF, text);
 	if (face.size)
 		pit_check(g, pit_image(s, 1, 334, 107, face, 0));
+}
+
+static void
+combat_gauges(struct game *g, const struct battle *b)
+{
+	struct pit_screen  *s = &g->screen;
+	const struct actor *a = &b->actors[b->displayed_actor];
 	int maximum = b->max_hp > 0 ? b->max_hp : 1;
 	for (unsigned i = 0; i < b->count; ++i) {
 		int actor_max = (int16_t)pit_word(b->actors[i].descriptor + 0x18);
@@ -492,40 +483,98 @@ player_message(struct game *g, struct battle *b, const char *text, unsigned colo
 }
 
 static void
-draw_combat(struct game *g, const struct battle *b)
+combat_scene(struct game *g)
 {
 	g->screen.menu = 36;
 	g->screen.pointer_hidden = true;
 	pit_draw_scene(g, 64);
 	pit_draw_scene(g, 65);
+}
+
+static void
+combat_opening(struct game *g, const struct battle *b, unsigned page)
+{
+	int      col = b->wall.column == 44 ? 0 : b->wall.column == 75 ? 2 : 1;
+	int      row = b->wall.row == 12 ? 0 : b->wall.row == 3 ? 2 : 1;
+	unsigned id  = 1 + row * 3 + col;
+	int      x = col == 0 || id == 5 ? 0 : col == 1 ? 20 * (b->wall.column - 44) : id == 6 ? 614 : 600;
+	int      y = row == 2 || id == 5 ? 0 : row == 0 ? 80 : 10 * (b->wall.row - 3);
+	char     file[20];
+	snprintf(file, sizeof(file), "OPEN%02u.PCC", id);
+	pit_check(g, pit_image(&g->screen, page, x, y, pit_entry(pit_PITPCX_NDF, file), 0));
+}
+
+static void
+combat_opponents(struct game *g, const struct battle *b)
+{
+	for (unsigned i = 0; i < b->count; ++i) {
+		const struct actor *a = b->actors + i;
+		if (visible(g, b, a))
+			pit_sprite(&g->screen, 20 * (a->pos.column - 44), 10 * (a->pos.row - 3),
+			    pit_PITICN_NDF, a->descriptor[0x87], a->pose);
+	}
+}
+
+static void
+combat_player(struct game *g, const struct battle *b)
+{
+	pit_sprite(&g->screen, 20 * (b->player.column - 44), 10 * (b->player.row - 3), pit_PITICN_NDF, 67,
+	    b->pose);
+}
+
+static void
+draw_combat(struct game *g, const struct battle *b)
+{
+	combat_scene(g);
 	bool blind = g->player[0x7d] != 0;
 	if (!blind) {
-		int      col = b->wall.column == 44 ? 0 : b->wall.column == 75 ? 2 : 1;
-		int      row = b->wall.row == 12 ? 0 : b->wall.row == 3 ? 2 : 1;
-		unsigned id  = 1 + row * 3 + col;
-		int      x = col == 0 || id == 5 ? 0 : col == 1 ? 20 * (b->wall.column - 44) : id == 6 ? 614 : 600;
-		int      y = row == 2 || id == 5 ? 0 : row == 0 ? 80 : 10 * (b->wall.row - 3);
-		char     file[20];
-		snprintf(file, sizeof(file), "OPEN%02u.PCC", id);
-		pit_check(g, pit_image(&g->screen, 1, x, y, pit_entry(pit_PITPCX_NDF, file), 0));
+		combat_opening(g, b, 1);
 		for (unsigned i = 0; i < b->deaths; ++i)
 			pit_sprite(&g->screen, 20 * (b->fallen[i].pos.column - 44),
 			    10 * (b->fallen[i].pos.row - 3), pit_PITICN_NDF, b->fallen[i].sprite, 14);
 	}
 	memcpy(g->screen.pixels[2], g->screen.pixels[1], 101 * PIT_WIDTH);
-	if (!blind) {
-		for (unsigned i = 0; i < b->count; ++i) {
-			const struct actor *a = b->actors + i;
-			if (!a->modifiers[12] || b->modifiers[13])
-				pit_sprite(&g->screen, 20 * (a->pos.column - 44), 10 * (a->pos.row - 3),
-				    pit_PITICN_NDF, a->descriptor[0x87], a->pose);
-		}
-	}
-	pit_sprite(&g->screen, 20 * (b->player.column - 44), 10 * (b->player.row - 3), pit_PITICN_NDF, 67,
-	    b->pose);
+	combat_opponents(g, b);
+	combat_player(g, b);
+	combat_actions(g, b);
 	combat_status(g, b);
+	combat_gauges(g, b);
 	if (b->message[0])
 		arena_message(&g->screen, false, b->message, b->message_colour);
+}
+
+static void
+enter_combat(struct game *g, struct battle *b, bool resume)
+{
+	receive_combatants(g, b, resume);
+	combat_scene(g);
+	combat_status(g, b);
+	g->screen.visible = 1;
+	memcpy(g->screen.pixels[2], g->screen.pixels[1], 101 * PIT_WIDTH);
+	pit_check(g, g->host->draw(g->host->wire.context, &g->screen));
+	pit_sound(g, 52);
+
+	if (!resume) {
+		const uint8_t *p = pit_read(g, 2 * b->count);
+		for (unsigned i = 0; i < b->count; ++i)
+			b->actors[i].pos = position(p + 2 * i);
+	}
+	combat_opponents(g, b);
+	pit_check(g, g->host->draw(g->host->wire.context, &g->screen));
+	b->player = position(pit_read(g, 2));
+	combat_player(g, b);
+	pit_check(g, g->host->draw(g->host->wire.context, &g->screen));
+	b->wall.row    = (int)pit_number(g, 1);
+	b->wall.column = (int)pit_number(g, 1);
+	if (!g->player[0x7d]) {
+		combat_opening(g, b, 1);
+		combat_opening(g, b, 2);
+		pit_check(g, g->host->draw(g->host->wire.context, &g->screen));
+	}
+	if (!resume)
+		refresh(g, b);
+	combat_gauges(g, b);
+	pit_check(g, g->host->draw(g->host->wire.context, &g->screen));
 }
 
 static void
@@ -1159,13 +1208,25 @@ use_item(struct game *g, struct battle *b)
 		unsigned slot = (unsigned)(choice - 'a');
 		if (!(owned & (1u << slot)))
 			continue;
+		if (!g->duel) {
+			draw_combat(g, b);
+			pit_check(g, g->host->draw(g->host->wire.context, &g->screen));
+		}
 		uint8_t desc[102];
 		memcpy(desc, pit_read(g, 102), 102);
-		pit_text(&g->screen, 1, 100, 144, desc + 30, 31, 15, 0);
+		if (g->duel)
+			pit_text(&g->screen, 1, 100, 144, desc + 30, 31, 15, 0);
+		else {
+			char message[32];
+			snprintf(message, sizeof(message), "%.31s", (const char *)desc + 30);
+			player_message(g, b, message, 14);
+		}
 		spell(g, b, desc);
 		if (desc[0x1d])
 			pit_set_word(inventory, pit_word(inventory) & ~(1u << slot));
 		b->attacks = 0;
+		if (!g->duel && b->count)
+			draw_combat(g, b);
 		return true;
 	}
 }
@@ -1249,8 +1310,7 @@ pit_arena(struct game *g, bool resume)
 	struct battle b = {0};
 	g->in_arena     = true;
 	g->battle       = &b;
-	setup(g, &b, resume);
-	draw_combat(g, &b);
+	enter_combat(g, &b, resume);
 	bool retry = false;
 	while (b.count) {
 		if (pit_number(g, 1)) {
@@ -1524,7 +1584,7 @@ pit_duel(struct game *g, bool incoming)
 	struct battle b = {0};
 	g->duel         = true;
 	g->in_arena     = true;
-	setup(g, &b, false);
+	receive_combatants(g, &b, false);
 	bool active = true;
 	if (incoming) {
 		active = peer_ready(g);

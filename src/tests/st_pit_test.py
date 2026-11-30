@@ -46,6 +46,13 @@ CATALOG_ROWS = ("1d251d555771543b58c5fc01943000d44870700f2bbd755813f2bfa6111b5be
 # ammunition, clear Fire's PIT.MNU bounds to EGA 7 as PTERM does at 0xe15d.
 ARENA_ATTACK_FIRE = ((207, 146, 319, 172), "3ce668afd8c3e063a4b8c6bdda7e1a2f1f4a08bd19c9838ecda7a92cfbf77fdf")
 ARENA_ATTACK_ONLY = ((207, 146, 319, 172), "b22b3fe8be9b7b1085da7c08da14f4ba9c754f0bf26144a28d61f272394f0513")
+# The original arena-ready-pterm.png shows the opponent panel and both poses.
+# The Thief is two tiles farther east in this replay, over identical floor pixels.
+ARENA_ENTRY_SCREENS = {
+    2024: (((438, 104, 634, 150), "4156c85410af4fa86ac1e740b4b52577243fb01a2cc8639ec929ae106090c57a"),),
+    2046: (((180, 70, 200, 80), "c2979db95e3c12017a00f1604e866078d3d6f3864de4664711e2c2b1898ad776"),
+           ((260, 70, 280, 80), "409be187730d36a163523383a7f8edb48935b871b62086cb397b5d61d92dcdb8")),
+}
 ARENA_RANGED_TURNS = {
     2057: (ARENA_ATTACK_FIRE,),  # Fire direction cancelled.
     2157: (ARENA_ATTACK_ONLY,),  # Burst used the last bullet.
@@ -498,6 +505,10 @@ def run(args, encoding, manual=False, capture="bbs-handoff-village-exit", zero_t
                             client.wait_for(lambda f: region(f, *checks[keys]))
                             host_bytes += 2
                             chunk = chunk[2:]
+                        if capture == "arena-ranged-native-depletion" and host_bytes in ARENA_ENTRY_SCREENS:
+                            # Hold the local position and the first turn marker respectively.
+                            entry_screens = ARENA_ENTRY_SCREENS[host_bytes]
+                            client.wait_for(lambda f: all(region(f, *view) for view in entry_screens))
                         if capture == "arena-ranged-native-depletion" and host_bytes in ARENA_RANGED_TURNS:
                             ranged_turn = ARENA_RANGED_TURNS[host_bytes]
                             # Release the key ACK, then look for the action strip
