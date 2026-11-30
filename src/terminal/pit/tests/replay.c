@@ -153,7 +153,7 @@ main(int argc, char **argv)
 	    .next         = key,
 	    .milliseconds = r.timestamps ? milliseconds : NULL
         };
-	int status = pit_client_run(&host);
+	int status = pit_client_run(&host, NULL);
 	fprintf(stderr, "status %d, consumed %zu/%zu bytes\n", status, r.pos / 2, r.size / 2);
 	/* Only raw terminal output may follow the acknowledged handoff. */
 	for (size_t i = r.pos; i < r.size; i += 2)

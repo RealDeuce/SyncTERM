@@ -384,6 +384,7 @@ st_term_pit_run(st_term_session_t *session, const struct st_term_config *config)
 	struct pit_session       p = {.session = session, .config = config};
 	struct st_console_config original, page;
 	st_console_snapshot_t   *snapshot = NULL;
+	const char              *exit_notice = NULL;
 	uint32_t                 caps;
 
 	int status = st_console_capabilities(config->console, &caps);
@@ -448,7 +449,7 @@ st_term_pit_run(st_term_session_t *session, const struct st_term_config *config)
 		    .music      = play,
 		    .local_wait = local_wait
                 };
-		status = pit_client_run(&host);
+		status = pit_client_run(&host, &exit_notice);
 		if (status == IO_ERROR_CANCELLED)
 			status = 0;
 	}
@@ -463,6 +464,12 @@ st_term_pit_run(st_term_session_t *session, const struct st_term_config *config)
 		int restore = st_console_set_pointer_visible(config->console, pointer_visible);
 		if (!status && restore != IO_ERROR_NOT_SUPPORTED)
 			status = restore;
+	}
+	if (!status && exit_notice) {
+		size_t length = strlen(exit_notice), used;
+		status = st_cterm_write(st_term_session_cterm(session), exit_notice, length, &used);
+		if (!status && used != length)
+			status = IO_ERROR_IO;
 	}
 	st_term_pit_free_effects(&p.effects);
 	st_console_snapshot_destroy(snapshot);

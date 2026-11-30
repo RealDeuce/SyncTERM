@@ -15,6 +15,11 @@ The PIT! 4.17 application test replays a returning player's original door
 conversation through a bitmap TCP session. It checks automatic entry in
 CP437, manual Online Menu entry in UTF-8, the village artwork in both pixel
 planes, and the ANSI prompt immediately after the last graphics acknowledgment.
+The zero-time login case replaces the recorded time allowance with zero and
+sends the BBS font query alongside that last record. It checks the final PIT
+ACK, the ANSI reply, PTERM's local text-mode notice and input at the BBS prompt.
+Replaying the zero-time login against DOS PTERM 4.17 produced
+`<[ YOU HAVE NO TIME LEFT IN THE PIT! ]>` on standard output and returned in BIOS video mode 3.
 The native serial replays cover combat through defeat and victory, a saved
 battle on expiration, offline challenge loot, banking, poker and hiring an
 assassin. Two simultaneous node recordings cover both sides of a player duel.

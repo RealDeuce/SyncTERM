@@ -518,7 +518,7 @@ new_player(struct game *g)
 }
 
 static void
-login(struct game *g)
+login(struct game *g, const char **exit_notice)
 {
 	g->multiline = pit_number(g, 2) != 0;
 	memcpy(g->header, pit_read(g, 27), 27);
@@ -552,6 +552,11 @@ login(struct game *g)
 	else
 		new_player(g);
 	g->seconds = pit_number(g, 4);
+	if (!g->seconds) {
+		if (exit_notice)
+			*exit_notice = "<[ YOU HAVE NO TIME LEFT IN THE PIT! ]>\r\n";
+		pit_leave(g, 0);
+	}
 	pit_check(g, pit_milliseconds(g, &g->clock_start));
 	/* PTERM compares successive whole seconds on the running system clock. */
 	g->clock_start -= g->clock_start % 1000;
@@ -906,8 +911,10 @@ village(struct game *g)
 }
 
 int
-pit_client_run(const struct pit_host *host)
+pit_client_run(const struct pit_host *host, const char **exit_notice)
 {
+	if (exit_notice)
+		*exit_notice = NULL;
 	struct game *g = calloc(1, sizeof(*g));
 	if (!g)
 		return IO_ERROR_OUT_OF_MEMORY;
@@ -930,7 +937,7 @@ pit_client_run(const struct pit_host *host)
 		pit_check(g, pit_activate(&g->host->wire, &g->record));
 		pit_draw_scene(g, 5);
 		show(g);
-		login(g);
+		login(g, exit_notice);
 		village(g);
 	}
 	int status = g->result;

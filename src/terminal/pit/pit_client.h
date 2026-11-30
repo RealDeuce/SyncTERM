@@ -27,5 +27,6 @@ struct pit_host {
 
 int16_t *pit_decode_voice(unsigned, size_t *count, unsigned *rate);
 bool     pit_invitation(size_t *matched, uint8_t byte);
-int      pit_client_run(const struct pit_host *);
+/* Optional DOS text-mode notice to show after restoring the terminal. */
+int pit_client_run(const struct pit_host *, const char **exit_notice);
 #endif

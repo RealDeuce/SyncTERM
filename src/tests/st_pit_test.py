@@ -356,7 +356,7 @@ def screen_reply(client, peer, chunk, keys, checks, clicks, capture):
     return keys
 
 
-def run(args, encoding, manual=False, capture="bbs-handoff-village-exit"):
+def run(args, encoding, manual=False, capture="bbs-handoff-village-exit", zero_time=False):
     checks = SCREEN_CHECKS.get(capture, {}).copy()
     keys = 0
     host_bytes = 0
@@ -390,6 +390,23 @@ def run(args, encoding, manual=False, capture="bbs-handoff-village-exit"):
                 for index, (side, group) in enumerate(itertools.groupby(rows, key=lambda r: r[1])):
                     chunk = b"".join(bytes.fromhex(r[2]) for r in group)
                     if side == "host":
+                        if zero_time and host_bytes == 0x585:
+                            # Replace CHECK_TIME_LEFT in the original login. The live door
+                            # returns to ANSI immediately after the zero record's ACK.
+                            assert chunk == bytes.fromhex("18 04 00 8c 0a 00 00 e3 4b 04")
+                            peer.sendall(bytes.fromhex("18 04 00 00 00 00 00 3f 7b 04")
+                                         + b"\x1b[0;0 D\x1b[=1n")
+                            receive(peer, b"\x06\x06\x1b[=1;")
+                            report = bytearray()
+                            while len(report) < 64 and not report.endswith(b"n"):
+                                byte = peer.recv(1)
+                                assert byte
+                                report.extend(byte)
+                            version, *fields = report.split(b";")
+                            assert version.isdigit() and fields == [b"0", b"0", b"0", b"0", b"0n"], report
+                            client.wait_text("<[ YOU HAVE NO TIME LEFT IN THE PIT! ]>")
+                            peer.sendall(b"\r\nBBS-PROMPT>")
+                            break
                         if capture == "bbs-handoff-arena-save" and host_bytes == 0x778:
                             # The original door has begun announcing expiry. Cross it with a
                             # direction key which the door discards while waiting for its ACK.
@@ -451,11 +468,11 @@ def run(args, encoding, manual=False, capture="bbs-handoff-village-exit"):
                     if capture == "display-arena-save":
                         client.key("enter")
                 prompt = client.wait_text("BBS-PROMPT>")
-                if capture in LOCAL_DISMISSALS or capture in ("roulette-wager-reedit", "bbs-handoff-arena-save"):
+                if zero_time or capture in LOCAL_DISMISSALS or capture in ("roulette-wager-reedit", "bbs-handoff-arena-save"):
                     client.text("z")
                     receive(peer, b"z")
                 assert not checks, checks
-                if capture == "bbs-handoff-village-exit" and not manual:
+                if capture == "bbs-handoff-village-exit" and not manual and not zero_time:
                     # Cancel a second session while it is waiting for its first ACK.
                     invitation = b"".join(bytes.fromhex(r[2]) for r in
                                          itertools.takewhile(lambda r: r[1] == "host", rows))
@@ -474,6 +491,7 @@ if __name__ == "__main__":
     args = parser.parse_args()
     run(args, "CP437", False)
     run(args, "UTF-8", True)
+    run(args, "CP437", capture="multiline-checkpoints-village", zero_time=True)
     run(args, "CP437", capture="multiline-weapon-shop")
     run(args, "UTF-8", capture="victory-equipment-offers")
     run(args, "UTF-8", capture="multiline-checkpoints-pending-log")
