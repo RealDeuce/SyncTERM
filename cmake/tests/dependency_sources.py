@@ -38,6 +38,13 @@ class QuietHandler(http.server.SimpleHTTPRequestHandler):
     def log_message(self, *_):
         pass
 
+    def do_GET(self):
+        if self.path == '/fixture.tar' and self.server.fixture_failures:
+            self.server.fixture_failures -= 1
+            self.send_error(503)
+            return
+        super().do_GET()
+
 root = Path(sys.argv[2]).resolve()
 root.mkdir(parents=True, exist_ok=True)
 
@@ -73,6 +80,8 @@ if sys.argv[3:] == ['--archive-only']:
 
 handler = functools.partial(QuietHandler, directory=str(root))
 with http.server.ThreadingHTTPServer(('127.0.0.1', 0), handler) as server:
+    # The concurrent builds must recover before publishing the shared archive.
+    server.fixture_failures = 2
     worker = threading.Thread(target=server.serve_forever, daemon=True)
     worker.start()
     try:
