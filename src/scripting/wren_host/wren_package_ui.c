@@ -33,7 +33,7 @@ push_strings(WrenVM *vm, int slot, str_list_t list)
 }
 
 static void
-push_rows(WrenVM *vm, int slot, str_list_t names, str_list_t urls, str_list_t modes)
+push_rows(WrenVM *vm, int slot, str_list_t names, str_list_t urls, str_list_t details)
 {
 	wrenSetSlotNewList(vm, slot);
 	for (size_t i = 0; names != NULL && names[i] != NULL; ++i) {
@@ -42,8 +42,8 @@ push_rows(WrenVM *vm, int slot, str_list_t names, str_list_t urls, str_list_t mo
 		wrenInsertInList(vm, 6, -1, 7);
 		wrenSetSlotString(vm, 7, urls[i]);
 		wrenInsertInList(vm, 6, -1, 7);
-		if (modes != NULL) {
-			wrenSetSlotString(vm, 7, modes[i]);
+		if (details != NULL) {
+			wrenSetSlotString(vm, 7, details[i]);
 			wrenInsertInList(vm, 6, -1, 7);
 		}
 		wrenInsertInList(vm, slot, -1, 6);
@@ -83,7 +83,7 @@ package_native(WrenVM *vm)
 	bool registries = !strcmp(action, "registries"), installed = !strcmp(action, "installed");
 	bool registry = !strcmp(action, "registry"), updates = !strcmp(action, "updates");
 	wrenEnsureSlots(vm, 8);
-	str_list_t  names = NULL, urls = NULL, modes = NULL;
+	str_list_t  names = NULL, urls = NULL, modes = NULL, categories = NULL;
 	int         status = 0, refresh_status = 0;
 	bool        startup = false;
 	size_t      failed  = 0;
@@ -95,7 +95,8 @@ package_native(WrenVM *vm)
 	else if (registry)
 		status = first == NULL
 		             ? IO_ERROR_INVALID_ARGUMENT
-		             : st_packages_registry(manager, first, flag(vm, 3), &names, &urls, &refresh_status);
+		             : st_packages_registry(manager, first, flag(vm, 3), &names, &urls, &categories,
+		                   &refresh_status);
 	else if (updates) {
 		status = st_packages_updates(manager, &names, &urls, &failed);
 		if (status == IO_ERROR_NOT_SUPPORTED && flag(vm, 2)) {
@@ -111,8 +112,8 @@ package_native(WrenVM *vm)
 		else {
 			status = st_packages_set_registry(manager, first, name, url);
 			if (!status && url != NULL) {
-				int fetch =
-				    st_packages_registry(manager, url, true, &names, &urls, &refresh_status);
+				int fetch = st_packages_registry(manager, url, true, &names, &urls, &categories,
+				    &refresh_status);
 				/* The subscription is saved even when its first fetch fails. */
 				if (fetch)
 					refresh_status = fetch;
@@ -156,7 +157,7 @@ package_native(WrenVM *vm)
 		wrenSetSlotString(vm, 0, st_packages_error(manager, status));
 	else if (registries || registry || updates) {
 		wrenSetSlotNewList(vm, 0);
-		push_rows(vm, 5, names, urls, NULL);
+		push_rows(vm, 5, names, urls, categories);
 		wrenInsertInList(vm, 0, -1, 5);
 		if (registries)
 			wrenSetSlotBool(vm, 5, startup);
@@ -179,6 +180,7 @@ package_native(WrenVM *vm)
 	str_list_free(&names);
 	str_list_free(&urls);
 	str_list_free(&modes);
+	str_list_free(&categories);
 }
 
 static WrenForeignMethodFn

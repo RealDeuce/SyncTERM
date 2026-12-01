@@ -48,7 +48,7 @@ struct st_package_parser {
 int  st_package_parser_init(struct st_package_parser *parser);
 void st_package_parser_dispose(struct st_package_parser *parser);
 int  st_package_parse_registry(struct st_package_parser *parser, const char *bytes, size_t length,
-    str_list_t *names, str_list_t *urls);
+    str_list_t *names, str_list_t *urls, str_list_t *categories);
 int  st_package_parse_release(struct st_package_parser *parser, const char *bytes, size_t length,
     struct st_package_manifest *manifest);
 void st_package_manifest_dispose(struct st_package_manifest *manifest);
@@ -76,7 +76,7 @@ int  st_packages_registries(struct st_packages *manager, str_list_t *names, str_
 int  st_packages_set_registry(struct st_packages *manager, const char *old_url, const char *name, const char *url);
 int  st_packages_set_startup(struct st_packages *manager, bool enabled);
 int  st_packages_registry(struct st_packages *manager, const char *url, bool refresh, str_list_t *names,
-    str_list_t *urls, int *refresh_status);
+    str_list_t *urls, str_list_t *categories, int *refresh_status);
 int  st_packages_installed(struct st_packages *manager, str_list_t *names, str_list_t *urls, str_list_t *modes);
 int  st_packages_updates(struct st_packages *manager, str_list_t *names, str_list_t *urls, size_t *failed);
 int  st_packages_plan(struct st_packages *manager, str_list_t urls, bool automatic, str_list_t *summary);

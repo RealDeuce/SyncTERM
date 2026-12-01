@@ -19,6 +19,11 @@ class PackageManifest {
       if (!(entry is Map) || !name_(entry["name"]) || !url_(entry["url"])) {
         invalid_("Every registry entry requires a name and an absolute HTTP(S) ZIP URL")
       }
+      if (!entry.containsKey("category")) {
+        entry["category"] = "Uncategorized"
+      } else if (!name_(entry["category"]) || entry["category"].trim() == "") {
+        invalid_("Invalid registry category")
+      }
       var url = entry["url"]
       if (seen.containsKey(url)) invalid_("Duplicate registry URL")
       seen[url] = true

@@ -1,6 +1,6 @@
 import "syncterm" for FilePickerOptions, Host
 import "syncterm_menu" for PackageManager
-import "menu_ui" for MenuUi
+import "menu_ui" for ChoiceViewState, MenuUi
 import "ui_popup" for Alert, Confirm
 import "ui_help" for Help
 
@@ -53,10 +53,31 @@ class PackageMenu {
       Alert.show(app, entry[0], "This registry has no releases.")
       return
     }
-    var i = MenuUi.choice(app, entry[0], rows.map {|row| row[0] }.toList, 0)
-    if (i == null) return
-    var mode = MenuUi.choice(app, "Install " + rows[i][0], ["Manual", "Auto"], 0)
-    if (mode != null) install_(app, [rows[i][1]], mode == 1, entry[1])
+    var categories = []
+    var groups = {}
+    for (row in rows) {
+      var category = row[2]
+      if (!groups.containsKey(category)) {
+        groups[category] = []
+        categories.add(category)
+      }
+      groups[category].add(row)
+    }
+    var view = ChoiceViewState.new()
+    var selected = 0
+    while (selected != null) {
+      selected = MenuUi.choice(app, entry[0], categories, selected, null, Fn.new {|i|
+        var category = categories[i]
+        browseCategory_(app, category, groups[category], entry[1])
+      }, view)
+    }
+  }
+
+  static browseCategory_(app, category, rows, registry) {
+    MenuUi.choice(app, category, rows.map {|row| row[0] }.toList, 0, null, Fn.new {|i|
+      var mode = MenuUi.choice(app, "Install " + rows[i][0], ["Manual", "Auto"], 0)
+      if (mode != null) install_(app, [rows[i][1]], mode == 1, registry)
+    })
   }
 
   static registries_(app) {

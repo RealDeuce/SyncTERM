@@ -342,13 +342,14 @@ st_packages_set_startup(struct st_packages *manager, bool enabled)
 }
 
 static int
-parse_registry_file(struct st_packages *manager, const char *path, str_list_t *names, str_list_t *urls)
+parse_registry_file(struct st_packages *manager, const char *path, str_list_t *names, str_list_t *urls,
+    str_list_t *categories)
 {
 	char  *data = NULL;
 	size_t length;
 	int    status = st_package_read_document(path, &data, &length);
 	if (!status)
-		status = st_package_parse_registry(&manager->parser, data, length, names, urls);
+		status = st_package_parse_registry(&manager->parser, data, length, names, urls, categories);
 	free(data);
 	return status;
 }
@@ -374,10 +375,11 @@ parse_archive(struct st_packages *manager, const char *path, struct st_package_m
 static int
 validate_registry(const char *path, void *context)
 {
-	str_list_t names = NULL, urls = NULL;
-	int        status = parse_registry_file(context, path, &names, &urls);
+	str_list_t names = NULL, urls = NULL, categories = NULL;
+	int        status = parse_registry_file(context, path, &names, &urls, &categories);
 	str_list_free(&names);
 	str_list_free(&urls);
+	str_list_free(&categories);
 	return status;
 }
 
@@ -432,7 +434,7 @@ cached_path(struct st_packages *manager, const char *url, bool catalog, bool ref
 
 int
 st_packages_registry(struct st_packages *manager, const char *url, bool refresh, str_list_t *names,
-    str_list_t *urls, int *refresh_status)
+    str_list_t *urls, str_list_t *categories, int *refresh_status)
 {
 	st_file_lock_t *lock = NULL;
 	manager->detail[0]   = 0;
@@ -443,7 +445,7 @@ st_packages_registry(struct st_packages *manager, const char *url, bool refresh,
 	if (!status)
 		status = cached_path(manager, url, true, refresh, &path, refresh_status);
 	if (!status) {
-		status = parse_registry_file(manager, path, names, urls);
+		status = parse_registry_file(manager, path, names, urls, categories);
 		if (status && *refresh_status)
 			status = *refresh_status;
 	}

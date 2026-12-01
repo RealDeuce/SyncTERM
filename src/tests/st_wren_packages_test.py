@@ -101,13 +101,15 @@ def server():
             worker.join()
 
 
-def run_menu(executable, root, reports, source, expected=()):
+def run_menu(executable, root, reports, source, expected=(), *, interact=None):
     write_script(root, "zzz_package_test", COMMON + source + '\nHost.print("PACKAGE-CHECK-OK")\n', "menu")
     with application(executable, root, reports=reports) as client:
         client.wait_text("Package Fixture")
         assert b"PACKAGE-CHECK-OK" in client.stderr, client.diagnostics()
         for marker in expected:
             assert marker in client.stderr, client.diagnostics()
+        if interact is not None:
+            interact(client)
         return bytes(client.stderr)
 
 
@@ -173,12 +175,39 @@ def menu_build(executable, root, reports):
         assert archive.read("RIP/MENU.ICN") == b"RIP payload"
 
 
+def browse_categories(client):
+    click_text(client, client.wait_text("Package Manager"), "Package Manager")
+    click_text(client, client.capture(), "Package Manager")
+    click_text(client, client.wait_text("Registries"), "Registries")
+    click_text(client, client.wait_text("Test Registry"), "Test Registry")
+    click_text(client, client.wait_text("Browse Packages"), "Browse Packages")
+
+    categories = client.wait_text("Uncategorized")
+    assert "Scripts" in categories.text and "Themes" in categories.text, categories.text
+    click_text(client, categories, "Scripts")
+    scripts = client.wait_text("Script Tools")
+    assert "Terminal" in scripts.text and "Color Scheme" not in scripts.text, scripts.text
+    assert "Legacy Package" not in scripts.text, scripts.text
+    assert scripts.text.index("Terminal") < scripts.text.index("Script Tools"), scripts.text
+    client.key("escape")
+    click_text(client, client.wait_text("Uncategorized"), "Uncategorized")
+    legacy = client.wait_text("Legacy Package")
+    assert "Terminal" not in legacy.text and "Color Scheme" not in legacy.text, legacy.text
+    click_text(client, legacy, "Legacy Package")
+    client.wait_text("Install Legacy Package")
+
+
 def installs(executable, root, reports):
     with server() as (base, routes, requests):
         registry = base + "/indexes/catalog"
         alpha = base + "/alpha.zip"
         beta = base + "/beta.zip"
-        entries = [{"name": "Terminal", "url": base + "/mirror.zip"}]
+        entries = [
+            {"name": "Terminal", "url": base + "/mirror.zip", "category": "Scripts"},
+            {"name": "Color Scheme", "url": base + "/colors.zip", "category": "Themes"},
+            {"name": "Script Tools", "url": base + "/tools.zip", "category": "Scripts"},
+            {"name": "Legacy Package", "url": base + "/legacy.zip"},
+        ]
         routes["/indexes/catalog"] = "../registry.won"
         routes["/registry.won"] = (won({"schema": 1, "packages": entries}), '"catalog-1"')
         payload = {
@@ -199,12 +228,14 @@ def installs(executable, root, reports):
 Check.ok(Check.call("setRegistry", null, "Test Registry", registry))
 var registryData = Check.call("registry", registry, true, null)
 Check.that(registryData is List && registryData[0][0][0] == "Terminal", registryData)
+Check.that(registryData[0][0][2] == "Scripts", "explicit category missing")
+Check.that(registryData[0][3][2] == "Uncategorized", "legacy category missing")
 var plan = Check.call("plan", [registryData[0][0][1]], false, null)
 Check.that(plan is List && plan.contains(alpha) && plan.contains(beta), plan)
 Check.ok(Check.call("apply"))
 Check.that(Check.call("installed").count == 2, "dependency missing")
 Check.that(Check.call("remove", beta, null, null) is String, "removed a required dependency")
-''')
+''', interact=browse_categories)
         assert b"PKG-MENU-AUTO" not in logs and b"PKG-PICKER-AUTO" not in logs
         assert ("/registry.won", '"catalog-1"', "Mon, 30 Nov 2026 12:00:00 GMT") in requests
         assert {target for target, _, _ in requests} >= {
@@ -214,10 +245,12 @@ Check.that(Check.call("remove", beta, null, null) is String, "removed a required
             assert (root / name).read_bytes() == body
         assert not (root / "script-data" / "packages").exists()
 
-        routes["/registry.won"] = (b"invalid data", '"bad"')
+        invalid = dict(entries[0], category="")
+        routes["/registry.won"] = (won({"schema": 1, "packages": [invalid]}), '"bad"')
         run_menu(executable, root, reports, prelude + '''
 var cached = Check.call("registry", registry, true, null)
-Check.that(cached is List && cached[1] is String && cached[0].count == 1, "lost last good registry")
+Check.that(cached is List && cached[1] is String && cached[0].count == 4, "lost last good registry")
+Check.that(cached[0][0][2] == "Scripts", "lost cached category")
 Check.ok(Check.call("mode", alpha, true, null))
 ''')
         routes["/registry.won"] = (won({"schema": 1, "packages": []}), '"catalog-2"')

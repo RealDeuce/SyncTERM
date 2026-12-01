@@ -277,7 +277,7 @@ map_get(WrenVM *vm, int map, int value, const char *key)
 
 int
 st_package_parse_registry(struct st_package_parser *parser, const char *bytes, size_t length, str_list_t *names,
-    str_list_t *urls)
+    str_list_t *urls, str_list_t *categories)
 {
 	int status = parse_document(parser, parser->registry, bytes, length);
 	if (status)
@@ -294,6 +294,9 @@ st_package_parse_registry(struct st_package_parser *parser, const char *bytes, s
 			return IO_ERROR_OUT_OF_MEMORY;
 		map_get(vm, 1, 2, "url");
 		if (!str_list_append(urls, wrenGetSlotString(vm, 2)))
+			return IO_ERROR_OUT_OF_MEMORY;
+		map_get(vm, 1, 2, "category");
+		if (!str_list_append(categories, wrenGetSlotString(vm, 2)))
 			return IO_ERROR_OUT_OF_MEMORY;
 	}
 	return 0;

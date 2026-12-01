@@ -2,8 +2,9 @@
 
 Open *Package Manager* from the disconnected Settings screen. Use *Registries*
 to configure hosted lists, *Installed Packages* to manage activation or
-uninstall, and *Check for Updates* to review new releases. Registry browsing
-uses the last validated download.
+uninstall, and *Check for Updates* to review new releases. *Browse Packages*
+opens the categories in the last validated registry download. Select a
+category to see its packages.
 
 == Publishing a registry
 
@@ -15,14 +16,21 @@ Serve a plain UTF-8 WON document at a stable HTTP or HTTPS URL, for example
 {
   "schema": 1,
   "packages": [
-    {"name": "Example Terminal", "url": "https://example.org/releases/terminal.zip"},
-    {"name": "Example Themes", "url": "https://example.org/releases/themes.zip"}
+    {"name": "Example Terminal", "category": "Scripts", "url": "https://example.org/releases/terminal.zip"},
+    {"name": "Example Themes", "category": "Themes", "url": "https://example.org/releases/themes.zip"}
   ]
 }
 ----
 
 Schema 1 requires the ordered `packages` list. Each row has a nonempty
 `name` and an absolute HTTP or HTTPS `url` pointing to a release ZIP.
+Use a `category` string to give the package a category in this registry.
+Category names must be nonblank NFC UTF-8 strings of at most 255 bytes
+without ASCII control characters. Entries without a category appear under
+*Uncategorized*. Use identical spelling and case to group packages together.
+Categories appear in order of first occurrence, and packages within each
+category follow the registry list order.
+
 An empty list is valid. Use each exact release URL once per list. Multiple
 registries may list the same release.
 
