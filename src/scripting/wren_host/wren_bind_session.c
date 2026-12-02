@@ -1299,6 +1299,19 @@ fn_cterm_set_thieves_guild(WrenVM *vm)
 }
 
 static void
+fn_cterm_pit_active(WrenVM *vm)
+{
+	wrenSetSlotBool(vm, 0, st_term_session_pit_active(st_wren_context_from_vm(vm)->session));
+}
+
+static void
+fn_cterm_stop_pit(WrenVM *vm)
+{
+	st_term_session_stop_pit(st_wren_context_from_vm(vm)->session);
+	wrenSetSlotNull(vm, 0);
+}
+
+static void
 cancel_pit_request(void *data, struct st_wren_operation *operation)
 {
 	struct st_wren_context *context = data;
@@ -1813,6 +1826,8 @@ static const struct session_binding bindings[] = {
     {"CTerm",      "doorwayMode=(_)",     fn_cterm_doorway_mode_set    },
     {"CTerm",      "music",               fn_cterm_music               },
     {"CTerm",      "startPit_()",         fn_cterm_start_pit          },
+    {"CTerm",      "pitActive_",          fn_cterm_pit_active         },
+    {"CTerm",      "stopPit_()",          fn_cterm_stop_pit           },
     {"CTerm",      "thievesGuild",        fn_cterm_thieves_guild       },
     {"CTerm",      "setThievesGuild(_)",  fn_cterm_set_thieves_guild   },
     {"CTerm",      "musicomm",            fn_cterm_musicomm            },

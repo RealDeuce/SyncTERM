@@ -14,6 +14,7 @@
 struct pit_session {
 	st_term_session_t                *session;
 	const struct st_term_config      *config;
+	const bool                        *stop_requested;
 	const struct pit_screen          *screen;
 	int                               keys[64];
 	unsigned                          head, count;
@@ -112,6 +113,8 @@ event_key(struct pit_session *p, const struct st_console_event *e)
 	int status = st_term_session_door_event(p->session, e, &consumed);
 	if (consumed)
 		p->pointer_paint.valid = false;
+	if (*p->stop_requested)
+		return IO_ERROR_CANCELLED;
 	if (status || consumed)
 		return status;
 	switch (e->type) {
@@ -224,6 +227,9 @@ read_byte(void *ctx, uint8_t *byte, uint64_t end)
 {
 	struct pit_session *p = ctx;
 	for (;;) {
+		int status = events(p);
+		if (status)
+			return status;
 		ssize_t n = st_term_session_read_wire(p->session, p, byte, 1, true);
 		if (n == 1)
 			return 0;
@@ -231,9 +237,7 @@ read_byte(void *ctx, uint8_t *byte, uint64_t end)
 			return IO_ERROR_NOT_CONNECTED;
 		if (n != IO_ERROR_WOULD_BLOCK)
 			return (int)n;
-		int status = events(p);
-		if (!status)
-			status = wait_ready(p, end);
+		status = wait_ready(p, end);
 		if (status)
 			return status;
 	}
@@ -308,17 +312,17 @@ next(void *ctx, const struct pit_screen *s, bool mouse, uint64_t deadline)
 			return status;
 	}
 	for (;;) {
+		int status = events(p);
+		if (status)
+			return status;
 		size_t available;
-		int    status = st_term_session_wire_available(p->session, p, &available);
+		status = st_term_session_wire_available(p->session, p, &available);
 		if (status)
 			return status;
 		if (available)
 			return PIT_REMOTE;
 		if (!st_connection_is_connected(p->config->connection))
 			return IO_ERROR_NOT_CONNECTED;
-		status = events(p);
-		if (status)
-			return status;
 		int key = queued_key(p, s, mouse);
 		if (key)
 			return key;
@@ -414,9 +418,9 @@ play(void *ctx, const uint8_t *track, size_t size)
 }
 
 int
-st_term_pit_run(st_term_session_t *session, const struct st_term_config *config)
+st_term_pit_run(st_term_session_t *session, const struct st_term_config *config, const bool *stop_requested)
 {
-	struct pit_session       p = {.session = session, .config = config};
+	struct pit_session       p = {.session = session, .config = config, .stop_requested = stop_requested};
 	struct st_console_config original;
 	st_console_snapshot_t   *snapshot = NULL;
 	const char              *exit_notice = NULL;

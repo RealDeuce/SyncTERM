@@ -1337,6 +1337,8 @@ class CTerm {
   foreign static thievesGuild
   foreign static setThievesGuild(enabled)
   foreign static startPit_()
+  foreign static pitActive_
+  foreign static stopPit_()
   static startPit() {
     var request = startPit_()
     if (request is Error) return request

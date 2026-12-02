@@ -34,6 +34,11 @@ alone on the first row, in light gray on black. The BIOS cursor was at row 2,
 column 1. The bitmap test checks the cleared invitation, colors, cursor report,
 and BBS output starting at that cursor. A normal village exit from a manual
 launch checks restoration of the original BBS text and cursor position.
+A startup recovery test in CP437 and UTF-8 rejects the first handshake and
+checks that the error dialog leaves the BBS session available for a retry.
+With the next handshake awaiting a reply, the Online Menu shows Stop in place
+of Start. The test stops PIT, checks the restored text and cursor report, then
+starts again and cancels with Ctrl-Esc on the same TCP connection.
 The native serial replays cover combat through defeat and victory, a saved
 battle on expiration, offline challenge loot, banking, poker and hiring an
 assassin. Two simultaneous node recordings cover both sides of a player duel.

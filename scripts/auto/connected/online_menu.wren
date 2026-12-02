@@ -1,8 +1,10 @@
 // Copyright (c) 2026 Stephen Hurd
 // SPDX-License-Identifier: BSD-2-Clause
 
-import "syncterm" for Conn, CTerm, Emulation, Hook, Host, Input, Key, Screen, Emoji, Mod
+import "syncterm" for Conn, CTerm, Emulation, Error, Hook, Host, Input, Key, Screen, Emoji, Mod
+import "ui_app" for App
 import "ui_picker" for ListPicker
+import "ui_popup" for Alert
 import "connected" for Connected
 import "music_menu" for MusicMenu
 import "capture_menu" for CaptureMenu
@@ -14,6 +16,15 @@ import "transfer_pick" for TransferFlow
 import "emoji_pick" for EmojiFlow
 
 class OnlineMenu {
+  static startPit_() {
+    var result = CTerm.startPit()
+    if (result is Error && Conn.connected) {
+      Screen.checked_(Screen.modalRun(Fn.new {
+        Alert.runStandalone(App.new(), "The PIT! Terminal", result.toString)
+      }))
+    }
+  }
+
   static logLevel_() {
     var picked = -1
     Screen.checked_(Screen.modalRun(Fn.new {
@@ -64,7 +75,11 @@ class OnlineMenu {
       ["Exit", Fn.new { Conn.endSession(true) }],
     ]
     if (!Screen.checked_(Host.textTerminal) && CTerm.emulation == Emulation.ansiBbs) {
-      entries.insert(6, ["Start The PIT! Terminal", Fn.new { Screen.checked_(CTerm.startPit()) }])
+      if (CTerm.pitActive_) {
+        entries.insert(6, ["Stop The PIT! Terminal", Fn.new { CTerm.stopPit_() }])
+      } else {
+        entries.insert(6, ["Start The PIT! Terminal", Fn.new { startPit_() }])
+      }
     }
     if (CTerm.emulation == Emulation.atariVt52) {
       var action = CTerm.thievesGuild ? "Disable" : "Enable"

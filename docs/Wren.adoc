@@ -4201,7 +4201,9 @@ door.runDos("S:\\LOD\\GTERM.EXE", "COM 1 BAUD 9600")
 
 The PIT! 4.17 starts its built-in terminal automatically on bitmap ANSI-BBS
 connections. The *Start The PIT! Terminal* action in the Online Menu also
-starts it manually. If upgrading from the DOS add-on, remove the installed
+starts it manually. While PIT Term is running, including during startup,
+*Stop The PIT! Terminal* or Ctrl-Esc returns to the text terminal on the
+same BBS connection. If upgrading from the DOS add-on, remove the installed
 `pit_terminal.wren` script and its `WrenScripts` entry to avoid launching
 PTERM after the native session ends.
 

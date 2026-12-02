@@ -90,6 +90,7 @@ struct st_term_session {
 	st_ooii_t             *ooii;
 	struct st_thieves_guild *guild;
 	size_t pit_matched;
+	bool *pit_stop_request;
 	struct lod_detector lod_detector;
 	unsigned mk_matched;
 	bool door_graphics_capable;
@@ -3602,7 +3603,27 @@ st_term_session_run_pit(st_term_session_t *session)
 		return IO_ERROR_NOT_CONNECTED;
 	if (!session->door_graphics_capable || session->text_config.emulation != ST_CTERM_ANSI_BBS)
 		return IO_ERROR_NOT_SUPPORTED;
-	return st_term_pit_run(session, &session->config);
+	if (session->pit_stop_request != NULL)
+		return IO_ERROR_BUSY;
+	/* The door and the modal that can request its stop share the owner thread. */
+	bool stop = false;
+	session->pit_stop_request = &stop;
+	int status = st_term_pit_run(session, &session->config, &stop);
+	session->pit_stop_request = NULL;
+	return status;
+}
+
+bool
+st_term_session_pit_active(const st_term_session_t *session)
+{
+	return session != NULL && session->pit_stop_request != NULL;
+}
+
+void
+st_term_session_stop_pit(st_term_session_t *session)
+{
+	if (st_term_session_pit_active(session))
+		*session->pit_stop_request = true;
 }
 
 int

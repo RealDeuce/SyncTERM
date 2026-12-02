@@ -1670,6 +1670,11 @@ past. To use the mouse, set Mouse to Yes in the village Options menu, then
 left-click the on-screen buttons. Use the numeric keypad to move in the arena. Exit from the village to
 return to the BBS on the same connection.
 
+Stop The PIT! Terminal::
+Available in the Online Menu while PIT Term is running, including while it
+waits for the door to respond. Select it or press kbd:[Ctrl+Esc] to return to
+the text terminal on the same BBS connection.
+
 Enable Thieves' Guild / Disable Thieves' Guild::
 Available in the three Atari ST screen modes. Enable it before entering the
 Thieves' Guild door. When the door prints "Reading the Scrolls...", SyncTERM

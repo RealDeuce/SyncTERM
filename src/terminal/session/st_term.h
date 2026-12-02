@@ -310,6 +310,8 @@ int st_term_session_open_door_page(st_term_session_t *, const struct st_console_
  * A modal owns subsequent events through dismissal. CANCELLED ends the door. */
 int st_term_session_door_event(st_term_session_t *, const struct st_console_event *, bool *consumed);
 int st_term_session_run_pit(st_term_session_t *session);
+bool st_term_session_pit_active(const st_term_session_t *session);
+void st_term_session_stop_pit(st_term_session_t *session);
 
 /* Synchronous local launch with COM1 on the active session. */
 int st_term_session_run_dos(st_term_session_t *session, const char *path, const char *arguments);

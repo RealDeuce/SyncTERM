@@ -10,7 +10,7 @@ import sys
 import time
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "tools" / "testing"))
-from syncterm_fixture import click_text, fixture
+from syncterm_fixture import click_text, fixture, listener
 
 
 def receive(peer, expected):
@@ -492,6 +492,57 @@ def screen_reply(client, peer, chunk, keys, checks, clicks, capture):
     return keys
 
 
+def recovery(args, encoding):
+    with listener() as server:
+        entry = (f"[Dungeon]\nConnectionType=Raw\nAddress=127.0.0.1\nPort={server.getsockname()[1]}\n"
+                 f"ScreenMode=80x25\nEncoding={encoding}\nGraphics=Off\n")
+        with fixture(args.executable, entries=entry, reports=args.reports) as (client, _):
+            client.wait_text("Dungeon")
+            client.key("enter")
+            with server.accept()[0] as peer:
+                peer.settimeout(7)
+                peer.sendall(b"\x1b[8;13HBBS-PROMPT>\x1b[6n")
+                receive(peer, b"\x1b[8;24R")
+                prompt = client.wait_text("BBS-PROMPT>")
+
+                def select(action):
+                    client.command_key(44)
+                    menu = client.wait_text("SyncTERM Online Menu")
+                    other = "Stop" if action == "Start" else "Start"
+                    assert f"{other} The PIT! Terminal" not in menu.text
+                    click_text(client, menu, f"{action} The PIT! Terminal")
+
+                request = bytes.fromhex("18 01 00 05 0a 1e 04")
+                select("Start")
+                receive(peer, b"\x05")
+                for _ in range(3):
+                    receive(peer, request)
+                    peer.sendall(b"\x15\x15")
+                client.wait_text("Protocol failure.")
+                client.key("enter")
+                client.wait_text("BBS-PROMPT>")
+
+                # Retry on this socket and stop from the menu with the ACK withheld.
+                select("Start")
+                receive(peer, b"\x05" + request)
+                select("Stop")
+                restored = client.wait_text("BBS-PROMPT>")
+                assert restored.metadata["plane_height"] == prompt.metadata["plane_height"]
+                assert restored.application.get("connected") == 1
+                client.text("z")
+                receive(peer, b"z")
+                peer.sendall(b"\x1b[6n")
+                receive(peer, b"\x1b[8;24R")
+
+                # The stop released the wire reservation and the graphics page.
+                select("Start")
+                receive(peer, b"\x05" + request)
+                client.key("escape", modifiers=2)
+                client.wait_text("BBS-PROMPT>")
+                client.text("y")
+                receive(peer, b"y")
+
+
 def run(args, encoding, manual=False, capture="bbs-handoff-village-exit", zero_time=False):
     checks = SCREEN_CHECKS.get(capture, {}).copy()
     keys = 0
@@ -703,7 +754,12 @@ if __name__ == "__main__":
     parser.add_argument("executable")
     parser.add_argument("--reports", required=True)
     parser.add_argument("--capture", action="append", choices=BOUNDARY_CAPTURES)
+    parser.add_argument("--recovery", action="store_true")
     args = parser.parse_args()
+    if args.recovery:
+        for encoding in ("CP437", "UTF-8"):
+            recovery(args, encoding)
+        sys.exit(0)
     if args.capture:
         for capture in args.capture:
             run(args, "CP437", capture=capture)
