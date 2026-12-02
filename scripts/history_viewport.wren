@@ -23,8 +23,6 @@ class HistoryViewport {
     _cw = cell[0]
     _ch = cell[1]
     _width = columns * _cw
-    _bodyY = (y - 1 + (rows > 1 ? 1 : 0)) * _ch
-    _height = (rows > 1 ? rows - 1 : rows) * _ch
     _widest = _width
     _mixed = false
     for (i in 0...count) {
@@ -36,6 +34,9 @@ class HistoryViewport {
       if (g[0] != columns || (_bitmap && g[1] > 0 && (g[1] != _cw || g[2] != _ch))) _mixed = true
       _widest = _widest.max(g[0] * rowWidth_(g))
     }
+    var header = _mixed && rows > 1 ? 1 : 0
+    _bodyY = (y - 1 + header) * _ch
+    _height = (rows - header) * _ch
     _left = 0
     _top = _count
     var used = 0
@@ -99,8 +100,10 @@ class HistoryViewport {
   }
 
   pointer_(event, start) {
-    var x = _bitmap ? (start ? event.startPixelX : event.endPixelX) : (start ? event.startX : event.endX) - 1
-    var y = _bitmap ? (start ? event.startPixelY : event.endPixelY) : (start ? event.startY : event.endY) - 1
+    var x = _bitmap ? (start ? event.startPixelX : event.endPixelX) : -1
+    var y = _bitmap ? (start ? event.startPixelY : event.endPixelY) : -1
+    if (x < 0) x = ((start ? event.startX : event.endX) - 1) * _cw
+    if (y < 0) y = ((start ? event.startY : event.endY) - 1) * _ch
     return [x - (_x - 1) * _cw, y - _bodyY]
   }
 
@@ -138,7 +141,61 @@ class HistoryViewport {
       parts.add(part)
       if (newline) parts.add("\n")
     }
-    Screen.checked_(Clipboard.setText(parts.join()))
+    Screen.optional_(Clipboard.setText(parts.join()))
+  }
+
+  // Uniform viewers keep their normal layout and paint whole cells.
+  // Draw the selection over that frame using the underlying history rows.
+  paintDrag_(paint) {
+    Screen.checked_(Screen.update(Fn.new {
+      paint.call(_top)
+      var first = _anchor[0].min(_focus[0]).max(_top)
+      var end = (_anchor[0].max(_focus[0]) + 1).min(_top + _rows)
+      for (i in first...end) {
+        var span = span_(i, _geometry.call(i))
+        var left = span[0] * _cw
+        var width = (span[1] - span[0]) * _cw
+        Screen.checked_(row_(i).paintHistory_(left, (_x - 1) * _cw + left,
+            _bodyY + (i - _top) * _ch, width, _ch, span[0], span[1]))
+      }
+    }))
+  }
+
+  drag(event, top, paint) {
+    var start = pointer_(event, true)
+    if (_count == 0 || start[0] < 0 || start[0] >= _width ||
+        start[1] < 0 || start[1] >= _height) return top
+    _top = top
+    var pointer = pointer_(event, false)
+    select_(start, pointer, (event.modifiers & Mod.alt) != 0)
+    paintDrag_(paint)
+    while (true) {
+      var direction = 0
+      if (pointer[1] < (_rows > 1 ? _ch : 0) && _top > 0) direction = -1
+      if (pointer[1] >= (_rows > 1 ? _height - _ch : _height) && _top < _bottom) direction = 1
+      var ev = direction == 0 ? Input.next() : Input.next(60)
+      var oldTop = _top
+      var oldFocus = _focus
+      if (ev == null) {
+        move_(direction)
+      } else if (!(ev is MouseEvent)) {
+        Input.unget(ev)
+        break
+      } else {
+        if (ev.event != Mouse.button1DragMove && ev.event != Mouse.button1DragEnd) continue
+        pointer = pointer_(ev, false)
+        if (ev.event == Mouse.button1DragEnd) {
+          _focus = hit_(pointer)
+          copy_()
+          break
+        }
+      }
+      _focus = hit_(pointer)
+      if (_top != oldTop || oldFocus[0] != _focus[0] ||
+          (oldFocus[1] / _cw).floor != (_focus[1] / _cw).floor) paintDrag_(paint)
+    }
+    _anchor = null
+    return _top
   }
 
   linkAt_(point) {
@@ -181,8 +238,12 @@ class HistoryViewport {
     }))
   }
 
-  prepare_() {
+  snapshotLive_() {
     for (i in _archived..._count) _live.add(Screen.checked_(_read.call(i)))
+  }
+
+  prepare_() {
+    snapshotLive_()
     var size = Screen.checked_(Screen.size)
     Screen.checked_(Screen.window.setBounds([1, 1, size[0], size[1]]))
     Screen.checked_(Screen.setAttr(7))

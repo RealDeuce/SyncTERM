@@ -32,19 +32,19 @@ class ScrollbackView {
           height = height.min(size[1] - y + 1)
           if (width <= 0 || height <= 0) return
           var archived = Scrollback.height
-          var mixed = HistoryViewport.new(archived + height, archived,
+          var history = HistoryViewport.new(archived + height, archived,
               Fn.new {|i| Screen.checked_(Scrollback.rowGeometry(i)) },
               Fn.new {|i| Scrollback.row(i) }, x, y, width, height)
-          if (mixed.mixed) {
-            mixed.run(Fn.new { showHelp_() }, Fn.new {|id, url| Scrollback.activateLink_(url) }, null)
+          if (history.mixed) {
+            history.run(Fn.new { showHelp_() }, Fn.new {|id, url| Scrollback.activateLink_(url) }, null)
             return
           }
           var live = Screen.checked_(Screen.readRect(x, y, x + width - 1, y + height - 1))
           if (live == null) return
           var viewport = Surface.new(width, height)
-          var historyHeight = Scrollback.height
+          history.snapshotLive_()
           blankSurroundings_()
-          viewLoop_(viewport, live, historyHeight, x, y)
+          viewLoop_(viewport, live, archived, x, y, history)
         }))
       }, Fn.new { Input.mouseEvents = savedMouse })
     }.call()
@@ -57,7 +57,7 @@ class ScrollbackView {
     Screen.checked_(Screen.window.clear())
   }
 
-  static viewLoop_(viewport, live, historyHeight, x, y) {
+  static viewLoop_(viewport, live, historyHeight, x, y, history) {
     var height = live.height
     var maxTop = historyHeight
     var top = maxTop
@@ -91,7 +91,7 @@ class ScrollbackView {
           if (top == maxTop) return
           top = top + 1
         } else if (mouse == Mouse.button1DragStart) {
-          Input.mousedrag()
+          top = history.drag(event, top, Fn.new {|row| paint_(viewport, live, historyHeight, row, x, y) })
         }
       }
     }
@@ -132,6 +132,7 @@ class ScrollbackView {
         "Home\n:  Jumps to the oldest row\n" +
         "End\n:  Jumps to the newest row\n" +
         "Mouse wheel\n:  Scrolls one line\n" +
+        "Drag\n:  Selects text. Hold at an edge to keep scrolling.\n" +
         "Esc / q\n:  Returns to the terminal\n")
       help.bounds = Help.centeredBounds_()
       help.onDismiss = Fn.new {|value| app.quit() }

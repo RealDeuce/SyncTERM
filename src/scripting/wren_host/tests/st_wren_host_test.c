@@ -5317,7 +5317,7 @@ exercise_connected_scrollback(st_wren_host_t *host, st_console_t *console, struc
 		  "import \"menu_scrollback\" for OfflineScrollbackCanvas\n"
 		  "import \"ui_widget\" for Rect\n"
 		  "var source = Menu.offlineScrollback\n"
-		  "var viewer = OfflineScrollbackCanvas.new(null, source, null, false, null)\n"
+		  "var viewer = OfflineScrollbackCanvas.new(null, source, null, false, null, null)\n"
 		  "viewer.bounds = Rect.new(1, 1, source.width, source.height - 2)\n"
 		  "if (viewer.draw().cellAt(0, 1).ch != \"é\") Fiber.abort(\"CP437 offline newest\")\n"
 		  "viewer.move_(-source.height)\n"

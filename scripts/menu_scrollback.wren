@@ -11,13 +11,14 @@ import "ui_style" for Style, Theme
 import "ui_app" for App
 
 class OfflineScrollbackCanvas is Widget {
-  construct new(app, source, background, hasStatus, dismiss) {
+  construct new(app, source, background, hasStatus, dismiss, history) {
     super()
     _app = app
     _source = source
     _background = background
     _hasStatus = hasStatus
     _dismiss = dismiss
+    _history = history
     _top = 0
     _hoverId = 0
     _hoverUrl = null
@@ -180,7 +181,10 @@ class OfflineScrollbackCanvas is Widget {
         return true
       }
       if (event.event == Mouse.button1DragStart) {
-        Input.mousedrag()
+        _history.drag(event, _top, Fn.new {|row|
+          if (row != _top) move_(row - _top)
+          Screen.checked_(Screen.putRect(draw(), bounds.x, bounds.y))
+        })
         return true
       }
     }
@@ -198,7 +202,7 @@ class OfflineScrollbackView {
         "Mouse Wheel\n:  Scroll up or down one line\n" +
         "Left / Right\n:  Pan across wider history\n" +
         "Click\n:  Open a hyperlink or detected URL\n" +
-        "Drag\n:  Copy selected text\n" +
+        "Drag\n:  Select text. Hold at an edge to keep scrolling.\n" +
         "Escape\n:  Close scrollback"
   }
 
@@ -235,11 +239,11 @@ class OfflineScrollbackView {
             Theme.current.style("disconnected"))
         Screen.checked_(Screen.putRect(row, 1, size[1]))
       }
-      var mixed = HistoryViewport.new(count, count,
+      var history = HistoryViewport.new(count, count,
           Fn.new {|i| Screen.checked_(Menu.offlineScrollbackGeometry(i)) },
           Fn.new {|i| Menu.offlineScrollbackRow(i) }, 1, 1, size[0], size[1] - (reserveRow ? 1 : 0))
-      if (mixed.mixed) {
-        mixed.run(Fn.new {
+      if (history.mixed) {
+        history.run(Fn.new {
           var helpApp = App.new()
           var help = Help.new("Scrollback Help", help_())
           help.bounds = Help.centeredBounds_()
@@ -263,7 +267,7 @@ class OfflineScrollbackView {
         }
       }
       var viewer = OfflineScrollbackCanvas.new(app, source, background,
-          !standalone && Menu.offlineScrollbackHasStatus, dismiss)
+          !standalone && Menu.offlineScrollbackHasStatus, dismiss, history)
       viewer.helpText = help_()
       viewer.keyHints = [["F1", "Help"], ["Arrows", "Scroll"],
           ["PgUp/PgDn", "Page"], ["Esc", "Close"]]

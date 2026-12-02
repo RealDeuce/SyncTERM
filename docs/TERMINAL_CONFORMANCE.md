@@ -2036,6 +2036,10 @@ draws them beside 8×16 history in a 424-pixel viewport. At the 56-pixel pan
 limit, adjacent viewport pixels 3 and 4 intersect different Prestel cells.
 The fixture checks the glyph and mosaic scanlines and the selection bounds
 against both connected and detached row readers.
+The same fixture holds a drag at the top and bottom of ordinary scrollback
+and checks the highlight and exact multi-page clipboard text in CP437 and
+UTF-8. It covers connected scrollback, the disconnect prompt, and history
+reopened from the directory.
 
 `syncterm_skypix_scrolling` checks exact Diamond/20 bitmap scrolling and a stable
 bottom cursor using literal colour stripes in both variants/encodings/status

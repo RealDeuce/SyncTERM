@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Native IGS pages, both raster phases, horizontal pan and source selection."""
+"""Scrollback raster geometry, panning and selection across viewport edges."""
 # Copyright (c) 2026 Stephen Hurd
 # SPDX-License-Identifier: BSD-2-Clause
 import argparse
@@ -32,14 +32,14 @@ Hook.onKey(Key.f7) {|ev|
 
 def pixel(frame, x, y, alternate=False):
     plane = frame.alternate if alternate else frame.primary
-    colour = plane[(y + frame.metadata['pixel_top']) * frame.metadata['plane_width'] + x]
+    colour = plane[y * frame.metadata['plane_width'] + x]
     return (colour if colour & 0x80000000 else frame.palette[colour]) & 0xffffff
 
 
 def point(frame, x, y):
     m = frame.metadata
     return (m['destination_x'] + (x * 2 + 1) * m['destination_width'] // (2 * m['plane_width']),
-            m['destination_y'] + ((y + m['pixel_top']) * 2 + 1) * m['destination_height'] // (2 * m['plane_height']))
+            m['destination_y'] + (y * 2 + 1) * m['destination_height'] // (2 * m['plane_height']))
 
 
 def run(exe, reports):
@@ -78,7 +78,7 @@ def run(exe, reports):
                     frame = client.wait_for(lambda f: pixel(f, 280, 24) == 0x224466)
                     assert frame.metadata['columns'] == 40
                     assert pixel(frame, 280, 24, True) == 0x993311
-                    offset = (24 + frame.metadata['pixel_top']) * frame.metadata['plane_width'] + 280
+                    offset = 24 * frame.metadata['plane_width'] + 280
                     assert frame.fast_blink and frame.fast_blink[offset // 8] & (0x80 >> (offset % 8))
                     # Plain URL detection also reads the original row.
                     client.mouse(*point(frame, 88, 36))
@@ -162,6 +162,80 @@ def odd_width(exe, reports):
                 client.wait_text('WIDE')
 
 
+def select_pages(exe, reports, encoding):
+    with listener() as server:
+        entry = ('[Paged history]\nConnectionType=Raw\nAddress=127.0.0.1\n'
+                 f'Port={server.getsockname()[1]}\nScreenMode=80x25\n'
+                 f'Encoding={encoding}\nNoStatus=false\nHidePopups=false\n')
+        with fixture(exe, entries=entry, settings='ScrollBackLines=160\n',
+                     reports=reports, quiet=False) as (client, root):
+            client.wait_text('Paged history')
+            client.key('enter')
+            with server.accept()[0] as peer:
+                peer.settimeout(10)
+                client.wait_for(lambda f: f.application.get('connected') == 1)
+                suffix = 'é界' if encoding == 'UTF-8' else 'é'
+                rows = [f'ROW {n:02d} {suffix}' for n in range(58)]
+                wire = '\r\n'.join(' ' * 12 + row for row in rows)
+                peer.sendall(wire.encode(encoding) + b'\x1b[5n')
+                assert receive(peer, b'\x1b[0n') == b'\x1b[0n'
+                client.wait_text(rows[-1])
+
+                def open_history():
+                    client.command_key(48)
+                    return client.wait_text('Scrollback')
+
+                def drag(frame, start_column, start_row, edge_column, edge_y,
+                         reached_edge, text):
+                    cw, ch = frame.metadata['cell_width'], frame.metadata['cell_height']
+                    start = point(frame, start_column * cw + cw // 2, start_row * ch + ch // 2)
+                    edge = point(frame, edge_column * cw + cw // 2, edge_y)
+                    blank = pixel(frame, 60 * cw, ch)
+                    client.clipboard('previous')
+                    client.mouse(*start, action=1, buttons=1)
+                    client.mouse(*edge, buttons=1)
+                    reached = client.wait_for(reached_edge)
+                    assert reached.clipboard == 'previous'
+                    assert pixel(reached, 60 * cw, ch) != blank
+                    client.mouse(*edge, action=1)
+                    client.wait_for(lambda f: f.clipboard == text and
+                                    reached_edge(f) and pixel(f, 60 * cw, ch) == blank)
+
+                def through_top(frame):
+                    start_row = next(y for y, line in enumerate(frame.lines) if rows[50] in line)
+                    expected = rows[0] + '\n' + ''.join(' ' * 12 + row + '\n'
+                                                        for row in rows[1:50]) + ' ' * 12 + 'ROW 50'
+                    drag(frame, 17, start_row, 12, 0,
+                         lambda f: rows[0] in f.lines[0], expected)
+
+                def through_bottom():
+                    frame = client.wait_for(lambda f: rows[0] in f.lines[0])
+                    ch = frame.metadata['cell_height']
+                    # Drag to the status row, just outside the connected
+                    # terminal. The selection ends at the last terminal row.
+                    expected = rows[0] + '\n' + ''.join(' ' * 12 + row + '\n' for row in rows[1:])
+                    drag(frame, 12, 0, 79, 24 * ch,
+                         lambda f: any(rows[-1] in line for line in f.lines), expected)
+
+                through_top(open_history())
+                through_bottom()
+                client.key('escape')
+                client.wait_for(lambda f: 'Scrollback' not in f.lines[0])
+                peer.shutdown(socket.SHUT_RDWR)
+                client.wait_text('Disconnected: Enter exits, F1 details')
+                through_top(open_history())
+                client.key('escape')
+                client.wait_text('Disconnected: Enter exits, F1 details')
+                client.key('enter')
+            client.wait_text('Directory: Name')
+            open_history()
+            client.key('home')
+            through_bottom()
+            client.key('escape')
+            client.wait_text('Directory: Name')
+            assert b'[wren' not in client.stderr, bytes(client.stderr)
+
+
 if __name__ == '__main__':
     parser = argparse.ArgumentParser()
     parser.add_argument('executable')
@@ -169,3 +243,5 @@ if __name__ == '__main__':
     args = parser.parse_args()
     run(args.executable, args.reports)
     odd_width(args.executable, args.reports)
+    for encoding in ('CP437', 'UTF-8'):
+        select_pages(args.executable, args.reports, encoding)
