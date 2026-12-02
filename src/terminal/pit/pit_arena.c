@@ -1313,10 +1313,8 @@ pit_arena(struct game *g, bool resume)
 	enter_combat(g, &b, resume);
 	bool retry = false;
 	while (b.count) {
-		if (pit_number(g, 1)) {
-			pit_arena_closing(g);
-			pit_leave(g, 0);
-		}
+		if (pit_number(g, 1))
+			pit_immortal_promotion(g);
 		bool exhausted = false;
 		if (!retry) {
 			enemy_turns(g, &b);

@@ -458,12 +458,49 @@ pit_edit_text(struct game *g, int x, int y, char *value, size_t cap, unsigned co
 	edit_field(g, x, y, value, cap, false, colour, background, hide_pointer);
 }
 
+static void
+read_equipment(struct game *g, size_t first)
+{
+	static const size_t sizes[] = {43, 48, 32};
+	for (size_t i = first; i < 3; ++i)
+		memcpy(g->equipment[i], pit_read(g, sizes[i]), sizes[i]);
+}
+
 void
 pit_equipment(struct game *g)
 {
-	static const size_t sizes[] = {43, 48, 32};
-	for (size_t i = 0; i < 3; ++i)
-		memcpy(g->equipment[i], pit_read(g, sizes[i]), sizes[i]);
+	read_equipment(g, 0);
+}
+
+void
+pit_immortal_promotion(struct game *g)
+{
+	g->battle = NULL;
+	g->in_arena = false;
+	const uint8_t *record = pit_read(g, 0);
+	if (g->record.size == 2) {
+		unsigned count = pit_word(record);
+		if (count > 10)
+			pit_leave(g, IO_ERROR_PROTOCOL);
+		for (unsigned i = 0; i < count; ++i)
+			pit_read(g, 48);
+		pit_equipment(g);
+	}
+	else if (g->record.size == 43) {
+		memcpy(g->equipment[0], record, 43);
+		read_equipment(g, 1);
+	}
+	else
+		pit_leave(g, IO_ERROR_PROTOCOL);
+
+	g->screen.pointer_hidden = false;
+	for (unsigned scene = 91; scene <= 92; ++scene) {
+		pit_draw_scene(g, scene);
+		g->screen.dismiss_on_click = true;
+		pit_present_dialog(g);
+		pit_input(g, NULL, true);
+	}
+	pit_leave(g, 0);
 }
 
 static void
@@ -668,7 +705,7 @@ login(struct game *g, const char **exit_notice)
 		return;
 	}
 	if (pit_number(g, 1))
-		pit_leave(g, 0);
+		pit_immortal_promotion(g);
 	if (!pit_number(g, 1)) {
 		unsigned loss = pit_number(g, 2), health = pit_number(g, 2);
 		memset(g->screen.pixels[1], 0, 188 * PIT_WIDTH);

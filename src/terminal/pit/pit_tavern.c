@@ -355,12 +355,14 @@ encounter(struct game *g, unsigned event)
 		pit_copy_page(&g->screen, 2, 1);
 		if (roll <= 1)
 			pit_leave(g, 0);
-		pit_read(g, 8);
-		const uint8_t *p = pit_read(g, 16);
-		uint32_t       prices[4];
-		for (unsigned i = 0; i < 4; ++i)
-			prices[i] = pit_dword(p + 4 * i);
-		rank_menu(g, true, prices);
+		if (!g->assassins_loaded) {
+			pit_read(g, 8);
+			const uint8_t *prices = pit_read(g, 16);
+			for (unsigned i = 0; i < 4; ++i)
+				g->assassin_prices[i] = pit_dword(prices + 4 * i);
+			g->assassins_loaded = true;
+		}
+		rank_menu(g, true, g->assassin_prices);
 	}
 	else
 		pit_leave(g, IO_ERROR_PROTOCOL);

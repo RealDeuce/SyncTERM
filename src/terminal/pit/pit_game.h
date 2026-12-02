@@ -36,9 +36,9 @@ struct game {
 		struct pit_shop_item items[7];
 	} weapons[3];
 
-	bool     projectile_catalog, drinks_loaded;
+	bool     projectile_catalog, drinks_loaded, assassins_loaded;
 	uint8_t  projectiles[39], projectile_codes[3], drinks[52];
-	uint32_t projectile_prices[3], drink_prices[4];
+	uint32_t projectile_prices[3], drink_prices[4], assassin_prices[4];
 };
 
 int            pit_milliseconds(struct game *, uint64_t *);
@@ -54,6 +54,7 @@ void           pit_draw_scene(struct game *, unsigned);
 void           pit_present_dialog(struct game *);
 void           pit_closing_status(struct game *, const char *);
 void           pit_arena_closing(struct game *);
+void           pit_immortal_promotion(struct game *);
 void           pit_sound(struct game *, unsigned);
 void           pit_label(struct game *, int, int, const char *);
 int            pit_input(struct game *, const char *, bool);

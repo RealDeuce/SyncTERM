@@ -97,6 +97,10 @@ The direction poll checks the full ARENA-A.PCC keypad. The resurrection-killer
 recording checks the title, killer's taunt, priest's message and cleared area
 against the DOS capture, excluding the pointer and persistent footer. A lethal
 enemy volley also runs through its final dismissal and back to ANSI.
+Two original-door replays complete Immortal promotion and both dismissals.
+They cover the equipment-only exchange and the exchange with a prior
+Immortals table. A PIT 4.18 wire replay opens the assassin rankings twice
+in one session and verifies reuse of the first catalog.
 The connected Arena expiry test crosses a direction key with the door's expiry
 announcement, checks both event acknowledgments and the battle-save decision,
 then checks that a key typed at the restored BBS prompt reaches the peer.

@@ -41,6 +41,8 @@ if(BUILD_TESTING)
 		    gambling-poker-settlement roulette-wager-reedit village-bank-guards raw-amount-clock-chat
 		    arena-ranged-native-depletion arena-ranged-native-adjacent arena-ranged-native-no-weapon
 		    arena-exit-native-mercy arena-exit-native-retreat
+		    arena-level-cutoff-native-terminate-missing arena-level-cutoff-probe-terminate-existing
+		    pit418-tavern-repeat-hire
 		    multiline-challenge-control-node1 multiline-challenge-control-node2
 		    multiline-checkpoints-village multiline-checkpoints-arena
 		    multiline-checkpoints-weapon multiline-checkpoints-magic
