@@ -89,7 +89,7 @@ struct st_term_session {
 	st_cterm_t            *cterm;
 	st_ooii_t             *ooii;
 	struct st_thieves_guild *guild;
-	size_t pit_matched;
+	struct pit_invitation pit_invitation;
 	bool *pit_stop_request;
 	struct lod_detector lod_detector;
 	unsigned mk_matched;
@@ -3172,7 +3172,7 @@ st_term_session_service(st_term_session_t *session, enum st_term_disposition *di
 					start_lod = true;
 					break;
 				}
-				if (pit_invitation(&session->pit_matched, bytes[*position + i])) {
+				if (pit_invitation(&session->pit_invitation, bytes[*position + i])) {
 					count = i + 1;
 					start_pit = true;
 					break;

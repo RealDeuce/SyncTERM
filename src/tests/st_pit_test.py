@@ -659,6 +659,8 @@ def run(args, encoding, manual=False, capture="bbs-handoff-village-exit", zero_t
                                 chunk = chunk[2:]
                             # Fragment the invitation including the two final cursor homes.
                             if not index:
+                                if encoding == "UTF-8":
+                                    chunk = chunk.decode("cp437").encode("utf-8")
                                 peer.sendall(chunk[:-3])
                                 chunk = chunk[-3:]
                             peer.sendall(chunk)

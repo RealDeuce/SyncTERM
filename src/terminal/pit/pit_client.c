@@ -10,7 +10,7 @@
 #include "st_time.h"
 
 bool
-pit_invitation(size_t *matched, uint8_t byte)
+pit_invitation(struct pit_invitation *detector, uint8_t byte)
 {
 	static const uint8_t prompt[] =
 	    "Please activate your \033[0;1;36;44mGRAPHICS TERMINAL\033[0;1;37;44m now if you wish to use it."
@@ -19,10 +19,25 @@ pit_invitation(size_t *matched, uint8_t byte)
 	    "\xdc\xdc\xdc\xdc\xdc\xdc\xdc\xdc\xdc\xdc\xdc\xdc\xdc\xdc\xdc\xdc\xdc\xdc\xdc\xdc\xdc\xdc\xdc\xdc\xdc\xdc\xdc\xdc\xdc\xdc\xdc\xdc\xdc\xdc\xdc\xdc\xdc\xdc\xdc"
 	    "\xdc\xdc\xdc\xdc\xdc\xdc\xdc\xdc\xdc\xdc\xdc\xdc\xdc\xdc\xdc\xdc\xdc\xdc\xdc\xdc\xdc\xdc\xdc\xdc\xdc\xdc\xdc\xdc\xdc\xdc\xdc\xdc\xdc\xdc\xdc\xdc\xdc\xdc\xdc"
 	    "\xdb\033[1;1H\033[1;1H";
-	*matched = byte == prompt[*matched] ? *matched + 1 : byte == prompt[0];
-	if (*matched != sizeof(prompt) - 1)
+	static const uint8_t full_block[]  = {0xe2, 0x96, 0x88};
+	static const uint8_t lower_block[] = {0xe2, 0x96, 0x84};
+	uint8_t              expected     = prompt[detector->matched];
+	const uint8_t       *block        = expected == 0xdb ? full_block : expected == 0xdc ? lower_block : NULL;
+
+	/* Match the same border glyphs when the ANSI connection uses UTF-8. */
+	if (block != NULL && byte == block[detector->block_byte]) {
+		if (++detector->block_byte < sizeof(full_block))
+			return false;
+		byte = expected;
+	}
+	else if (detector->block_byte != 0)
+		detector->matched = 0;
+	detector->block_byte = 0;
+
+	detector->matched = byte == prompt[detector->matched] ? detector->matched + 1 : byte == prompt[0];
+	if (detector->matched != sizeof(prompt) - 1)
 		return false;
-	*matched = 0;
+	detector->matched = 0;
 	return true;
 }
 
