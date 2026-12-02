@@ -1,5 +1,6 @@
 /* Native single-line arena for The PIT! 4.17.
  * Copyright (c) 2026 Stephen Hurd; SPDX-License-Identifier: BSD-2-Clause */
+#include <ctype.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -1177,58 +1178,97 @@ spell(struct game *g, struct battle *b, const uint8_t *item)
 		defeat(g, b);
 }
 
+static int
+select_arena_item(struct game *g)
+{
+	struct pit_screen *s = &g->screen;
+	unsigned           arena_page = s->visible;
+	bool               pointer_hidden = s->pointer_hidden;
+	pit_copy_page(s, arena_page, 3);
+	pit_copy_page(s, 3, 1);
+	s->menu = 30;
+	pit_draw_scene(g, 55);
+	pit_caption(s, 202, 69, 436, 79, 14, 7, "USE ITEM");
+	for (unsigned i = 0; i < 6; ++i) {
+		const uint8_t *caption = g->magic_classes[i];
+		const uint8_t *end = memchr(caption, 0, sizeof(g->magic_classes[i]));
+		size_t length = end ? (size_t)(end - caption) : sizeof(g->magic_classes[i]);
+		pit_option_caption(s, 1, i, caption, length);
+	}
+	s->pointer_hidden = true;
+	pit_present_dialog(g);
+	int category = pit_input(g, "123456c\xfe", true);
+	int selected = -1;
+	if (category >= '1' && category <= '6') {
+		unsigned index = (unsigned)(category - '1');
+		unsigned base  = 16 * index;
+		unsigned owned = pit_word(g->player + 0x5b + base / 8);
+		if (owned) {
+			pit_copy_page(s, 3, 1);
+			pit_draw_scene(g, 56);
+			char title[40];
+			snprintf(title, sizeof(title), "SELECT %.17s MENU", (const char *)g->magic_classes[index]);
+			for (char *c = title; *c; ++c)
+				*c = (char)toupper((unsigned char)*c);
+			pit_caption(s, 51, 65, 587, 75, 14, 7, title);
+			for (unsigned slot = 0; slot < 16; ++slot) {
+				if (owned & (1u << slot)) {
+					char name[48];
+					pit_string(g, name, sizeof(name));
+					pit_option_caption(s, 1, slot, (const uint8_t *)name, strlen(name));
+				}
+			}
+			pit_present_dialog(g);
+			for (;;) {
+				int choice = pit_input(g, "abcdefghijklmnopq\xfe", true);
+				if (choice == 'q' || choice == 254)
+					break;
+				unsigned slot = (unsigned)(choice - 'a');
+				if (owned & (1u << slot)) {
+					selected = (int)(base + slot);
+					break;
+				}
+			}
+		}
+	}
+	pit_copy_page(s, 3, 0);
+	pit_copy_page(s, 3, 1);
+	s->visible = arena_page;
+	s->pointer_hidden = pointer_hidden;
+	return selected;
+}
+
 static bool
 use_item(struct game *g, struct battle *b)
 {
 	if (b->attacks <= 0)
 		return false;
 	b->mercy = false;
-	pit_draw_scene(g, 55);
-	int category = pit_input(g, "123456c\xfe", true);
-	if (category == 'c' || category == 254)
+	int selected = select_arena_item(g);
+	if (selected < 0)
 		return false;
-	unsigned base      = 16u * (category - '1');
-	uint8_t *inventory = g->player + 0x5b + base / 8;
-	unsigned owned     = pit_word(inventory);
-	if (!owned)
-		return false;
-	pit_draw_scene(g, 56);
-	for (unsigned i = 0; i < 16; ++i)
-		if (owned & (1u << i)) {
-			char name[48];
-			pit_string(g, name, sizeof(name));
-			pit_label(g, 100 + (int)(i / 8) * 245, 48 + (int)(i % 8) * 12, name);
-		}
-	for (;;) {
-		int choice = pit_input(g, "abcdefghijklmnopq\xfe", true);
-		if (choice == 'q' || choice == 254)
-			return false;
-		if (choice < 'a' || choice > 'p')
-			continue;
-		unsigned slot = (unsigned)(choice - 'a');
-		if (!(owned & (1u << slot)))
-			continue;
-		if (!g->duel) {
-			draw_combat(g, b);
-			pit_check(g, g->host->draw(g->host->wire.context, &g->screen));
-		}
-		uint8_t desc[102];
-		memcpy(desc, pit_read(g, 102), 102);
-		if (g->duel)
-			pit_text(&g->screen, 1, 100, 144, desc + 30, 31, 15, 0);
-		else {
-			char message[32];
-			snprintf(message, sizeof(message), "%.31s", (const char *)desc + 30);
-			player_message(g, b, message, 14);
-		}
-		spell(g, b, desc);
-		if (desc[0x1d])
-			pit_set_word(inventory, pit_word(inventory) & ~(1u << slot));
-		b->attacks = 0;
-		if (!g->duel && b->count)
-			draw_combat(g, b);
-		return true;
+	if (!g->duel) {
+		draw_combat(g, b);
+		pit_check(g, g->host->draw(g->host->wire.context, &g->screen));
 	}
+	uint8_t desc[102];
+	memcpy(desc, pit_read(g, 102), 102);
+	if (g->duel)
+		pit_text(&g->screen, 1, 100, 144, desc + 30, 31, 15, 0);
+	else {
+		char message[32];
+		snprintf(message, sizeof(message), "%.31s", (const char *)desc + 30);
+		player_message(g, b, message, 14);
+	}
+	spell(g, b, desc);
+	if (desc[0x1d]) {
+		unsigned id = (unsigned)selected;
+		g->player[0x5b + id / 8] &= (uint8_t)~(1u << (id % 8));
+	}
+	b->attacks = 0;
+	if (!g->duel && b->count)
+		draw_combat(g, b);
+	return true;
 }
 
 static uint32_t

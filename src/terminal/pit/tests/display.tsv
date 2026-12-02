@@ -19,6 +19,10 @@ arena-save	arena-ending	2222	a5b993200a41ed76d7a2c99319a9cca351d51cbc04f70ed0b03
 arena-save	arena-saved	2231	3b6be96e0a8880543f596ed7a8abbba9bdf1b4ca0bd9c2a29580c781d152e716
 arena-forfeit	arena-forfeit	2231	40a84c3ebadc41ae91a0396527049fc2edd99e4033227cdbecb4cd70b4e7d757
 hangup-penalty	hangup-penalty	1632	2a24141112666bdb470d7e10fe448cc92f6d6dab6c8f619e526e97518deaae51
+arena-local-item-use	arena-use-item-heading	2213	a998cf572157e786c14d9ee636e9dba9d3ee3159bea494e6e68a10396b9a0194	202,69,437,80
+arena-local-item-use	arena-use-item-categories	2213	8d09338e98a205f083ce307fbef28c3e0653b353d828667f002fa825a71a81bb	185,90,455,139
+arena-local-item-use	arena-use-item-potion-heading	2246	944339ef0b9297d5eceedb34a9ac4182a1dae0720fe0bd2f91e4e33f605f3609	51,65,588,76
+arena-local-item-use	arena-use-item-potion-options	2246	da2cbaa3337c09bb2ab9dcd42b0c3d4390b62fa2bc57de8119222dc2b2dad8d2	30,76,608,139
 arena-local-item-use	arena-restored-before-item	2256	34e73777c02d25ffd9621b814afed8c8c310d9f625ea9d882bf0942ae7afed22	0,0,640,101
 arena-local-item-use	arena-item-health-before-turn	2366	31954ffd6e22c3e78279cbeeb32e67eca27dccf541ba02348b857e4f3dad0aff	59,162,126,172
 arena-local-item-use	arena-item-message-before-turn	2366	38837844353e8205cb07672cd094d1dc9c37ad3c3b3d4fe4fd70814c19afe8d8	6,174,319,184

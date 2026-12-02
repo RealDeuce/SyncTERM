@@ -620,7 +620,7 @@ login(struct game *g, const char **exit_notice)
 	memcpy(g->classes, pit_read(g, 180), 180);
 	g->starting_cash = pit_number(g, 4);
 	memcpy(g->options, pit_read(g, 4), 4);
-	pit_read(g, 102);
+	memcpy(g->magic_classes, pit_read(g, sizeof(g->magic_classes)), sizeof(g->magic_classes));
 	memcpy(g->item_map, pit_read(g, 24), 24);
 	if ((int16_t)pit_number(g, 2) > 0 && (int16_t)pit_word(g->header + 10) > 0) {
 		player(g);
