@@ -69,8 +69,10 @@ load_api(struct st_gl_api *api, const struct st_gl_host *host)
 	LOAD(Uniform1i);
 	LOAD(Uniform2i);
 	LOAD(Viewport);
+	LOAD(Scissor);
 	LOAD(ClearColor);
 	LOAD(Clear);
+	LOAD(Enable);
 	LOAD(Disable);
 	LOAD(DrawArrays);
 	LOAD(GenFramebuffers);
@@ -359,9 +361,18 @@ st_gl_draw(struct st_gl_renderer *renderer, const struct st_console_rect *dest, 
 			return status;
 	}
 	api->BindFramebuffer(GL_FRAMEBUFFER, 0);
-	api->Viewport(0, 0, width, height);
-	api->ClearColor(0, 0, 0, 1);
-	api->Clear(GL_COLOR_BUFFER_BIT);
+	struct st_console_rect margins[4];
+	size_t                 count = st_console_background_rectangles(width, height, dest, margins);
+	if (count != 0) {
+		api->ClearColor(0, 0, 0, 1);
+		api->Enable(GL_SCISSOR_TEST);
+		for (size_t i = 0; i < count; ++i) {
+			api->Scissor(margins[i].x, height - margins[i].y - margins[i].height, margins[i].width,
+			    margins[i].height);
+			api->Clear(GL_COLOR_BUFFER_BIT);
+		}
+		api->Disable(GL_SCISSOR_TEST);
+	}
 	int bottom = (int)height - (int)dest->y - (int)dest->height;
 	api->Viewport(dest->x, bottom, dest->width, dest->height);
 	api->UseProgram(renderer->program);

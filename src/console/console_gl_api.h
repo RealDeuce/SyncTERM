@@ -88,8 +88,10 @@ struct st_gl_api {
 	void(ST_GL_CALL *Uniform1i)(GLint location, GLint v0);
 	void(ST_GL_CALL *Uniform2i)(GLint location, GLint v0, GLint v1);
 	void(ST_GL_CALL *Viewport)(GLint x, GLint y, GLsizei width, GLsizei height);
+	void(ST_GL_CALL *Scissor)(GLint x, GLint y, GLsizei width, GLsizei height);
 	void(ST_GL_CALL *ClearColor)(GLfloat red, GLfloat green, GLfloat blue, GLfloat alpha);
 	void(ST_GL_CALL *Clear)(GLbitfield mask);
+	void(ST_GL_CALL *Enable)(GLenum cap);
 	void(ST_GL_CALL *Disable)(GLenum cap);
 	void(ST_GL_CALL *DrawArrays)(GLenum mode, GLint first, GLsizei count);
 	void(ST_GL_CALL *BindFramebuffer)(GLenum target, GLuint framebuffer);

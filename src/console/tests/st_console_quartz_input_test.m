@@ -1,4 +1,4 @@
-/* Quartz key translation without creating an application or a window. */
+/* Quartz input and painting tests without creating an application or a window. */
 /* Copyright (c) 2026 Stephen Hurd; SPDX-License-Identifier: BSD-2-Clause */
 
 #include "console_internal.h"
@@ -44,6 +44,32 @@ capture_key(st_console_display_t *display, const struct st_console_event *event)
 	return true;
 }
 
+static int
+test_background_paint(void)
+{
+	CGColorSpaceRef colour_space = CGColorSpaceCreateDeviceRGB();
+	CHECK(colour_space != NULL);
+	CGContextRef context = CGBitmapContextCreate(NULL, 8, 8, 8, 32, colour_space,
+	    kCGBitmapByteOrder32Big | kCGImageAlphaPremultipliedLast);
+	CGColorSpaceRelease(colour_space);
+	CHECK(context != NULL);
+	const uint8_t *pixels      = CGBitmapContextGetData(context);
+	const CGRect   bounds      = CGRectMake(0, 0, 8, 8);
+	const CGRect   damage      = CGRectMake(1, 1, 6, 6);
+	const CGRect   destination = CGRectMake(2, 2, 4, 4);
+
+	CGContextSetRGBFillColor(context, 1, 1, 1, 1);
+	CGContextFillRect(context, bounds);
+	paint_background(context, damage, destination);
+	for (size_t y = 0; y < 8; ++y)
+		for (size_t x = 0; x < 8; ++x) {
+			bool margin = x >= 1 && x < 7 && y >= 1 && y < 7 && !(x >= 2 && x < 6 && y >= 2 && y < 6);
+			CHECK(pixels[(y * 8 + x) * 4] == (margin ? 0 : 255));
+		}
+	CGContextRelease(context);
+	return 0;
+}
+
 static NSEvent *
 key_event(NSEventType type, unsigned short key, NSEventModifierFlags modifiers, BOOL repeat)
 {
@@ -63,6 +89,7 @@ int
 main(void)
 {
 	@autoreleasepool {
+		CHECK(test_background_paint() == 0);
 		struct quartz_state state = {0};
 		/* Ticket 298: right Shift (keyCode 60) arrives as FlagsChanged.
 		 * Querying isARepeat on this real NSEvent raises an AppKit exception. */

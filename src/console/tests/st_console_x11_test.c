@@ -631,6 +631,14 @@ check_resize_pixels(enum st_console_scaling_mode mode, const char *preset, bool 
 	/* Steady scaled output must continue to apply regional damage. */
 	CHECK(wait_window_pixel(display, window, 128, 128, 40, 40, region_pixel) == 0);
 	CHECK(wait_window_pixel(display, window, 128, 128, 100, 100, second_pixel) == 0);
+	/* A taller output exposes black bars over part of the previous frame. */
+	CHECK(XResizeWindow(display, window, 128, 192) != 0);
+	(void)XSync(display, False);
+	CHECK(wait_window_pixel(display, window, 128, 192, 64, 96, second_pixel) == 0);
+	CHECK(wait_window_pixel(display, window, 128, 192, 64, 15, BlackPixel(display, DefaultScreen(display)))
+	      == 0);
+	CHECK(wait_window_pixel(display, window, 128, 192, 64, 180, BlackPixel(display, DefaultScreen(display)))
+	      == 0);
 
 	/* Drag the window while the next terminal frame is incomplete. With
 	 * animation disabled, the resize itself must repaint the retained image. */

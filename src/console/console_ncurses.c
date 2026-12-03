@@ -933,6 +933,7 @@ sgr_present(st_console_t *console, struct curses_state *state, const struct st_c
 	bool                   style_known    = false;
 	bool                   position_known = false;
 	bool                   initializing   = !state->sgr_initialized;
+	bool                   draw_view      = false;
 	uint32_t               output_x       = 0;
 	uint32_t               output_y       = 0;
 	uint32_t               cursor_x;
@@ -945,49 +946,38 @@ sgr_present(st_console_t *console, struct curses_state *state, const struct st_c
 	(void)cursor_columns;
 
 	if (initializing) {
-		const struct st_console_cell blank = {
+		const struct st_console_cell surround = {
 		    .glyph      = ' ',
-		    .foreground = 7,
-		    .background = 0,
+		    .foreground = console->display->config.text_margin_colour,
+		    .background = console->display->config.text_margin_colour,
 		};
-		static const char      clear_and_hide[] = "\033[2J\033[?25l";
-		bool                   margins          = view->width < host_columns || view->height < host_rows;
-		struct st_console_cell surround         = blank;
+		struct st_console_rect margins[4];
+		size_t count = st_console_background_rectangles(host_columns, host_rows, view, margins);
 
-		surround.foreground = surround.background = console->display->config.text_margin_colour;
-		sgr_style(console, state, &writer, margins ? &surround : &blank, SIZE_MAX, &foreground,
-		    &background);
-		state->margin_visible = margins;
-		if (margins) {
+		sgr_emit(&writer, "\033[?25l", sizeof("\033[?25l") - 1);
+		draw_view = state->margin_visible = count != 0;
+		if (draw_view) {
+			sgr_style(console, state, &writer, &surround, SIZE_MAX, &foreground, &background);
 			state->margin_colour = background;
 			state->margin_rgb    = logical_rgb(console, state, surround.background);
-		}
-		sgr_emit(&writer, clear_and_hide, sizeof(clear_and_hide) - 1);
-		if (margins) {
-			/* Paint explicitly even when erase does not honour background. */
-			for (uint32_t y = 0; y < host_rows; ++y) {
-				for (uint32_t x = 0; x < host_columns; ++x) {
-					if (y >= view->y && y - view->y < view->height && x >= view->x
-					    && x - view->x < view->width) {
-						x = view->x + view->width - 1;
-						continue;
-					}
-					if (x == 0 || x == view->x + view->width)
-						sgr_format(&writer, "\033[%" PRIu32 ";%" PRIu32 "H", y + 1, x + 1,
-						    0);
-					sgr_emit(&writer, " ", 1);
+			for (size_t i = 0; i < count; ++i) {
+				const struct st_console_rect *margin = &margins[i];
+				for (uint32_t y = margin->y; y < margin->y + margin->height; ++y) {
+					sgr_format(&writer, "\033[%" PRIu32 ";%" PRIu32 "H", y + 1, margin->x + 1,
+					    0);
+					for (uint32_t x = 0; x < margin->width; ++x)
+						sgr_emit(&writer, " ", 1);
 				}
 			}
-			sgr_style(console, state, &writer, &blank, SIZE_MAX, &foreground, &background);
-			for (uint32_t y = 0; y < view->height; ++y) {
-				sgr_format(&writer, "\033[%" PRIu32 ";%" PRIu32 "H", view->y + y + 1, view->x + 1,
-				    0);
-				for (uint32_t x = 0; x < view->width; ++x)
-					sgr_emit(&writer, " ", 1);
-			}
 		}
-		for (size_t index = 0; index < (size_t)console->columns * console->rows; ++index)
-			state->drawn[index] = blank;
+		else {
+			/* A full-screen erase lets sparse text updates skip writing default blanks. */
+			const struct st_console_cell blank = {.glyph = ' ', .foreground = 7, .background = 0};
+			sgr_style(console, state, &writer, &blank, SIZE_MAX, &foreground, &background);
+			sgr_emit(&writer, "\033[2J", sizeof("\033[2J") - 1);
+			for (size_t i = 0; i < (size_t)console->columns * console->rows; ++i)
+				state->drawn[i] = blank;
+		}
 		state->sgr_initialized = true;
 	}
 	for (uint32_t y = 0; y < view->height; ++y) {
@@ -997,8 +987,10 @@ sgr_present(st_console_t *console, struct curses_state *state, const struct st_c
 			struct st_console_cell        effective;
 			const struct st_console_cell *cell;
 
-			if ((((source->flags & ST_CONSOLE_CELL_DIRTY) == 0 && !st_console_row_dirty(console, y))
-			        || initializing)
+			if (!draw_view
+			    && (initializing
+			        || ((source->flags & ST_CONSOLE_CELL_DIRTY) == 0
+			            && !st_console_row_dirty(console, y)))
 			    && st_console_cells_equal(source, &state->drawn[index]))
 				continue;
 			state->drawn[index] = *source;

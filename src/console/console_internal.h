@@ -605,6 +605,9 @@ struct st_console_bitmap_frame {
 typedef int (*st_console_bitmap_upload_t)(void *context, const struct st_rgb_buffer *pixels,
     const struct st_console_rect *rectangle, const void *image_identity, uint64_t generation);
 
+/* The nonempty portions of the output outside the frame, in top-left coordinates. */
+size_t st_console_background_rectangles(uint32_t width, uint32_t height, const struct st_console_rect *frame,
+    struct st_console_rect margins[4]);
 int st_console_aspect_correct_size(uint32_t source_width, uint32_t source_height, uint32_t aspect_width,
     uint32_t aspect_height, uint32_t *width, uint32_t *height);
 int st_console_bitmap_validate_geometry(const st_console_t *console, uint32_t maximum_dimension);

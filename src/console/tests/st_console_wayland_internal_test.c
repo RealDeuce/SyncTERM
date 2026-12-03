@@ -218,6 +218,22 @@ test_mouse_presence(void)
 }
 
 static int
+test_background_buffer(void)
+{
+	struct st_wayland_api saved;
+	struct state          state  = {.shm = (struct wl_shm *)(uintptr_t)1};
+	struct buffer         buffer = {.state = &state};
+
+	install_buffer_fakes(&saved, MARSHAL_OK);
+	CHECK(buffer_create(&state, &buffer, 8, 4, WL_SHM_FORMAT_XRGB8888) == 0);
+	for (size_t i = 0; i < 8U * 4U; ++i)
+		CHECK(buffer.pixels[i] == 0);
+	buffer_destroy(&buffer);
+	st_wayland_api = saved;
+	return 0;
+}
+
+static int
 test_mapping_cleanup(void)
 {
 	static const enum marshal_mode modes[] = {
@@ -1053,6 +1069,7 @@ main(void)
 	CHECK(test_decoration_binding() == 0);
 	CHECK(test_decoration_lifecycle() == 0);
 #endif
+	CHECK(test_background_buffer() == 0);
 	CHECK(test_mapping_cleanup() == 0);
 	CHECK(test_mouse_presence() == 0);
 	CHECK(test_busy_buffers_skip() == 0);

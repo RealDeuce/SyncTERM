@@ -456,8 +456,7 @@ st_console_test_capture(st_console_display_t *display, struct st_console_test_ca
 	status = st_rgb_buffer_create(&capture->rgb, state->width, state->height);
 	if (status != 0)
 		goto finished;
-	/* The presenter returns its composed image plus drawable placement. */
-	memset(capture->rgb->pixels, 0, (size_t)state->width * state->height * sizeof(uint32_t));
+	/* The zero-initialized output supplies the margins outside the composed image. */
 	const struct st_rgb_buffer *image = state->frame.pixels;
 	if (image->width != state->frame.destination.width || image->height != state->frame.destination.height) {
 		status = IO_ERROR_CONFLICT;

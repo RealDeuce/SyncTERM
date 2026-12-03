@@ -741,6 +741,35 @@ st_console_bitmap_geometry_scaling(const struct st_console_bitmap_geometry *geom
 	return 0;
 }
 
+size_t
+st_console_background_rectangles(uint32_t width, uint32_t height, const struct st_console_rect *frame,
+    struct st_console_rect margins[4])
+{
+	if (width == 0 || height == 0)
+		return 0;
+	if (frame->x >= width || frame->y >= height || frame->width == 0 || frame->height == 0) {
+		margins[0] = (struct st_console_rect) {0, 0, width, height};
+		return 1;
+	}
+
+	uint32_t covered_width  = frame->width < width - frame->x ? frame->width : width - frame->x;
+	uint32_t covered_height = frame->height < height - frame->y ? frame->height : height - frame->y;
+	uint32_t right          = frame->x + covered_width;
+	uint32_t bottom         = frame->y + covered_height;
+	const struct st_console_rect strips[] = {
+	    {0,     0,        width,         frame->y       },
+	    {0,     bottom,   width,         height - bottom},
+	    {0,     frame->y, frame->x,      covered_height },
+	    {right, frame->y, width - right, covered_height },
+	};
+	size_t count = 0;
+
+	for (size_t i = 0; i < sizeof(strips) / sizeof(strips[0]); ++i)
+		if (strips[i].width != 0 && strips[i].height != 0)
+			margins[count++] = strips[i];
+	return count;
+}
+
 static struct st_console_rect
 fit_rectangle(uint32_t output_width, uint32_t output_height, uint32_t source_width, uint32_t source_height,
     uint32_t aspect_width, uint32_t aspect_height, bool allow_downscale)

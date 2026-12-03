@@ -571,7 +571,7 @@ main(void)
 	size.ws_row          = 43;
 	size.ws_col          = 101;
 	if (ioctl(master, TIOCSWINSZ, &size) != 0 || wait_report(reports[0], master, 'Z') != 0
-	    || !wait_text(master, "REPAINT") || write(master, "\r", 1) != 1
+	    || !wait_text(master, "REPAINT") || output_contains("\033[2J") || write(master, "\r", 1) != 1
 	    || wait_report(reports[0], master, 'X') != 0)
 		goto failed;
 	(void)close(reports[0]);

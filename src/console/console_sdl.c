@@ -52,7 +52,7 @@ typedef SDL_Renderer *(SDLCALL *sdl_create_renderer_fn)(SDL_Window *, int, Uint3
 typedef void(SDLCALL *sdl_destroy_renderer_fn)(SDL_Renderer *);
 typedef int(SDLCALL *sdl_get_renderer_output_size_fn)(SDL_Renderer *, int *, int *);
 typedef int(SDLCALL *sdl_set_render_draw_color_fn)(SDL_Renderer *, Uint8, Uint8, Uint8, Uint8);
-typedef int(SDLCALL *sdl_render_clear_fn)(SDL_Renderer *);
+typedef int(SDLCALL *sdl_render_fill_rects_fn)(SDL_Renderer *, const SDL_Rect *, int);
 typedef int(SDLCALL *sdl_render_copy_fn)(SDL_Renderer *, SDL_Texture *, const SDL_Rect *, const SDL_Rect *);
 typedef void(SDLCALL *sdl_render_present_fn)(SDL_Renderer *);
 typedef SDL_Texture *(SDLCALL *sdl_create_texture_fn)(SDL_Renderer *, Uint32, int, int, int);
@@ -126,7 +126,7 @@ struct sdl_api {
 	void(SDLCALL *destroy_renderer)(SDL_Renderer *);
 	int(SDLCALL *get_renderer_output_size)(SDL_Renderer *, int *, int *);
 	int(SDLCALL *set_render_draw_color)(SDL_Renderer *, Uint8, Uint8, Uint8, Uint8);
-	int(SDLCALL *render_clear)(SDL_Renderer *);
+	int(SDLCALL *render_fill_rects)(SDL_Renderer *, const SDL_Rect *, int);
 	int(SDLCALL *render_copy)(SDL_Renderer *, SDL_Texture *, const SDL_Rect *, const SDL_Rect *);
 	void(SDLCALL *render_present)(SDL_Renderer *);
 	SDL_Texture *(SDLCALL *create_texture)(SDL_Renderer *, Uint32, int, int, int);
@@ -311,7 +311,7 @@ load_sdl(void)
 	manager.api.destroy_renderer          = SDL_DestroyRenderer;
 	manager.api.get_renderer_output_size  = SDL_GetRendererOutputSize;
 	manager.api.set_render_draw_color     = SDL_SetRenderDrawColor;
-	manager.api.render_clear              = SDL_RenderClear;
+	manager.api.render_fill_rects         = SDL_RenderFillRects;
 	manager.api.render_copy               = SDL_RenderCopy;
 	manager.api.render_present            = SDL_RenderPresent;
 	manager.api.create_texture            = SDL_CreateTexture;
@@ -366,7 +366,7 @@ load_sdl(void)
 	    || !LOAD_REQUIRED(&manager.api, manager.library, destroy_renderer, "SDL_DestroyRenderer")
 	    || !LOAD_REQUIRED(&manager.api, manager.library, get_renderer_output_size, "SDL_GetRendererOutputSize")
 	    || !LOAD_REQUIRED(&manager.api, manager.library, set_render_draw_color, "SDL_SetRenderDrawColor")
-	    || !LOAD_REQUIRED(&manager.api, manager.library, render_clear, "SDL_RenderClear")
+	    || !LOAD_REQUIRED(&manager.api, manager.library, render_fill_rects, "SDL_RenderFillRects")
 	    || !LOAD_REQUIRED(&manager.api, manager.library, render_copy, "SDL_RenderCopy")
 	    || !LOAD_REQUIRED(&manager.api, manager.library, render_present, "SDL_RenderPresent")
 	    || !LOAD_REQUIRED(&manager.api, manager.library, create_texture, "SDL_CreateTexture")
@@ -827,9 +827,19 @@ draw_state(struct sdl_state *state)
 		return 0;
 	destination = (SDL_Rect) {(int)state->frame.destination.x, (int)state->frame.destination.y,
 	    (int)state->frame.destination.width, (int)state->frame.destination.height};
-	if (manager.api.set_render_draw_color(state->renderer, 0, 0, 0, 255) != 0
-	    || manager.api.render_clear(state->renderer) != 0
-	    || manager.api.render_copy(state->renderer, state->texture, NULL, &destination) != 0)
+	struct st_console_rect margins[4];
+	size_t count = st_console_background_rectangles((uint32_t)output_width, (uint32_t)output_height,
+	    &state->frame.destination, margins);
+	if (count != 0) {
+		SDL_Rect rectangles[4];
+		for (size_t i = 0; i < count; ++i)
+			rectangles[i] = (SDL_Rect) {(int)margins[i].x, (int)margins[i].y, (int)margins[i].width,
+			    (int)margins[i].height};
+		if (manager.api.set_render_draw_color(state->renderer, 0, 0, 0, 255) != 0
+		    || manager.api.render_fill_rects(state->renderer, rectangles, (int)count) != 0)
+			return IO_ERROR_IO;
+	}
+	if (manager.api.render_copy(state->renderer, state->texture, NULL, &destination) != 0)
 		return IO_ERROR_IO;
 	manager.api.render_present(state->renderer);
 	return 0;

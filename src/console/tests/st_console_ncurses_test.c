@@ -702,8 +702,8 @@ main(int argc, char **argv)
 	if (ioctl(master, TIOCSWINSZ, &size) != 0 || kill(child, SIGWINCH) != 0
 	    || wait_report(report[0], master, 'Z') != 0)
 		goto failed;
-	if (!wait_for_output(master, "REPAINT", 4096, 5000) || write(master, "\033", 1) != 1
-	    || wait_report(report[0], master, 'e') != 0
+	if (!wait_for_output(master, "REPAINT", 4096, 5000) || (direct_colour && output_contains("\033[2J"))
+	    || write(master, "\033", 1) != 1 || wait_report(report[0], master, 'e') != 0
 	    || write(master, cp437 ? "\r" : "\r\xc3", cp437 ? 1 : 2) != (cp437 ? 1 : 2)
 	    || wait_report(report[0], master, 'F') != 0)
 		goto failed;

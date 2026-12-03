@@ -406,46 +406,42 @@ styles_equal(const struct st_console_cell *left, const struct st_console_cell *r
 	       && ((left->flags ^ right->flags) & flags) == 0;
 }
 
-static void
+static bool
 prepare_initial_screen(struct ansi_writer *writer, st_console_t *console, struct ansi_state *state,
     const struct st_console_rect *view, uint32_t host_columns, uint32_t host_rows)
 {
-	const struct st_console_cell blank = {
+	struct st_console_cell surround = {
 	    .glyph      = ' ',
-	    .foreground = 7,
-	    .background = 0,
+	    .foreground = console->display->config.text_margin_colour,
+	    .background = console->display->config.text_margin_colour,
 	};
-	static const char      clear_and_hide[] = "\033[2J\033[H\033[?25l";
-	bool                   margins          = view->width < host_columns || view->height < host_rows;
-	struct st_console_cell surround         = blank;
+	struct st_console_rect margins[4];
+	size_t                 count = st_console_background_rectangles(host_columns ? host_columns : view->width,
+	    host_rows ? host_rows : view->height, view, margins);
 
-	surround.foreground = surround.background = console->display->config.text_margin_colour;
-	emit_style(writer, console, margins ? &surround : &blank);
-	emit(writer, clear_and_hide, sizeof(clear_and_hide) - 1);
-	if (margins) {
-		/* Erasure need not use the selected background on every terminal. */
-		for (uint32_t y = 0; y < host_rows; ++y) {
-			for (uint32_t x = 0; x < host_columns; ++x) {
-				if (y >= view->y && y - view->y < view->height && x >= view->x
-				    && x - view->x < view->width) {
-					x = view->x + view->width - 1;
-					continue;
-				}
-				if (x == 0 || x == view->x + view->width)
-					emit_format(writer, "\033[%" PRIu32 ";%" PRIu32 "H", y + 1, x + 1, 0);
-				emit(writer, " ", 1);
+	emit(writer, "\033[?25l", sizeof("\033[?25l") - 1);
+	if (count == 0 || host_columns == 0 || host_rows == 0) {
+		/* A full-screen erase lets sparse text updates skip writing default blanks. */
+		const struct st_console_cell blank = {.glyph = ' ', .foreground = 7, .background = 0};
+		emit_style(writer, console, &blank);
+		emit(writer, "\033[2J\033[H", sizeof("\033[2J\033[H") - 1);
+		if (count == 0)
+			for (size_t i = 0; i < (size_t)console->columns * console->rows; ++i)
+				state->drawn[i] = blank;
+	}
+	if (count != 0) {
+		emit_style(writer, console, &surround);
+		for (size_t i = 0; i < count; ++i) {
+			const struct st_console_rect *margin = &margins[i];
+			for (uint32_t y = margin->y; y < margin->y + margin->height; ++y) {
+				emit_format(writer, "\033[%" PRIu32 ";%" PRIu32 "H", y + 1, margin->x + 1, 0);
+				for (uint32_t x = 0; x < margin->width; ++x)
+					emit(writer, " ", 1);
 			}
 		}
-		emit_style(writer, console, &blank);
-		for (uint32_t y = 0; y < view->height; ++y) {
-			emit_format(writer, "\033[%" PRIu32 ";%" PRIu32 "H", view->y + y + 1, view->x + 1, 0);
-			for (uint32_t x = 0; x < view->width; ++x)
-				emit(writer, " ", 1);
-		}
 	}
-	for (size_t i = 0; i < (size_t)console->columns * console->rows; ++i)
-		state->drawn[i] = blank;
 	state->initialized = true;
+	return count != 0;
 }
 
 static bool
@@ -493,6 +489,7 @@ ansi_present(st_console_t *console)
 	bool                   style_known    = false;
 	bool                   position_known = false;
 	bool                   initializing;
+	bool                   draw_view = false;
 	uint32_t               output_x = 0;
 	uint32_t               output_y = 0;
 	uint32_t               cursor_x;
@@ -504,16 +501,14 @@ ansi_present(st_console_t *console)
 	    host_rows, console->display->config.text_left_justify);
 
 	state->invalid_colour = false;
-	if (resized) {
+	if (resized)
 		state->initialized = false;
-		memset(state->drawn, 0, (size_t)state->columns * state->rows * sizeof(*state->drawn));
-	}
 	initializing = !state->initialized;
 	st_console_cursor_span_locked(console, &cursor_x, &cursor_columns);
 	(void)cursor_columns;
 
 	if (initializing)
-		prepare_initial_screen(&writer, console, state, &view, host_columns, host_rows);
+		draw_view = prepare_initial_screen(&writer, console, state, &view, host_columns, host_rows);
 	else if (!console->origin_y)
 		(void)scroll_up_one(&writer, console, state, &view,
 		    host_columns == 0 ? console->columns : host_columns);
@@ -524,8 +519,10 @@ ansi_present(st_console_t *console)
 			struct st_console_cell        effective;
 			const struct st_console_cell *cell;
 
-			if ((((source->flags & ST_CONSOLE_CELL_DIRTY) == 0 && !st_console_row_dirty(console, y))
-			        || initializing)
+			if (!draw_view
+			    && (initializing
+			        || ((source->flags & ST_CONSOLE_CELL_DIRTY) == 0
+			            && !st_console_row_dirty(console, y)))
 			    && st_console_cells_equal(source, &state->drawn[index]))
 				continue;
 			state->drawn[index] = *source;

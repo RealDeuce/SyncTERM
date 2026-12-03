@@ -616,10 +616,7 @@ draw(struct state *state, const st_console_t *console, bool forced)
 	wl_surface_commit(state->video_surface);
 	buffer->busy = true;
 	if (background_changed) {
-		if (!background->valid) {
-			memset(background->pixels, 0, background->size);
-			background->valid = true;
-		}
+		/* These buffers remain black from the fresh shm_file allocation. */
 		wl_surface_attach(state->surface, background->object, 0, 0);
 		wl_surface_damage_buffer(state->surface, 0, 0, INT32_MAX, INT32_MAX);
 		background->busy         = true;

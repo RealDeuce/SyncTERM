@@ -25,6 +25,43 @@ struct upload_log {
 	unsigned int           failures;
 };
 
+static void
+test_background_rectangles(void)
+{
+	static const struct st_console_rect frames[] = {
+	    {0, 0, 8,  6 },
+	    {0, 1, 8,  4 },
+	    {1, 0, 5,  6 },
+	    {2, 1, 4,  3 },
+	    {2, 1, 20, 20},
+	    {9, 1, 2,  2 },
+	    {2, 1, 0,  3 },
+	};
+
+	for (size_t i = 0; i < sizeof(frames) / sizeof(frames[0]); ++i) {
+		const struct st_console_rect *frame = &frames[i];
+		struct st_console_rect        margins[4];
+		unsigned char                 coverage[6][8] = {0};
+		size_t                        count = st_console_background_rectangles(8, 6, frame, margins);
+
+		CHECK(count <= 4);
+		for (size_t j = 0; j < count; ++j) {
+			const struct st_console_rect *margin = &margins[j];
+			CHECK(margin->width > 0 && margin->height > 0);
+			CHECK(margin->x + margin->width <= 8 && margin->y + margin->height <= 6);
+			for (uint32_t y = margin->y; y < margin->y + margin->height; ++y)
+				for (uint32_t x = margin->x; x < margin->x + margin->width; ++x)
+					++coverage[y][x];
+		}
+		for (uint32_t y = 0; y < 6; ++y)
+			for (uint32_t x = 0; x < 8; ++x) {
+				bool inside = x >= frame->x && x - frame->x < frame->width && y >= frame->y
+				              && y - frame->y < frame->height;
+				CHECK(coverage[y][x] == !inside);
+			}
+	}
+}
+
 static int
 record_upload(void *context, const struct st_rgb_buffer *pixels, const struct st_console_rect *rectangle,
     const void *image_identity, uint64_t generation)
@@ -1247,6 +1284,7 @@ test_font_definition_snapshot(void)
 int
 main(void)
 {
+	test_background_rectangles();
 	test_font_definition_snapshot();
 	struct st_console_display_config config_display = {
 	    .backend = ST_CONSOLE_BACKEND_HEADLESS,

@@ -1086,12 +1086,19 @@ ensure_render_resources(struct x11_state *state)
 #endif
 
 static void
-clear_window(struct x11_state *state)
+paint_margins(struct x11_state *state)
 {
+	struct st_console_rect margins[4];
+	size_t                 count = st_console_background_rectangles(state->window_width, state->window_height,
+	    &state->frame.destination, margins);
+
+	if (count == 0)
+		return;
 	(void)state->api.set_foreground(state->display, state->gc,
 	    state->api.black_pixel(state->display, state->screen));
-	(void)state->api.fill_rectangle(state->display, state->window, state->gc, 0, 0, state->window_width,
-	    state->window_height);
+	for (size_t i = 0; i < count; ++i)
+		(void)state->api.fill_rectangle(state->display, state->window, state->gc, (int)margins[i].x,
+		    (int)margins[i].y, margins[i].width, margins[i].height);
 }
 
 #if ST_CONSOLE_HAVE_GLX
@@ -1188,8 +1195,6 @@ draw_state(struct x11_state *state, const st_console_t *console, bool repaint)
 	}
 	if (!state->damage_valid && !state->frame.changed && !repaint)
 		return 0;
-	if (repaint)
-		clear_window(state);
 	if (repaint) {
 		state->damage =
 		    (struct st_console_rect) {0, 0, (uint32_t)state->image->width, (uint32_t)state->image->height};
@@ -1236,6 +1241,8 @@ draw_state(struct x11_state *state, const st_console_t *console, bool repaint)
 		    (int)upload->y, (int)(state->frame.destination.x + upload->x),
 		    (int)(state->frame.destination.y + upload->y), upload->width, upload->height);
 	}
+	if (repaint)
+		paint_margins(state);
 	(void)state->api.flush(state->display);
 	state->old_destination   = state->frame.destination;
 	state->destination_valid = true;

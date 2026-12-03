@@ -492,6 +492,24 @@ post_mouse(struct quartz_state *state, NSEvent *source, enum st_console_mouse_ac
 	(void)st_console_display_post_event(state->console_display, &event);
 }
 
+static void
+paint_background(CGContextRef context, CGRect damage, CGRect destination)
+{
+	CGRect covered = CGRectIntersection(damage, destination);
+
+	if (CGRectIsEmpty(damage) || CGRectEqualToRect(covered, damage))
+		return;
+	CGContextSetRGBFillColor(context, 0, 0, 0, 1);
+	if (CGRectIsEmpty(covered)) {
+		CGContextFillRect(context, damage);
+		return;
+	}
+	const CGRect rectangles[] = {damage, covered};
+	CGContextBeginPath(context);
+	CGContextAddRects(context, rectangles, 2);
+	CGContextEOFillPath(context);
+}
+
 @implementation STConsoleQuartzView
 
 - (BOOL)isFlipped
@@ -539,10 +557,10 @@ post_mouse(struct quartz_state *state, NSEvent *source, enum st_console_mouse_ac
 	CGDataProviderRef    provider;
 	CGImageRef           image;
 	CGFloat              scale;
+	CGRect               damage;
 	CGRect               destination;
 	size_t               bytes;
 
-	(void)dirtyRect;
 	if (state == NULL)
 		return;
 	if (state->frame.scaling_mode == ST_CONSOLE_SCALING_OPENGL) {
@@ -550,10 +568,11 @@ post_mouse(struct quartz_state *state, NSEvent *source, enum st_console_mouse_ac
 		return;
 	}
 	context = NSGraphicsContext.currentContext.CGContext;
-	CGContextSetRGBFillColor(context, 0, 0, 0, 1);
-	CGContextFillRect(context, NSRectToCGRect(self.bounds));
-	if (state->pixels == NULL || state->pixel_width == 0 || state->pixel_height == 0)
+	damage  = CGRectIntersection(NSRectToCGRect(self.bounds), NSRectToCGRect(dirtyRect));
+	if (state->pixels == NULL || state->pixel_width == 0 || state->pixel_height == 0) {
+		paint_background(context, damage, CGRectNull);
 		return;
+	}
 	bytes        = (size_t)state->pixel_width * state->pixel_height * sizeof(state->pixels[0]);
 	provider     = CGDataProviderCreateWithData(NULL, state->pixels, bytes, NULL);
 	colour_space = CGColorSpaceCreateDeviceRGB();
@@ -563,14 +582,17 @@ post_mouse(struct quartz_state *state, NSEvent *source, enum st_console_mouse_ac
 	    kCGRenderingIntentDefault);
 	CGColorSpaceRelease(colour_space);
 	CGDataProviderRelease(provider);
-	if (image == NULL)
+	if (image == NULL) {
+		paint_background(context, damage, CGRectNull);
 		return;
+	}
 	scale = state->window.backingScaleFactor;
 	if (scale <= 0)
 		scale = 1;
 	destination = CGRectMake(state->frame.destination.x / scale,
 	    self.bounds.size.height - (state->frame.destination.y + state->frame.destination.height) / scale,
 	    state->frame.destination.width / scale, state->frame.destination.height / scale);
+	paint_background(context, damage, destination);
 	CGContextSetInterpolationQuality(context, state->frame.scaling_mode == ST_CONSOLE_SCALING_EXTERNAL
 						      ? kCGInterpolationDefault
 						      : kCGInterpolationNone);
