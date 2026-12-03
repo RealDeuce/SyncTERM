@@ -13,7 +13,7 @@ struct replay {
 	FILE              *snapshots;
 	uint64_t          *timestamps, now;
 	struct pit_pointer pointer;
-	bool               mouse;
+	bool               mouse, trace_sounds;
 };
 
 static int
@@ -127,9 +127,11 @@ draw(void *ctx, const struct pit_screen *s)
 }
 
 static void
-sound(void *ctx, unsigned index)
+sound(void *ctx, unsigned index, bool wait)
 {
 	struct replay *r = ctx;
+	if (r->trace_sounds)
+		printf("%zu %u %d\n", r->pos / 2, index, wait);
 	if (r->snapshots && r->pos / 2 == r->snapshot_at)
 		printf("sound %u\n", index);
 }
@@ -138,7 +140,8 @@ int
 main(int argc, char **argv)
 {
 	bool allow_eof = argc == 6 && !strcmp(argv[5], "--allow-eof");
-	if (argc != 2 && argc != 5 && !allow_eof)
+	bool trace_sounds = argc == 3 && !strcmp(argv[2], "--sounds");
+	if (argc != 2 && argc != 5 && !allow_eof && !trace_sounds)
 		return 2;
 	FILE *f = fopen(argv[1], "rb");
 	if (!f || fseek(f, 0, SEEK_END))
@@ -146,7 +149,7 @@ main(int argc, char **argv)
 	long len = ftell(f);
 	if (len < 0 || len > 10000000 || len % 2 || fseek(f, 0, SEEK_SET))
 		return 2;
-	struct replay r = {.data = malloc((size_t)len), .size = (size_t)len};
+	struct replay r = {.data = malloc((size_t)len), .size = (size_t)len, .trace_sounds = trace_sounds};
 	if (!r.data || fread(r.data, 1, r.size, f) != r.size)
 		return 2;
 	fclose(f);

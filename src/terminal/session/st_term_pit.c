@@ -350,14 +350,15 @@ effect_channel(array_list_t *channels, audio_engine_t *engine)
 	return stream;
 }
 
-void
+audio_stream_t *
 st_term_pit_play_effect(array_list_t *channels, audio_engine_t *engine, unsigned index)
 {
 	size_t   count;
 	unsigned rate;
 	int16_t *mono = pit_decode_voice(index, &count, &rate);
 	if (!mono)
-		return;
+		return NULL;
+	audio_stream_t *stream = NULL;
 	size_t   frames = (size_t)((uint64_t)count * AUDIO_SAMPLE_RATE / rate);
 	int16_t *stereo = malloc(frames * AUDIO_FRAME_SIZE);
 	if (stereo) {
@@ -369,11 +370,14 @@ st_term_pit_play_effect(array_list_t *channels, audio_engine_t *engine, unsigned
 			int16_t  sample = (int16_t)(a + (int64_t)(b - a) * frac / AUDIO_SAMPLE_RATE);
 			stereo[2 * i] = stereo[2 * i + 1] = sample;
 		}
-		audio_stream_t *stream = effect_channel(channels, engine);
-		if (!stream || audio_stream_append_take(stream, stereo, frames, NULL))
+		stream = effect_channel(channels, engine);
+		if (!stream || audio_stream_append_take(stream, stereo, frames, NULL)) {
 			free(stereo);
+			stream = NULL;
+		}
 	}
 	free(mono);
+	return stream;
 }
 
 void
@@ -385,12 +389,15 @@ st_term_pit_free_effects(array_list_t *channels)
 }
 
 static void
-sound(void *ctx, unsigned index)
+sound(void *ctx, unsigned index, bool wait)
 {
 	struct pit_session *p = ctx;
 	audio_engine_t     *engine;
-	if (p->config->audio && !st_audio_runtime_acquire(p->config->audio, &engine))
-		st_term_pit_play_effect(&p->effects, engine, index);
+	if (p->config->audio && !st_audio_runtime_acquire(p->config->audio, &engine)) {
+		audio_stream_t *stream = st_term_pit_play_effect(&p->effects, engine, index);
+		if (wait && stream)
+			(void)audio_stream_drain(stream);
+	}
 }
 
 static int

@@ -5,6 +5,39 @@
 
 #include "st_term_pit.h"
 
+static int
+check_voices(array_list_t *channels, audio_engine_t *engine)
+{
+	/* Frame counts and samples at 0 and 30 ms from the extracted WAVs,
+	 * resampled to the mixer rate and run through its unity-gain soft clip. */
+	static const struct {
+		unsigned index;
+		size_t   frames;
+		int      first, at_30_ms;
+	} expected[] = {{65, 85317, 0, -767}, {63, 42390, -511, 511}, {64, 41955, 4074, -6319}};
+	for (size_t i = 0; i < sizeof(expected) / sizeof(*expected); ++i) {
+		int16_t pcm[AUDIO_SAMPLE_RATE * 3 / 100 * AUDIO_CHANNELS];
+		audio_stream_t *stream = st_term_pit_play_effect(channels, engine, expected[i].index);
+		if (!stream || audio_stream_buffered_frames(stream) != expected[i].frames
+		    || audio_engine_pull(engine, pcm, AUDIO_SAMPLE_RATE * 3 / 100)
+		    || abs(pcm[0] - expected[i].first) > 1 || pcm[0] != pcm[1]
+		    || audio_engine_pull(engine, pcm, 1)
+		    || abs(pcm[0] - expected[i].at_30_ms) > 1 || pcm[0] != pcm[1]) {
+			fprintf(stderr, "PIT voice %u did not match reference PCM\n", expected[i].index);
+			return EXIT_FAILURE;
+		}
+		for (size_t left = audio_stream_buffered_frames(stream); left;) {
+			size_t frames = left > AUDIO_SAMPLE_RATE * 3 / 100 ? AUDIO_SAMPLE_RATE * 3 / 100 : left;
+			if (audio_engine_pull(engine, pcm, frames))
+				return EXIT_FAILURE;
+			left -= frames;
+		}
+		if (!audio_stream_is_idle(stream) || audio_engine_pull(engine, pcm, 1) || pcm[0] || pcm[1])
+			return EXIT_FAILURE;
+	}
+	return EXIT_SUCCESS;
+}
+
 int
 st_term_pit_audio_test_main(void)
 {
@@ -47,11 +80,13 @@ st_term_pit_audio_test_main(void)
 		++next;
 	}
 	st_term_pit_play_effect(&channels, engine, 35);
-	if (array_list_count(channels) == 3 && !audio_stream_is_idle(channels[0])
-	    && audio_stream_is_idle(channels[1]) && audio_stream_is_idle(channels[2]))
-		result = EXIT_SUCCESS;
-	else
+	if (array_list_count(channels) != 3 || audio_stream_is_idle(channels[0])
+	    || !audio_stream_is_idle(channels[1]) || !audio_stream_is_idle(channels[2]))
 		fprintf(stderr, "PIT movement did not reuse channel 0\n");
+	else {
+		st_term_pit_free_effects(&channels);
+		result = check_voices(&channels, engine);
+	}
 done:
 	st_term_pit_free_effects(&channels);
 	audio_engine_destroy(engine);

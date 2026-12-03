@@ -110,6 +110,25 @@ It exercises repeated motion within one logical pixel, the 100 Hz cursor update
 limit during a burst, and entry into Weapon Shop by dragging with the left button
 held. A click during the Fire direction poll leaves the next wire key to the keyboard.
 
+### PIT 4.17 sound effects
+
+With the player's Sound Effects setting enabled, PTERM 4.17 selects
+`WELCOME.VOC` (65) after the Fast Login answer at `0x27419`. Its closing
+routine plays `EXIT01.VOC` (63) then `EXIT02.VOC` (64) at `0x8a23` and
+`0x8a2f`, after the gauge and before returning to text mode. SyncTERM waits
+for each voice to finish before proceeding. The raw ANSI music setting is
+independent of these cues.
+
+`st_pit_audio` checks cue order and serial boundaries against the original
+PIT/PTERM recordings, including new-player registration, exit, Arena defeat
+and save, and play with Sound Effects off. It also checks the poker shuffle,
+the first movements in a duel, a Magic Shop catalog, the tavern salesman's
+reaction and the first sale of Hands. `st_pit_display` checks that both closing
+voices follow the last gauge frame. `st_pit_formats` compares all 66 decoded
+samples against the extracted PITVOC WAVs, and `pit_effect_overlap` checks
+the three voices' resampled stereo PCM and overlapping Arena effects through
+the pull mixer. These checks run without physical audio output.
+
 ### PIT 4.17 dynamic screens
 
 The `st_pit_display` replay checks 129 display expectations from 33 original DOS

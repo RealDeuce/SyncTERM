@@ -118,7 +118,7 @@ deal_card(struct game *g, int x, int y, unsigned card)
 {
 	/* Stamp intervals in the stock PC-speaker and effects-off DOS captures. */
 	card_image(g, 0, x, y, card);
-	pit_sound(g, 0x31);
+	pit_sound(g, 0x31, false);
 	present(g, 0, g->player[0xd2] ? 188 : 8);
 }
 
@@ -595,6 +595,8 @@ machine(struct game *g, unsigned scene, int action)
 		start_wager(g, bet);
 		int multiplier = -1;
 		if (scene == 74) {
+			pit_sound(g, 48, true); /* SHUFFLE.VOC plays twice before #PK_10. */
+			pit_sound(g, 48, true);
 			cards(g, hand);
 			for (int i = 0; i < 5; ++i)
 				deal_card(g, 242 + i * 77, 52, 52);

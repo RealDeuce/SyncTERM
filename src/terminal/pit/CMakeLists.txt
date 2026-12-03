@@ -37,6 +37,9 @@ if(BUILD_TESTING)
 		add_test(NAME st_pit_display COMMAND Python3::Interpreter -B
 			"${CMAKE_CURRENT_SOURCE_DIR}/tests/display.py" $<TARGET_FILE:st_pit_replay>)
 		set_tests_properties(st_pit_display PROPERTIES LABELS "terminal;conformance")
+		add_test(NAME st_pit_audio COMMAND Python3::Interpreter -B
+			"${CMAKE_CURRENT_SOURCE_DIR}/tests/audio.py" $<TARGET_FILE:st_pit_replay>)
+		set_tests_properties(st_pit_audio PROPERTIES LABELS "terminal;conformance")
 		foreach(capture arena arena-victory bbs-handoff-arena-save offline-probe-victory tavern-probe-hire
 		    gambling-poker-settlement roulette-wager-reedit village-bank-guards raw-amount-clock-chat
 		    arena-ranged-native-depletion arena-ranged-native-adjacent arena-ranged-native-no-weapon

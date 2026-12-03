@@ -21,7 +21,8 @@ struct pit_host {
 	int             (*frame_until)(void *, const struct pit_screen *, uint64_t deadline);
 	int             (*draw)(void *, const struct pit_screen *);
 	int             (*next)(void *, const struct pit_screen *, bool mouse, uint64_t deadline);
-	void            (*sound)(void *, unsigned);
+	/* Wait for this sample to finish when requested by a scripted sequence. */
+	void            (*sound)(void *, unsigned, bool wait);
 	int             (*music)(void *, const uint8_t *, size_t);
 	/* Local key or timeout. Leave queued BBS bytes for the restored terminal. */
 	int (*local_wait)(void *, const struct pit_screen *, bool mouse, unsigned milliseconds);

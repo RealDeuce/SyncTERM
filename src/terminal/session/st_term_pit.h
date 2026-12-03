@@ -4,6 +4,6 @@
 #include "array_list.h"
 #include "st_term.h"
 int st_term_pit_run(st_term_session_t *, const struct st_term_config *, const bool *stop_requested);
-void st_term_pit_play_effect(array_list_t *channels, audio_engine_t *engine, unsigned index);
+audio_stream_t *st_term_pit_play_effect(array_list_t *channels, audio_engine_t *engine, unsigned index);
 void st_term_pit_free_effects(array_list_t *channels);
 #endif

@@ -105,7 +105,7 @@ pit_healer(struct game *g, bool alternate)
 				if (amount) {
 					healer_message(s, 0, chant);
 					pit_check(g, g->host->draw(g->host->wire.context, s));
-					pit_sound(g, alternate ? 55 : 54);
+					pit_sound(g, alternate ? 55 : 54, false);
 					missing -= amount;
 					pit_set_word(g->player + 0x4f, maximum - missing);
 					g->cash -= amount * unit;
@@ -140,7 +140,7 @@ pit_healer(struct game *g, bool alternate)
 				g->cash -= 5 * level;
 				g->player[offset] = 0;
 				message           = chant;
-				pit_sound(g, alternate ? 55 : 54);
+				pit_sound(g, alternate ? 55 : 54, false);
 			}
 		}
 		healer_message(s, 0, message);
@@ -197,6 +197,15 @@ purchase_refused(struct game *g, const char *reason)
 }
 
 static void
+haggle_limit(struct game *g, bool selling)
+{
+	pit_draw_scene(g, selling ? 36 : 34);
+	pit_check(g, g->host->draw(g->host->wire.context, &g->screen));
+	pit_sound(g, selling ? 60 : 59, true); /* WPNSHP03 / WPNSHP02 */
+	pit_input(g, NULL, true);
+}
+
+static void
 catalog(struct game *g, unsigned type)
 {
 	static const char *const titles[]   = {"BUY HAND WEAPON", "BUY RANGE WEAPON", "BUY ARMOR"};
@@ -219,8 +228,7 @@ catalog(struct game *g, unsigned type)
 			return;
 		if (k == 'h') {
 			if (!attempts) {
-				pit_draw_scene(g, 34);
-				pit_input(g, NULL, true);
+				haggle_limit(g, false);
 				return;
 			}
 			--attempts;
@@ -269,8 +277,7 @@ projectiles(struct game *g)
 			return;
 		if (k == 'h') {
 			if (!tries) {
-				pit_draw_scene(g, 34);
-				pit_input(g, NULL, true);
+				haggle_limit(g, false);
 				return;
 			}
 			--tries;
@@ -312,6 +319,7 @@ sell_equipment(struct game *g, unsigned type)
 			break;
 	}
 	for (;;) {
+		pit_sound(g, 58, true); /* WPNSHP01.VOC, before each new offer. */
 		pit_draw_scene(g, 35);
 		char text[112];
 		snprintf(text, sizeof(text), "\"I offer %u %s(s)", (unsigned)offer, currency);
@@ -331,15 +339,19 @@ sell_equipment(struct game *g, unsigned type)
 				pit_draw_scene(g, 37);
 				pit_check(g, pit_image(&g->screen, 1, 182, 109,
 						 pit_entry(pit_PITFAC_NDF, "FACE37.PCC"), 0));
+				pit_check(g, g->host->draw(g->host->wire.context, &g->screen));
+				static const unsigned troll[] = {56, 57, 26, 20, 28};
+				for (size_t i = 0; i < sizeof(troll) / sizeof(*troll); ++i)
+					pit_sound(g, troll[i], true);
 				pit_input(g, NULL, true);
+				pit_goodbye(g);
 				pit_leave(g, 0);
 			}
 			pit_equipment(g);
 			return;
 		}
 		if (!attempts) {
-			pit_draw_scene(g, 36);
-			pit_input(g, NULL, true);
+			haggle_limit(g, true);
 			return;
 		}
 		--attempts;
@@ -432,7 +444,7 @@ buy_magic(struct game *g)
 	uint8_t items[4][30];
 	for (unsigned i = 0; i < count; ++i)
 		memcpy(items[i], pit_read(g, 30), 30);
-	for (;;) {
+	for (bool first = true;; first = false) {
 		pit_copy_page(&g->screen, 2, 1);
 		pit_draw_scene(g, 53);
 		const char *categories[] = {"RING", "AMULET", "MISC", "POTION", "SCROLL"};
@@ -443,6 +455,8 @@ buy_magic(struct game *g)
 		for (unsigned i = 0; i < count; ++i)
 			magic_row(g, i, i == row, items[i]);
 		pit_present_dialog(g);
+		if (first)
+			pit_sound(g, 62, true); /* PICKONE.VOC */
 		while ((key = pit_input(g, "82bq", true)) == 'b') {
 			g->screen.visible = 1;
 			unsigned id = g->item_map[4 * cat + row];

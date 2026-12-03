@@ -111,6 +111,16 @@ def check_arena_entrance_sound(executable, root, directory):
                 assert "page 1 0" in events[:events.index("sound 52")], (capture, boundary, events)
 
 
+def check_closing_sound(executable, directory):
+    # PTERM's closing routine fills the gauge before it plays either voice.
+    for capture, cues in (("gambling-effects-timing", ["sound 63", "sound 64"]),
+                          ("gambling-draw-sequence", [])):
+        serial = directory / (capture + ".bin")
+        events, _ = presentations(executable, directory, serial, "2011")
+        events = [event for event in events if not event.endswith(" 0")]
+        assert events == ["page 0 50"] * 31 + cues, (capture, events)
+
+
 def check_roulette_motion(executable, directory):
     serial = directory / "gambling-draw-sequence.bin"
     events, pixels = presentations(executable, directory, serial, "1981")
@@ -201,6 +211,7 @@ def main(executable):
         check_roulette_motion(executable, directory)
         check_card_pacing(executable, root, directory)
         check_arena_entrance_sound(executable, root, directory)
+        check_closing_sound(executable, directory)
         check_projectile_motion(executable, root, directory)
 
 

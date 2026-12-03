@@ -188,6 +188,15 @@ pit_closing_status(struct game *g, const char *title)
 		if (g->host->frame)
 			pit_check(g, g->host->frame(g->host->wire.context, s, 50));
 	}
+	pit_goodbye(g);
+}
+
+void
+pit_goodbye(struct game *g)
+{
+	/* PTERM 4.17 plays both voices in order before restoring text mode. */
+	pit_sound(g, 63, true); /* EXIT01.VOC */
+	pit_sound(g, 64, true); /* EXIT02.VOC */
 }
 
 void
@@ -197,10 +206,10 @@ pit_label(struct game *g, int x, int y, const char *text)
 }
 
 void
-pit_sound(struct game *g, unsigned index)
+pit_sound(struct game *g, unsigned index, bool wait)
 {
 	if (g->player[0xd2] && g->host->sound)
-		g->host->sound(g->host->wire.context, index);
+		g->host->sound(g->host->wire.context, index, wait);
 }
 
 static void
@@ -515,6 +524,7 @@ pit_immortal_promotion(struct game *g)
 		pit_present_dialog(g);
 		pit_input(g, NULL, true);
 	}
+	pit_goodbye(g);
 	pit_leave(g, 0);
 }
 
@@ -678,6 +688,7 @@ login(struct game *g, const char **exit_notice)
 	pit_put(s, 1, 223, 116, date, 12);
 	pit_present_dialog(g);
 	int fast = pit_input(g, "yn", true);
+	pit_sound(g, 65, true); /* WELCOME.VOC, after either Fast Login answer. */
 	s->visible = 1;
 	if (fast == 'n') {
 		pit_draw_scene(g, 15);
@@ -765,7 +776,7 @@ login(struct game *g, const char **exit_notice)
 		pit_draw_scene(g, 26);
 		pit_recovery_dialog(&g->screen, title, taunt, resurrect);
 		g->screen.visible = 1;
-		pit_sound(g, 54);
+		pit_sound(g, 54, false);
 		pit_input(g, NULL, true);
 	}
 }

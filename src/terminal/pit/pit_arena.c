@@ -545,15 +545,21 @@ draw_combat(struct game *g, const struct battle *b)
 }
 
 static void
-enter_combat(struct game *g, struct battle *b, bool resume)
+combat_entrance(struct game *g, const struct battle *b)
 {
-	receive_combatants(g, b, resume);
 	combat_scene(g);
 	combat_status(g, b);
 	g->screen.visible = 1;
 	memcpy(g->screen.pixels[2], g->screen.pixels[1], 101 * PIT_WIDTH);
 	pit_check(g, g->host->draw(g->host->wire.context, &g->screen));
-	pit_sound(g, 52);
+	pit_sound(g, 52, false);
+}
+
+static void
+enter_combat(struct game *g, struct battle *b, bool resume)
+{
+	receive_combatants(g, b, resume);
+	combat_entrance(g, b);
 
 	if (!resume) {
 		const uint8_t *p = pit_read(g, 2 * b->count);
@@ -669,7 +675,7 @@ reward(struct game *g, struct battle *b, struct actor *a, bool retreat)
 		char phrase[40];
 		snprintf(phrase, sizeof(phrase), "\"%.36s\"", (const char *)a->descriptor + 0x5e);
 		arena_message(&g->screen, true, phrase, 15);
-		pit_sound(g, a->descriptor[0x84]);
+		pit_sound(g, a->descriptor[0x84], false);
 		if (visible(g, b, a) && b->deaths < 20) {
 			actor_animation(g, a->pos, a->descriptor[0x87], 12, false);
 			b->fallen[b->deaths].pos      = a->pos;
@@ -759,7 +765,7 @@ failed_defense(struct game *g, const uint8_t *mod, unsigned offset)
 static int
 damage(struct game *g, struct battle *b, struct actor *enemy)
 {
-	pit_sound(g, 18);
+	pit_sound(g, 18, false);
 	actor_animation(g, enemy ? enemy->pos : b->player, 20, 0, true);
 	uint8_t d[22];
 	memcpy(d, pit_read(g, 22), 22);
@@ -861,7 +867,7 @@ enemy_turns(struct game *g, struct battle *b)
 			}
 			swing(g, b, a, b->player, fire);
 			if (fire || visible(g, b, a))
-				pit_sound(g, fire ? a->ranged[4] : a->melee_sound);
+				pit_sound(g, fire ? a->ranged[4] : a->melee_sound, false);
 			unsigned shots = fire ? a->ranged[1] + a->modifiers[30] : 1;
 			for (unsigned i = 0; i < shots; ++i)
 				if (pit_number(g, 1))
@@ -872,7 +878,7 @@ enemy_turns(struct game *g, struct battle *b)
 		}
 		else if (retreat || a->attacks > 0) {
 			struct tile pos = position(pit_read(g, 2));
-			pit_sound(g, a->descriptor[0x82]);
+			pit_sound(g, a->descriptor[0x82], false);
 			walk(g, b, a, pos);
 			if (retreat && same(pos, b->wall))
 				reward(g, b, a, true);
@@ -933,7 +939,7 @@ attack(struct game *g, struct battle *b, bool ranged)
 		}
 	}
 	swing(g, b, NULL, t, ranged);
-	pit_sound(g, ranged ? g->equipment[1][0x2a] : g->equipment[0][0x25]);
+	pit_sound(g, ranged ? g->equipment[1][0x2a] : g->equipment[0][0x25], false);
 	unsigned shots = ranged && target >= 0 ? g->equipment[1][0x14] + b->modifiers[30] : 1;
 	for (unsigned i = 0; i < shots; ++i) {
 		if (ranged && stock) {
@@ -1074,7 +1080,7 @@ spell(struct game *g, struct battle *b, const uint8_t *item)
 				int index = occupant(b, t);
 				if (index >= 0) {
 					if (i > 1) {
-						pit_sound(g, item[0x60]);
+						pit_sound(g, item[0x60], false);
 						projectile(g, b->player, t, item[0x5e], item[0x5f]);
 						spell_hit(g, b, (unsigned)index);
 					}
@@ -1395,7 +1401,7 @@ pit_arena(struct game *g, bool resume)
 		}
 		else if (key >= '1' && key <= '9' && key != '5') {
 			struct tile t = direction(b.player, key);
-			pit_sound(g, 35);
+			pit_sound(g, 35, false);
 			if (passable(&b, t) && occupant(&b, t) < 0) {
 				walk(g, &b, NULL, t);
 				if (same(t, b.wall))
@@ -1538,7 +1544,7 @@ peer_damage(struct game *g, struct battle *b)
 		b->hp = lvl > 0 ? b->hp - (int16_t)pit_word(d + 19) : 0;
 	}
 	b->hp -= (int16_t)pit_number(g, 2);
-	pit_sound(g, 18);
+	pit_sound(g, 18, false);
 }
 
 static void
@@ -1600,6 +1606,7 @@ peer_turn(struct game *g, struct battle *b)
 		if (result == 0 || result == 2) {
 			struct tile pos = position(pit_read(g, 2));
 			walk(g, b, a, pos);
+			pit_sound(g, a->descriptor[0x82], false);
 			if (result == 2) {
 				reward(g, b, a, true);
 				return false;
@@ -1623,6 +1630,7 @@ pit_duel(struct game *g, bool incoming)
 	g->duel         = true;
 	g->in_arena     = true;
 	receive_combatants(g, &b, false);
+	combat_entrance(g, &b);
 	bool active = true;
 	if (incoming) {
 		active = peer_ready(g);
@@ -1670,6 +1678,7 @@ pit_duel(struct game *g, bool incoming)
 			struct tile t = direction(b.player, key);
 			if (passable(&b, t) && occupant(&b, t) < 0) {
 				walk(g, &b, NULL, t);
+				pit_sound(g, 35, false);
 				if (same(t, b.wall))
 					break;
 			}
