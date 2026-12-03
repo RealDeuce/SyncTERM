@@ -11,6 +11,7 @@
 #include <stdio.h>
 #include <time.h>
 
+#include "console_gdi_paint.h"
 #include "io_error.h"
 #include "st_console.h"
 
@@ -21,6 +22,46 @@
 			return 1;                                                                        \
 		}                                                                                        \
 	} while (0)
+
+static int
+check_background_paint(void)
+{
+	static const struct {
+		RECT damage;
+		RECT destination;
+	} cases[] = {
+	    {{0, 0, 8, 8}, {2, 2, 6, 7}}, /* Margins after a layout change. */
+	    {{2, 3, 5, 5}, {2, 2, 6, 7}}, /* Damage inside the frame. */
+	    {{4, 5, 8, 8}, {2, 2, 6, 7}}, /* Damage straddling the frame edge. */
+	    {{0, 1, 2, 5}, {2, 2, 6, 7}}, /* Damage wholly in a margin. */
+	    {{1, 2, 7, 6}, {0, 0, 0, 0}}, /* Startup without a frame. */
+	};
+
+	const RECT bounds = {0, 0, 8, 8};
+	HDC        device = CreateCompatibleDC(NULL);
+	HBITMAP    bitmap = CreateBitmap(8, 8, 1, 1, NULL);
+	HGDIOBJ    previous;
+
+	CHECK(device != NULL && bitmap != NULL);
+	previous = SelectObject(device, bitmap);
+	CHECK(previous != NULL);
+	for (size_t i = 0; i < sizeof(cases) / sizeof(cases[0]); ++i) {
+		CHECK(FillRect(device, &bounds, (HBRUSH)GetStockObject(WHITE_BRUSH)));
+		st_console_gdi_paint_background(device, &cases[i].damage, &cases[i].destination);
+		for (int y = 0; y < bounds.bottom; ++y) {
+			for (int x = 0; x < bounds.right; ++x) {
+				POINT point = {x, y};
+				bool  black =
+				    PtInRect(&cases[i].damage, point) && !PtInRect(&cases[i].destination, point);
+				CHECK(GetPixel(device, x, y) == (black ? RGB(0, 0, 0) : RGB(255, 255, 255)));
+			}
+		}
+	}
+	CHECK(SelectObject(device, previous) == bitmap);
+	CHECK(DeleteObject(bitmap));
+	CHECK(DeleteDC(device));
+	return 0;
+}
 
 static int
 check_client_size(const wchar_t *title, LONG width, LONG height)
@@ -107,8 +148,10 @@ main(void)
 	uint32_t                         width;
 	uint32_t                         height;
 	double                           scaling;
-	int                              status = st_console_display_create(&first_display, &config_display);
+	int                              status;
 
+	CHECK(check_background_paint() == 0);
+	status = st_console_display_create(&first_display, &config_display);
 	if (status == 0)
 		status = st_console_create_on_display(&first, first_display, &config);
 

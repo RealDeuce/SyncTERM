@@ -18,6 +18,7 @@
 #include <windowsx.h>
 
 #include "console_config.h"
+#include "console_gdi_paint.h"
 #include "console_gl.h"
 #include "console_internal.h"
 #if ST_CONSOLE_HAVE_WGL
@@ -519,31 +520,59 @@ render(struct gdi_state *state)
 	return status;
 }
 
+void
+st_console_gdi_paint_background(HDC device, const RECT *damage, const RECT *destination)
+{
+	RECT covered;
+
+	if (!IntersectRect(&covered, damage, destination)) {
+		(void)FillRect(device, damage, (HBRUSH)GetStockObject(BLACK_BRUSH));
+		return;
+	}
+	if (EqualRect(&covered, damage))
+		return;
+
+	/* Keep the frame visible while painting the surrounding margins. */
+	const RECT margins[] = {
+	    {damage->left,  damage->top,    damage->right, covered.top   },
+	    {damage->left,  covered.bottom, damage->right, damage->bottom},
+	    {damage->left,  covered.top,    covered.left,  covered.bottom},
+	    {covered.right, covered.top,    damage->right, covered.bottom},
+	};
+	HBRUSH black = (HBRUSH)GetStockObject(BLACK_BRUSH);
+
+	for (size_t i = 0; i < sizeof(margins) / sizeof(margins[0]); ++i) {
+		if (!IsRectEmpty(&margins[i]))
+			(void)FillRect(device, &margins[i], black);
+	}
+}
+
 static void
 paint(struct gdi_state *state)
 {
-	PAINTSTRUCT paint;
-	HDC         device = BeginPaint(state->window, &paint);
-	RECT        client;
+	PAINTSTRUCT paint       = {0};
+	HDC         device      = BeginPaint(state->window, &paint);
+	RECT        destination = {0};
 
 	if (state->frame.scaling_mode == ST_CONSOLE_SCALING_OPENGL) {
 		(void)EndPaint(state->window, &paint);
 		st_console_display_request_repaint(state->console_display);
 		return;
 	}
-	(void)GetClientRect(state->window, &client);
-	(void)FillRect(device, &client, (HBRUSH)GetStockObject(BLACK_BRUSH));
 	if (state->pixels != NULL) {
+		const struct st_console_rect *frame = &state->frame.destination;
 		int mode = state->frame.scaling_mode == ST_CONSOLE_SCALING_EXTERNAL ? HALFTONE : COLORONCOLOR;
 
+		destination = (RECT) {(LONG)frame->x, (LONG)frame->y, (LONG)(frame->x + frame->width),
+		    (LONG)(frame->y + frame->height)};
 		(void)SetStretchBltMode(device, mode);
 		if (mode == HALFTONE)
 			(void)SetBrushOrgEx(device, 0, 0, NULL);
-		(void)StretchDIBits(device, (int)state->frame.destination.x, (int)state->frame.destination.y,
-		    (int)state->frame.destination.width, (int)state->frame.destination.height, 0, 0,
-		    (int)state->pixel_width, (int)state->pixel_height, state->pixels, &state->bitmap,
+		(void)StretchDIBits(device, (int)frame->x, (int)frame->y, (int)frame->width, (int)frame->height, 0,
+		    0, (int)state->pixel_width, (int)state->pixel_height, state->pixels, &state->bitmap,
 		    DIB_RGB_COLORS, SRCCOPY);
 	}
+	st_console_gdi_paint_background(device, &paint.rcPaint, &destination);
 	(void)EndPaint(state->window, &paint);
 }
 
