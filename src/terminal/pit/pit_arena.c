@@ -73,6 +73,13 @@ advance(struct tile t, int dr, int dc)
 	return (struct tile) {t.row + dr, t.column + dc};
 }
 
+static struct tile
+direction(struct tile pos, int key)
+{
+	int digit = key >= '1' && key <= '9' ? key - '1' : '4' - '1';
+	return advance(pos, 1 - digit / 3, digit % 3 - 1);
+}
+
 static int
 sign(int n)
 {
@@ -346,22 +353,35 @@ projectile(struct game *g, struct tile origin, struct tile dest, unsigned id, un
 }
 
 static void
-animate_attack(struct game *g, struct battle *b, const struct actor *a, struct tile dest, bool ranged)
+attack_pose(struct game *g, struct battle *b, const struct actor *a, struct tile aim, bool ranged)
 {
 	static const unsigned groups[9] = {6, 3, 7, 0, 0, 1, 4, 2, 5};
 	struct tile           from      = a ? a->pos : b->player;
-	int                   dy = sign(dest.row - from.row), dx = sign(dest.column - from.column);
+	int                   dy = sign(aim.row - from.row), dx = sign(aim.column - from.column);
 	unsigned              group = groups[(dy + 1) * 3 + dx + 1];
 	bool                  show_actor = visible(g, b, a);
 	if (ranged)
 		pit_sound(g, a ? a->ranged[4] : g->equipment[1][0x2a], false);
+	else if (show_actor)
+		pit_sound(g, a ? a->melee_sound : g->equipment[0][0x25], false);
 	if (show_actor)
 		actor_animation(g, from, a ? a->descriptor[0x87] : 67, (ranged ? 39 : 15) + 3 * group, false);
+}
+
+static void
+animate_attack(struct game *g, struct battle *b, const struct actor *a, struct tile dest, bool ranged)
+{
+	attack_pose(g, b, a, dest, ranged);
 	if (ranged)
-		projectile(g, from, dest, a ? a->ranged[2] : g->equipment[1][0x28],
+		projectile(g, a ? a->pos : b->player, dest, a ? a->ranged[2] : g->equipment[1][0x28],
 		    a ? a->ranged[3] : g->equipment[1][0x29]);
-	else if (!a || show_actor)
-		pit_sound(g, a ? a->melee_sound : g->equipment[0][0x25], false);
+}
+
+static void
+animate_hit(struct game *g, struct tile target)
+{
+	pit_sound(g, 18, false);
+	actor_animation(g, target, 20, 0, true);
 }
 
 /* The two gauges use the largest maximum health in the fight as a common scale. */
@@ -770,8 +790,7 @@ failed_defense(struct game *g, const uint8_t *mod, unsigned offset)
 static int
 damage(struct game *g, struct battle *b, struct actor *enemy)
 {
-	pit_sound(g, 18, false);
-	actor_animation(g, enemy ? enemy->pos : b->player, 20, 0, true);
+	animate_hit(g, enemy ? enemy->pos : b->player);
 	uint8_t d[22];
 	memcpy(d, pit_read(g, 22), 22);
 	const uint8_t *mod    = enemy ? enemy->modifiers : b->modifiers;
@@ -882,21 +901,14 @@ enemy_turns(struct game *g, struct battle *b)
 		}
 		else if (retreat || a->attacks > 0) {
 			struct tile pos = position(pit_read(g, 2));
-			pit_sound(g, a->descriptor[0x82], false);
 			walk(g, b, a, pos);
+			pit_sound(g, a->descriptor[0x82], false);
 			if (retreat && same(pos, b->wall))
 				reward(g, b, a, true);
 		}
 		if (idx < b->count)
 			--b->actors[idx].initiative;
 	}
-}
-
-static struct tile
-direction(struct tile pos, int key)
-{
-	int digit = key - '1';
-	return advance(pos, 1 - digit / 3, digit % 3 - 1);
 }
 
 static int
@@ -950,7 +962,8 @@ attack(struct game *g, struct battle *b, bool ranged)
 				break;
 			pit_set_word(stock, n - 1);
 		}
-		animate_attack(g, b, NULL, t, ranged);
+		if (!blocked)
+			animate_attack(g, b, NULL, t, ranged);
 		if (target < 0) {
 			player_message(g, b,
 			    !ranged   ? "There is NO ONE THERE!"
@@ -1076,20 +1089,25 @@ spell(struct game *g, struct battle *b, const uint8_t *item)
 			if (key == 'c' || key == 254)
 				break;
 			struct tile t = b->player;
-			for (unsigned i = 1; i <= item[0x5d]; ++i) {
+			int target = -1;
+			unsigned step;
+			for (step = 0; step < item[0x5d]; ++step) {
 				t = direction(t, key);
 				if (!passable(b, t))
 					break;
-				int index = occupant(b, t);
-				if (index >= 0) {
-					if (i > 1) {
-						pit_sound(g, item[0x60], false);
-						projectile(g, b->player, t, item[0x5e], item[0x5f]);
-						spell_hit(g, b, (unsigned)index);
-					}
+				target = occupant(b, t);
+				if (target >= 0)
 					break;
-				}
 			}
+			if (target >= 0 && !step)
+				break;
+			attack_pose(g, b, NULL, direction(b->player, key), true);
+			if (target >= 0) {
+				projectile(g, b->player, t, item[0x5e], item[0x5f]);
+				spell_hit(g, b, (unsigned)target);
+			}
+			else
+				projectile(g, b->player, t, g->equipment[1][0x28], g->equipment[1][0x29]);
 			break;
 		}
 		case 38:
@@ -1404,9 +1422,9 @@ pit_arena(struct game *g, bool resume)
 		}
 		else if (key >= '1' && key <= '9' && key != '5') {
 			struct tile t = direction(b.player, key);
-			pit_sound(g, 35, false);
 			if (passable(&b, t) && occupant(&b, t) < 0) {
 				walk(g, &b, NULL, t);
+				pit_sound(g, 35, false);
 				if (same(t, b.wall))
 					break;
 			}
@@ -1527,6 +1545,7 @@ duel_loss(struct game *g, struct battle *b)
 static void
 peer_damage(struct game *g, struct battle *b)
 {
+	animate_hit(g, b->player);
 	uint8_t d[22];
 	memcpy(d, pit_read(g, 22), 22);
 	const uint8_t *m = b->modifiers;
@@ -1547,7 +1566,19 @@ peer_damage(struct game *g, struct battle *b)
 		b->hp = lvl > 0 ? b->hp - (int16_t)pit_word(d + 19) : 0;
 	}
 	b->hp -= (int16_t)pit_number(g, 2);
-	pit_sound(g, 18, false);
+}
+
+static void
+peer_attack(struct game *g, struct battle *b, bool ranged, unsigned missile, unsigned style)
+{
+	const uint8_t *p = pit_read(g, ranged ? 4 : 2);
+	struct actor  *a = b->actors;
+	int result = (int8_t)p[0];
+	attack_pose(g, b, a, direction(a->pos, p[1]), ranged);
+	if (ranged)
+		projectile(g, a->pos, position(p + 2), missile, style);
+	if (result > 0)
+		peer_damage(g, b);
 }
 
 static void
@@ -1571,8 +1602,7 @@ peer_item(struct game *g, struct battle *b)
 		case 48:
 		case 51:
 		case 61:
-			if ((int8_t)pit_read(g, 4)[0] > 0)
-				peer_damage(g, b);
+			peer_attack(g, b, true, item[0x5e], item[0x5f]);
 			break;
 		case 41:
 		case 45:
@@ -1608,8 +1638,10 @@ peer_turn(struct game *g, struct battle *b)
 		unsigned result = pit_number(g, 1);
 		if (result == 0 || result == 2) {
 			struct tile pos = position(pit_read(g, 2));
-			walk(g, b, a, pos);
-			pit_sound(g, a->descriptor[0x82], false);
+			if (!same(a->pos, pos)) {
+				walk(g, b, a, pos);
+				pit_sound(g, a->descriptor[0x82], false);
+			}
 			if (result == 2) {
 				reward(g, b, a, true);
 				return false;
@@ -1618,11 +1650,8 @@ peer_turn(struct game *g, struct battle *b)
 	}
 	else if (action == 'U')
 		peer_item(g, b);
-	else if (action == 'A' || action == 'F') {
-		const uint8_t *p = pit_read(g, action == 'A' ? 2 : 4);
-		if ((int8_t)p[0] > 0)
-			peer_damage(g, b);
-	}
+	else if (action == 'A' || action == 'F')
+		peer_attack(g, b, action == 'F', a->ranged[2], a->ranged[3]);
 	return true;
 }
 

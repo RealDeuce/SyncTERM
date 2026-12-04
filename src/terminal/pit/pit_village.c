@@ -200,9 +200,8 @@ static void
 haggle_limit(struct game *g, bool selling)
 {
 	pit_draw_scene(g, selling ? 36 : 34);
-	pit_check(g, g->host->draw(g->host->wire.context, &g->screen));
-	pit_sound(g, selling ? 60 : 59, true); /* WPNSHP03 / WPNSHP02 */
 	pit_input(g, NULL, true);
+	pit_sound(g, selling ? 60 : 59, true); /* WPNSHP03 / WPNSHP02 */
 }
 
 static void
@@ -318,9 +317,9 @@ sell_equipment(struct game *g, unsigned type)
 		if (!ch)
 			break;
 	}
+	pit_draw_scene(g, 35);
+	pit_sound(g, 58, true); /* WPNSHP01.VOC */
 	for (;;) {
-		pit_sound(g, 58, true); /* WPNSHP01.VOC, before each new offer. */
-		pit_draw_scene(g, 35);
 		char text[112];
 		snprintf(text, sizeof(text), "\"I offer %u %s(s)", (unsigned)offer, currency);
 		pit_text(&g->screen, 1, 220, 91, (const uint8_t *)text, strlen(text), 14, 255);
@@ -339,12 +338,11 @@ sell_equipment(struct game *g, unsigned type)
 				pit_draw_scene(g, 37);
 				pit_check(g, pit_image(&g->screen, 1, 182, 109,
 						 pit_entry(pit_PITFAC_NDF, "FACE37.PCC"), 0));
-				pit_check(g, g->host->draw(g->host->wire.context, &g->screen));
+				pit_input(g, NULL, true);
 				static const unsigned troll[] = {56, 57, 26, 20, 28};
 				for (size_t i = 0; i < sizeof(troll) / sizeof(*troll); ++i)
 					pit_sound(g, troll[i], true);
-				pit_input(g, NULL, true);
-				pit_goodbye(g);
+				pit_closing_status(g, "YOU ARE EXITING NORMALLY");
 				pit_leave(g, 0);
 			}
 			pit_equipment(g);
@@ -357,6 +355,7 @@ sell_equipment(struct game *g, unsigned type)
 		--attempts;
 		if (pit_number(g, 1) == 1)
 			offer += offer / 10;
+		pit_draw_scene(g, 35);
 	}
 }
 

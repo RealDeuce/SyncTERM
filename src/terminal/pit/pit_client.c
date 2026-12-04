@@ -188,12 +188,6 @@ pit_closing_status(struct game *g, const char *title)
 		if (g->host->frame)
 			pit_check(g, g->host->frame(g->host->wire.context, s, 50));
 	}
-	pit_goodbye(g);
-}
-
-void
-pit_goodbye(struct game *g)
-{
 	/* PTERM 4.17 plays both voices in order before restoring text mode. */
 	pit_sound(g, 63, true); /* EXIT01.VOC */
 	pit_sound(g, 64, true); /* EXIT02.VOC */
@@ -524,7 +518,7 @@ pit_immortal_promotion(struct game *g)
 		pit_present_dialog(g);
 		pit_input(g, NULL, true);
 	}
-	pit_goodbye(g);
+	pit_closing_status(g, "YOU ARE EXITING NORMALLY");
 	pit_leave(g, 0);
 }
 

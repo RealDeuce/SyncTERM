@@ -129,10 +129,21 @@ independent of these cues.
 
 `st_pit_audio` checks cue order and serial boundaries against the original
 PIT/PTERM recordings, including new-player registration, exit, Arena defeat
-and save, and play with Sound Effects off. It also checks the poker shuffle,
-the first movements in a duel, a Magic Shop catalog, the tavern salesman's
-reaction and the first sale of Hands. `st_pit_display` checks that both closing
-voices follow the last gauge frame. `st_pit_formats` compares all 66 decoded
+and save, and play with Sound Effects off. The combat checks cover blocked
+movement and shots, aimed magic, and incoming duel attacks. Variants of the
+DOS captures exercise a missed shot, a peer staying on the same tile, and
+opponent attacks while the player is blind. Short Arena cues are queued
+without waiting for playback to finish.
+
+The shop replays check the opening sale cue and the cues after dismissing
+the exhausted haggle, Hands sale, and accepted Tavern trade dialogs.
+`st_pit_display` checks that the duel firing and hit cues bracket the
+attack frames before damage arrives. It also checks that the closing voices
+follow the gauge on a normal exit, a Hands sale, an Immortal promotion,
+and the Tavern alley ending. The alley replay uses the DOS door probe
+that forces the stranger's roll to 1.
+
+`st_pit_formats` compares all 66 decoded
 samples against the extracted PITVOC WAVs, and `pit_effect_overlap` checks
 the three voices' resampled stereo PCM and overlapping Arena effects through
 the pull mixer. These checks run without physical audio output.

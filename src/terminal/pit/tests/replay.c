@@ -139,8 +139,11 @@ sound(void *ctx, unsigned index, bool wait)
 int
 main(int argc, char **argv)
 {
-	bool allow_eof = argc == 6 && !strcmp(argv[5], "--allow-eof");
-	bool trace_sounds = argc == 3 && !strcmp(argv[2], "--sounds");
+	bool trace_sounds = (argc == 3 || argc == 4) && !strcmp(argv[2], "--sounds");
+	bool allow_eof = ((trace_sounds && argc == 4) || argc == 6)
+	    && !strcmp(argv[argc - 1], "--allow-eof");
+	if (trace_sounds && argc == 4 && !allow_eof)
+		return 2;
 	if (argc != 2 && argc != 5 && !allow_eof && !trace_sounds)
 		return 2;
 	FILE *f = fopen(argv[1], "rb");
@@ -184,13 +187,11 @@ main(int argc, char **argv)
 	for (size_t i = r.pos; i < r.size; i += 2)
 		if (r.data[i] != 'H' || r.data[i + 1] == 24)
 			status = IO_ERROR_PROTOCOL;
-	if (r.snapshots) {
-		/* Some display recordings stop at an input wait or mid-conversation. */
-		if (allow_eof && r.pos == r.size && status == IO_ERROR_NOT_CONNECTED)
-			status = 0;
-		if (fclose(r.snapshots))
-			status = IO_ERROR_IO;
-	}
+	/* Some recordings stop at an input wait or mid-conversation. */
+	if (allow_eof && r.pos == r.size && status == IO_ERROR_NOT_CONNECTED)
+		status = 0;
+	if (r.snapshots && fclose(r.snapshots))
+		status = IO_ERROR_IO;
 	free(r.timestamps);
 	free(r.data);
 	return status != 0;

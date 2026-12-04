@@ -292,10 +292,9 @@ encounter(struct game *g, unsigned event)
 			g->player[slots[kind]] = (uint8_t)id;
 			pit_equipment(g);
 			pit_draw_scene(g, 42);
-			pit_check(g, g->host->draw(g->host->wire.context, &g->screen));
+			pit_input(g, NULL, true);
 			pit_sound(g, 61, true); /* CACKLE.VOC */
 			pit_sound(g, 32, true); /* LASER02.VOC */
-			pit_input(g, NULL, true);
 		}
 	}
 	else if (event <= 3) {
@@ -357,7 +356,7 @@ encounter(struct game *g, unsigned event)
 		pit_input(g, NULL, true);
 		pit_copy_page(&g->screen, 2, 1);
 		if (roll <= 1) {
-			pit_goodbye(g);
+			pit_closing_status(g, "YOU ARE EXITING NORMALLY");
 			pit_leave(g, 0);
 		}
 		if (!g->assassins_loaded) {

@@ -14,7 +14,7 @@ from replay import write_capture
 # These wire captures end at an input wait or a transport disconnect.
 INTERRUPTED = {"arena-melee", "arena-mercy", "carrier-loss", "page-node1", "page-node2",
                "arena-projectile-style-1", "arena-projectile-beam-diagonal",
-               "audio-arena-defeat-entrance", "arena-enemy-salvo-defeat"}
+               "audio-arena-defeat-entrance", "arena-enemy-salvo-defeat", "multiline-magic-aimed-trace-node2"}
 
 
 # First local second change, indexed by the last acknowledged byte at the
@@ -112,7 +112,7 @@ def check_arena_entrance_sound(executable, root, directory):
                 assert "page 1 0" in events[:events.index("sound 52")], (capture, boundary, events)
 
 
-def check_closing_sound(executable, directory):
+def check_closing_sound(executable, root, directory):
     # PTERM's closing routine fills the gauge before it plays either voice.
     for capture, cues in (("gambling-effects-timing", ["sound 63", "sound 64"]),
                           ("gambling-draw-sequence", [])):
@@ -120,6 +120,19 @@ def check_closing_sound(executable, directory):
         events, _ = presentations(executable, directory, serial, "2011")
         events = [event for event in events if not event.endswith(" 0")]
         assert events == ["page 0 50"] * 31 + cues, (capture, events)
+
+    for capture, boundary, before in (
+        ("equipment-shop-native-hands", "1689", [56, 57, 26, 20, 28]),
+        ("tavern-probe-alley", "1777", []),
+        ("arena-level-cutoff-native-terminate-missing", "2563", []),
+    ):
+        serial = directory / (capture + "-closing.bin")
+        write_capture(root / (capture + ".jsonl"), serial, timed=True)
+        enable_effects(serial)
+        events, _ = presentations(executable, directory, serial, boundary)
+        events = [event for event in events if not event.endswith(" 0")]
+        assert events == [f"sound {cue}" for cue in before] + ["page 0 50"] * 31 + [
+            "sound 63", "sound 64"], (capture, events)
 
 
 def check_roulette_motion(executable, directory):
@@ -228,6 +241,26 @@ def check_ranged_bursts(executable, root, directory):
             assert tile(active[3], first_missile) != tile(restored, first_missile), (capture, offset)
 
 
+def check_peer_attacks(executable, root, directory):
+    # PTERM's #MEF_10, #MEA_10, and #EMM_10 handlers show the three
+    # attack cells, any missile flight, and the eight hit cells before #EAD_10.
+    for capture, boundary, cue, ranged in (
+        ("multiline-combat-node2", "2714", 13, True),
+        ("multiline-combat-node2", "4363", 40, False),
+        ("multiline-magic-aimed-trace-node2", "2907", 13, True),
+    ):
+        serial = directory / (capture + ".bin")
+        if not serial.exists():
+            write_capture(root / (capture + ".jsonl"), serial, timed=True)
+            enable_effects(serial)
+        events, _ = presentations(executable, directory, serial, boundary)
+        paced = [event for event in events if not event.endswith(" 0")]
+        assert paced[0] == f"sound {cue}", (capture, boundary, events)
+        hit = paced.index("sound 18")
+        assert (hit > 4 if ranged else hit == 4) and len(paced) - hit - 1 == 8, (capture, boundary, events)
+        assert all(event.startswith("page 1 ") for event in paced[1:hit] + paced[hit+1:]), events
+
+
 def main(executable):
     root = Path(__file__).resolve().parent
     with tempfile.TemporaryDirectory() as tmp:
@@ -247,9 +280,10 @@ def main(executable):
         check_roulette_motion(executable, directory)
         check_card_pacing(executable, root, directory)
         check_arena_entrance_sound(executable, root, directory)
-        check_closing_sound(executable, directory)
+        check_closing_sound(executable, root, directory)
         check_projectile_motion(executable, root, directory)
         check_ranged_bursts(executable, root, directory)
+        check_peer_attacks(executable, root, directory)
 
 
 if __name__ == "__main__":

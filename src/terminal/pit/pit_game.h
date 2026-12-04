@@ -54,7 +54,6 @@ void           pit_string(struct game *, char *, size_t);
 void           pit_draw_scene(struct game *, unsigned);
 void           pit_present_dialog(struct game *);
 void           pit_closing_status(struct game *, const char *);
-void           pit_goodbye(struct game *);
 void           pit_arena_closing(struct game *);
 void           pit_immortal_promotion(struct game *);
 void           pit_sound(struct game *, unsigned, bool wait);
