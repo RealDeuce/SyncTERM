@@ -104,29 +104,163 @@ ranks(struct game *g, struct ranking *r, bool assassin)
 static void
 view(struct game *g)
 {
-	uint32_t price = pit_number(g, 4);
+	int32_t price = (int32_t)pit_number(g, 4);
+	struct pit_screen *s = &g->screen;
 	char     label[96];
-	snprintf(label, sizeof(label), "View contestant for %u %s?", (unsigned)price, g->abbreviation);
+	snprintf(label, sizeof(label), "Well that will cost you %ld %s(s).'", (long)price, g->currency);
 	pit_draw_scene(g, 83);
-	pit_label(g, 167, 115, label);
+	pit_put(s, 1, 164, 134, label, 14);
+	pit_present_dialog(g);
 	for (;;) {
 		if (pit_input(g, "ar", true) == 'r')
 			return;
-		if (price <= g->cash)
+		if (price <= (int64_t)g->cash)
 			break;
 	}
-	g->cash -= price;
+	g->cash = (uint32_t)((int64_t)g->cash - price);
+	char rival[60], equipment[3][64];
+	pit_string(g, rival, sizeof(rival));
+	for (size_t i = 0; i < sizeof(equipment) / sizeof(*equipment); ++i)
+		pit_string(g, equipment[i], sizeof(equipment[i]));
+	int32_t wins = (int32_t)pit_number(g, 4), losses = (int32_t)pit_number(g, 4);
+	int32_t cash = (int32_t)pit_number(g, 4);
 	pit_draw_scene(g, 84);
-	for (int i = 0; i < 4; ++i) {
-		char value[64];
-		pit_string(g, value, sizeof(value));
-		pit_label(g, 320, 50 + 12 * i, value);
-	}
-	uint32_t wins = pit_number(g, 4), losses = pit_number(g, 4), cash = pit_number(g, 4);
-	snprintf(label, sizeof(label), "Wins %u   Losses %u   Cash %u", (unsigned)wins, (unsigned)losses,
-	    (unsigned)cash);
-	pit_label(g, 180, 118, label);
+	pit_panel(s, 1, 158, 43, 479, 53, 4);
+	s->font = pit_entry(pit_PITFNT_NDF, "CHG9.FNT");
+	s->shadow_fg = 15;
+	pit_center(s, 1, 160, 45, 318, rival, 15);
+	s->shadow_fg = 11;
+	for (int i = 0; i < 3; ++i)
+		pit_put(s, 1, 236, 59 + 11 * i, equipment[i], 11);
+	snprintf(label, sizeof(label), "%ld", (long)wins);
+	pit_put(s, 1, 236, 92, label, 11);
+	snprintf(label, sizeof(label), "%ld", (long)losses);
+	pit_put(s, 1, 236, 103, label, 11);
+	int32_t games = (int32_t)((uint32_t)wins + (uint32_t)losses);
+	snprintf(label, sizeof(label), "%3.0f%%", wins > 0 && games ? (float)(100.0 * wins / games) : 0.0);
+	pit_put(s, 1, 236, 114, label, 11);
+	snprintf(label, sizeof(label), "%ld %s", (long)cash, g->abbreviation);
+	pit_put(s, 1, 236, 125, label, 11);
+	s->dismiss_on_click = true;
+	pit_present_dialog(g);
 	pit_input(g, NULL, true);
+}
+
+enum rank_rejection {
+	RANK_ALLOWED, RANK_LIMIT, RANK_SELF, RANK_MISSING, RANK_DEAD, RANK_WEAK, RANK_ONLINE, RANK_BUSY, RANK_HIRED
+};
+
+static enum rank_rejection
+rank_rejection(struct game *g, unsigned rank, unsigned total, int key, bool assassin)
+{
+	if (rank > total)
+		return RANK_MISSING;
+	unsigned id = pit_number(g, 2), state = pit_number(g, 1);
+	unsigned profile = state;
+	int qualifier = 0;
+	if (assassin) {
+		profile = pit_number(g, 1);
+		qualifier = (int16_t)pit_number(g, 2);
+	}
+	else if (key == 'c') {
+		qualifier = (int16_t)pit_number(g, 2);
+		profile = pit_number(g, 1);
+	}
+	if (id == pit_word(g->player))
+		return RANK_SELF;
+	if (!profile)
+		return RANK_DEAD;
+	if (key == 'c' && qualifier < (int16_t)pit_word(g->player + 0x4b) / 2)
+		return RANK_WEAK;
+	if (key != 'v' && state == 4)
+		return RANK_ONLINE;
+	if (key == 'c' && (profile == 2 || profile == 3))
+		return RANK_BUSY;
+	if (assassin && qualifier >= 20)
+		return RANK_HIRED;
+	return RANK_ALLOWED;
+}
+
+static void
+show_rank_rejection(struct game *g, enum rank_rejection reason, int key, bool assassin)
+{
+	static const char *const first[] = {
+	    [RANK_LIMIT]   = "You can't challenge more than",
+	    [RANK_SELF]    = "You can't challenge YOURSELF.",
+	    [RANK_MISSING] = "That player does not EXIST.",
+	    [RANK_DEAD]    = "You can't fight DEAD players.",
+	    [RANK_WEAK]    = "You can't fight that WEAKLING.",
+	    [RANK_ONLINE]  = "That player is ONLINE. Enter",
+	    [RANK_BUSY]    = "Player is already in BATTLE.",
+	    [RANK_HIRED]   = "All Assassins have already",
+	};
+	const char *line = first[reason], *next = "Try again...";
+	switch (reason) {
+		case RANK_LIMIT:
+			next = "three players per day.";
+			break;
+		case RANK_SELF:
+			if (key == 'v')
+				line = "Why would you view YOURSELF?";
+			else if (assassin) {
+				line = "Assassinate yourself? Are you";
+				next = "nuts? Try again...";
+			}
+			break;
+		case RANK_DEAD:
+			if (key == 'v')
+				line = "You can't view a DEAD player.";
+			else if (assassin)
+				line = "That player is already DEAD.";
+			break;
+		case RANK_ONLINE:
+			if (assassin) {
+				line = "We cannot attack a player ";
+				next = "while they are ONLINE.";
+			}
+			else
+				next = "MULTILINE CHAT/ARENA to fight.";
+			break;
+		case RANK_HIRED:
+			next = "been sent to kill that player.";
+			break;
+		default:
+			break;
+	}
+	struct pit_screen *s = &g->screen;
+	pit_copy_page(s, s->visible, 1);
+	pit_draw_scene(g, 81);
+	pit_put(s, 1, 219, 78, line, 14);
+	pit_put(s, 1, 219, 89, next, 14);
+	s->dismiss_on_click = true;
+	pit_present_dialog(g);
+	pit_input(g, NULL, true);
+}
+
+static bool
+select_rank(struct game *g, unsigned total, int key, bool assassin)
+{
+	struct pit_screen *s = &g->screen;
+	pit_copy_page(s, 1, 2);
+	if (key == 'c' && (int8_t)g->player[0xc6] > 3) {
+		show_rank_rejection(g, RANK_LIMIT, key, assassin);
+		return false;
+	}
+	for (;;) {
+		pit_copy_page(s, 2, 1);
+		pit_draw_scene(g, key == 'v' ? 82 : assassin ? 87 : 85);
+		char value[5] = "";
+		pit_present_dialog(g);
+		pit_edit_number(g, 298, 159, value, sizeof(value), 9, false);
+		unsigned rank = (unsigned)strtoul(value, NULL, 10);
+		enum rank_rejection reason = rank ? rank_rejection(g, rank, total, key, assassin) : RANK_ALLOWED;
+		if (reason == RANK_ALLOWED) {
+			pit_copy_page(s, 2, 1);
+			s->visible = 1;
+			return rank != 0;
+		}
+		show_rank_rejection(g, reason, key, assassin);
+	}
 }
 
 static void
@@ -184,73 +318,37 @@ rank_menu(struct game *g, bool assassin, const uint32_t *prices)
 				pit_page_check(g);
 			continue;
 		}
-		for (;;) {
-			pit_copy_page(&g->screen, 1, 2);
-			pit_draw_scene(g, key == 'v' ? 82 : assassin ? 87 : 85);
-			char value[5] = "";
-			pit_present_dialog(g);
-			pit_edit_number(g, 298, 159, value, sizeof(value), 9, false);
-			g->screen.visible = 1;
-			unsigned rank = (unsigned)strtoul(value, NULL, 10);
-			pit_copy_page(&g->screen, 2, 1);
-			if (!rank)
-				break;
-			if (rank <= r.total) {
-				unsigned id = pit_number(g, 2), state = pit_number(g, 1);
-				bool     self = id == pit_word(g->player);
-				if (key == 'v') {
-					if (!self && state) {
-						view(g);
-						break;
+		if (select_rank(g, r.total, key, assassin)) {
+			if (key == 'v')
+				view(g);
+			else if (pit_number(g, 1)) {
+				/* A changed ranking is refreshed without a rejection dialog. */
+				ranks(g, &r, false);
+				if (assassin)
+					g->screen.menu = 54;
+				else
+					pit_page_check(g);
+				continue;
+			}
+			else if (assassin) {
+				hire(g, prices);
+				ranks(g, &r, true);
+			}
+			else {
+				pit_number(g, 2);
+				unsigned state = pit_number(g, 1), profile = pit_number(g, 1);
+				if (state != 4 && profile != 2 && profile != 3) {
+					++g->player[0xc6];
+					if (pit_arena(g, false)) {
+						char comment[31] = "";
+						pit_draw_scene(g, 102);
+						pit_present_dialog(g);
+						pit_edit_text(g, 250, 95, comment, sizeof(comment), 14, 9, false);
+						g->screen.visible = 1;
 					}
-				}
-				else {
-					unsigned profile, qualifier;
-					if (assassin) {
-						profile   = pit_number(g, 1);
-						qualifier = pit_number(g, 2);
-					}
-					else {
-						qualifier = pit_number(g, 2);
-						profile   = pit_number(g, 1);
-					}
-					if (!self && state != 4 && profile != 0
-					    && (assassin ? qualifier < 20
-							 : profile != 2 && profile != 3
-							       && qualifier >= pit_word(g->player + 0x4b) / 2)) {
-						if (pit_number(g, 1)) {
-							ranks(g, &r, false);
-							draw_ranks(g, &r, false);
-							pit_label(g, 150, 130, "Rankings have changed.");
-							pit_input(g, NULL, true);
-							break;
-						}
-						if (assassin)
-							hire(g, prices);
-						else {
-							pit_number(g, 2);
-							state   = pit_number(g, 1);
-							profile = pit_number(g, 1);
-							if (state == 4 || profile == 2 || profile == 3) {
-								pit_label(g, 150, 130, "Contestant unavailable.");
-								pit_input(g, NULL, true);
-								break;
-							}
-							if (pit_arena(g, false)) {
-								char comment[31] = "";
-								pit_draw_scene(g, 102);
-								pit_present_dialog(g);
-								pit_edit_text(g, 250, 95, comment, sizeof(comment), 14, 9, false);
-								g->screen.visible = 1;
-							}
-						}
-						ranks(g, &r, assassin);
-						break;
-					}
+					ranks(g, &r, false);
 				}
 			}
-			pit_label(g, 150, 136, "Select another contestant.");
-			pit_input(g, NULL, true);
 		}
 		draw_ranks(g, &r, assassin);
 		if (!assassin)

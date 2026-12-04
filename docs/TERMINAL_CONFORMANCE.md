@@ -283,13 +283,13 @@ triggering input identifies the remaining dynamic fields and page changes.
 
 | Screen or routine | What still needs comparison |
 | --- | --- |
-| Startup and Options | Alternate signup answer captions, the Immortals table and rejected alias edits. |
+| Startup and Options | Alternate signup answer captions, the Immortals table and the Options alias retry with a restored BBS name. |
 | Persistent footer | Retry and suspended states, and the five-minute adjustment events. |
 | Arena and duels | Other combat messages and gauges, multiweapon opponents, inventory and spell effects, ambushes and multiplayer turns. |
 | Bank, magic shop, battle log and instructions | Shop quantities, other equipment slots and quoted properties, previous-day logs and other instruction chapters. |
-| Tavern and rankings | Contestant details, challenge failures, and intermediate theft and encounter frames. |
+| Tavern and rankings | Other ranking rejections and intermediate theft and encounter frames. |
 | Gambling | Additional hands and payout combinations. |
-| Multiline and sysop screens | Challenge and duel notices, remaining chat event types, sysop chat and their restored pages. |
+| Multiline and sysop screens | Other challenge and duel states, remaining chat event types, sysop chat and their restored pages. |
 | Pointer and input | Cursor visibility in remaining prompts, held-button repeat and release timing, and temporary hitboxes independent of visible buttons. |
 
 The shared GLF, PCC, font and sprite primitives have separate resource tests.
@@ -329,6 +329,11 @@ The expected notice crops use the original PTERM resume dialog, which
 shares the scene and caption routine, with the ambush captions from
 the DOS executable drawn using the original MENU9.FNT glyphs. A click
 outside the panel sends framed Space and dismisses the Dark Avenger notice.
+The same bitmap tests check the early multiline busy-player warning.
+The notice replays check the signup alias-check scene, ranking refusals,
+the paid rival's quote and statistics, and multiline challenge failures
+using the original glyphs, text, and positions. The stale-rank replay
+skips the optional Return and checks that Quit works after the new rows.
 A PCM digest checks all 66 voices against independent WAV extractions.
 The recordings under `src/terminal/pit/tests` were captured from
 the original 4.17 door using PTERM or an independent protocol client.

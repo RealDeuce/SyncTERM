@@ -219,11 +219,12 @@ if(BUILD_TESTING)
 				--capture magic-shop-native-wrap --capture multiline-page-boundaries)
 			set_tests_properties(syncterm_pit_menu_boundaries PROPERTIES TIMEOUT 30 LABELS "terminal;conformance")
 			foreach(encoding CP437 UTF-8)
-				add_test(NAME syncterm_pit_ambushes_${encoding}
+				add_test(NAME syncterm_pit_boxed_notices_${encoding}
 					COMMAND Python3::Interpreter -B ${CMAKE_CURRENT_SOURCE_DIR}/tests/st_pit_test.py
 					$<TARGET_FILE:syncterm_app> --reports ${CMAKE_BINARY_DIR}/reports/test-control
-					--encoding ${encoding} --capture returning-dark-avenger --capture returning-consecutive-ambushes)
-				set_tests_properties(syncterm_pit_ambushes_${encoding} PROPERTIES TIMEOUT 30 LABELS "terminal;conformance")
+					--encoding ${encoding} --capture returning-dark-avenger --capture returning-consecutive-ambushes
+					--capture player-state-three-multiline)
+				set_tests_properties(syncterm_pit_boxed_notices_${encoding} PROPERTIES TIMEOUT 30 LABELS "terminal;conformance")
 			endforeach()
 			add_test(NAME syncterm_thieves_guild
 				COMMAND Python3::Interpreter -B ${CMAKE_CURRENT_SOURCE_DIR}/tests/st_thieves_guild_test.py

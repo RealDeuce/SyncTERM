@@ -261,6 +261,50 @@ def check_peer_attacks(executable, root, directory):
         assert all(event.startswith("page 1 ") for event in paced[1:hit] + paced[hit+1:]), events
 
 
+def check_notices(executable, root, directory):
+    # Original fonts and text from PTERM's duplicate-alias scene (10),
+    # rank rejections (0x1c49e), and challenge status dialogs (0x22b1d).
+    for capture, boundary, region, digest in (
+        ("new-player-probe-duplicate", "1229", "255,95,382,117",
+         "87b3b00c40f57c7d2468f739448039558000009773e0acb5a4ea7d74370bdbba"),
+        ("offline-probe-guards", "1843", "218,77,420,98",
+         "06cf511a7b52242689c9d1e5422cc00b808846288233abaa84cdba4c540bef4b"),
+        ("offline-probe-guards", "1893", "218,77,420,98",
+         "0ba629d065b5f7bc9e2fa9e97c2961b66d84321759340a9c191a04f511648141"),
+        ("offline-probe-view", "1835", "218,77,420,98",
+         "b9b6798e0451a55aad82a3b564934db6284c6b21d7aafd77b2b0507904419d51"),
+        ("offline-probe-view", "1878", "164,134,475,143",
+         "8e4f59fa5c3167d74bb05d7562669b5ae46db9ff8e236cfbf71bfa16fa5160a2"),
+        ("offline-probe-view", "2011", "236,114,375,122",
+         "f87470af1198c539f2534e5e6753f8fa72fa4dfb2f57d0760bfdb0cbe80f8c02"),
+        ("offline-probe-view", "2011", "236,125,375,133",
+         "aec96dec7088742e921402b67ac6754367b55fe1586852cbad5ac70cf1a27773"),
+        ("multiline-chat-challenge-gates-node1", "1940", "244,91,470,111",
+         "68b92ac164a866c1e196dbff9172a9b6112816562c54f66ce85cc81923b635ad"),
+        ("multiline-challenge-control-node1", "2031", "244,91,470,111",
+         "3a867c6860f66caedc617dc76e01d50afe19357f389aec1619ea95343486a0a3"),
+        ("multiline-challenge-control-node1", "2150", "244,91,470,111",
+         "8add4a71595406a8c4b78303af22a503033314db3c6b86884d258e42c601b5c1"),
+        ("multiline-challenge-control-node1", "2355", "244,91,470,111",
+         "582bef42e258fee0f0335cbacb14a030f221def02715487188133221fe2451ff"),
+        ("multiline-challenge-control-node2", "2004", "244,91,470,111",
+         "8add4a71595406a8c4b78303af22a503033314db3c6b86884d258e42c601b5c1"),
+    ):
+        serial = directory / (capture + "-notice.bin")
+        if not serial.exists():
+            write_capture(root / (capture + ".jsonl"), serial, timed=True)
+        check([(capture, "notice", boundary, digest, region)], *presentations(executable, directory, serial, boundary))
+
+    # PTERM returns straight to rankings after the stale selection refresh.
+    # Skip the recorded Return so Quit is the first key after the new rows.
+    serial = directory / "offline-probe-stale.bin"
+    write_capture(root / "offline-probe-stale.jsonl", serial)
+    data = serial.read_bytes()
+    assert data[2*2011:2*2021][1::2] == bytes.fromhex("05 18 01 00 0d 02 1e 04 06 06")
+    serial.write_bytes(data[:2*2011] + data[2*2021:])
+    subprocess.run([executable, str(serial)], check=True)
+
+
 def main(executable):
     root = Path(__file__).resolve().parent
     with tempfile.TemporaryDirectory() as tmp:
@@ -284,6 +328,7 @@ def main(executable):
         check_projectile_motion(executable, root, directory)
         check_ranged_bursts(executable, root, directory)
         check_peer_attacks(executable, root, directory)
+        check_notices(executable, root, directory)
 
 
 if __name__ == "__main__":

@@ -194,12 +194,6 @@ pit_closing_status(struct game *g, const char *title)
 }
 
 void
-pit_label(struct game *g, int x, int y, const char *text)
-{
-	pit_text(&g->screen, 1, x, y, (const uint8_t *)text, strlen(text), 15, 0);
-}
-
-void
 pit_sound(struct game *g, unsigned index, bool wait)
 {
 	if (g->player[0xd2] && g->host->sound)
@@ -543,6 +537,24 @@ registration_field(struct game *g, int top, char *value, size_t cap)
 	pit_put(s, 1, 275, top + 1, value, 14);
 }
 
+static bool
+alias_rejected(struct game *g)
+{
+	struct pit_screen *s = &g->screen;
+	pit_copy_page(s, 0, 3);
+	s->visible = 3;
+	show(g);
+	pit_check(g, pit_scene_layer(s, pit_PIT_GLF, 10));
+	s->visible = 0;
+	show(g);
+	if (pit_read_byte(g) != 5 || pit_number(g, 1) != 6 || pit_number(g, 1) != 15)
+		pit_leave(g, IO_ERROR_PROTOCOL);
+	bool duplicate = pit_number(g, 2) != 0;
+	pit_copy_page(s, 3, 0);
+	show(g);
+	return duplicate;
+}
+
 static void
 new_player(struct game *g)
 {
@@ -569,15 +581,12 @@ new_player(struct game *g)
 	                      : menu == 'r' ? "REGULAR ANSI MENUS"
 	                                    : "EXPERT MODE/NO MENUS";
 	pit_put(s, 1, 275, 62, caption, 15);
-	for (;;) {
-		char alias[36] = "";
+	char alias[36];
+	do {
+		/* The new player's BBS name first arrives in the accepted profile. */
+		alias[0] = 0;
 		registration_field(g, 75, alias, sizeof(alias));
-		if (pit_read_byte(g) != 5 || pit_number(g, 1) != 6 || pit_number(g, 1) != 15)
-			pit_leave(g, IO_ERROR_PROTOCOL);
-		if (!pit_number(g, 2))
-			break;
-		pit_label(g, 338, 125, "Choose another alias");
-	}
+	} while (alias_rejected(g));
 	char phrase[36] = "";
 	registration_field(g, 89, phrase, sizeof(phrase));
 	phrase[0] = 0;
@@ -615,10 +624,9 @@ reset_character(struct game *g)
 }
 
 static void
-village_notice(struct game *g, const char *text)
+boxed_notice(struct game *g, const char *text)
 {
 	struct pit_screen *s = &g->screen;
-	pit_village_screen(g, 30);
 	pit_copy_page(s, 1, 2);
 	pit_draw_scene(g, 104);
 	pit_caption(s, 196, 83, 441, 93, 15, 7, text);
@@ -628,6 +636,13 @@ village_notice(struct game *g, const char *text)
 	pit_copy_page(s, 2, 1);
 	pit_copy_page(s, 1, 0);
 	s->visible = 1;
+}
+
+static void
+village_notice(struct game *g, const char *text)
+{
+	pit_village_screen(g, 30);
+	boxed_notice(g, text);
 }
 
 static void
@@ -676,8 +691,8 @@ login(struct game *g, const char **exit_notice)
 	g->clock_start -= g->clock_start % 1000;
 	g->clock_started = true;
 	if (g->multiline && pit_number(g, 1) == 3) {
-		pit_label(g, 160, 100, "Your simulation is being attacked.");
-		pit_input(g, NULL, true);
+		pit_copy_page(&g->screen, g->screen.visible, 1);
+		boxed_notice(g, "YOUR SIMULATION IS BEING ATTACKED");
 		pit_leave(g, 0);
 	}
 	char reg[120], serial[80], date[80];
@@ -1115,23 +1130,9 @@ pit_options(struct game *g)
 			for (;;) {
 				option_field(s, 0, row, 9);
 				pit_edit_text(g, 249, y, value, sizeof(value), 14, 9, true);
-				if (row == 0) {
-					pit_copy_page(s, 0, 3);
-					s->visible = 3;
-					show(g);
-					pit_draw_scene(g, 10);
-					s->visible = 0;
-					show(g);
-					if (pit_read_byte(g) != 5 || pit_number(g, 1) != 6
-					    || pit_number(g, 1) != 15)
-						pit_leave(g, IO_ERROR_PROTOCOL);
-					unsigned duplicate = pit_number(g, 2);
-					s->visible         = 3;
-					show(g);
-					pit_copy_page(s, 3, 0);
-					s->visible = 0;
-					if (duplicate)
-						continue;
+				if (row == 0 && alias_rejected(g)) {
+					snprintf(value, sizeof(value), "%.35s", (const char *)g->player + 0x26);
+					continue;
 				}
 				memcpy(field, value, strlen(value) + 1);
 				break;

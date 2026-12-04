@@ -372,6 +372,15 @@ pit_signup_menu_choices(struct pit_screen *s)
 }
 
 void
+pit_challenge_choices(struct pit_screen *s)
+{
+	static const struct pit_choice choices[] = {
+	    {161, 312, 'Y', 2, "YES"}, {326, 477, 'N', 4, "NO"}
+	};
+	draw_choices(s, 123, choices, sizeof(choices) / sizeof(*choices));
+}
+
+void
 pit_option_choices(struct pit_screen *s, bool menu_type)
 {
 	static const struct pit_choice boolean[] = {
@@ -398,6 +407,12 @@ void
 pit_field(struct pit_screen *s, unsigned page, int x, int y, int right, int bottom, unsigned colour)
 {
 	shape(s, 0x16, page, x, y, right, bottom, 0, colour);
+}
+
+void
+pit_panel(struct pit_screen *s, unsigned page, int x, int y, int right, int bottom, unsigned style)
+{
+	shape(s, 0x18, page, x, y, right, bottom, 0, style);
 }
 
 void

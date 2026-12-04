@@ -247,24 +247,88 @@ page_player(struct game *g)
 }
 
 static void
-wait_challenge(struct game *g, bool incoming)
+challenge_target(struct pit_screen *s, unsigned node, const char *name)
 {
+	char text[64];
+	snprintf(text, sizeof(text), "[%03u] %-20s", node, name);
+	pit_put(s, 1, 244, 80, text, 15);
+}
+
+static void
+challenge_panel(struct pit_screen *s)
+{
+	pit_panel(s, 1, 153, 75, 485, 115, 7);
+	pit_panel(s, 1, 153, 119, 485, 137, 7);
+	pit_caption(s, 161, 79, 235, 89, 14, 7, "OPPONENT");
+	pit_field(s, 1, 242, 79, 477, 89, 0);
+}
+
+static void
+challenge_result(struct game *g, unsigned node, const char *name, const char *response, const char *status)
+{
+	struct pit_screen *s = &g->screen;
+	s->choices = NULL;
+	s->button_count = 0;
+	s->menu_hits = false;
+	challenge_panel(s);
+	challenge_target(s, node, name);
+	pit_caption(s, 161, 90, 235, 100, 14, 7, "RESPONSE");
+	pit_caption(s, 161, 101, 235, 111, 14, 7, "STATUS");
+	pit_field(s, 1, 242, 90, 477, 100, 0);
+	pit_field(s, 1, 242, 101, 477, 111, 0);
+	pit_put(s, 1, 244, 91, response, 15);
+	pit_put(s, 1, 244, 102, status, 15);
+}
+
+static void
+challenge_failure(struct game *g, unsigned node, const char *name, const char *reason)
+{
+	challenge_result(g, node, name, reason, "Failure");
+	pit_caption(&g->screen, 161, 123, 477, 133, 14, 4, "PRESS ANY KEY");
+	g->screen.dismiss_on_click = true;
+	pit_present_dialog(g);
+	pit_input(g, NULL, true);
+}
+
+static void
+restore_chat(struct game *g)
+{
+	pit_draw_scene(g, 95);
+	pit_copy_page(&g->screen, 2, 1);
+	pit_present_dialog(g);
+	g->screen.shadow_depth = 2;
+}
+
+static void
+wait_challenge(struct game *g, unsigned node, const char *name, bool incoming)
+{
+	bool waiting = incoming;
+	const char *status = incoming ? "Creating Battle Files" : "Awaiting response...";
 	for (;;) {
-		int key = pit_event_input(g, "c", PIT_CHALLENGE_STATUS);
-		if (key == 'c')
-			return;
-		if (key == PIT_CHALLENGE_STATUS + 'A')
-			continue;
+		challenge_result(g, node, name, waiting ? "None" : "Challenge Issued", status);
+		if (waiting)
+			pit_put(&g->screen, 1, 244, 124, "PLEASE WAIT . . .", 14);
+		else
+			pit_caption(&g->screen, 161, 123, 477, 133, 14, 4, "Cancel Challenge");
+		pit_present_dialog(g);
+		int key = pit_event_input(g, waiting ? "" : "c", PIT_CHALLENGE_STATUS);
 		if (key == PIT_CHALLENGE_STATUS + 'R') {
+			restore_chat(g);
 			pit_duel(g, incoming);
 			chat_status(g);
 			return;
 		}
-		if (key >= PIT_CHALLENGE_STATUS) {
-			pit_label(g, 140, 125, "The challenge has ended.");
-			pit_input(g, NULL, true);
-			return;
+		if (key == PIT_CHALLENGE_STATUS + 'A') {
+			waiting = true;
+			status = "Waiting for Verification";
+			continue;
 		}
+		if (key == PIT_CHALLENGE_STATUS + 'D')
+			challenge_failure(g, node, name, "Challenge was Declined");
+		else if (key == PIT_CHALLENGE_STATUS + 'T')
+			challenge_failure(g, node, name, "Challenge Timed Out");
+		restore_chat(g);
+		return;
 	}
 }
 
@@ -279,29 +343,42 @@ challenge(struct game *g)
 		pit_edit_number(g, 369, 124, number, sizeof(number), 0, false);
 		g->screen.visible = 1;
 		unsigned node = (unsigned)strtoul(number, NULL, 10);
-		if (!node)
+		if (!node) {
+			restore_chat(g);
 			return;
+		}
 		if (node == g->node || node > 500)
 			continue;
 		const uint8_t *p = pit_read(g, 2);
 		if (!p[0] || !p[1])
 			continue;
 		p              = pit_read(g, 2);
-		bool available = p[1] && p[0] != 'B' && p[0] != 'C';
+		const char *refusal = !p[1] ? "Challenge Mode is OFF"
+		    : p[0] == 'C' ? "Already being Challenged"
+		    : p[0] == 'B' ? "Busy fighting in Arena"
+		                 : NULL;
 		char name[48];
 		pit_string(g, name, sizeof(name));
-		pit_label(g, 205, 125, name);
-		if (available) {
-			if (pit_input(g, "yn", true) != 'y')
-				return;
-			p = pit_read(g, 2);
-			if (p[0] && !p[1]) {
-				wait_challenge(g, false);
+		if (!refusal) {
+			challenge_panel(&g->screen);
+			challenge_target(&g->screen, node, name);
+			pit_put(&g->screen, 1, 197, 102, "IS THIS WHO YOU WISH TO CHALLENGE?", 4);
+			pit_challenge_choices(&g->screen);
+			pit_present_dialog(g);
+			if (pit_input(g, "yn", true) != 'y') {
+				restore_chat(g);
 				return;
 			}
+			p = pit_read(g, 2);
+			g->screen.choices = NULL;
+			if (p[0] && !p[1]) {
+				wait_challenge(g, node, name, false);
+				return;
+			}
+			refusal = "Already being Challenged";
 		}
-		pit_label(g, 180, 150, "Player unavailable.");
-		pit_input(g, NULL, true);
+		challenge_failure(g, node, name, refusal);
+		restore_chat(g);
 		return;
 	}
 }
@@ -350,18 +427,24 @@ pit_chat(struct game *g)
 			channel_count(g);
 		}
 		if (key == 'c') {
+			pit_copy_page(&g->screen, 0, 2);
 			pit_copy_page(&g->screen, 0, 1);
 			g->screen.visible = 1;
 			challenge(g);
 		}
 		if (key == PIT_CHALLENGE) {
-			pit_number(g, 2);
+			unsigned node = pit_number(g, 2);
 			char name[48];
 			pit_string(g, name, sizeof(name));
+			pit_copy_page(&g->screen, 0, 2);
+			pit_copy_page(&g->screen, 0, 1);
 			pit_draw_scene(g, 97);
-			pit_label(g, 260, 86, name);
+			challenge_target(&g->screen, node, name);
+			pit_present_dialog(g);
 			if (pit_input(g, "ad", true) == 'a')
-				wait_challenge(g, true);
+				wait_challenge(g, node, name, true);
+			else
+				restore_chat(g);
 		}
 	}
 	g->chat = false;

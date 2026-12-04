@@ -260,7 +260,8 @@ SLOT_SPIN = {
     0x61f: "cecc6c595c47a8454d128a9bc9f865481e5dea8954782e9677f26aa5ceb8348a",
 }
 BOUNDARY_CAPTURES = ("equipment-shop-native-projectile-wrap", "magic-shop-native-wrap",
-                     "multiline-page-boundaries", "returning-dark-avenger", "returning-consecutive-ambushes")
+                     "multiline-page-boundaries", "returning-dark-avenger", "returning-consecutive-ambushes",
+                     "player-state-three-multiline")
 
 # PTERM 4.17 scene 104 uses the same boxed notice for arena resume and both
 # ambushes. Start with the original arena-resume-pterm.png box and replace only
@@ -268,8 +269,11 @@ BOUNDARY_CAPTURES = ("equipment-shop-native-projectile-wrap", "magic-shop-native
 # The two messages are stored at DS:42c4 and DS:42df in the unpacked executable.
 AVENGER_NOTICE = ((189, 80, 449, 119), "bd21f112b85ca5568fa37f3b6a57058a45d0a5f2495133130e988201391ee6fb")
 ASSASSIN_NOTICE = ((189, 80, 449, 119), "e6a0048c2ce3bd61d19132ad3c9ee3f78af546cde77ee1dc2885ec9a80a17855")
+# The busy-player caption at DS:42a2 uses the same PTERM notice routine.
+BUSY_NOTICE = ((189, 80, 449, 119), "c99266da4a7149bef302cd6cbd45743f0c05dfc2d17321fdc7a1195363c08a6f")
 
 SCREEN_CHECKS = {
+    "player-state-three-multiline": {0: BUSY_NOTICE},
     "returning-dark-avenger": {1: AVENGER_NOTICE},
     "returning-consecutive-ambushes": {1: AVENGER_NOTICE, 5: ASSASSIN_NOTICE},
     "mouse-registration": {
@@ -312,6 +316,10 @@ SCREEN_CHECKS = {
     },
     "multiline-challenge-control-node1": {
         3: ((153, 61, 486, 72), "567ae0f0a7dbf92f103130caf5df42bbb0c1df261d21d6de7963482dfb5a6f3d"),
+        # The response and status fields from PTERM's 0x22b1d failure dialog.
+        10: ((244, 91, 470, 111), "3a867c6860f66caedc617dc76e01d50afe19357f389aec1619ea95343486a0a3"),
+        15: ((244, 91, 470, 111), "8add4a71595406a8c4b78303af22a503033314db3c6b86884d258e42c601b5c1"),
+        20: ((244, 91, 470, 111), "582bef42e258fee0f0335cbacb14a030f221def02715487188133221fe2451ff"),
     },
     # Thief name and equipment, from arena-walk-0-pterm.png.
     "arena-exit-native-mercy": {
@@ -719,6 +727,7 @@ def run(args, encoding, manual=False, capture="bbs-handoff-village-exit", zero_t
                     client.wait_for(lambda f: f.metadata["plane_height"] != 200)
                     peer.sendall(b"\r\nBBS-PROMPT>")
                 if pointer or loot or capture in ("returning-resurrection-killer", "returning-dark-avenger", "audio-arena-defeat",
+                                                  "player-state-three-multiline",
                                                   "mouse-registration", "village-character-reset"):
                     assert not pointer or not actions
                     assert not loot or next(offers, None) is None

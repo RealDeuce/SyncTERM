@@ -50,6 +50,7 @@ void    pit_center(struct pit_screen *, unsigned page, int x, int y, int width, 
 void    pit_menu_text(struct pit_screen *, unsigned menu, unsigned line, int x, int y, int width, unsigned colour);
 void    pit_option_caption(struct pit_screen *, unsigned page, unsigned index, const uint8_t *text, size_t length);
 void    pit_field(struct pit_screen *, unsigned page, int x, int y, int right, int bottom, unsigned colour);
+void    pit_panel(struct pit_screen *, unsigned page, int x, int y, int right, int bottom, unsigned style);
 void    pit_caption(struct pit_screen *, int x, int y, int right, int bottom, unsigned colour, unsigned style,
        const char *text);
 void    pit_put(struct pit_screen *, unsigned page, int x, int y, const char *text, unsigned colour);
@@ -71,6 +72,7 @@ void pit_catalog_row(struct pit_screen *, unsigned row, bool selected, const str
     const char *currency);
 void pit_offer_details(struct pit_screen *, enum pit_offer_type, const uint8_t *found, const uint8_t *owned);
 void pit_signup_menu_choices(struct pit_screen *);
+void pit_challenge_choices(struct pit_screen *);
 void pit_option_choices(struct pit_screen *, bool menu_type);
 int  pit_mouse_key(const struct pit_screen *, int x, int y);
 #endif
