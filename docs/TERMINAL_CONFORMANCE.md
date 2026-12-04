@@ -323,6 +323,12 @@ including both item columns and the action buttons. The test clicks Take or
 Leave, verifies each reply, and follows the session back to the BBS.
 The saved-arena pixel check uses the original PTERM right-wall capture,
 including the player sprite, across all 640 × 101 playfield pixels.
+The ambush tests replay a Dark Avenger encounter and a consecutive
+assassin encounter through the bitmap backend in CP437 and UTF-8.
+The expected notice crops use the original PTERM resume dialog, which
+shares the scene and caption routine, with the ambush captions from
+the DOS executable drawn using the original MENU9.FNT glyphs. A click
+outside the panel sends framed Space and dismisses the Dark Avenger notice.
 A PCM digest checks all 66 voices against independent WAV extractions.
 The recordings under `src/terminal/pit/tests` were captured from
 the original 4.17 door using PTERM or an independent protocol client.

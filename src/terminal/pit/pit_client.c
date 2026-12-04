@@ -615,6 +615,22 @@ reset_character(struct game *g)
 }
 
 static void
+village_notice(struct game *g, const char *text)
+{
+	struct pit_screen *s = &g->screen;
+	pit_village_screen(g, 30);
+	pit_copy_page(s, 1, 2);
+	pit_draw_scene(g, 104);
+	pit_caption(s, 196, 83, 441, 93, 15, 7, text);
+	s->dismiss_on_click = true;
+	pit_present_dialog(g);
+	pit_input(g, NULL, true);
+	pit_copy_page(s, 2, 1);
+	pit_copy_page(s, 1, 0);
+	s->visible = 1;
+}
+
+static void
 login(struct game *g, const char **exit_notice)
 {
 	g->multiline = pit_number(g, 2) != 0;
@@ -710,16 +726,7 @@ login(struct game *g, const char **exit_notice)
 	g->player[0x4a] = (uint8_t)pit_number(g, 1);
 	if (g->player[0x4a] == 2) {
 		if (pit_number(g, 1)) {
-			pit_village_screen(g, 30);
-			pit_copy_page(&g->screen, 1, 2);
-			pit_draw_scene(g, 104);
-			pit_caption(&g->screen, 196, 83, 441, 93, 15, 7, "YOU HAVE A BATTLE TO CONTINUE");
-			g->screen.dismiss_on_click = true;
-			pit_present_dialog(g);
-			pit_input(g, NULL, true);
-			pit_copy_page(&g->screen, 2, 1);
-			pit_copy_page(&g->screen, 1, 0);
-			g->screen.visible = 1;
+			village_notice(g, "YOU HAVE A BATTLE TO CONTINUE");
 			pit_arena(g, true);
 		}
 		return;
@@ -937,7 +944,13 @@ pit_village_screen(struct game *g, unsigned scene)
 static void
 village(struct game *g)
 {
-	pit_village_events(g);
+	static const char *const ambushes[] = {"A SHADOWY MAN ATTACKS YOU!", "YOU ARE ATTACKED BY ASSASSINS!"};
+	for (size_t i = 0; i < sizeof(ambushes) / sizeof(*ambushes); ++i) {
+		if (pit_number(g, 1)) {
+			village_notice(g, ambushes[i]);
+			pit_arena(g, false);
+		}
+	}
 	int key = 0;
 	for (;;) {
 		pit_village_screen(g, 30);

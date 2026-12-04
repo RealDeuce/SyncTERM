@@ -621,14 +621,6 @@ present_combat_actions(struct game *g, const struct battle *b)
 }
 
 static void
-notice(struct game *g, const char *text)
-{
-	pit_label(g, 150, 140, text);
-	if (!g->duel)
-		pit_input(g, NULL, true);
-}
-
-static void
 status_notice(struct game *g, struct battle *b, const char *text)
 {
 	player_message(g, b, text, 14);
@@ -1497,17 +1489,6 @@ pit_arena_menu(struct game *g)
 			pit_bank(g, key == '+');
 		else
 			pit_arena(g, false);
-	}
-}
-
-void
-pit_village_events(struct game *g)
-{
-	for (unsigned event = 0; event < 2; ++event) {
-		if (!pit_number(g, 1))
-			continue;
-		notice(g, event ? "An assassin ambushes you!" : "The Dark Avenger challenges you!");
-		pit_arena(g, false);
 	}
 }
 

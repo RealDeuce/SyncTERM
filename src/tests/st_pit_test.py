@@ -245,6 +245,7 @@ SCREEN_CLICKS = {
     "multiline-page-boundaries": {22: (500, 173)},  # Quit from the restored chat menu.
     "multiline-checkpoints-pending-log": {2: (637, 198), 4: (290, 158), 5: (178, 160)},
     "mouse-registration": {0: (270, 115), 1: (522, 47), 2: (326, 66), 6: (620, 180)},
+    "returning-dark-avenger": {1: (620, 180)},
 }
 LOCAL_DISMISSALS = {
     "display-arena-save": ((165, 58, 473, 139), "ebd7da842b7d48192423988c9134b9762f0acc6d9215100213c7cdbe9922dcde"),
@@ -259,9 +260,18 @@ SLOT_SPIN = {
     0x61f: "cecc6c595c47a8454d128a9bc9f865481e5dea8954782e9677f26aa5ceb8348a",
 }
 BOUNDARY_CAPTURES = ("equipment-shop-native-projectile-wrap", "magic-shop-native-wrap",
-                     "multiline-page-boundaries")
+                     "multiline-page-boundaries", "returning-dark-avenger", "returning-consecutive-ambushes")
+
+# PTERM 4.17 scene 104 uses the same boxed notice for arena resume and both
+# ambushes. Start with the original arena-resume-pterm.png box and replace only
+# the caption with the original MENU9.FNT glyphs, at PTERM's 0x27e21 coordinates.
+# The two messages are stored at DS:42c4 and DS:42df in the unpacked executable.
+AVENGER_NOTICE = ((189, 80, 449, 119), "bd21f112b85ca5568fa37f3b6a57058a45d0a5f2495133130e988201391ee6fb")
+ASSASSIN_NOTICE = ((189, 80, 449, 119), "e6a0048c2ce3bd61d19132ad3c9ee3f78af546cde77ee1dc2885ec9a80a17855")
 
 SCREEN_CHECKS = {
+    "returning-dark-avenger": {1: AVENGER_NOTICE},
+    "returning-consecutive-ambushes": {1: AVENGER_NOTICE, 5: ASSASSIN_NOTICE},
     "mouse-registration": {
         0: ((225, 110, 415, 121), "46c752cd20579430a11fd899bb918fa8ad179b2cbabafd7185956798114add8a"),
         1: ((7, 9, 631, 128), "9088904e9b553bf9b5a2bb668661a33b238e13abd3f40edd68e7da27b19c7d77"),
@@ -482,6 +492,11 @@ def screen_reply(client, peer, chunk, keys, checks, clicks, capture):
             click(client, frame, 522, 47)  # The previous music buttons have gone.
         if keys in clicks:
             assert check, "A click must wait for its recorded screen"
+            if key == "\r":
+                # An original keyboard dismissal can also be a framed Space
+                # from the full-screen mouse option.
+                assert chunk == bytes.fromhex("05 18 01 00 0d 02 1e 04")
+                chunk = bytes.fromhex("05 18 01 00 20 2f 1e 04")
             click(client, frame, *clicks[keys])
         elif key == "\r":
             client.key("enter")
@@ -698,12 +713,12 @@ def run(args, encoding, manual=False, capture="bbs-handoff-village-exit", zero_t
                     # The original recording stops at the input after the fifth step.
                     client.wait_for(lambda f: region(f, *checks[keys]))
                     del checks[keys]
-                if capture in ("arena-walk", "arena-projectile-style-1"):
+                if capture in ("arena-walk", "arena-projectile-style-1", "returning-consecutive-ambushes"):
                     assert not checks
                     client.key("escape", modifiers=2)
                     client.wait_for(lambda f: f.metadata["plane_height"] != 200)
                     peer.sendall(b"\r\nBBS-PROMPT>")
-                if pointer or loot or capture in ("returning-resurrection-killer", "audio-arena-defeat",
+                if pointer or loot or capture in ("returning-resurrection-killer", "returning-dark-avenger", "audio-arena-defeat",
                                                   "mouse-registration", "village-character-reset"):
                     assert not pointer or not actions
                     assert not loot or next(offers, None) is None
@@ -756,6 +771,7 @@ if __name__ == "__main__":
     parser.add_argument("executable")
     parser.add_argument("--reports", required=True)
     parser.add_argument("--capture", action="append", choices=BOUNDARY_CAPTURES)
+    parser.add_argument("--encoding", choices=("CP437", "UTF-8"), default="CP437")
     parser.add_argument("--recovery", action="store_true")
     args = parser.parse_args()
     if args.recovery:
@@ -764,7 +780,7 @@ if __name__ == "__main__":
         sys.exit(0)
     if args.capture:
         for capture in args.capture:
-            run(args, "CP437", capture=capture)
+            run(args, args.encoding, capture=capture)
         sys.exit(0)
     run(args, "CP437", False)
     run(args, "UTF-8", True)

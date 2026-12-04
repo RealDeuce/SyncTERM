@@ -79,7 +79,6 @@ bool    pit_arena(struct game *, bool resume);
 void    pit_ammo_text(const struct game *, char *, size_t);
 void    pit_hero(struct game *, int x, int y, bool healthy);
 void    pit_village_screen(struct game *, unsigned scene);
-void    pit_village_events(struct game *);
 void    pit_tavern(struct game *);
 void    pit_rankings(struct game *);
 void    pit_bank(struct game *, bool);
