@@ -7,13 +7,14 @@ import subprocess
 import sys
 import tempfile
 
+from audio import enable_effects
 from replay import write_capture
 
 
 # These wire captures end at an input wait or a transport disconnect.
 INTERRUPTED = {"arena-melee", "arena-mercy", "carrier-loss", "page-node1", "page-node2",
                "arena-projectile-style-1", "arena-projectile-beam-diagonal",
-               "audio-arena-defeat-entrance"}
+               "audio-arena-defeat-entrance", "arena-enemy-salvo-defeat"}
 
 
 # First local second change, indexed by the last acknowledged byte at the
@@ -192,6 +193,41 @@ def check_projectile_motion(executable, root, directory):
             assert flight[1][:64000] != flight[0][:64000], "beam tip did not advance"
 
 
+def check_ranged_bursts(executable, root, directory):
+    # See the original PTERM typed traces and routines 0x108e4 and 0x0fd1a.
+    # The player's first shot misses. The opponent finishes all three shots
+    # even though the first hit is lethal. Every shot uses FIRE03 and a Sling.
+    for capture, offsets, shooter, first_missile, ticks in (
+        ("arena-ranged-native-burst", (2223, 2253, 2313), 180, 220, 3),
+        ("arena-enemy-salvo-defeat", (2203, 2242, 2281), 300, 260, 5),
+    ):
+        serial = directory / (capture + ".bin")
+        write_capture(root / (capture + ".jsonl"), serial, timed=True)
+        enable_effects(serial)
+        for offset in offsets:
+            events, pixels = presentations(executable, directory, serial, str(offset))
+            timed = [event for event in events if not event.endswith(" 0")]
+            assert len(timed) >= 5 and timed[0] == "sound 13", (capture, offset, events)
+            assert all(event.startswith("page 1 ") for event in timed[1:]), (capture, offset, events)
+            holds = [int(event.split()[2]) for event in timed[1:]]
+            assert 1 <= holds[0] <= 55 and holds[1:3] == [55, 55], (capture, offset, holds)
+            assert abs(sum(holds[3:]) - ticks * 54.9254) <= 1, (capture, offset, holds)
+
+            pages = [int(event.split()[2]) for event in events if event.startswith("page ")]
+            active = [i for i, hold in enumerate(pages) if hold]
+            restored = active[-1] + 1
+            assert restored < len(pages) and pages[restored] == 0, (capture, offset, pages)
+
+            def tile(frame, x):
+                start = frame * 128000
+                return b"".join(pixels[start + 640*y + x:start + 640*y + x + 20] for y in range(70, 80))
+
+            standing = tile(restored, shooter)
+            assert any(tile(frame, shooter) != standing for frame in active[:3]), (capture, offset)
+            assert tile(active[3], shooter) == standing, (capture, offset)
+            assert tile(active[3], first_missile) != tile(restored, first_missile), (capture, offset)
+
+
 def main(executable):
     root = Path(__file__).resolve().parent
     with tempfile.TemporaryDirectory() as tmp:
@@ -213,6 +249,7 @@ def main(executable):
         check_arena_entrance_sound(executable, root, directory)
         check_closing_sound(executable, directory)
         check_projectile_motion(executable, root, directory)
+        check_ranged_bursts(executable, root, directory)
 
 
 if __name__ == "__main__":

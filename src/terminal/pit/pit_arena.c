@@ -346,17 +346,22 @@ projectile(struct game *g, struct tile origin, struct tile dest, unsigned id, un
 }
 
 static void
-swing(struct game *g, struct battle *b, const struct actor *a, struct tile dest, bool ranged)
+animate_attack(struct game *g, struct battle *b, const struct actor *a, struct tile dest, bool ranged)
 {
 	static const unsigned groups[9] = {6, 3, 7, 0, 0, 1, 4, 2, 5};
 	struct tile           from      = a ? a->pos : b->player;
 	int                   dy = sign(dest.row - from.row), dx = sign(dest.column - from.column);
 	unsigned              group = groups[(dy + 1) * 3 + dx + 1];
-	if (visible(g, b, a))
+	bool                  show_actor = visible(g, b, a);
+	if (ranged)
+		pit_sound(g, a ? a->ranged[4] : g->equipment[1][0x2a], false);
+	if (show_actor)
 		actor_animation(g, from, a ? a->descriptor[0x87] : 67, (ranged ? 39 : 15) + 3 * group, false);
 	if (ranged)
 		projectile(g, from, dest, a ? a->ranged[2] : g->equipment[1][0x28],
 		    a ? a->ranged[3] : g->equipment[1][0x29]);
+	else if (!a || show_actor)
+		pit_sound(g, a ? a->melee_sound : g->equipment[0][0x25], false);
 }
 
 /* The two gauges use the largest maximum health in the fight as a common scale. */
@@ -865,13 +870,12 @@ enemy_turns(struct game *g, struct battle *b)
 				pit_string(g, a->equipment[0], sizeof(a->equipment[0]));
 				a->melee_sound = pit_number(g, 1);
 			}
-			swing(g, b, a, b->player, fire);
-			if (fire || visible(g, b, a))
-				pit_sound(g, fire ? a->ranged[4] : a->melee_sound, false);
 			unsigned shots = fire ? a->ranged[1] + a->modifiers[30] : 1;
-			for (unsigned i = 0; i < shots; ++i)
+			for (unsigned i = 0; i < shots; ++i) {
+				animate_attack(g, b, a, b->player, fire);
 				if (pit_number(g, 1))
 					damage(g, b, NULL);
+			}
 			--a->attacks;
 			if (!g->duel && b->hp <= 0)
 				defeat(g, b);
@@ -938,8 +942,6 @@ attack(struct game *g, struct battle *b, bool ranged)
 			break;
 		}
 	}
-	swing(g, b, NULL, t, ranged);
-	pit_sound(g, ranged ? g->equipment[1][0x2a] : g->equipment[0][0x25], false);
 	unsigned shots = ranged && target >= 0 ? g->equipment[1][0x14] + b->modifiers[30] : 1;
 	for (unsigned i = 0; i < shots; ++i) {
 		if (ranged && stock) {
@@ -948,6 +950,7 @@ attack(struct game *g, struct battle *b, bool ranged)
 				break;
 			pit_set_word(stock, n - 1);
 		}
+		animate_attack(g, b, NULL, t, ranged);
 		if (target < 0) {
 			player_message(g, b,
 			    !ranged   ? "There is NO ONE THERE!"

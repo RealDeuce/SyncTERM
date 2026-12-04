@@ -81,6 +81,14 @@ The single-line arena recordings cover firing with empty ammunition, firing at
 an adjacent opponent, and trying to fire without a ranged weapon. After a
 miss and a burst that exhausts the ammunition, the bitmap test checks the
 village panel against PTERM with 6,030 points, one win and zero bullets.
+Two original PIT/PTERM 4.17 recordings check each shot in a burst. The
+[player's Sling burst](../src/terminal/pit/tests/arena-ranged-native-burst.jsonl)
+starts with a miss and ends with two hits. The
+[opponent's Sling volley](../src/terminal/pit/tests/arena-enemy-salvo-defeat.jsonl)
+continues for two more shots after the first hit defeats the player.
+`st_pit_display` enables Sound Effects in the replay profiles and checks
+the firing cue, three firing pose frames, and projectile motion before
+each shot's result record.
 The peer holds the next Arena turn record after canceling Fire, after spending
 the last bullet, and after moving east. The test compares the available actions
 on both bitmap planes and checks the moved sprite and action strip in the same
