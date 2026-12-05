@@ -904,6 +904,9 @@ test_scrollback_partial_geometry(void)
 	struct st_history_row row = {0};
 	CHECK(st_cterm_history_row(rig.terminal, 0, &row) == 0 && row.geometry.columns == 80);
 	CHECK(row.cells[0].glyph == 'W');
+	CHECK(!row.graphics && row.pixels && row.pixels->alternate);
+	CHECK(row.pixels->width == 640 && row.pixels->height == 16);
+	CHECK(memcmp(row.pixels->primary, row.pixels->alternate, 640 * 16 * sizeof(*row.pixels->primary)) == 0);
 	st_history_row_clear(&row);
 	for (size_t i = 0; i < 2; ++i) {
 		CHECK(st_cterm_history_row(rig.terminal, i + 1, &row) == 0 && row.geometry.columns == 53);

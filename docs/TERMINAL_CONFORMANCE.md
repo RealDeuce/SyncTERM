@@ -2088,8 +2088,9 @@ three 19-pixel MicroANSI rows and checks the original scanlines in the
 g/p/y text after remote font selection. Clipped/overlapping Surface copies and
 text overlays retain their expected pixels. Input replies fence one coherent
 capture; source expectations are fixture colours and pinned glyph rows.
-Native CTerm/history tests cover compact text storage, ring wrap, resize,
-capacity trimming, terminal reset, invalid requests and destruction.
+Native CTerm/history tests check that a steady text row retains both pixel
+planes after a resize. They also cover ring wrap, capacity trimming, terminal
+reset, invalid requests and destruction.
 
 `syncterm_mixed_scrollback` exercises IGS 80/40-column transitions with a
 reserved status row, both blink planes, panning, source-text selection and

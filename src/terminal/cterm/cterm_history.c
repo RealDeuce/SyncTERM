@@ -183,8 +183,8 @@ cterm_history_copy_pixels(const struct cterminal *cterm, size_t row, struct st_p
 	size_t logical = logical_row(cterm, row);
 	if (!partial_row(cterm, logical)) {
 		const struct st_history_row *source = &cterm->scrollback[physical_row(cterm, logical)];
-		if (source->graphics)
-			return st_history_row_pixels(source, result);
+		if (source->graphics && source->pixels)
+			return st_pixel_buffer_clone(result, source->pixels);
 		*result = NULL;
 		return 0;
 	}
@@ -222,7 +222,6 @@ cterm_history_copy_pixels(const struct cterminal *cterm, size_t row, struct st_p
 		}
 		st_pixel_buffer_copy_span(copy, y * copy->width, source, sy * source->width, copy->width);
 	}
-	st_history_compact_pixels(copy);
 	*result = copy;
 	return 0;
 }
@@ -284,8 +283,6 @@ cterm_capture_row(struct cterminal *t, int y, int width, struct st_history_row *
 		for (uint32_t i = 0; i < columns; ++i)
 			row.graphics |= (row.cells[i].flags & ST_CONSOLE_CELL_PIXEL_GRAPHICS) != 0;
 		status = st_history_capture_pixels(&row.pixels, t->screen.console, &capture, 1, &region);
-		if (status == 0)
-			st_history_pack_text(&row);
 	}
 	if (status == 0)
 		*result = row;

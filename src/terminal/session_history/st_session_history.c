@@ -24,7 +24,6 @@ void
 st_history_row_clear(struct st_history_row *row)
 {
 	free(row->cells);
-	free(row->packed);
 	st_pixel_buffer_destroy(row->pixels);
 	*row = (struct st_history_row) {0};
 }
@@ -38,136 +37,18 @@ st_history_rows_free(struct st_history_row *rows, size_t count)
 	free(rows);
 }
 
-static size_t
-packed_plane_size(size_t count, unsigned bits)
-{
-	if (!bits)
-		return 0;
-	unsigned per_byte = 8 / bits;
-	return count / per_byte + (count % per_byte != 0);
-}
-
-static size_t
-packed_size(const struct st_history_row *row)
-{
-	size_t count = (size_t)row->geometry.columns * row->geometry.cell_width * row->geometry.cell_height;
-	size_t bytes = packed_plane_size(count, row->bits) * (row->packed_alternate ? 2 : 1);
-	if (row->packed_fast)
-		bytes += packed_plane_size(count, 1);
-	return bytes ? bytes : 1;
-}
-
-static unsigned
-colour_index(const struct st_history_row *row, unsigned used, uint32_t colour)
-{
-	unsigned i = 0;
-	while (i < used && row->colours[i] != colour)
-		++i;
-	return i;
-}
-
-void
-st_history_pack_text(struct st_history_row *row)
-{
-	struct st_pixel_buffer *p = row->pixels;
-	if (row->graphics || p == NULL)
-		return;
-	size_t   count  = (size_t)p->width * p->height;
-	unsigned used   = 0;
-	unsigned planes = p->alternate ? 2 : 1;
-	for (unsigned plane = 0; plane < planes; ++plane) {
-		const uint32_t *pixels = plane ? p->alternate : p->primary;
-		for (size_t i = 0; i < count; ++i) {
-			unsigned c = colour_index(row, used, pixels[i]);
-			if (c == 16)
-				return;
-			if (c == used)
-				row->colours[used++] = pixels[i];
-		}
-	}
-	row->bits             = used == 1 ? 0 : used <= 2 ? 1 : used <= 4 ? 2 : 4;
-	row->packed_alternate = p->alternate != NULL;
-	row->packed_fast      = p->fast_blink != NULL;
-	row->packed           = calloc(packed_size(row), 1);
-	if (row->packed == NULL)
-		return;
-	size_t stride = packed_plane_size(count, row->bits);
-	if (row->bits) {
-		unsigned per_byte = 8 / row->bits;
-		for (unsigned plane = 0; plane < planes; ++plane) {
-			const uint32_t *pixels = plane ? p->alternate : p->primary;
-			unsigned char  *packed = row->packed + plane * stride;
-			for (size_t i = 0; i < count; ++i) {
-				unsigned c = colour_index(row, used, pixels[i]);
-				packed[i / per_byte] |= c << (i % per_byte * row->bits);
-			}
-		}
-	}
-	if (row->packed_fast)
-		memcpy(row->packed + planes * stride, p->fast_blink, packed_plane_size(count, 1));
-	st_pixel_buffer_destroy(p);
-	row->pixels = NULL;
-}
-
-int
-st_history_row_pixels(const struct st_history_row *row, struct st_pixel_buffer **result)
-{
-	if (row->pixels != NULL)
-		return st_pixel_buffer_clone(result, row->pixels);
-	if (row->packed == NULL) {
-		*result = NULL;
-		return 0;
-	}
-	struct st_pixel_buffer *p;
-	int status = st_pixel_buffer_create(&p, row->geometry.columns * row->geometry.cell_width,
-	    row->geometry.cell_height, row->packed_alternate);
-	if (status != 0)
-		return status;
-	size_t   count  = (size_t)p->width * p->height;
-	size_t   stride = packed_plane_size(count, row->bits);
-	unsigned planes = p->alternate ? 2 : 1;
-	for (unsigned plane = 0; plane < planes; ++plane) {
-		uint32_t            *pixels   = plane ? p->alternate : p->primary;
-		const unsigned char *packed   = row->packed + plane * stride;
-		unsigned             per_byte = row->bits ? 8 / row->bits : 1;
-		for (size_t i = 0; i < count; ++i) {
-			unsigned index = row->bits ? packed[i / per_byte] >> (i % per_byte * row->bits) : 0;
-			pixels[i]      = row->colours[index & ((1u << row->bits) - 1)];
-		}
-	}
-	if (row->packed_fast) {
-		status = st_pixel_buffer_ensure_fast_blink(p);
-		if (status != 0) {
-			st_pixel_buffer_destroy(p);
-			return status;
-		}
-		memcpy(p->fast_blink, row->packed + planes * stride, packed_plane_size(count, 1));
-	}
-	*result = p;
-	return 0;
-}
-
 int
 st_history_row_clone(struct st_history_row *result, const struct st_history_row *source)
 {
 	struct st_history_row copy = *source;
 	copy.cells                 = malloc((size_t)copy.geometry.columns * sizeof(*copy.cells));
 	copy.pixels                = NULL;
-	copy.packed                = NULL;
 	if (copy.cells == NULL)
 		return IO_ERROR_OUT_OF_MEMORY;
 	memcpy(copy.cells, source->cells, (size_t)copy.geometry.columns * sizeof(*copy.cells));
 	int status = 0;
 	if (source->pixels)
 		status = st_pixel_buffer_clone(&copy.pixels, source->pixels);
-	if (source->packed) {
-		size_t bytes = packed_size(source);
-		copy.packed  = malloc(bytes);
-		if (copy.packed == NULL)
-			status = IO_ERROR_OUT_OF_MEMORY;
-		else
-			memcpy(copy.packed, source->packed, bytes);
-	}
 	if (status != 0)
 		st_history_row_clear(&copy);
 	else
@@ -183,20 +64,6 @@ st_history_free_pixels(struct st_pixel_buffer **pixels, size_t lines)
 	for (size_t row = 0; row < lines; ++row)
 		st_pixel_buffer_destroy(pixels[row]);
 	free(pixels);
-}
-
-void
-st_history_compact_pixels(struct st_pixel_buffer *pixels)
-{
-	size_t count = (size_t)pixels->width * pixels->height;
-	if (!pixels->alternate || memcmp(pixels->primary, pixels->alternate, count * sizeof(*pixels->primary)))
-		return;
-	if (pixels->fast_blink) {
-		for (size_t i = 0; i < count / 8 + (count % 8 != 0); ++i)
-			if (pixels->fast_blink[i])
-				return;
-	}
-	st_pixel_buffer_remove_alternate(pixels);
 }
 
 int
@@ -247,7 +114,6 @@ st_history_capture_pixels(struct st_pixel_buffer **result, st_console_t *console
 			if (!ST_PIXEL_COLOR_IS_RGB(copy->alternate[i]))
 				copy->alternate[i] = ST_PIXEL_COLOR_RGB_TAG | palette[copy->alternate[i]];
 		}
-		st_history_compact_pixels(copy);
 	}
 	free(palette);
 	if (status != 0) {

@@ -3954,19 +3954,12 @@ st_wren_read_history_row(WrenVM *vm, st_cterm_t *terminal, st_session_history_t 
 		}
 		return;
 	}
-	struct st_pixel_buffer *pixels = row.pixels;
-	row.pixels                     = NULL;
-	if (!pixels)
-		status = st_history_row_pixels(&row, &pixels);
-	if (status == 0) {
-		st_wren_push_surface_take(vm, row.cells, row.geometry.columns, 1);
-		row.cells = NULL;
-		if (wrenGetSlotType(vm, 0) == WREN_TYPE_FOREIGN) {
-			status = st_wren_surface_take_row_pixels(vm, 0, 0, row.geometry.columns, pixels);
-			pixels = NULL;
-		}
+	st_wren_push_surface_take(vm, row.cells, row.geometry.columns, 1);
+	row.cells = NULL;
+	if (wrenGetSlotType(vm, 0) == WREN_TYPE_FOREIGN) {
+		status = st_wren_surface_take_row_pixels(vm, 0, 0, row.geometry.columns, row.pixels);
+		row.pixels = NULL;
 	}
-	st_pixel_buffer_destroy(pixels);
 	st_history_row_clear(&row);
 	(void)st_wren_screen_status(vm, status, "read history pixels");
 }
