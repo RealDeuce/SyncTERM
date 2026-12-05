@@ -19,7 +19,7 @@ struct game {
 	int                result;
 	struct pit_screen *saved_dialog, *saved_page;
 	bool               chat, duel, editor_framed, sysop_chat;
-	unsigned           node, channels, chat_line;
+	unsigned           door_version, node, channels, chat_line;
 	int                log_count;
 	bool               mouse, multiline, suspended, in_arena;
 	uint8_t            player[293], header[27], equipment[3][48], classes[180], item_map[24], options[4];

@@ -46,6 +46,8 @@ CATALOG_ROWS = ("1d251d555771543b58c5fc01943000d44870700f2bbd755813f2bfa6111b5be
 # ammunition, clear Fire's PIT.MNU bounds to EGA 7 as PTERM does at 0xe15d.
 ARENA_ATTACK_FIRE = ((207, 146, 319, 172), "3ce668afd8c3e063a4b8c6bdda7e1a2f1f4a08bd19c9838ecda7a92cfbf77fdf")
 ARENA_ATTACK_ONLY = ((207, 146, 319, 172), "b22b3fe8be9b7b1085da7c08da14f4ba9c754f0bf26144a28d61f272394f0513")
+# Original ARENA-A.PCC, placed by PTERM's direction reader at (207,146).
+ARENA_DIRECTIONS = ((207, 146, 431, 172), "39529d9460c2c9a211721dd9775ccef1df799cc2563b15b41faaad406c8ad5ca")
 # The original arena-ready-pterm.png shows the opponent panel and both poses.
 # The Thief is two tiles farther east in this replay, over identical floor pixels.
 ARENA_ENTRY_SCREENS = {
@@ -261,7 +263,7 @@ SLOT_SPIN = {
 }
 BOUNDARY_CAPTURES = ("equipment-shop-native-projectile-wrap", "magic-shop-native-wrap",
                      "multiline-page-boundaries", "returning-dark-avenger", "returning-consecutive-ambushes",
-                     "player-state-three-multiline")
+                     "player-state-three-multiline", "multiline-no-weapon-417", "multiline-no-weapon-418")
 
 # PTERM 4.17 scene 104 uses the same boxed notice for arena resume and both
 # ambushes. Start with the original arena-resume-pterm.png box and replace only
@@ -361,9 +363,10 @@ SCREEN_CHECKS = {
     },
     "arena-exit-native-retreat": {8: WITHDRAWAL_PANEL},
     "arena-projectile-style-1": {},
+    "multiline-no-weapon-417": {6: ARENA_ATTACK_ONLY, 7: ARENA_DIRECTIONS},
+    "multiline-no-weapon-418": {6: ARENA_ATTACK_ONLY},
     "arena-ranged-native-depletion": {
-        # Original ARENA-A.PCC, placed by PTERM's direction reader at (207,146).
-        3: ((207, 146, 431, 172), "39529d9460c2c9a211721dd9775ccef1df799cc2563b15b41faaad406c8ad5ca"),
+        3: ARENA_DIRECTIONS,
         17: (VILLAGE_PANEL, "fcfc1152aca6579768f4b59fb5551ac554b45c83605e7d79afe22c46b49e1c78"),
     },
     "equipment-shop-native-hands": {
@@ -566,6 +569,36 @@ def recovery(args, encoding):
                 receive(peer, b"y")
 
 
+def duel_no_weapon(root, version):
+    # Replay the original challenge and setup until the first local turn.
+    source = (root / "multiline-combat-node1.jsonl").read_text().splitlines()
+    rows = []
+    for side, group in itertools.groupby(map(json.loads, source), key=lambda r: r[1]):
+        data = "".join(r[2] for r in group)
+        if side == "host" and data == "05180100fef1e104":  # Original first-turn idle key.
+            break
+        if side == "host" and data.startswith("183000536c696e6700"):
+            # None descriptor recorded in arena-ranged-native-no-weapon.
+            data = ("1830004e6f6e6500000000000000000000000000000000000000000000000000"
+                    "000000000000000000000000000d0000000000aab804")
+        if side == "host" and version == 418 and data == "180200a101015d04":
+            data = "180200a201015e04"  # Release word from pit418-tavern-repeat-hire.
+        rows.append((0, side, data))
+    else:
+        raise AssertionError("Missing first local Arena turn")
+    rows += [(0, "client", "0518010046491e04"), (0, "host", "0606")]  # Uppercase F and ACK.
+    if version == 417:
+        rows += [(0, "client", "05180100636c1e04"), (0, "host", "0606")]  # Cancel aim.
+    # Next turn, peer-ready event, peer has left, and chat status.
+    for data in ("180100000f1e04", "0518010006091e04", "1801000f001e04", "180100000f1e04",
+                 "1802000000f0e204", "180100000f1e04", "180100010e1e04"):
+        rows += [(0, "host", data), (0, "client", "0606")]
+    # Quit chat and then the village, followed by the simulated BBS prompt.
+    rows += [(0, "client", "05180100717e1e04"), (0, "host", "0606180100000f1e04"),
+             (0, "client", "06060518010078771e04"), (0, "host", "06061b5b306d0d0a4242532d50524f4d50543e")]
+    return rows
+
+
 def run(args, encoding, manual=False, capture="bbs-handoff-village-exit", zero_time=False):
     checks = SCREEN_CHECKS.get(capture, {}).copy()
     keys = 0
@@ -585,7 +618,9 @@ def run(args, encoding, manual=False, capture="bbs-handoff-village-exit", zero_t
         ("Q", (202, 178), shop),
         ("X", (185, 178), village_menu),
     ]
-    rows = [json.loads(line) for line in path.read_text().splitlines()]
+    no_weapon_duel = capture.startswith("multiline-no-weapon-")
+    rows = (duel_no_weapon(root, int(capture[-3:])) if no_weapon_duel
+            else [json.loads(line) for line in path.read_text().splitlines()])
     with socket.socket() as listener:
         listener.bind(("127.0.0.1", 0))
         listener.listen()
@@ -748,7 +783,8 @@ def run(args, encoding, manual=False, capture="bbs-handoff-village-exit", zero_t
                 if manual:
                     assert prompt.lines[7][12:15] == "BBS"
                     assert prompt.lines[8].startswith("BBS-PROMPT>")
-                if zero_time or capture in LOCAL_DISMISSALS or capture in ("roulette-wager-reedit", "bbs-handoff-arena-save"):
+                if (no_weapon_duel or zero_time or capture in LOCAL_DISMISSALS
+                        or capture in ("roulette-wager-reedit", "bbs-handoff-arena-save")):
                     client.text("z")
                     receive(peer, b"z")
                 assert not checks, checks

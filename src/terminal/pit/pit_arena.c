@@ -915,7 +915,8 @@ attack(struct game *g, struct battle *b, bool ranged)
 {
 	unsigned ammo  = g->equipment[1][0x12];
 	uint8_t *stock = ammo == 2 ? g->player + 0x55 : ammo == 3 ? g->player + 0x57 : NULL;
-	if (b->attacks <= 0 || (ranged && !g->duel && !ammo))
+	/* The 4.17 duel asks for a direction even with projectile type zero. */
+	if (b->attacks <= 0 || (ranged && !ammo && (!g->duel || g->door_version >= 418)))
 		return false;
 	b->mercy = false;
 	int key = direction_key(g);

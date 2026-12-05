@@ -699,12 +699,12 @@ login(struct game *g, const char **exit_notice)
 	pit_string(g, reg, sizeof(reg));
 	pit_string(g, serial, sizeof(serial));
 	pit_string(g, date, sizeof(date));
-	unsigned version = pit_number(g, 2);
+	g->door_version = pit_number(g, 2);
 	struct pit_screen *s = &g->screen;
 	pit_fill(s, 1, 0, 0, PIT_WIDTH - 1, 184, 0);
 	pit_draw_scene(g, 13);
 	char title[48];
-	snprintf(title, sizeof(title), "THE PIT v%u.%02u (Registered)", version / 100, version % 100);
+	snprintf(title, sizeof(title), "THE PIT v%u.%02u (Registered)", g->door_version / 100, g->door_version % 100);
 	pit_put(s, 1, 73, 55, title, 14);
 	s->font = pit_entry(pit_PITFNT_NDF, "CHG9.FNT");
 	s->shadow_fg = 12;
