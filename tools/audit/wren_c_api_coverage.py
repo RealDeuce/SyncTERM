@@ -6,7 +6,7 @@ Run at the repository root after configuring a native CMake build:
 Use --extract to emit the current native Clang inventory instead. This checks
 declaration coverage and reference anchors, not file versions, semantic truth
 or the desirability of new APIs. Git records source revisions.
-The report documents conditional declarations and intentional exclusions.
+The assessment metadata records conditional declarations and header exclusions.
 """
 # Copyright (c) 2026 Stephen Hurd; SPDX-License-Identifier: BSD-2-Clause
 
@@ -225,15 +225,6 @@ def verify(data, excluded):
         path = Path(evidence['path'])
         require(path.is_file() and evidence['anchor'] in path.read_text(),
                 str(path) + ': missing consumer/test/documentation evidence anchor.')
-    report = Path('docs/WREN_C_API_COVERAGE.adoc').read_text()
-    for finding in {g['finding'] for g in groups.values() if 'finding' in g}:
-        require('[[finding-' + finding + ']]' in report,
-                finding + ': absent from readable report.')
-    for finding in metadata['documentation_findings']:
-        require('[[' + finding['id'] + ']]' in report,
-                finding['id'] + ': absent documentation finding.')
-    for header in recorded:
-        require(header in report, header + ': absent from report matrix.')
     require(len(set(metadata['verification']['test_names'])) ==
             metadata['verification']['tests_passed'],
             'Verification test count/names disagree.')

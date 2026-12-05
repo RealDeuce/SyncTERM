@@ -122,8 +122,8 @@ link:docs/Packages.adoc[the package and registry formats]. Development rules are
 link:AGENTS.md[AGENTS.md]. Licensing information is in link:LICENSE[LICENSE]
 and the component notices.
 
-MIDI backends, runtime/static linkage, and ANSI music translation are
-described in link:docs/MIDI_PLAYBACK_DESIGN.adoc[the MIDI playback design].
+The link:docs/cterm.adoc[CTerm manual] describes ANSI music and MIDI playback.
+For MIDI backend and linkage options, see link:docs/Dependencies.adoc[the dependency guide].
 
 == Optional Wren interfaces
 

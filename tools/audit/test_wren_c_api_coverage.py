@@ -28,7 +28,6 @@ class AccountingChecks(unittest.TestCase):
         Path('docs/api').mkdir(parents=True)
         Path('src/example.h').write_text('// Changed comment\nint example(void);\n')
         Path('src/evidence.c').write_text('// Added context\n// API anchor\n')
-        Path('docs/WREN_C_API_COVERAGE.adoc').write_text('src/example.h\n')
         metadata = {
             'status': 'complete',
             'headers': [{'path': 'src/example.h', 'status': 'reviewed'}],
