@@ -345,13 +345,16 @@ part of this API while there is no locale-independent formatting component.
 ## Presentation and snapshots
 
 Window bitmap backends wake the presentation worker on the first pending change.
+The worker starts frames at least 10 ms apart (100 Hz maximum). An idle window
+can present immediately.
 The worker retains the dirty raster spans, palette and overlay state under the
 console lock. The presenter then resolves the selected image from that data
-before scaling and submitting the frame. Writes
-during display accumulate in the live console. Once the backend is ready, the
-worker takes the latest completed state. A window resize during an open batch
-uses the last complete image and the new window dimensions. Libretro consumes
-pending changes when the frontend queries or copies a frame.
+before scaling and submitting the frame. Writes during display accumulate in
+the live console for the next frame. The worker waits before rasterization
+while the bitmap window is hidden or GDI has a frame awaiting `WM_PAINT`.
+A window resize during an open batch uses the last complete image and the new
+window dimensions. Libretro consumes pending changes when the frontend queries
+or copies a frame.
 
 The window presentation worker also schedules animation. PC cursor/text phases are 133/266
 ms, Prestel phases are 314 ms with its asymmetric text visibility, Commodore

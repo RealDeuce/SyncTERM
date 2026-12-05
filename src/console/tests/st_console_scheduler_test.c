@@ -22,6 +22,7 @@ struct scheduler_state {
 	st_condition_t changed;
 	uint64_t       times[32];
 	size_t         count;
+	uint32_t       glyph;
 };
 
 static int
@@ -34,6 +35,7 @@ present(st_console_t *console)
 	CHECK(st_mutex_lock(&state->mutex) == ST_THREAD_SUCCESS);
 	if (state->count < sizeof(state->times) / sizeof(state->times[0]))
 		state->times[state->count] = now;
+	state->glyph = st_console_cell_at(console, 0)->glyph;
 	++state->count;
 	(void)st_condition_broadcast(&state->changed);
 	(void)st_mutex_unlock(&state->mutex);
@@ -74,6 +76,11 @@ read_count(struct scheduler_state *state)
 int
 main(void)
 {
+	static const uint8_t bitmap[128] = {['Z'] = 0x80};
+	static const struct st_console_font font = {
+	    .bitmap = bitmap, .bitmap_size = sizeof(bitmap), .width = 1, .height = 1,
+	    .glyph_count = sizeof(bitmap), .row_stride = 1, .glyph_stride = 1,
+	};
 	const struct st_console_display_config display = {
 	    .backend = ST_CONSOLE_BACKEND_HEADLESS,
 	};
@@ -90,10 +97,12 @@ main(void)
 	size_t                 baseline;
 	uint64_t               content_start = 0;
 	uint64_t               animation_start;
+	uint16_t               font_id;
 
 	CHECK(st_mutex_init(&state.mutex, ST_MUTEX_PLAIN) == ST_THREAD_SUCCESS);
 	CHECK(st_condition_init(&state.changed) == ST_THREAD_SUCCESS);
 	CHECK(st_console_create(&console, &display, &config) == 0);
+	CHECK(st_console_register_static_font(console, &font, &font_id) == 0);
 	console->display->backend_ops   = &ops;
 	console->display->backend_state = &state;
 	CHECK(st_console_start_presentation_worker(console) == 0);
@@ -122,6 +131,40 @@ main(void)
 	(void)st_thread_sleep(&short_pause, NULL);
 	CHECK(read_count(&state) == baseline + 4);
 
+	/* Queue a new unbatched write as soon as each frame reaches the backend. */
+	baseline = read_count(&state);
+	CHECK(st_time_monotonic_ms(&content_start) == 0);
+	for (size_t i = 0; i < 8; ++i) {
+		CHECK(st_console_set_pixel(console, 0, 0, ST_PIXEL_COLOR_RGB_TAG | (uint32_t)(2 + i)) == 0);
+		wait_for_count(&state, baseline + i + 1);
+		CHECK(state.times[baseline + i] >= content_start + 10 * i);
+	}
+
+	/* A backend awaiting paint keeps late writes in the live console. */
+	baseline = read_count(&state);
+	st_console_display_set_frame_pending(console->display, true);
+	for (unsigned i = 0; i < 26; ++i) {
+		struct st_console_cell cell = {
+		    .font = font_id, .glyph_font = font_id, .glyph = 'A' + i, .foreground = 7,
+		};
+		CHECK(st_console_write_cells(console, &(struct st_console_rect) {0, 0, 1, 1}, &cell, 1) == 0);
+	}
+	(void)st_thread_sleep(&short_pause, NULL);
+	CHECK(read_count(&state) == baseline);
+	CHECK(st_rwlock_read_lock(st_console_state_lock(console)) == ST_THREAD_SUCCESS);
+	CHECK(!console->raster_current && (st_console_cell_at(console, 0)->flags & ST_CONSOLE_CELL_DIRTY));
+	(void)st_rwlock_unlock(st_console_state_lock(console));
+	st_console_display_set_frame_pending(console->display, false);
+	wait_for_count(&state, baseline + 1);
+	CHECK(state.glyph == 'Z');
+	st_console_display_set_window_hidden(console->display, true);
+	CHECK(st_console_set_pixel(console, 0, 0, ST_PIXEL_COLOR_RGB_TAG) == 0);
+	(void)st_thread_sleep(&short_pause, NULL);
+	CHECK(read_count(&state) == baseline + 1);
+	st_console_display_set_window_hidden(console->display, false);
+	wait_for_count(&state, baseline + 2);
+	st_console_display_set_frame_pending(console->display, true);
+	CHECK(st_console_set_pixel(console, 0, 0, ST_PIXEL_COLOR_RGB_TAG | 1) == 0);
 	st_console_destroy(console);
 	st_condition_destroy(&state.changed);
 	st_mutex_destroy(&state.mutex);

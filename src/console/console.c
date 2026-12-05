@@ -322,7 +322,8 @@ synchronized_output_held(st_console_t *console)
 static int
 presentation_worker(void *argument)
 {
-	st_console_display_t *display = argument;
+	st_console_display_t *display        = argument;
+	uint64_t              earliest_frame = 0;
 
 	for (;;) {
 		st_console_t *console;
@@ -342,6 +343,11 @@ presentation_worker(void *argument)
 
 			if (display->presentation_stop)
 				break;
+			/* Keep requests and live damage until the backend drains its frame. */
+			if (display->frame_pending || (display->window_hidden && display->backend_ops->presents_pixels)) {
+				(void)st_condition_wait(&display->presentation_ready, &display->presentation_mutex);
+				continue;
+			}
 			if (st_time_monotonic_ms(&now) != 0) {
 				content_due   = display->presentation_requested;
 				animation_due = false;
@@ -355,18 +361,7 @@ presentation_worker(void *argument)
 					    &display->presentation_mutex);
 				continue;
 			}
-			animate       = display->backend_ops->animated_present
-			                && display->presentation_animation_initialized
-			                && !(display->gl_animation && display->window_hidden);
-			animation_due = animate && now >= display->presentation_animation_deadline;
-			content_due =
-			    display->presentation_requested && now >= display->presentation_retry_deadline;
-			if (display->synchronized_wakeup && now >= display->synchronized_wakeup) {
-				display->synchronized_wakeup = 0;
-				break;
-			}
-			if (animation_due || content_due)
-				break;
+			animate = display->backend_ops->animated_present && display->presentation_animation_initialized;
 			next = UINT64_MAX;
 			if (display->presentation_requested)
 				next = display->presentation_retry_deadline;
@@ -374,12 +369,21 @@ presentation_worker(void *argument)
 				next = display->presentation_animation_deadline;
 			if (display->synchronized_wakeup && display->synchronized_wakeup < next)
 				next = display->synchronized_wakeup;
+			if (next < earliest_frame)
+				next = earliest_frame;
+			if (now >= next) {
+				animation_due = animate && now >= display->presentation_animation_deadline;
+				content_due = display->presentation_requested && now >= display->presentation_retry_deadline;
+				if (display->synchronized_wakeup && now >= display->synchronized_wakeup)
+					display->synchronized_wakeup = 0;
+				break;
+			}
 			if (next == UINT64_MAX) {
 				(void)st_condition_wait(&display->presentation_ready,
 				    &display->presentation_mutex);
 				continue;
 			}
-			delay = next > now ? (int64_t)(next - now) : 0;
+			delay = (int64_t)(next - now);
 			if (st_time_utc_deadline_after_ms(&deadline, delay) != 0)
 				continue;
 			status = st_condition_timedwait(&display->presentation_ready, &display->presentation_mutex,
@@ -401,6 +405,9 @@ presentation_worker(void *argument)
 		if (console != NULL && st_rwlock_write_lock(st_console_state_lock(console)) == ST_THREAD_SUCCESS) {
 			bool held = synchronized_output_held(console);
 			if (st_time_monotonic_ms(&now) == 0) {
+				/* Space bitmap frame starts by 10 ms. Time spent showing a frame counts. */
+				if (display->backend_ops->presents_pixels)
+					earliest_frame = now + 10;
 				(void)st_mutex_lock(&display->presentation_mutex);
 				schedule_animation_locked(display,
 				    held ? display->presentation_blink_mode : console->blink_mode, now);
@@ -487,7 +494,19 @@ st_console_display_set_window_hidden(st_console_display_t *display, bool hidden)
 	(void)st_mutex_lock(&display->presentation_mutex);
 	if (display->window_hidden != hidden) {
 		display->window_hidden = hidden;
-		(void)st_condition_signal(&display->presentation_ready);
+		(void)st_condition_broadcast(&display->presentation_ready);
+	}
+	(void)st_mutex_unlock(&display->presentation_mutex);
+}
+
+void
+st_console_display_set_frame_pending(st_console_display_t *display, bool pending)
+{
+	(void)st_mutex_lock(&display->presentation_mutex);
+	if (display->frame_pending != pending) {
+		display->frame_pending = pending;
+		if (!pending)
+			(void)st_condition_broadcast(&display->presentation_ready);
 	}
 	(void)st_mutex_unlock(&display->presentation_mutex);
 }

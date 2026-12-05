@@ -489,12 +489,14 @@ and sustained scrolling.  They are comparison tools, not CTest thresholds.
 == Presentation and Snapshots
 
 Window bitmap backends wake the presentation worker on the first pending change.
-The worker resolves dirty pixels into retained native-size images under the
-console lock, then releases it before scaling and submitting the frame. Writes
-during display accumulate in the live console. Once the backend is ready, the
-worker takes the latest completed state. A window resize during an open batch
-uses the last complete image and the new window dimensions. Libretro consumes
-pending changes when the frontend queries or copies a frame.
+The worker starts frames at least 10 ms apart (100 Hz maximum). An idle window
+can present immediately. The worker retains the dirty raster under the console
+lock, then releases it before resolving colours, scaling and submitting the frame. Writes
+during display accumulate in the live console for the next frame. Hidden bitmap
+windows defer this work until visible. GDI also waits for the previous window
+paint to finish before rasterizing the latest changes. A window resize during
+an open batch uses the last complete image and the new window dimensions.
+Libretro consumes pending changes when the frontend queries or copies a frame.
 
 `st_console_begin_update()` and `st_console_end_update()` provide explicit,
 nestable batching.  The outermost end makes the batch eligible for normal

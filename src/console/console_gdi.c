@@ -414,7 +414,7 @@ upload(void *context, const struct st_rgb_buffer *pixels, const struct st_consol
 	return 0;
 }
 
-static void
+static bool
 invalidate_damage(struct gdi_state *state, bool forced)
 {
 	struct st_console_bitmap_frame *frame = &state->frame;
@@ -422,9 +422,8 @@ invalidate_damage(struct gdi_state *state, bool forced)
 
 	if (forced || !state->have_damage || frame->pixels == NULL || frame->destination.width == 0
 	    || frame->destination.height == 0) {
-		(void)InvalidateRect(state->window, NULL, FALSE);
 		state->have_damage = false;
-		return;
+		return InvalidateRect(state->window, NULL, FALSE) != 0;
 	}
 	rectangle.left   = (LONG)(frame->destination.x
 	                          + (uint64_t)state->damage.x * frame->destination.width / frame->pixels->width);
@@ -438,8 +437,8 @@ invalidate_damage(struct gdi_state *state, bool forced)
 	                          + ((uint64_t)(state->damage.y + state->damage.height) * frame->destination.height
 	                                + frame->pixels->height - 1)
 	                                / frame->pixels->height);
-	(void)InvalidateRect(state->window, &rectangle, FALSE);
 	state->have_damage = false;
+	return InvalidateRect(state->window, &rectangle, FALSE) != 0;
 }
 
 #if ST_CONSOLE_HAVE_WGL
@@ -515,8 +514,15 @@ render(struct gdi_state *state)
 	status = st_console_bitmap_presenter_frame(state->presenter, NULL, state->client_width,
 	    state->client_height, now_ms(), upload, state, &state->frame);
 
-	if (status == 0 && state->frame.scaling_mode != ST_CONSOLE_SCALING_OPENGL && state->frame.changed)
-		invalidate_damage(state, !st_console_rects_equal(&previous, &state->frame.destination));
+	if (status == 0 && state->frame.scaling_mode != ST_CONSOLE_SCALING_OPENGL && state->frame.changed) {
+		if (!invalidate_damage(state, !st_console_rects_equal(&previous, &state->frame.destination)))
+			return IO_ERROR_IO;
+		/* Both invalidation and paint run on this window thread. */
+		st_console_display_set_frame_pending(state->console_display,
+		    GetUpdateRect(state->window, NULL, FALSE) != 0);
+	}
+	else if (state->frame.scaling_mode == ST_CONSOLE_SCALING_OPENGL)
+		st_console_display_set_frame_pending(state->console_display, false);
 	return status;
 }
 
@@ -1103,6 +1109,7 @@ window_proc(HWND window, UINT message, WPARAM wparam, LPARAM lparam)
 			return constrain_sizing(state, wparam, (RECT *)lparam);
 		case WM_PAINT:
 			paint(state);
+			st_console_display_set_frame_pending(state->console_display, false);
 			return 0;
 		case WM_ERASEBKGND:
 			return 1;
@@ -1131,6 +1138,8 @@ window_proc(HWND window, UINT message, WPARAM wparam, LPARAM lparam)
 				state->windowed_client_height = state->client_height;
 			}
 		}
+			/* Resizing can discard the previous update region. */
+			st_console_display_set_frame_pending(state->console_display, false);
 			st_console_display_request_repaint(state->console_display);
 			return 0;
 		case WM_SETFOCUS:
@@ -1199,6 +1208,7 @@ window_proc(HWND window, UINT message, WPARAM wparam, LPARAM lparam)
 		case GDI_COMMAND:
 			return process_command(state, (struct command *)lparam);
 		case WM_DESTROY:
+			st_console_display_set_frame_pending(state->console_display, false);
 			PostQuitMessage(0);
 			return 0;
 		default:

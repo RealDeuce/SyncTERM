@@ -96,7 +96,7 @@ struct st_console_display {
 	bool     gl_preview;
 	int      gl_status;
 	/* Protected by presentation_mutex. */
-	bool                                gl_animation, window_hidden;
+	bool                                gl_animation, window_hidden, frame_pending;
 	enum st_console_backend             backend;
 	uint8_t                             physical_keys[(UINT16_MAX + 1U) / 8U];
 	/* Alt+Keypad composition and physical state are protected by input_mutex. */
@@ -523,6 +523,7 @@ int           st_console_present_locked(st_console_t *console, bool forced);
 st_console_t *st_console_display_active_console(st_console_t *console);
 int           st_console_start_presentation_worker(st_console_t *console);
 void          st_console_display_set_window_hidden(st_console_display_t *display, bool hidden);
+void          st_console_display_set_frame_pending(st_console_display_t *display, bool pending);
 void          st_console_display_request_repaint(st_console_display_t *display);
 /* PC timing is expressed in thirds of a millisecond. All phases repeat
  * after 24 ticks (1064 ms). Reducing first keeps the arithmetic bounded. */
