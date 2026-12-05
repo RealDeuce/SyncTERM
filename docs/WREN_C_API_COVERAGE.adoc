@@ -1,52 +1,7 @@
 = Wren coverage of SyncTERM's native C interfaces
 
-Status: accounting complete against commit da27a6e (2026-11-02).
-Follow-up: +transfer-upload-authority+, +font-codepage+, +font-load-result+,
-+sftp-entry-stat+, +error-symbols+, +bbs-diagnostics+, +theme-operation-results+,
-+transfer-result+, +transfer-protocol-selection+, +settings-transfer-timeouts+,
-+bbs-provenance+, +clipboard-url-capabilities+, +theme-origin+,
-+pixel-offscreen-blit+, +cterm-reset-contract+, +digest-algorithms+,
-+codepage-utility+, +font-compatibility-metadata+, +cell-style-flags+ and +files-truncate+ are resolved.
-CTerm and Screen result fidelity are resolved by their approved chunks,
-completing +console-operation-results+.
-Selected BBS/Settings mutation results, Menu.load and emoji recording now
-preserve available C failures. +model-mutation-results+ is resolved, including
-the approved restriction retaining raw global disk reload as unbound. +bbs-cache-result+ is
-intentionally resolved:
-optional cache housekeeping does not affect mutation success, and its secondary
-status need not be exposed to Wren. Encryption reporting and
-the effective KDF setting policy are resolved; the broader encryption topic
-remains open as described below. The cache work at 4ab6a3f added one host-owned
-marker macro; its inventory and evidence are reconciled here.
-The bindings are not complete. This report accounts for their coverage and
-limitations; it does not authorize implementing every omitted C facility.
-
-== Result and how to read this report
-
-The review covers 83 project-owned public headers, 2,580 named native items,
-and 134 explicitly excluded implementation/vendor/test headers. Every inventoried
-item has a disposition. The initial review recorded 51 finding topics, including
-broader API-scope decisions, plus one stale documentation finding. Twenty-three topics
-(upload authority, custom-font codepages, font-load results, SFTP entry metadata,
-portable I/O error symbols, BBS diagnostics, model-operation results, theme
-operation results, transfer results, explicit XMODEM-G selection, the
-intentional cache-status omission, console operation results, transfer timeout
-Settings bindings, entry provenance, clipboard/URL capability queries, cloud
-theme provenance, offscreen pixel compositing, direct terminal reset, digest
-coverage, explicit codepage conversions, built-in font compatibility metadata, Cell styles and explicit File resizing)
-are resolved. The remaining 28 topics retain their recorded open subclaims;
-the separate profile-field-table documentation finding is resolved. The numbers follow the inventory;
-they are not a stopping rule or a percentage of useful capabilities covered.
-
-Important concrete results include loss of SFTP listing metadata (now resolved),
-BBS provenance and diagnostics (both now resolved); primary mutation
-failure details (now preserved
-for the selected BBS/Settings actions); and custom-font codepage choices (now resolved);
-offscreen pixel compositing (now exposed); and a transfer upload path API that bypassed
-the File-grant abstraction (now resolved below). Other omissions, such as general
-audio, HTTP, INI,
-cryptographic and Unicode utility APIs, require a scope decision rather than an
-automatic new binding. The findings below distinguish these cases.
+This inventory records the native interfaces and Wren bindings examined in the API review.
+See link:Wren.adoc[the scripting manual] for the current public API.
 
 The complete per-symbol mapping is
 link:api/wren-c-api-coverage.tsv[the native symbol ledger]. Each row records its
@@ -268,7 +223,7 @@ Evidence: link:../src/config/bbs_list/st_bbs_list.h[src/config/bbs_list/st_bbs_l
 
 +bbs.diagnostics+ (covered; menu). Wren: Menu.loadDiagnostics / BBSLoadDiagnostic.
 
-Resolved in approved chunk 5. The existing native diagnostic count/at API now
+The existing native diagnostic count/at API now
 supplies on-request immutable snapshots of source, source name, section name and
 status (through a lazily created MenuError). Names are owned strict UTF-8/NFC;
 records survive reloads and GC, and grant no authority. BBSListSource names all
@@ -340,7 +295,7 @@ Evidence: link:../src/config/bbs_list/st_bbs_list.h[src/config/bbs_list/st_bbs_l
 +console.style-bits+ (partial; intentionally resolved). Wren:
 Cell.styleFlags / CellStyle and named bright/blink/underline/bold/reverse/conceal.
 
-Approved chunk 19 exposes the six independent drawing styles individually and
+Cell exposes the six independent drawing styles individually and
 as one numeric mask, without a snapshot object. Strict Bool and exact integer
 validation reject invalid input before mutation; bright/blink wrong-type no-ops
 are deliberately removed. Edits change only the addressed stored Cell and
@@ -398,7 +353,7 @@ Evidence: link:../src/net/connection/st_connection.h[src/net/connection/st_conne
 Wren: Screen/Palette/CustomCursor/VideoFlags/ScreenError and the existing
 clipboard, pointer, title, URL and menu-mode owners.
 
-Approved chunk 10 preserves actual native portable integer failures, including
+Screen operations preserve native portable integer failures, including
 unknown positive and negative codes, in immutable owned ScreenError values.
 Queries/factories return values/errors, and drawing/state actions return
 null/errors. Existing binding-owned range, capability and capture-storage
@@ -423,8 +378,7 @@ independent cleanup continues. Unsupported decorative title/pointer operations
 are skipped, URL opening still falls back to copying, and copy success is reported
 only after success. Native Wayland/clipboard mechanisms, VM authority, file grants,
 standard Wren semantics, NFC text boundaries and binary payloads are unchanged.
-The existing Palette script index range (0..255) is retained; this result chunk
-does not widen native palette addressing. Local offscreen-object contracts and
+The Palette script index range is 0..255. Local offscreen-object contracts and
 existing FontError/CTermError families remain
 separate. Existing glyph fallback decisions remain owner policy.
 
@@ -444,8 +398,6 @@ and preserves validation, UTF-8/NFC/NUL, parser/decoder/capture, keyboard mappin
 hooks and VM boundaries. Acceptance is not delivery. Native retained output errors,
 disconnect suppression and WireLease exclusion remain unchanged. The login helper
 checks returned key errors and stops; no retry/replay/reset/rollback is added.
-Screen result fidelity is resolved by approved chunk 10. Both included
-assessments are resolved, closing this shared finding.
 
 Evidence: link:../src/scripting/wren_host/wren_bind_session.c[write/key/error binding]; link:../scripts/auto/connected/connected.wren[login caller]; link:../src/scripting/wren_host/tests/st_wren_host_test.c[native and Wren result regressions]; link:../src/terminal/session/st_term.h[native semantic key contract].
 
@@ -454,7 +406,7 @@ Evidence: link:../src/scripting/wren_host/wren_bind_session.c[write/key/error bi
 
 +cterm.reset+ (covered; connected). Wren: CTerm.reset().
 
-Resolved in approved chunk 16. The synchronous binding calls
+The synchronous binding calls
 st_cterm_reset_terminal once on the assigned terminal and returns null or
 immutable CTermError with the exact native status. Reset errors have null
 consumedBytes and handled; existing write/key fields and results retain their
@@ -483,7 +435,7 @@ Evidence: link:../src/terminal/cterm/st_cterm.c[native reset order]; link:../src
 +utility.digest+ (covered). Wren: Digest algorithms/size/hash and File.digest(algorithm).
 
 The initial finding recorded missing SHA-2 file hashing, byte-buffer input and
-size queries. The approved chunk exposes all five native algorithms and their
+size queries. The binding exposes all five native algorithms and their
 sizes. Byte hashing is available in every VM and preserves arbitrary bytes,
 including malformed UTF-8 and NUL, without normalization. File hashing retains
 native full-file pathname mapping and existing readable grants, flush behavior
@@ -531,7 +483,7 @@ Evidence: link:../src/io/filesystem/filesystem.h[src/io/filesystem/filesystem.h:
 +fonts.codepage-loading+ (covered; the owning VM). Wren:
 Font.load(file), Font.load(file, codepage), Font.codepage/codepageOf/codepageFor.
 
-The approved custom-font chunk retains actual native mappings and imports the
+The custom-font binding retains actual native mappings and imports the
 terminal's registrations into connected contexts, including shared menu consoles.
 An explicit codepage is supported; the default captures CTerm.codepage at load
 time, including its UTF-8 fallback, independently of script-output font choices.
@@ -565,8 +517,7 @@ Evidence: link:../src/scripting/wren_host/tests/st_wren_host_test.c[src/scriptin
 +list.crypto.metadata+ (covered; menu). Wren: Menu.encryptionInfo and
 ListEncryptionInfo, ListEncryptionFormat, ListEncryptionKdf and MenuEncryption.
 
-The approved first chunk replaces the three independent getters with a fresh
-immutable metadata snapshot. It reports the actual format, cipher, key size,
+The API returns a fresh immutable metadata snapshot. It reports the actual format, cipher, key size,
 KDF parameters and native rewrite recommendation. Legacy cipher names are now
 accurate, and all cipher values have names without enabling legacy writers.
 Absent models return null; plaintext returns a plain snapshot. The shipped
@@ -587,8 +538,7 @@ Evidence: link:../src/scripting/wren_host/wren_bind_menu.c[src/scripting/wren_ho
 
 +list.crypto+ remains partial and open: writer block size/parallelism use
 native defaults; generic encrypted INI streams need a separate scope decision.
-setEncryption result fidelity is now resolved through null/MenuError. This chunk does
-not close those subclaims or the shared finding topic.
+setEncryption returns null or MenuError.
 
 Evidence: link:../src/scripting/wren_host/wren_bind_menu.c[src/scripting/wren_host/wren_bind_menu.c:3719].
 
@@ -619,7 +569,7 @@ with no commit-state flags, rollback or transaction-result framework.
 
 Evidence: link:../src/scripting/wren_host/wren_bind_menu.c[src/scripting/wren_host/wren_bind_menu.c:4947]; link:../scripts/syncterm_menu.wren[scripts/syncterm_menu.wren:280].
 
-+bbs.load-status+ (covered; menu) is resolved in chunk 5. Menu.load now returns
+Menu.load returns
 null/MenuError with the actual portable failure from opening, sorting or model
 construction; failure preserves the previous model, generation, views and grants.
 MenuReadStatus and Menu.statusMessage, including unused migration codes, are
@@ -635,7 +585,7 @@ Evidence: link:../addons/modern_ui/scripts/modern_ui_model.wren[Modern UI model]
 
 Evidence: link:../src/scripting/wren_host/wren_bind_menu.c[src/scripting/wren_host/wren_bind_menu.c:600]; link:../scripts/auto/menu/main_menu.wren[scripts/auto/menu/main_menu.wren:1177].
 
-The remaining subclaims are resolved in approved chunk 6:
+The Settings bindings report these results.
 
 * +settings.recent-result+ (covered; menu, picker and connected). Emoji.recordUse
   returns null/FileError, retaining the exact native portable reason in code and
@@ -662,7 +612,7 @@ Evidence: link:../src/scripting/wren_host/wren_bind_core.c[src/scripting/wren_ho
 PixelBuffer.blit(source, descriptor) / blit(source, mask, descriptor), alongside
 the existing Screen.blitPixels.
 
-Resolved in approved chunk 15. The receiver is the destination, and actual
+The receiver is the destination, and actual
 foreign classes are checked before payload access. Existing PixelBlit choices
 map directly to st_pixel_buffer_blit: source rectangle/remainder, signed clipped
 destination, mask origin, flips and independent integer nearest-neighbour scales.
@@ -698,20 +648,10 @@ INT_MAX; invalid assignments abort without changing the snapshot. Defaults remai
 zero for success and 60 for failure. Existing snapshot isolation, dirty tracking,
 stale-handle rejection, apply/save/reload and INI keys are preserved.
 
-The user approved binding only these fields. Transfer getters, settings-editor
-controls and transfer completion-window behavior are outside this chunk.
 The shipped progress App retains its own wait; no acknowledgement or zero-value
 UI semantics are established by exposing the stored settings.
 
 Evidence: link:../src/config/settings/st_settings.h[native persisted fields]; link:../scripts/syncterm_menu.wren[Settings declarations]; link:../src/scripting/wren_host/wren_bind_menu.c[numeric property bindings]; link:../src/scripting/wren_host/tests/st_wren_settings_menu_test.c[validation, snapshots and persistence].
-
-The approved follow-up passed +wren_host+, +wren_menu_contract+,
-+wren_settings_runtime+, +wren_picker_contract+, +settings+ and +settings_store+
-on native FreeBSD Clang Debug. The MinGW x86 and x86_64 application/DLL/launchers
-cross-built without compiler warnings; no Windows tests were executed. The
-inventory remains 80 public headers, 122 exclusions, 2,448 items, 157 assessments
-and 51 original topics. That chunk left thirty-eight topics and the separate
-documentation finding open; the later provenance resolution leaves thirty-seven.
 
 [[finding-sftp-entry-stat]]
 === SFTP listing stat fields (resolved)
@@ -737,7 +677,7 @@ Evidence: link:../src/net/sftp_client/st_sftp.h[src/net/sftp_client/st_sftp.h:53
 +themes.operation-status+ (covered; menu). Wren: MenuError for theme actions,
 constructors and catalog refresh; ThemeSaveErr; ThemeDocument.save/activate.
 
-Resolved in approved chunk 7. Native portable failures retain code/nativeCode;
+Native portable failures retain code/nativeCode;
 document-save failures retain their separate enum in nativeCode with code null.
 Host safe-mode rejection has no nativeCode and Boolean failures invent no integer
 status. Constructors return ThemeDocument/MenuError, Menu.themes returns List/
@@ -768,7 +708,7 @@ Evidence: link:../src/scripting/wren_host/wren_bind_menu.c[src/scripting/wren_ho
 +themes.cloud-origin+ (covered; menu). Wren: Menu.cloudThemes returns read-only
 CloudThemeEntry views, including sourceUri and expectedSha256.
 
-Resolved in approved chunk 14. Named getters replace the eight positional
+Named getters replace the eight positional
 metadata columns. Text is converted to UTF-8/NFC on access, with MenuError
 preserving the actual conversion status. expectedSha256 retains native manifest
 hexadecimal spelling/case; it is not a newly computed cached-file digest.
@@ -906,7 +846,7 @@ Evidence: link:../src/base/time/st_time.h[src/base/time/st_time.h:21]; link:../s
 +text.codepages+ (covered; all script VMs). Wren: Codepage constants,
 encodeByte, decodeByte and brokenVertical; Font mapping queries; Menu.encodings.
 
-The approved chunk 18 adds explicit scalar-Number encoding to byte Number/null,
+The codepage API provides explicit scalar-Number encoding to byte Number/null,
 preserving native aliases without String decoding, normalization or replacement.
 Invalid codepages/scalars abort before effects; an unmappable valid scalar
 returns null. Codepage.brokenVertical exposes the native compatibility Bool.
@@ -955,7 +895,7 @@ Evidence: link:../src/io/filesystem/filesystem.h[src/io/filesystem/filesystem.h:
 +files.truncate+ (covered; menu/connected grant owners; no file opening in picker
 VM). Wren: +File.truncate(size)+.
 
-Approved chunk 20 exposes the existing native resize operation through an open
+File.truncate exposes the existing native resize operation through an open
 writable File. Exact nonnegative byte lengths use the established Number range;
 shrinking/zero-filled extension preserves the logical offset, even beyond EOF.
 Synchronization precedes a single native call, discarding read-ahead and flushing
@@ -1201,7 +1141,7 @@ Some tempting gap claims were ruled out by following the actual abstraction:
   changing that creation-time flag. +lineGraphicsExpand+ is independently mutable.
 * All fifteen SFTP provider operations have equivalents. Request ids and numeric
   handles become owned Operation/RemoteFile/RemoteDirectory objects; byte/list
-  sizes are language counts. The listing stat-field loss remains a real exception.
+  sizes are language counts. The listing includes the available stat fields.
 * Profile configuration, DirectoryEntry persistence metadata and Session runtime
   state are separate objects. Missing duplicate setters on every object are not
   missing native fields. Defaults intentionally exclude entry scripts.
@@ -1227,562 +1167,15 @@ VM's capability. For example, the menu's CTerm fallback is not evidence that a
 connected CTerm state query is constant. The connected binder reads the real
 terminal state.
 
-Verification performed on FreeBSD 15.1-RELEASE-p5 amd64 with Clang 19.1.7,
-C17, the native Debug CMake configuration and +ST_CONSOLE_TEST=ON+:
+== Checking the inventory
 
-* Configured the standalone project and built +syncterm_app+, the host, menu
-  settings, loader and picker test targets, and all four VM test targets.
-* All 26 Wren CTests passed: four +st_wren_vm_*+ tests; host, menu, settings,
-  live SFTP, picker and directory contracts; seven loader/model/core cases;
-  and eight synthetic UI suites. Inherited desktop display/session variables
-  were cleared; these tests used their headless/control backends.
-* The ledger checker reproduced all 80 headers / 2,432 items and checked all
-  dispositions, evidence anchors/digests and 119 explicit header exclusions.
-  The full inventory also includes forced libc capability-absent declarations.
-
-No Windows runtime, real audio-device or exhaustive per-native-option coverage
-is claimed. Tests corroborate the specified paths; static declaration/dispatch/
-implementation review establishes the reported omissions. No regression tests
-were invented for methods which do not exist, and no native binding or Wren
-language behavior was changed during the initial accounting. The upload-consent
-follow-up changes the binding and picker caller as described above.
-
-The SFTP listing-metadata follow-up passed +wren_host+, +wren_menu_contract+ and
-+wren_sftp_live+ with native Clang Debug, GCC Debug and Clang ASan/UBSan builds.
-The new host regression first failed against the old binding's absent stat
-getter. It now verifies all fields, exact limits, unsigned maxima, immutable
-fresh snapshots, provider/entry/directory lifetime independence, no extra
-submissions and whole-list overflow rejection. The live fixture verifies metadata
-and the migrated browser. Clang built the application; MinGW64 cross-built the
-application and host tests without warnings. No Windows tests ran. FreeBSD leak
-detection is unsupported and disabled; C++ vptr checks were disabled to link
-C-owned executables. No sanitizer diagnostics were reported. The checker passed
-with 2,447 native items and 153 assessments, and all 80 matrix rows match the
-ledger. Cache-status closure is an approved policy disposition without store,
-cache-maintenance or write-policy changes.
-
-The BBS/Settings result follow-up passed the eight native settings/BBS/crypto
-CTests and seven focused Wren tests with Clang Debug. GCC Debug and Clang
-ASan/UBSan passed those seven Wren tests. Added editor/valid-grant regressions then
-passed wren_settings_runtime on Clang, GCC and ASan/UBSan. Native CRYPTO_BACKEND=none
-passed list_crypto and wren_settings_runtime, including the final editor/grant
-cases. Clang built the application; MinGW64 cross-built the application and three
-host/loader test executables without warnings. No Windows execution was performed.
-
-Regressions first reproduced absent IOErr and the editor dropping an installed
-setting after a runtime failure. Focused checks cover every IOErr value against C,
-generic integer/Boolean/pointer failures, native conflicts, KDF rewrite before
-failed Settings persistence, partial collection edits, property setter failures,
-error lifetime/immutability/VM restriction, font grants, separate persistence and
-activation, exact editor call counts and the BBS editor suite. Private native-return
-injection is linked only into the focused test executable. No C public interfaces
-or storage policy changed. FreeBSD leak detection is unsupported and disabled;
-C++ vptr instrumentation remains disabled for C-owned executables. No sanitizer
-diagnostics were observed in the final focused run.
-
-The updated checker passes 80 public headers, 120 explicit exclusions (one new
-private test-control header), 2,447 native items and 156 assessments. Three
-assessment splits keep BBS loading, full Settings disk reload and emoji-recents
-errors open rather than hiding them under completed mutation bindings. There are
-45 original finding topics plus the documentation finding still open.
-
-The approved theme-results follow-up passed +theme+, +wren_host+,
-+wren_menu_contract+, +wren_picker_contract+ and +wren_settings_runtime+ with
-Clang Debug, GCC Debug and Clang ASan/UBSan. The Clang application also passed
-+syncterm_behavior_settings+. After the final diagnostic/assertion changes,
-theme/settings-runtime/menu-contract passed again on all three native builds,
-and the rebuilt application passed its Settings check. MinGW64 cross-built the
-application and native/host/settings/picker tests; no Windows tests were run.
-FreeBSD leak detection remains unsupported and disabled; C++ vptr checks remain
-disabled for C-owned executables. Headless fixtures disable physical audio.
-No introduced warnings or sanitizer diagnostics were reported.
-
-The new regression failed against the original String result. Tests cover typed
-native errors, distinct save enums, safe mode, constructors/catalogs, validation,
-cloud clean/warning/failure results, real browser/editor call counts, conflict/
-exists confirmation, saved-but-not-activated handling and selected local/cloud
-deletion failures after Classic was saved. Native tests verify activation guards,
-allocation failure before publication, independent metadata/style/glyph ownership,
-Save As identity, preview/generation effects and activation after file removal.
-Existing source/link/partial-write behavior remains covered. The checker passes
-80 public headers, 120 explicit exclusions, 2,448 native items and 157 assessments;
-all 80 matrix rows match the ledger. There are 42 original topics plus the
-documentation finding still open; theme provenance remains separate.
-
-The approved transfer-results/XMODEM-G follow-up passed +transfer+,
-+transfer_peer_shutdown+, +term+, +cterm_rip_transfer+, +wren_host+,
-+wren_menu_contract+, +wren_picker_contract+ and +wren_settings_runtime+ with
-Clang Debug, GCC Debug and Clang ASan/UBSan. The sanitizer peer fixture was
-initially missing from the build; after building it, its focused shutdown check
-passed. The Clang application also passed +syncterm_control_transfer+, including
-CRC/G cancellation, G success/corruption, final-block bytes and terminal handoff.
-MinGW64 cross-built the application and native transfer/host/settings/picker
-tests. No Windows tests ran. FreeBSD leak detection remains unsupported and
-disabled; C++ vptr checks remain disabled for C-owned executables. Headless
-fixtures disable physical audio. No introduced warnings or sanitizer diagnostics.
-
-The startup regression first failed against the old true result. Tests cover
-native create/claim/launch failures and cleanup, exact/unknown codes, safe mode,
-all three VMs, misuse and error lifetime, retained progress/logs, peer versus
-local cancellation and real protocol/I/O failures. Real picker and inline flows
-show one specific error and release their ownership. An error after picker input
-first escaped the old one-shot try; the existing registered callback driver now
-catches every resume, also verified with ordinary text errors after a timer.
-No VM-language, native protocol, grant, cleanup-order or partial-file policy
-changes. The checker passes the unchanged 80 headers, 120 exclusions, 2,448 items
-and 157 assessments; all 80 matrix rows match. Forty original topics plus the
-documentation finding remain open, including generic receive streaming.
-
-The approved CTerm write/key-result follow-up passed +cterm+, +cterm_text+,
-+cterm_keyboard+, +term+, +wren_host+, +wren_menu_contract+ and
-+wren_picker_contract+ on Clang Debug and GCC Debug. Focused Clang ASan/UBSan
-passed those checks except the unchanged full text suite. The Clang application
-also passed +syncterm_behavior_rendering_cp437+,
-+syncterm_behavior_rendering_utf8+ and +syncterm_behavior_profile+.
-MinGW64 cross-built the application and host/picker/native terminal/keyboard/
-session tests; no Windows runtime execution. Physical audio is disabled in
-headless fixtures. FreeBSD leak detection is unsupported and disabled; C++ vptr
-checks remain disabled for C-owned executables. No compiler warnings or sanitizer
-diagnostics were reported; initial GNUmake generated-file clock-skew notices
-were environmental.
-
-The regression first failed against the old generic String abort. Native write
-tests retain exact/unknown status and zero/partial/full normalized consumed bytes,
-reject impossible counts, preserve NUL and original String bytes, verify real
-prefix/render failures without replay, and retain immutable diagnostics through
-later calls/GC. Real key output failure preserves native handled/error values,
-retained error behavior, disconnect suppression and WireLease exclusion. The
-bundled login helper stops after a failed Return without duplicating its text.
-Both UTF-8 and CP437 session fixtures pass; menu/picker and missing-state misuse
-remain blocked. Native parser/capture/transport behavior and language semantics
-are unchanged. The existing semantic-key ledger row moved to this result
-assessment, without declaration or denominator changes. The checker passes
-80 headers, 120 exclusions, 2,448 items and 157 assessments; all matrix rows match.
-CTerm's subclaim is resolved. The shared console-result finding remains open for
-Screen, leaving 40 original topics plus the documentation finding open.
-
-The approved cloud-theme provenance follow-up passed +theme+,
-+wren_settings_runtime+, +wren_host+, +wren_menu_contract+,
-+wren_picker_contract+, +wren_menu_synthetic+, +syncterm_behavior_menu+,
-+syncterm_behavior_settings+, +syncterm_behavior_settings_ui+,
-+modern_ui_directory+, +modern_ui_settings+ and +modern_ui_web_list+ on FreeBSD
-Clang Debug after the application and embedded scripts were rebuilt. GCC Debug
-application/host builds and theme/host/menu/settings-runtime tests passed.
-Clang ASan/UBSan builds and theme/host/menu/settings-runtime/picker tests passed;
-FreeBSD leak detection remains unsupported and disabled, and the existing C++
-vptr exclusion is unchanged. A minimal CryptoNone/UnifontOff build also passed
-settings-runtime, with digest-dependent fixture operations skipped rather than
-fetching. Both MinGW application/DLL/launcher, host-test and theme-test targets
-cross-built; no Windows runtime execution or Wine. No compiler or sanitizer
-diagnostics in final builds; GNUmake reported environmental generated-dependency
-clock-skew notices. Headless fixtures disable physical audio.
-
-The regression first failed at the missing CloudThemeEntry class. Cached native
-fixtures now verify every field, exact uppercase manifest hash, lazy NFC without
-native mutation, malformed/OOM result fidelity, live state/diagnostics, failed
-pre-commit refresh, direct/warning replacement, null placeholders, stale
-non-revival, captured Strings, read-only/no-index/no-constructor, VM isolation
-and teardown. Both browser list builders use existing alerts on conversion
-failure. Three migrated browser partition/identity/comment helper assertions
-are executed through the active settings-runtime test; the full dormant editor
-suite is not claimed. No external network or interactive display was used.
-The native inventory adds exactly one owner-lifetime accessor, retaining all
-existing declarations/types and exclusions: 80 public headers, 122 exclusions,
-2,449 native items, 157 assessments and 51 original topics. Sixteen topics are
-resolved; 35 topics and the separate documentation finding remain open.
-
-The approved offscreen-compositing follow-up passed +st_pixels+, +wren_host+,
-+wren_menu_contract+, +wren_picker_contract+ and +syncterm_behavior_pixels+ on
-FreeBSD Clang Debug after final application/host/picker/native pixel builds.
-GCC Debug and Clang ASan/UBSan application/host/picker/native pixel builds and
-all four focused native/host/menu/picker tests passed. Unsupported FreeBSD leak
-detection is disabled and the existing C++ vptr exclusion is unchanged. Both
-MinGW application/DLL/launcher, host-test, picker-test and native pixel-test
-targets cross-built; no Windows execution or Wine. No compiler diagnostics or
-sanitizer errors in final builds; GNUmake emitted environmental generated-file
-clock-skew notices. Headless fixtures disable physical audio.
-
-The regression first failed at missing PixelError. The shared offscreen contract
-runs in all three VMs with zero capability queries, even when that query would
-report unavailable support. Independent expected pixels verify all clipping
-edges, masks/origins/flips/asymmetric scaling, subregions/remainders, native colour
-identity, both planes and overlapping self-blits. Tests retain masked/clipped
-plane creation, empty/invalid region results, descriptor/input state, actual-class
-rejections, immutable errors and GC/teardown. Both overloads preserve exact known/
-unknown native codes. A private compile of the real native implementation fails
-alternate creation and each self-copy allocation, verifies unchanged state and
-cleanup, and counts zero allocations for repeated distinct-buffer blits. The
-application draws an offscreen composition and checks its screen capture. No
-native algorithm, existing screen/other pixel result, authority or UI change.
-The inventory is unchanged at 80 headers, 122 exclusions, 2,449 items and
-157 assessments. Seventeen original topics are resolved; 34 topics and the
-separate documentation finding remain open.
-
-The approved direct-reset follow-up passed +cterm+, +cterm_text+,
-+cterm_rip_parser+, +cterm_rip_engine+, +cterm_rip_variables+, +term+,
-+wren_host+, +wren_menu_contract+, +wren_picker_contract+ and both
-+syncterm_behavior_cterm_reset_cp437/utf8+ application tests on FreeBSD Clang
-Debug after application/host/picker/native builds. GCC Debug and Clang ASan/UBSan
-builds and the seven focused cterm/parser/engine/variables/host/menu/picker tests
-passed. The full text suite was run on native Clang, not claimed for this
-sanitizer run. Unsupported FreeBSD leak detection is disabled and the existing
-C++ vptr exclusion unchanged. Both MinGW application/DLL/launcher, host/picker
-and cterm/text/parser/engine/variables test targets cross-built; no Windows
-execution or Wine. No compiler diagnostics or sanitizer errors in final builds;
-GNUmake emitted environmental generated-dependency clock-skew notices. Headless
-fixtures clear desktop environment and disable physical audio.
-
-The initial regression failed at missing CTerm.reset. Tests now preserve exact
-known/unknown codes and one-call mapping, null reset outputs, immutable errors,
-write/key fidelity and VM/missing-native guards. Real native failures before
-mode reset and after reset effects are distinguished. Completed history/text,
-encoding, repeated/partial-input recovery, WireLease/suspension behavior and
-RIP callback/reload/failure teardown are verified. Both application encodings
-exercise RIP off/on, input-hook reset, a buffered RIP prompt through the menu VM,
-exact replies and coherent cell/palette/pixel/state captures. Dedicated
-boxed-cross error-glyph expectations remain distinct from U+FFFD capture text.
-Supplemental terminal inventories retain RIS and historical RIP expectations.
-The unchanged inventory is 80 headers, 122 exclusions, 2,449 native items and
-157 assessments; all 80 matrix rows match. Eighteen topics are resolved;
-33 topics and the separate documentation finding remain open.
-
-Follow-up (2026-11-05): the approved digest chunk resolves +digest-algorithms+.
-Digest algorithms/size/hash and native mapped File.digest replace the two legacy
-getters. Independent vectors, byte-preserving input, native address/size and
-error/cleanup observations, rights/stale-owner rejection and actual SFTP helper
-cases pass. The SFTP scalar-count regression was reproduced before retaining
-the byte-count fix. Native Clang/Botan passed all seven planned crypto/map/digest,
-host/menu/picker and live-SFTP CTests. GCC/OpenSSL and Clang ASan/UBSan each passed
-the six focused tests; none-provider crypto/map/digest passed all three, including
-built-in SHA-256 and native disabled outcomes. Both MinGW application and relevant
-test targets cross-built; no Windows execution or Wine. No compiler diagnostics
-or sanitizer errors; existing GNUmake dependency clock-skew notices remain
-an environmental limitation. Leak detection is unsupported on this FreeBSD host
-and was disabled; the existing C++ vptr exclusion is unchanged. Fixtures are
-headless and do not start physical audio.
-
-Native declarations and TSV are unchanged: 80 headers, 122 exclusions, 2,449 items
-and 157 assessments. All 80 matrix rows match independently. Limited digest-status
-exposure makes +utility.crypto+ Partial, without closing its broader scope.
-Nineteen topics are resolved; 32 topics and the separate documentation finding
-remain open. Keep the temporary skill and approved planning record.
-
-== Rechecking and future edits
-
-From the repository root, after configuring a native CMake build:
+From the repository root with a configured native build:
 
 [source,sh]
 ----
-cmake -S . -B build-wren-input -DCMAKE_BUILD_TYPE=Debug -DST_CONSOLE_TEST=ON
-python3 tools/audit/wren_c_api_coverage.py --check --build-dir build-wren-input
+python3 tools/audit/wren_c_api_coverage.py --check --build-dir build
 ----
 
-+--extract+ emits the current Clang inventory instead. The checker refuses missing
-or duplicate symbols, unclassified/unused assessments, header/symbol/type/line
-changes, changed exclusion sets, and missing/changed evidence. It is an accounting
-drift check, not an automatic proof of semantic coverage. A changed header or
-binding must be reviewed before updating its digest/disposition; regenerating an
-empty inventory does not count as review. This report is a durable accounting,
-not an implementation checklist to delete after the review.
-
-
-== Approved SkyPix and native Amiga font integration
-
-The additional approved feature work separates RIP and SkyPix rather than
-closing an unrelated original finding. Profile.graphics, GraphicsMode and
-Menu.graphicsModes replace the old RIP-only names, preserving numeric values
-0..2 and adding SkyPix Kick 1.3/3.1 as 3/4. CTerm.graphicsMode reports the
-selected engine; CTerm.skypix reports either SkyPix variant. Canonical Graphics
-persistence reads legacy RIP only as fallback and removes it on save.
-
-The two new public Amiga-font headers are fully inventoried. The covered
-+fonts.amiga-packages+ group maps family metadata and management to the menu-only
-picker workflow. Native bitmap pointers/metrics/decoders and package-directory,
-lookup and lifetime mechanisms are explicitly owned by +fonts.amiga-renderer+
-and +fonts.amiga-store-owner+. This does not claim resolution of the broader
-+font-raster-model+ script font-builder finding. Generic transfer streaming
-remains partial even though SkyPix now consumes the native receive mailbox.
-
-Both variants follow the user's JR-Comm reference revision, including Pearl 8,
-50-Hz nonblocking delays, separate assets and the Kickstart rendering differences.
-The user-directed follow-up makes ScreenMode and Encoding configure the SkyPix
-connection, with AmigaFont/AmigaFontSize selecting its initial/reset native strike.
-Selecting SkyPix presets an editable 640x200, 4:3, Latin-1 canvas. Text geometry
-rounds up to native cells while graphics clip to the exact selected canvas;
-the optional status row has the same pixel scale. Fixed-cell conversion retains
-Amiga descenders. System CP437 stays separate for all application UI, including
-status, online menus, file pickers and transfer dialogs. Font imports validate complete confined families before publication;
-loaded font data and immutable metadata survive package replacement/removal.
-See link:SKYPIX_CONFORMANCE.md[reference provenance and test inventory].
-
-The accounting now includes 82 public headers, 127 explicit exclusions, 2,519
-native items and 160 assessments. The original topic denominator stays 51;
-19 are resolved and 32 remain open. The separate profile-field-table
-documentation finding is resolved. Temporary Wren burndown records/skills stay
-in place for the remaining topics.
-
-
-== Approved shared graphics scrollback
-
-The user-directed follow-up preserves optional pixel strips beside native
-history rows for every graphics-capable emulation, rather than treating SkyPix
-as a special case. Captured RGB colours and both blink phases survive ring
-wrap, resize, capacity trimming, Surface rectangle composition and detached
-session history. Plain-text rows retain compact cell storage. Glyph edits and
-text fills replace their raster cells so UI overlays still render normally.
-SkyPix remote-font line feeds now enter the shared scrolling/capture path.
-The offline viewer restores the actual menu geometry before its saved screen.
-
-Five new native helpers/getters remain under +history.owner+ and +cterm.state+;
-script equivalents are existing Scrollback row copies and owned Surfaces, with
-paired Menu.prepareOfflineScrollback/finishOfflineScrollback orchestration.
-The accounting is 82 public headers, 127 exclusions, 2,524 items and 160
-assessments. Original finding dispositions remain 19 resolved and 32 open;
-this feature does not close an unrelated original topic.
-
-
-== SkyPix native cursor and system UI grid correction
-
-Diamond 20 exposed coupling between the configured native font and the
-application's cell grid. The screen mode now supplies system cell geometry
-(8x8 CP437 at 640x200), independently of native Amiga strike metrics. Native
-cursor refresh uses a separately composed pixel overlay, proportional X,
-baseline+1, X-2 quantization, width-dependent mask, captured RGB and terminal
-callback phase. Raster captures, brushes and graphics scrollback exclude it.
-Explicit ANSI positioning is distinguished from renderer cursor restoration.
-
-Screen snapshots and unchanged CustomCursor snapshots retain this terminal
-state opaquely; staged field edits/presets select the ordinary UI cell cursor.
-The two native overlay set/get operations and eight data items belong to
-+console.owner+ as terminal-renderer mechanisms, rather than claiming new
-script cursor construction/editing features. Accounting is 82 public headers,
-127 exclusions, 2,534 items and 160 assessments. The original 51 topics remain
-19 resolved/32 open; temporary burndown records and skill remain.
-
-
-== User-directed SkyPix mouse reporting
-
-The native effective mouse protocol now distinguishes SkyPix as mode 2. It
-uses the verified JR-Comm controller-1 format on left-button down, independent
-of a host enable command or gadget definition. Native zero-based pixels are
-reported exactly; cell-only coordinates, status/padding, other buttons,
-movement and release do not report. SkyPix does not fall through to RIP or
-XTerm mouse formatting. The existing session gate, Alt/Command-O, online-menu
-choice and bright/dim M apply. Locally consumed/disabled events retain button
-synchronization; the local wheel-up scrollback action includes mode 2.
-
-No native declaration was added: all 82 headers, 127 exclusions, 2,534 items
-and 160 assessments remain accounted for. Existing +cterm.state+,
-+cterm.owner+ and +term.controls+ mappings describe the new engine behaviour.
-Original finding dispositions remain 19 resolved/32 open; this direct feature
-request does not close an unrelated original topic.
-
-== Approved codepage conversion and built-in font metadata
-
-Chunk 18 resolves +codepage-utility+ and +font-compatibility-metadata+ using
-the native scalar encoder, both decoder modes, the codepage compatibility flag
-and an explicitly static built-in font query. The initial missing encodeByte
-regression was reproduced. Native algorithms, declarations, existing graphical
-decoder callers and selected-font encodes_ behavior are preserved.
-
-Independent vectors and all-table boundary comparisons run in menu, picker and
-connected VMs, with both codepage and UTF-8 terminal configurations. Tests cover
-NUL, aliases, supplementary scalars, invalid types/ranges/Bool values, every
-built-in flag, deliberately unavailable built-ins, a replacement Amiga raster
-and an actual downloaded dynamic font. Custom selectors remain invalid for the
-static built-in query even when their raster is loaded.
-
-Clang configured/built the application/libretro module and affected tests;
-the six planned CTests passed (40.11s). GCC, no-crypto/no-Unifont and ASan/UBSan
-configurations passed the three focused conversion/font tests (2.10s, 2.16s and
-8.59s). The final expanded wren_codepage fixture passed again on all four
-configurations (2.18s, 2.00s, 2.27s and 8.55s). Both MinGW application/DLL and
-affected test targets cross-built, including the final fixture, without Windows
-execution, MSVC or Wine. Build logs contain no warnings or errors. Leak detection
-is unsupported on FreeBSD and disabled; the existing C++ vptr exclusion remains.
-Fixtures use headless consoles, cleared desktop variables and no physical audio.
-
-All 82 public headers, 127 exclusions, 2,534 native items and 160 assessments
-remain accounted for, with no native declaration/TSV changes. The original 51
-topics now have 21 resolved and 30 open; the separate documentation finding is
-resolved. Matrix reconciliation, coverage and diff checks pass. Retain the
-temporary approved-plan record and skill for remaining Plan-mode chunks.
-
-== CI regression follow-up: font generation, settings geometry and curses Escape
-
-Pipeline 12890 and the affected jobs in 12893 exposed UTF-8 font input read
-through Windows' CP1252 default, and a sixth Modern UI settings-category row
-drawn below the screen. The generator now selects UTF-8/LF explicitly. A forced
-CP1252/ASCII and Windows-newline regression covers every pinned font. Settings
-spacing fits all ten/eleven categories above the status bar at 80x25 and 72x24,
-including opening and returning from Amiga Font Management.
-
-NetBSD's curses jobs in 12890 also stalled on isolated Escape. Its
-https://github.com/NetBSD/src/blob/trunk/lib/libcurses/getch.c[keypad input code]
-uses +inkey(0, 0)+ for nodelay reads, retaining an unfinished prefix without
-expiry. A positive bounded +wtimeout+ enables native prefix expiry instead.
-The backend requires the declaration and dynamically loaded symbol, and applies
-the timeout to replacement windows too. Native PTY tests require standalone
-Escape without a following byte, a complete arrow sequence and Escape after
-resize; the existing real menu shortcut tests remain unchanged.
-
-FreeBSD Clang's complete CMake build and 321 scheduled CTests completed with
-320 passes, one native Wayland compositor skip and zero failures (292.71s).
-X11 used private Xvfb with inherited desktop variables cleared. The 22 focused
-font/Modern UI/curses/shortcut tests passed with Clang (16.55s), GCC (15.73s),
-minimal no-crypto/no-Unifont (16.24s), and ASan/UBSan (35.78s). FreeBSD leak
-detection remains disabled and the existing C++ vptr exclusion is unchanged.
-A forced absent-timeout build passed the headless console test and correctly
-skipped unavailable curses. Both MinGW architectures cross-built the application,
-DLL, launchers and Amiga font tests. Final generated font bytes match all six
-builds. No compiler warnings or sanitizer errors were introduced.
-
-Windows/MSVC and NetBSD runtime confirmation requires CI; neither was executed
-locally, and no Wine or audible-device verification is claimed. These fixes add
-no public native or Wren API and close no additional original finding. Inventory
-and dispositions remain 82 headers, 127 exclusions, 2,534 items, 160 assessments,
-21 resolved/30 open topics and the resolved separate documentation finding.
-Only affected, reviewed evidence was refreshed; coverage and diff checks pass.
-
-=== Pipeline 12894: wide curses input and Windows test fixture follow-up
-
-The earlier timeout change fixes NetBSD's byte-input variants, but pipeline
-12894 shows a separate wide-reader defect: in
-https://github.com/NetBSD/src/blob/trunk/lib/libcurses/get_wch.c[get_wch.c]
-(revision 1.28), the +c == ERR+ return precedes prefix-timeout backout.
-Unicode/ASCII presentation now uses the working byte keypad reader too, with
-worker-owned +mbrtowc+ state in the existing input locale. Incomplete text
-survives idle reads; invalid conversion resets its state, and named keys remain
-separate. CP437 keeps explicit byte decoding. Wide glyph output remains
-available independently, without loading or probing the unused +wget_wch+ API.
-
-Independent PTY vectors cover split UTF-8, accented/Greek/CJK/supplementary
-scalars, decomposed input, invalid-byte recovery, Escape/arrow decoding,
-resize and shutdown with an unfinished scalar. The split-input check failed
-against the previous native implementation before the fix. All eight curses
-tests pass with wide output both present and explicitly absent.
-
-Windows x64's upload-consent failure comes from the test fixture creating its
-UTF-8 filename with ANSI +fopen+. The helper now uses +fs_open+, and verifies
-the Unicode pathname before exercising uploads. Production grants, root/link
-validation, NFC policy and upload code are unchanged; the existing successful
-uploads and rejected path/grant cases still run through the foreign boundary.
-
-The 15 focused curses, real-menu shortcut and Wren host/menu tests pass on
-FreeBSD Clang (39.55s), GCC (43.54s), minimal no-crypto/no-Unifont (39.53s), and
-ASan/UBSan (111.44s). After adding invalid-byte recovery and pending-scalar
-shutdown checks, the final eight curses tests pass again in those four builds
-and a forced no-wide-output build (4.43s, 4.43s, 4.40s, 4.44s and 4.32s).
-Both MinGW architectures cross-build application/DLL/launchers and the Wren
-host test. Build logs have no warnings or errors. Fixtures clear inherited
-desktop variables and use private PTYs/headless consoles; no physical audio.
-FreeBSD leak detection remains disabled; the existing C++ vptr exclusion is
-unchanged. No local Windows/MSVC or NetBSD runtime execution is claimed.
-
-This follow-up adds no public declarations or finding closures. Native inventory,
-21 resolved/30 open topics and the resolved documentation finding are unchanged.
-Only reviewed evidence hashes are refreshed; coverage and diff checks pass.
-
-
-=== Chunk 19: Cell styles and MIDI inventory reconciliation
-
-The approved numeric style mask and individual Bool properties are implemented,
-with serial metadata read-only and no snapshot object. The native interface and
-renderer/parser are unchanged. Independent headless native/Wren regressions
-cover every style combination, serial control values, invalid inputs, storage
-lifetime and literal bitmap expectations, with CP437 and UTF-8 connected contexts.
-
-The full Clang application build and 14 selected regression CTests passed.
-GCC/minimal and ASan/UBSan/minimal application builds and eight focused tests each
-passed; final expanded Cell tests passed on all three. Both MinGW architectures
-cross-built the DLL, launchers and affected test executables without warnings.
-No Windows execution, MSVC or physical-device validation is claimed.
-
-Pre-existing MIDI header, Settings/audio declarations and evidence drift are
-reconciled against actual consumers. The exact private-header exclusions do not
-hide general playback operations, which retain the open audio-service decision.
-All 83 current matrix rows match the 2,575-item ledger and 161 assessments;
-132 headers are explicitly excluded. There are 22 resolved/29 open original
-topics, with the separate profile documentation finding resolved. The temporary
-burndown document and skill remain until all recorded scope decisions are settled.
-
-
-=== Cached online themes after restart
-
-The selected cached package already loaded at startup, but the cloud catalog
-was empty until an online refresh. The existing Themes browser therefore could
-not show or highlight that package. Theme-manager construction now initializes
-the catalog from the saved manifest offline, preserving its optional status and
-the independently restored active selection. Missing/malformed catalog metadata
-does not fail construction. Public C/Wren APIs, getter I/O and view lifetimes
-are unchanged; no startup network fetch or additional script authority is added.
-
-Native and real-Wren cold-start regressions first reproduced the missing entry.
-They now verify the cached package is listed/highlighted and actual Escape/Enter
-retain the selection; missing/malformed manifest cases retain the active theme.
-The workspace application build and five focused native/Wren CTests pass, as do
-two ASan/UBSan tests with no crypto/no Unifont. Both MinGW architectures compile
-the DLL/launchers and affected tests cleanly; no Windows execution or MSVC claim.
-Native declarations and all 83 matrix rows remain unchanged: 2,575 items,
-132 exclusions and 161 assessments, with 22 resolved/29 open original topics.
-
-
-=== Chunk 20: granted File resizing
-
-The approved +File.truncate(size)+ operation resolves +files-truncate+ through
-existing open writable grants, preserving native resize semantics and errors.
-The regression first failed at the missing method. Final independent byte/stream
-expectations and native failure controls cover both menu and connected VMs,
-including buffering/EOF, offsets beyond EOF, zero-filled extension, strict
-validation, one-shot/append/read grants, stale ownership, error GC and teardown.
-A failed resize may follow a successful flush of earlier writes; there is no
-fallible secondary check after successful mutation.
-
-FreeBSD Clang Debug application/affected-target builds and all six planned
-CTests passed. GCC and ASan/UBSan application/affected-target builds and the three
-focused filesystem/resize/digest tests passed; final harness header-review
-rebuilds and resize reruns passed on all three configurations. Unsupported
-FreeBSD leak detection remains disabled and the existing C++ vptr exclusion
-is unchanged. Both MinGW architectures cross-built DLL/both launchers and
-affected test executables; common libraries passed full application builds,
-then the remaining executable targets used CMake-generated fast rules. No
-Windows/MSVC runtime or Wine coverage is claimed. No compiler or sanitizer
-diagnostics were introduced; fixtures are headless without physical audio.
-
-Accounting and all 83 matrix rows agree: 2575 items, 132 exclusions and 161
-assessments, with 23 resolved and 28 open original topics. Native declarations
-and ledger rows remain unchanged. Retain the temporary planning record and skill.
-
-
-=== User-directed CTSV wire version filtering
-
-CTSV previously reused the UTF-8 UI title verbatim; the Greek alpha in the
-current title caused the legacy termtest command-string reader to reject the
-reply. The user specified UTF-8 alpha/beta translation to ASCII a/b, followed
-by stripping every other byte outside 0x08–0x0D and 0x20–0x7E. The native reply
-now applies exactly that policy in bounded stack chunks, leaving the borrowed
-version/UI string unchanged. Empty and null replies retain their framing and
-suppression behavior. No other APC or Wren API changes.
-
-The new literal-byte regression first failed against the verbatim reply. Tests
-now cover all non-NUL bytes, malformed/other UTF-8, long/chunked replies, source
-immutability, both wire encodings and existing input splits. Native APC/CTerm
-and bitmap query CTests passed in CP437/UTF-8; ASan/UBSan APC passed. Actual
-connection replies contain 2.0a and match the legacy reader's grammar while CLI
--v retains the Greek alpha. The full Synchronet test program was not executed.
-Both MinGW configurations compile the affected CTerm/APC target; no Windows
-runtime/MSVC or Wine claim. Fixtures are headless without physical audio.
-
-Only the native header's contract comment changed; declarations, source lines,
-ledger rows and ownership remain unchanged. Inventory and finding counts remain
-83 public headers, 2575 items, 132 exclusions, 161 assessments and 23 resolved/
-28 open topics. Reviewed evidence digests and conformance inventories are updated.
-
-== SkyPix sample playback follow-up
-
-The type-3 load entry point is host-owned under +cterm.owner+. The new private
-audio header is excluded behind that owner. The ledger gains one native item;
-the Amiga 640x400 mode enum and removed SkyPix session helper are also reconciled.
-No Wren API or original finding disposition changes. Channel-1 playback uses
-bounded linear conversion and the existing parser hold, with pull/fake-backend
-PCM tests and control-bitmap cache/loading recovery tests.
+The checker compares the recorded declarations with the Clang inventory and
+verifies the source and documentation anchors. Use `--extract` to inspect the
+declarations from the current tree.

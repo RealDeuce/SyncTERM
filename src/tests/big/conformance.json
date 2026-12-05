@@ -1124,7 +1124,7 @@
       ],
       "verification": [
         "big_state independently checks I0 mode/default/default/visual/active/application order, I1 palette-only calls, full-WORD normalization, driver3 downgrade, independent changed-driver checks, returning mode rejection/cache publication, retained application/frame/font-ratio state and host failure prefixes.",
-        "big_profile checks all three BIOS mode/geometry/font/aspect/page-pitch profiles. Existing selector0 console fonts match supplied ROM bytes; complete font/pattern identities and source provenance are retained in BIG_IMPLEMENTATION.adoc and fixture README.",
+        "big_profile checks all three BIOS mode/geometry/font/aspect/page-pitch profiles. Existing selector0 console fonts match supplied ROM bytes; complete font/pattern identities and source provenance are retained in src/terminal/big/tests/README.md.",
         "Native CMake Release build, /usr/bin/cc, build/ passed without compiler/source diagnostics. All18 selected native tests passed in1.92s; both coherent RIP raster capture tests passed in14.24s. Strengthened big_state cache failure tests passed after rebuild.",
         "Indexed page/image storage, native backend binding and I/R wire command acceptance remain pending. No BIG command completion is claimed."
       ],
@@ -2482,7 +2482,7 @@
           ],
           "references": [
             "Existing APC channel1 Flush O=frames contract and mixer overlay envelope",
-            "docs/BIG_IMPLEMENTATION.adoc:Native n and continuous speaker-source fade-out flush"
+            "docs/BIG_CONFORMANCE.md#native-n-notes-and-channel1-source"
           ],
           "deviations": [],
           "verification": [
@@ -4944,7 +4944,7 @@
       "wren_menu_contract",
       "wren_settings_runtime"
     ],
-    "manual_checklist": "docs/BIG_IMPLEMENTATION.adoc: Manual audio checklist; supplied, listening not an acceptance gate.",
+    "manual_checklist": "docs/BIG_CONFORMANCE.md#manual-audio-checklist",
     "coverage_limits": [
       "No physical-audio/MIDI or auditory validation.",
       "External Wayland compositor integration skipped; internal Wayland tests passed.",

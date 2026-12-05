@@ -11,7 +11,7 @@ without losing ownership, failure, or concurrency invariants.
 
 The proposed RE1 replacement is described in
 link:StreamingRegex.adoc[Streaming regular expressions for bytes and Unicode],
-including binary protocol use from Wren and the Unicode Level 2 delivery plan.
+including binary protocol use from Wren and the proposed Unicode matching semantics.
 
 == Build and test
 

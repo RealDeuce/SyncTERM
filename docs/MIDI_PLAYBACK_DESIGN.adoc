@@ -3,61 +3,10 @@
 :toclevels: 3
 :sectnums:
 
-Design and research date: 2026-11-06.
-
-Status: implemented. This document records the approved contract and the
-resulting implementation; it supersedes the earlier open research choices.
-
-== Approved implementation contract
-
-* Deliver MIDI files and ANSI-to-MIDI together. The sole new application
-  preference is a global library enable mask, `MidiModes`, analogous to PCM
-  output. Enable compiled methods by default. Use MIDI automatically for ANSI
-  when available, and retain classic tones as its fallback.
-* Routing and MIDI-file instruments use the platform/library configuration:
-  ALSA_OUTPUT_PORTS (including comma-separated routes), Windows MIDI_MAPPER,
-  Apple's built-in DLS synth, FluidSynth user configuration then its default
-  bank, and finally libADLMIDI's embedded bank. No destination, renderer,
-  instrument, SoundFont or GM-capability preferences are added. CoreMIDI
-  destination selection is outside this implementation. ANSI captures select
-  GM Lead 2 (sawtooth), bank 0/program 81 (zero-based), on MIDI channel zero.
-  FluidSynth ANSI playback uses a dry voice: channel-zero chorus/reverb
-  sends, including preset sends, are suppressed while ANSI plays. Saved
-  effect controllers are restored before file playback; global effect
-  configuration and other channels are unaffected.
-  SyncTERM defaults FluidSynth to loading SoundFont samples when a preset is
-  selected. This avoids starting a bulk OpenMP load on each call's music
-  thread. FluidSynth's user configuration can override this default.
-* Queue cached files with `APC SyncTERM:A;QueueMIDI;<filename> ST`; query usable
-  playback with `APC SyncTERM:Q;midi ST`, replying `CSI = 7 ; 102 ; available n`.
-  Support SMF formats 0/1 and RIFF/RMID, normal channel messages, SysEx,
-  tempo/running status and SMPTE timing. Reject unsupported format 2 cleanly.
-* Files and ANSI strings share channel 0's FIFO. Channel 0 flush, fades,
-  volume, wait, busy and completion notifications always address the music
-  player, including external output. Forward embedded SysEx normally.
-* Both ANSI renderers use seven complete C-through-B octaves: O0..O6 and
-  N0..N83. N0 = O0 C = MIDI 36 (about 65.406 Hz); N83 = O6 B = MIDI 119
-  (about 7902.133 Hz). Resolve accidentals before checking the final range;
-  invalid resolved notes are rests. Preserve capture and timing conventions.
-* Internal synthesis follows PCM consumption; external events use monotonic
-  deadlines. Bound the FIFO to 128 requests, parser/message storage to 64 MiB,
-  and PCM render-ahead to 4096 frames. Reject new work without disturbing
-  accepted playback. Cancel notes/events and join owned workers on teardown.
-* Third-party CMake choices are AUTO, RUNTIME, STATIC and OFF independently
-  for ALSA, FluidSynth and libADLMIDI. AUTO selects runtime loading when
-  available; explicit choices require their complete compile/link contract.
-  STATIC means actual archives with their dependency closure, not import
-  libraries or an accidentally selected shared object. Windows/macOS APIs
-  use normal system linkage. Keep all CMake state target-scoped and C17.
-* Add a MIDI category to Build Options listing the five methods, compiled
-  support and runtime/static/system linkage. Retain the three-column
-  Menu.buildOptions contract; reading it never probes libraries or devices.
-* PCM and MIDI masks are independent. Quiet suppresses both. Headless
-  fixtures disable both, while libretro permits only internal PCM renderers.
-* Verify independent expected notes/events, malformed input and bounds,
-  channel controls and cancellation, runtime/static/mixed/disabled builds,
-  private-Xvfb CP437/UTF-8 behavior, and Windows cross-builds without Wine.
-  Commit complete verified changes without pushing.
+SyncTERM plays cached MIDI files and ANSI music through the channel 0 music
+player. `MidiModes` controls the available MIDI backends. ANSI music falls
+back to classic tones when MIDI is unavailable. The link:cterm.adoc[CTerm manual]
+documents the `QueueMIDI` command and the MIDI availability query.
 
 == Implementation
 

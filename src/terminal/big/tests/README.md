@@ -5,8 +5,8 @@ all101 tests recursively named in the
 [ledger](../../../tests/big/conformance.json) passed in the final native run.
 The coherent application fixture checks4,228 scenes across the supported
 resolution/encoding/status/startup profiles, including native N/X7 progress.
-The [standalone contract](../../../../docs/BIG_IMPLEMENTATION.adoc) records
-the full regression evidence, safe/native deviations and manual audio checks.
+The [BIG conformance inventory](../../../../docs/BIG_CONFORMANCE.md) records
+the regression evidence, compatibility decisions and manual audio checks.
 The provenance notes below retain their historical implementation stages;
 current fonts are the shared RIP data, and native b/n/N are integrated.
 
@@ -127,9 +127,14 @@ FNV-1a64 values independently calculated from the original ROM files, not
 from SyncTERM. They match existing font0 banks byte for byte. The restore
 patterns likewise have an independent full-data identity. Chapter 26/83's
 64-colour EGA table is checked against the individual red/green/blue bit
-weights; the sixteen default codes are literal. Full SHA256 identities and
-the source paths are retained in docs/BIG_IMPLEMENTATION.adoc. No external
-ROM/reference installation is required to run these tests.
+weights; the sixteen default codes are literal. The fixture uses the following reference files from the BIG archive.
+
+| File | SHA-256 |
+| --- | --- |
+| `data/IBM-EGA-ROM-8x8.bin` | `75c79a7e7fa423dda67ec6d6d76cec86b63f85677726368750c75b0920ddf319` |
+| `data/IBM-EGA-ROM-8x14.bin` | `657ca6588b6bf729f0ed71a3d3c781a465bd30cdfb11eb5fc7e27594c0717ea1` |
+| `data/IBM-VGA-ROM-8x16.bin` | `a8bad6fd78475a6bc2a05438c19207a9bb8c0f4f4099f60384e158cdc3eba580` |
+| `data/restored-user-fill-patterns.bin` | `de22d2481ea21ce9f5b44f0a5e66309976a20b3adf0a82a09af8b5a6c35fe2f2` |
 
 
 `st_big_control_test.c` transcribes footer/flow rules from original chapters

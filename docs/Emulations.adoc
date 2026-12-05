@@ -3,8 +3,7 @@
 
 These manuals describe the input, output and compatibility behavior implemented
 by SyncTERM. They are references for BBS authors and terminal users. The
-`*_CONFORMANCE.md` documents record evidence and test coverage; the
-`*_IMPLEMENTATION.adoc` documents retain implementation decisions and history.
+`*_CONFORMANCE.md` documents record compatibility decisions, reference evidence and test coverage.
 
 == Choosing an emulation
 

@@ -1,21 +1,12 @@
 = Terminal Wire and Unicode Boundary
 :toc:
 
-== Status and Scope
+== Scope
 
-This is the design contract for the connected-session input and output
-boundary.  The CTerm parser, provisional Unicode presentation layer, outgoing
-text encoder, and minimal `term.c` session loop are implemented.  The connected
-Wren hooks, transfer detection, RIP, and other higher-level session features
-remain later porting work.
-
-The implemented C interfaces are documented in
-link:api/terminal.adoc[the terminal API guide] and its reference chapter.
-The Wren names below remain design examples until that connected binding is
-ported.  The separation between default Unicode text operations and explicitly
-raw byte operations is normative.
-
-The design must support all of the following at the same time:
+Connected sessions use separate interfaces for decoded terminal text and raw
+wire bytes. The link:api/terminal.adoc[terminal API guide] describes the C
+interfaces. The link:Wren.adoc[Wren manual] documents connected hooks and send
+operations.
 
 * Remote text may use UTF-8 or a configured legacy single-byte encoding.
 * A UTF-8 scalar may be split across any number of connection reads or CTerm
@@ -126,34 +117,33 @@ visually as U+00A6. Copy reads each cell’s retained glyph, including across a
 font reassignment. Prestel separated mosaics are a stream-selected G1 set,
 not a separate connection encoding.
 
-The binding shall expose these semantic categories; final names may refine the
-examples:
+Connected scripts use these interfaces:
 
 [cols="2,3",options="header"]
 |===
 | Category | Contract
 
-| Default input hook, such as `Hook.onInput`
-| Receives a Unicode scalar or UTF-8 text unit independent of whether the
+| Default input hook, `Hook.onInput`
+| Receives one decoded Unicode scalar independent of whether the
   remote sent UTF-8, CP437, or another configured codepage.  Unicode
   replacement text remains in the semantic text path.
 
-| Default streaming matcher, such as `Hook.onMatch`
+| Default streaming matcher, `Hook.onMatch`
 | Matches the decoded UTF-8 stream.  A Wren pattern containing non-ASCII text
   therefore has the same meaning for every supported wire encoding.
 
-| Explicit raw hook, such as `Hook.onWire`
+| Explicit raw hook, `Hook.onWire`
 | Receives exact wire bytes before Unicode decoding.  Raw replacements remain
   bytes and re-enter protocol classification.
 
-| Text send, such as `Conn.sendText`
+| Text send, `Conn.sendText`
 | Validates and NFC-normalizes the complete input, then encodes it using the
   active outgoing wire encoding before transport framing such as Telnet IAC
   escaping. Malformed or unmappable text rejects the whole request. The
   returned Operation owns queue-pressure retries; scripts never slice their
   original UTF-8 string using a transformed output-byte count.
 
-| Binary payload send, such as `Conn.sendBytes`
+| Binary payload send, `Conn.sendBytes`
 | Preserves the caller's bytes without character conversion or text newline
   folding, applying transport framing. The Operation owns the unsent remainder.
 
@@ -167,8 +157,7 @@ examples:
 Existing ASCII-oriented scripts remain source-compatible because ASCII byte
 values and Unicode scalar values coincide.  A script which deliberately
 depends on a non-ASCII wire byte or a binary protocol must use the explicit
-raw API.  The connected Wren port must inventory current hooks before settling
-names and migration aliases.
+raw API.
 
 Hook return contracts remain synchronous.  A Unicode replacement is delivered
 directly to CTerm's semantic text path; it is not round-tripped through the
@@ -230,7 +219,7 @@ is measured in final wire bytes, after text encoding and connection framing.
 
 == Required Verification
 
-The port is not complete until focused tests cover at least:
+Changes to this boundary require coverage for:
 
 * the same non-ASCII Wren match and rendered glyph from equivalent UTF-8 and
   legacy-codepage sessions;
@@ -245,17 +234,3 @@ The port is not complete until focused tests cover at least:
 * raw CTerm responses which contain bytes invalid in the selected text
   encoding; and
 * mixed raw/text responses such as selected-area transmission.
-
-== Decisions Deferred to the Connected Wren Port
-
-The architecture does not yet choose:
-
-* final Wren method names and compatibility aliases;
-* whether default input hooks fire per scalar or per grapheme;
-* the precise placement/order of raw hooks and transfer detection; and
-* how Unicode hook replacement events join CTerm's implemented presentation
-  event stream without a second decoder.
-
-Those choices must preserve the central invariant: one ordered raw stream, one
-parser-aware text classification point, and one shared Unicode conversion for
-all semantic text consumers.

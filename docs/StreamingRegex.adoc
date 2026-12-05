@@ -2,7 +2,7 @@
 :toc:
 :toclevels: 3
 
-== Status and purpose
+== Purpose
 
 Proposed design. The APIs and engine described here are not yet implemented.
 
@@ -605,29 +605,3 @@ Configure/build through the top-level CMake project and run component and Wren
 integration tests with CTest. Headless terminal fixtures disable physical audio;
 graphical integration uses a private test display. Cross-compilation verifies
 Windows builds, with Windows runtime tests on Windows and no Wine testing.
-
-== Delivery sequence
-
-. Specify result ownership, commitment examples, grammar, and limits in tests.
-  Implement the byte compiler/core and standalone matcher first. Demonstrate
-  binary framing through a Wren-owned wire lease, including EOF, cancellation,
-  failure, and remainder handoff.
-. Add exact Unicode scalar matching using the existing decoded-scalar boundary.
-  Integrate text hooks and the temporary legacy grammar adapter; migrate bundled
-  patterns. Remove RE1 sources, its link dependency, and its fatal-handler path
-  once replacement coverage passes.
-. Add the normalized view, simple folding, grapheme and default word facilities,
-  and string classes with their complete ordered semantics. Publish the exact
-  partial conformance inventory.
-. Complete names, property aliases/values, wildcard expansion, and the required
-  property repertoire. Claim Level 2 only after the full inventory is verified
-  for its specified profile and pinned Unicode version.
-. Retire the legacy syntax adapter at the documented script compatibility
-  boundary. Maintain Unicode generators and conformance fixtures with future
-  data updates.
-
-The shared byte/scalar execution core is the smaller part of the project.
-Unicode context, final-match decisions, capture ownership, property generation,
-and verification determine most of the remaining effort. The byte mode is a
-foundational requirement throughout delivery, rather than a fallback for text
-that fails validation.

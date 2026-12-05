@@ -106,6 +106,17 @@ Professional control packages (`$LI$X???.ZIP`) install in the BBS cache under `D
 
 In the FreeBSD bitmap trial, a local peer transferred the Grid Lock F/X 1.2 client files listed by `HOSTSERV.CFG` plus the original manifest. The guest requested the user name, checked for `GLOCK.KEY`, requested the remaining session time, and displayed its registration screen. The peer supplied the host replies. Full gameplay against the original host server remains unverified.
 
+The Grid Lock manifest selects `GLOCK.EXE` with an empty command line.
+Its protected-mode loader names `RTM.EXE` and `DPMI16BI.OVL`. Its NE module
+table imports LTERM, KERNEL and RTM. The inspected reference files are identified below.
+
+| File | SHA-256 |
+| --- | --- |
+| `GLOCK.EXE` | `9e4c8aabcbe3824a0874a2a394d1d7309739e94223bcc49dfd86d13d07896ea0` |
+| `LTERM.DLL` | `f15bfe98eca96e9cbbf362ac4b0baae1478dec38290793ad020778e8086ee0fa` |
+| `RTM.EXE` | `10acd85af3767634450a793f2af1e057de888621cbfc578d35d3fa91abc09661` |
+| `DPMI16BI.OVL` | `afea669e007ff79c8c02b2ae8b3fc908c51b6a86c49f9cef1a9cd3f5ce9635ba` |
+
 Connected DOS launches require a BBS cache directory. Drive permissions apply to each mapping. A directory configured for both uploads and downloads is writable through `D:`. Type `EXIT` to leave the Settings shell.
 
 Locally installed programs launched with Wren's `Session.current.runDos` can write to the shared `S:` drive and store per-BBS state on `C:`.

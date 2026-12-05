@@ -67,7 +67,7 @@ checked-in MIT text. Physical audio/MIDI are disabled.
 
 BIG b/n/N and actual X7 callback publication are integrated by CTerm. This
 library remains independent of music-buffer allocation and ?2 availability;
-see [BIG implementation](../../../docs/BIG_IMPLEMENTATION.adoc) for the native
+see [BIG playback coverage](../../../docs/BIG_CONFORMANCE.md#native-n05-playback) for the native
 owner, channel routing, fixed gains and lifecycle verification.
 
 Historical component verification: Native FreeBSD CMake Release configure/full builds and final focused build (/usr/bin/cc, build/) passed without compiler/source diagnostics or clock-skew notices. Both focused BIG CTests passed in0.61s total: big_opl2 in0.01s and syncterm_big_opl2_license in0.54s. No non-BIG tests or unchanged3934 application scenes were rerun. Physical audio/MIDI were disabled. This component step verified standalone synthesis/controls and the full license UI; native playback/progress/allocation and gain measurements were added in later BIG integration steps.

@@ -2,7 +2,7 @@
 """BIG selection and live I through coherent bitmap/session captures.
 
 Glyph rows, EGA colours and I0/I1 effects come from BIG chapters47/48/54
-and the original IBM ROM banks identified in docs/BIG_IMPLEMENTATION.adoc.
+and the original IBM ROM banks identified in src/terminal/big/tests/README.md.
 Each scene observes cells, both indexed planes, palette and state together.
 No expected images are produced by SyncTERM. Physical audio/MIDI are off.
 """
