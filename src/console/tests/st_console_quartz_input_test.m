@@ -70,6 +70,45 @@ test_background_paint(void)
 	return 0;
 }
 
+static int
+test_bitmap_paint_completion(void)
+{
+	const struct st_console_display_config display = {.backend = ST_CONSOLE_BACKEND_HEADLESS};
+	const struct st_console_config         config  = {
+	    .columns      = 2,
+	    .rows         = 2,
+	    .cell_width   = 1,
+	    .cell_height  = 1,
+	    .scaling_mode = ST_CONSOLE_SCALING_INTERNAL,
+	};
+	struct quartz_state state   = {0};
+	st_console_t       *console = NULL;
+	CHECK(st_console_create(&console, &display, &config) == 0);
+	state.console_display = console->display;
+	CHECK(st_console_bitmap_presenter_create(&state.presenter, console) == 0);
+	state.view = [[STConsoleQuartzInputTestView alloc] initWithFrame:NSMakeRect(0, 0, 2, 2)];
+	CHECK(state.view != nil);
+	state.view->consoleState = &state;
+	CHECK(render(&state, console, true) == 0 && state.console_display->frame_pending);
+
+	CGColorSpaceRef space   = CGColorSpaceCreateDeviceRGB();
+	CGContextRef    context = CGBitmapContextCreate(NULL, 2, 2, 8, 8, space,
+	    kCGBitmapByteOrder32Big | kCGImageAlphaPremultipliedLast);
+	CGColorSpaceRelease(space);
+	CHECK(context != NULL);
+	[NSGraphicsContext saveGraphicsState];
+	NSGraphicsContext.currentContext = [NSGraphicsContext graphicsContextWithCGContext:context flipped:NO];
+	[state.view drawRect:state.view.bounds];
+	[NSGraphicsContext restoreGraphicsState];
+	CHECK(!state.console_display->frame_pending);
+	CGContextRelease(context);
+	[state.view release];
+	free(state.pixels);
+	st_console_bitmap_presenter_destroy(state.presenter);
+	st_console_destroy(console);
+	return 0;
+}
+
 static NSEvent *
 key_event(NSEventType type, unsigned short key, NSEventModifierFlags modifiers, BOOL repeat)
 {
@@ -90,6 +129,7 @@ main(void)
 {
 	@autoreleasepool {
 		CHECK(test_background_paint() == 0);
+		CHECK(test_bitmap_paint_completion() == 0);
 		struct quartz_state state = {0};
 		/* Ticket 298: right Shift (keyCode 60) arrives as FlagsChanged.
 		 * Querying isARepeat on this real NSEvent raises an AppKit exception. */

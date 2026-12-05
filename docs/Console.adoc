@@ -493,9 +493,12 @@ The worker starts frames at least 10 ms apart (100 Hz maximum). An idle window
 can present immediately. The worker retains the dirty raster under the console
 lock, then releases it before resolving colours, scaling and submitting the frame. Writes
 during display accumulate in the live console for the next frame. Hidden bitmap
-windows defer this work until visible. GDI also waits for the previous window
-paint to finish before rasterizing the latest changes. A window resize during
-an open batch uses the last complete image and the new window dimensions.
+windows defer this work until visible. GDI and Quartz wait for the previous
+window paint to finish before rasterizing the latest changes. Wayland waits
+until a video buffer and any background buffer required for a resize are
+available. X11 waits for the server to acknowledge the previous bitmap draw.
+A window resize during an open batch uses the last complete image and the new
+window dimensions.
 Libretro consumes pending changes when the frontend queries or copies a frame.
 
 `st_console_begin_update()` and `st_console_end_update()` provide explicit,
@@ -504,9 +507,6 @@ presentation.  `st_console_present()` is a synchronous forced boundary even
 inside a batch.  On an inactive console it drains only the retained off-screen
 state and does not invoke the display backend.  Text backends remain
 synchronous so failures can be returned.
-
-Wayland does not wait when both shared-memory buffers remain owned by the
-compositor.  It skips that frame and requests the latest state when a buffer is released.
 
 Snapshot creation is a drain boundary: pending changes are handed to the
 backend and live dirty flags are consumed before the copy.  A snapshot retains

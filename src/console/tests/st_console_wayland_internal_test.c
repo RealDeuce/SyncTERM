@@ -261,6 +261,25 @@ test_mapping_cleanup(void)
 	return 0;
 }
 
+static atomic_uint prepared_frames;
+static atomic_bool frame_shown;
+
+static int
+count_prepared_frame(st_console_t *console)
+{
+	struct state *state = console->display->backend_state;
+	atomic_fetch_add(&prepared_frames, 1);
+	return st_console_bitmap_prepare_frame(state->presenter, console, now_ms());
+}
+
+static int
+show_counted_frame(st_console_display_t *display)
+{
+	int status = draw(display->backend_state, NULL, false);
+	atomic_store(&frame_shown, status == 0);
+	return status;
+}
+
 static int
 test_busy_buffers_skip(void)
 {
@@ -275,6 +294,12 @@ test_busy_buffers_skip(void)
 	    .scaling_mode = ST_CONSOLE_SCALING_INTERNAL,
 	    .wrap         = true,
 	};
+	static const struct st_console_backend_ops ops = {
+	    .presents_pixels  = true,
+	    .deferred_present = true,
+	    .prepare_frame    = count_prepared_frame,
+	    .show_frame       = show_counted_frame,
+	};
 	struct st_wayland_api saved;
 	struct state          state   = {0};
 	struct buffer        *result  = (struct buffer *)(uintptr_t)1;
@@ -288,18 +313,61 @@ test_busy_buffers_skip(void)
 	CHECK(result == NULL);
 	CHECK(st_console_create(&console, &display_config, &console_config) == 0);
 	CHECK(st_console_bitmap_presenter_create(&state.presenter, console) == 0);
-	install_buffer_fakes(&saved, MARSHAL_LISTENER_FAIL);
-	state.video_surface = (struct wl_surface *)(uintptr_t)1;
+	install_buffer_fakes(&saved, MARSHAL_OK);
+	st_wayland_api.display_flush = fake_flush;
+	state.console_display        = console->display;
+	state.shm                    = (struct wl_shm *)(uintptr_t)1;
+	state.video_surface          = (struct wl_surface *)(uintptr_t)1;
+	state.surface                = (struct wl_surface *)(uintptr_t)1;
+	state.video_subsurface       = (struct wl_subsurface *)(uintptr_t)1;
+	state.buffers[0].state = state.buffers[1].state = &state;
 	CHECK(draw(&state, console, true) == 0);
-	CHECK(state.waiting_for_buffer);
-	state.console_display  = console->display;
-	state.buffers[0].state = &state;
+	CHECK(state.waiting_for_buffer && console->display->frame_pending);
 	buffer_release(&state.buffers[0], NULL);
-	CHECK(!state.waiting_for_buffer && !state.buffers[0].busy);
+	CHECK(!state.waiting_for_buffer && !console->display->frame_pending);
 	CHECK(console->display->presentation_requested && console->display->repaint_requested);
-	st_wayland_api = saved;
-	st_console_bitmap_presenter_destroy(state.presenter);
+	buffer_release(&state.buffers[1], NULL);
+	CHECK(draw(&state, console, true) == 0);
+	CHECK(state.buffers[0].busy && !console->display->frame_pending);
+
+	/* Keep the previous black background attached while committing a resized one. */
+	buffer_release(&state.buffers[0], NULL);
+	top_configure(&state, NULL, 3, 2, &(struct wl_array) {0});
+	CHECK(draw(&state, console, true) == 0);
+	CHECK(state.backgrounds[0].busy && state.backgrounds[1].busy && !console->display->frame_pending);
+	top_configure(&state, NULL, 2, 2, &(struct wl_array) {0});
+	CHECK(console->display->frame_pending);
+	buffer_release(&state.buffers[0], NULL);
+	CHECK(console->display->frame_pending);
+	buffer_release(&state.backgrounds[0], NULL);
+	CHECK(!console->display->frame_pending);
+	CHECK(draw(&state, console, true) == 0);
+	CHECK(draw(&state, console, true) == 0);
+	CHECK(state.buffers[1].busy && console->display->frame_pending);
+	buffer_release(&state.backgrounds[0], NULL);
+	CHECK(console->display->frame_pending);
+
+	console->display->repaint_requested = false;
+	console->display->backend_state     = &state;
+	console->display->backend_ops       = &ops;
+	console->display->window_presenter  = state.presenter;
+	CHECK(st_console_start_presentation_worker(console) == 0);
+	for (unsigned i = 1; i <= 10; ++i)
+		CHECK(st_console_set_pixel(console, 1, 1, ST_CONSOLE_COLOR_RGB_VALUE(i, 0, 0)) == 0);
+	(void)st_thread_sleep(&(struct timespec) {.tv_nsec = 50000000}, NULL);
+	CHECK(atomic_load(&prepared_frames) == 0);
+	buffer_release(&state.buffers[0], NULL);
+	for (unsigned i = 0; i < 200 && !atomic_load(&frame_shown); ++i)
+		(void)st_thread_sleep(&(struct timespec) {.tv_nsec = 10000000}, NULL);
+	CHECK(atomic_load(&frame_shown) && atomic_load(&prepared_frames) == 1);
+	CHECK((state.buffers[0].pixels[3] & 0xffffff) == (10U << 16));
 	st_console_destroy(console);
+	for (size_t i = 0; i < 2; ++i) {
+		buffer_destroy(&state.buffers[i]);
+		buffer_destroy(&state.backgrounds[i]);
+	}
+	st_console_bitmap_presenter_destroy(state.presenter);
+	st_wayland_api = saved;
 	return 0;
 }
 

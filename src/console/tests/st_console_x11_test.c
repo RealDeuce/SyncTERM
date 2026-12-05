@@ -1378,6 +1378,71 @@ check_clipboard_wait_presentation(st_console_t *console)
 	return 0;
 }
 
+static bool
+wait_for_frame_pending(st_console_display_t *display, bool expected)
+{
+	for (unsigned i = 0; i < 200; ++i) {
+		(void)st_mutex_lock(&display->presentation_mutex);
+		bool ready = display->frame_pending == expected && !display->presentation_requested
+		             && display->presentation_active == NULL;
+		(void)st_mutex_unlock(&display->presentation_mutex);
+		if (ready)
+			return true;
+		(void)nanosleep(&(struct timespec) {0, 10000000}, NULL);
+	}
+	return false;
+}
+
+/* The test runner supplies a private Xvfb because the grab pauses all other clients. */
+static int
+check_stalled_server(void)
+{
+	const struct st_console_display_config display_config = {.backend = ST_CONSOLE_BACKEND_X11};
+	const struct st_console_config         config         = {
+	    .columns      = 8,
+	    .rows         = 4,
+	    .cell_width   = 8,
+	    .cell_height  = 16,
+	    .scaling_mode = ST_CONSOLE_SCALING_INTERNAL,
+	    .blink_mode   = ST_CONSOLE_BLINK_ATARI,
+	};
+	st_console_t *console = NULL;
+	CHECK(st_console_create(&console, &display_config, &config) == 0);
+	CHECK(st_console_set_title(console, "st_console X11 frame completion") == 0);
+	Display *observer = XOpenDisplay(NULL);
+	CHECK(observer != NULL);
+	Window window =
+	    wait_named_window(observer, DefaultRootWindow(observer), "st_console X11 frame completion");
+	XWindowAttributes attributes;
+	CHECK(window != None && XGetWindowAttributes(observer, window, &attributes));
+	CHECK(st_console_set_pixel(console, 8, 8, ST_CONSOLE_COLOR_RGB_VALUE(0, 0, 255)) == 0);
+	CHECK(wait_window_pixel(observer, window, attributes.width, attributes.height, 8, 8,
+		  visual_pixel(attributes.visual, 255))
+	      == 0);
+
+	CHECK(wait_for_frame_pending(console->display, false));
+	XGrabServer(observer);
+	XSync(observer, False);
+	CHECK(st_console_set_pixel(console, 8, 8, ST_CONSOLE_COLOR_RGB_VALUE(255, 0, 0)) == 0);
+	CHECK(wait_for_frame_pending(console->display, true));
+	for (unsigned i = 1; i <= 5; ++i) {
+		CHECK(st_console_set_pixel(console, 8, 8, ST_CONSOLE_COLOR_RGB_VALUE(0, i, 0)) == 0);
+		(void)nanosleep(&(struct timespec) {0, 20000000}, NULL);
+		CHECK(st_rwlock_read_lock(st_console_state_lock(console)) == ST_THREAD_SUCCESS);
+		bool dirty = console->changed;
+		(void)st_rwlock_unlock(st_console_state_lock(console));
+		CHECK(dirty);
+	}
+	XUngrabServer(observer);
+	XSync(observer, False);
+	CHECK(wait_window_pixel(observer, window, attributes.width, attributes.height, 8, 8,
+		  visual_pixel(attributes.visual, 5U << 8))
+	      == 0);
+	XCloseDisplay(observer);
+	st_console_destroy(console);
+	return 0;
+}
+
 int
 main(int argc, char **argv)
 {
@@ -1406,6 +1471,8 @@ main(int argc, char **argv)
 
 	(void)setlocale(LC_CTYPE, "");
 	CHECK(check_keys() == 0);
+	if (argc == 2 && strcmp(argv[1], "--stalled-server") == 0)
+		return check_stalled_server();
 	if (argc == 2 && strcmp(argv[1], "--mode-changes") == 0)
 		return check_mode_changes();
 	if (argc == 2 && strcmp(argv[1], "--xrender-pixels") == 0)

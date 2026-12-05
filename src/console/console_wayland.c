@@ -282,16 +282,39 @@ shm_file(size_t size)
 	return fd;
 }
 
+static bool
+background_needs_resize(const struct state *state)
+{
+	return state->background_width != state->window_width || state->background_height != state->window_height;
+}
+
+static bool
+frame_buffers_busy(const struct state *state)
+{
+	return (state->buffers[0].busy && state->buffers[1].busy)
+	       || (background_needs_resize(state) && state->backgrounds[0].busy && state->backgrounds[1].busy);
+}
+
+static void
+update_frame_capacity(struct state *state)
+{
+	bool pending = state->frame.scaling_mode != ST_CONSOLE_SCALING_OPENGL && frame_buffers_busy(state);
+
+	if (!pending && state->waiting_for_buffer) {
+		/* A forced presentation already consumed the damage. Retry the retained image. */
+		state->waiting_for_buffer = false;
+		st_console_display_request_repaint(state->console_display);
+	}
+	st_console_display_set_frame_pending(state->console_display, pending);
+}
+
 static void
 buffer_release(void *data, struct wl_buffer *object)
 {
 	struct buffer *buffer = data;
 	(void)object;
 	buffer->busy = false;
-	if (buffer->state->waiting_for_buffer) {
-		buffer->state->waiting_for_buffer = false;
-		st_console_display_request_repaint(buffer->state->console_display);
-	}
+	update_frame_capacity(buffer->state);
 }
 static const struct wl_buffer_listener buffer_listener = {
     .release = buffer_release,
@@ -564,24 +587,25 @@ draw(struct state *state, const st_console_t *console, bool forced)
 	    state->window_height, now_ms(), update_buffers, state, &state->frame);
 	if (status != 0)
 		return status;
-	if (state->frame.scaling_mode == ST_CONSOLE_SCALING_OPENGL || (!state->frame.changed && !forced))
-		return 0;
-	status = get_buffer(state, state->frame.pixels->width, state->frame.pixels->height, &buffer);
-	if (status == IO_ERROR_WOULD_BLOCK) {
-		state->waiting_for_buffer = true;
+	if (state->frame.scaling_mode == ST_CONSOLE_SCALING_OPENGL) {
+		state->waiting_for_buffer = false;
+		st_console_display_set_frame_pending(state->console_display, false);
 		return 0;
 	}
+	if (!state->frame.changed && !forced)
+		return 0;
+	if (frame_buffers_busy(state)) {
+		state->waiting_for_buffer = true;
+		st_console_display_set_frame_pending(state->console_display, true);
+		return 0;
+	}
+	status = get_buffer(state, state->frame.pixels->width, state->frame.pixels->height, &buffer);
 	if (status != 0)
 		return status;
-	background_changed =
-	    state->background_width != state->window_width || state->background_height != state->window_height;
+	background_changed = background_needs_resize(state);
 	if (background_changed) {
 		status = get_buffer_from(state, state->backgrounds, state->window_width, state->window_height,
 		    WL_SHM_FORMAT_XRGB8888, &background);
-		if (status == IO_ERROR_WOULD_BLOCK) {
-			state->waiting_for_buffer = true;
-			return 0;
-		}
 		if (status != 0)
 			return status;
 	}
@@ -624,6 +648,7 @@ draw(struct state *state, const st_console_t *console, bool forced)
 		state->background_height = state->window_height;
 	}
 	wl_surface_commit(state->surface);
+	update_frame_capacity(state);
 	return wl_display_flush(state->display) < 0 && errno != EAGAIN ? IO_ERROR_IO : 0;
 }
 
@@ -804,6 +829,7 @@ emit_key(struct state *state, uint32_t key, bool pressed, bool repeat)
 			state->window_height   = height;
 			state->windowed_width  = width;
 			state->windowed_height = height;
+			update_frame_capacity(state);
 			st_console_display_request_repaint(state->console_display);
 		}
 		return;
@@ -1522,6 +1548,7 @@ top_configure(void *data, struct xdg_toplevel *top, int32_t w, int32_t h, struct
 		s->windowed_width  = s->window_width;
 		s->windowed_height = s->window_height;
 	}
+	update_frame_capacity(s);
 	st_console_display_request_repaint(s->console_display);
 }
 
@@ -1880,6 +1907,7 @@ process(struct state *s, struct command *c)
 			if (!s->fullscreen && !s->fullscreen_requested && !s->maximized) {
 				s->window_width  = width;
 				s->window_height = height;
+				update_frame_capacity(s);
 			}
 			xdg_toplevel_set_min_size(s->toplevel, (int32_t)minimum_width, (int32_t)minimum_height);
 			wl_surface_commit(s->surface);
@@ -2076,6 +2104,7 @@ worker(void *argument)
 	}
 	status = worker_loop(s);
 	worker_finish(s, status);
+	st_console_display_set_frame_pending(s->console_display, false);
 	objects_destroy(s);
 	return status == 0 ? 0 : 1;
 }

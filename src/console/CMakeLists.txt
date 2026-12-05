@@ -917,6 +917,14 @@ if(BUILD_TESTING)
 		set_target_properties(st_console_x11_test PROPERTIES
 			C_STANDARD ${SYNCTERM_C_STANDARD} C_STANDARD_REQUIRED YES C_EXTENSIONS NO)
 		st_console_warnings(st_console_x11_test)
+		find_package(Python3 QUIET COMPONENTS Interpreter)
+		find_program(ST_CONSOLE_XVFB Xvfb)
+		if(Python3_Interpreter_FOUND AND ST_CONSOLE_XVFB)
+			add_test(NAME st_console_x11_stalled_server COMMAND "${Python3_EXECUTABLE}"
+				"${CMAKE_CURRENT_SOURCE_DIR}/tests/run_stalled_x11.py"
+				"${ST_CONSOLE_XVFB}" "$<TARGET_FILE:st_console_x11_test>")
+			set_tests_properties(st_console_x11_stalled_server PROPERTIES TIMEOUT 40)
+		endif()
 		# These tests observe windows and framebuffer pixels on the same X display.
 		add_test(NAME st_console_x11_scaler_fallback COMMAND st_console_x11_test --gl-fallback)
 		set_tests_properties(st_console_x11_scaler_fallback PROPERTIES

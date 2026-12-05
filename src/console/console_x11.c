@@ -323,6 +323,8 @@ struct x11_state {
 	enum st_console_pointer_shape       pointer_shape;
 	Pixmap                              icon_pixmap;
 	Pixmap                              icon_mask;
+	Atom                                frame_complete;
+	uint32_t                            frame_serial;
 	Atom                                wm_delete;
 	Atom                                wm_ping;
 	Atom                                net_wm_name;
@@ -1182,8 +1184,10 @@ draw_state(struct x11_state *state, const st_console_t *console, bool repaint)
 	    state->window_height, milliseconds_now(), upload_pixels, state, &state->frame);
 	if (status != 0)
 		return status;
-	if (state->frame.scaling_mode == ST_CONSOLE_SCALING_OPENGL)
+	if (state->frame.scaling_mode == ST_CONSOLE_SCALING_OPENGL) {
+		st_console_display_set_frame_pending(state->console_display, false);
 		return 0;
+	}
 	repaint = repaint || !state->destination_valid
 	          || !st_console_rects_equal(&state->old_destination, &state->frame.destination);
 	if (repaint && !state->damage_valid && state->image == NULL) {
@@ -1243,6 +1247,20 @@ draw_state(struct x11_state *state, const st_console_t *console, bool repaint)
 	}
 	if (repaint)
 		paint_margins(state);
+
+	/* The server delivers this marker after processing the image requests on this connection. */
+	XEvent complete = {0};
+	complete.xclient.type         = ClientMessage;
+	complete.xclient.display      = state->display;
+	complete.xclient.window       = state->window;
+	complete.xclient.message_type = state->frame_complete;
+	complete.xclient.format       = 32;
+	complete.xclient.data.l[0]    = (long)++state->frame_serial;
+	if (!state->api.send_event(state->display, state->window, False, NoEventMask, &complete)) {
+		st_console_display_set_frame_pending(state->console_display, false);
+		return IO_ERROR_IO;
+	}
+	st_console_display_set_frame_pending(state->console_display, true);
 	(void)state->api.flush(state->display);
 	state->old_destination   = state->frame.destination;
 	state->destination_valid = true;
@@ -1939,6 +1957,13 @@ handle_event(struct x11_state *state, XEvent *event)
 			(void)st_console_display_post_event(state->console_display, &output);
 			break;
 		case ClientMessage:
+			if (event->xclient.message_type == state->frame_complete) {
+				/* A forced presentation can supersede an outstanding marker. */
+				if (event->xclient.window == state->window && event->xclient.format == 32
+				    && (uint32_t)event->xclient.data.l[0] == state->frame_serial)
+					st_console_display_set_frame_pending(state->console_display, false);
+				break;
+			}
 			if ((Atom)event->xclient.data.l[0] == state->wm_delete) {
 				output.type = ST_CONSOLE_EVENT_CLOSE;
 				(void)st_console_display_post_event(state->console_display, &output);
@@ -2314,6 +2339,7 @@ process_pending_command(struct x11_state *state)
 static void
 destroy_x11_objects(struct x11_state *state)
 {
+	st_console_display_set_frame_pending(state->console_display, false);
 	st_console_bitmap_gl_close(state->presenter);
 	if (state->hidden_cursor != None)
 		(void)state->api.free_cursor(state->display, state->hidden_cursor);
@@ -2412,6 +2438,9 @@ create_x11_objects(struct x11_state *state)
 	(void)state->api.select_input(state->display, state->window,
 	    ExposureMask | StructureNotifyMask | FocusChangeMask | KeyPressMask | KeyReleaseMask
 	        | PointerMotionMask | ButtonPressMask | ButtonReleaseMask | PropertyChangeMask);
+	state->frame_complete = state->api.intern_atom(state->display, "_SYNCTERM_FRAME_COMPLETE", False);
+	if (state->frame_complete == None)
+		return IO_ERROR_IO;
 	state->wm_delete   = state->api.intern_atom(state->display, "WM_DELETE_WINDOW", False);
 	state->utf8_string = state->api.intern_atom(state->display, "UTF8_STRING", False);
 	initialize_ewmh_atoms(state);

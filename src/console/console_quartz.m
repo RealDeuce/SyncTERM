@@ -565,13 +565,13 @@ paint_background(CGContextRef context, CGRect damage, CGRect destination)
 		return;
 	if (state->frame.scaling_mode == ST_CONSOLE_SCALING_OPENGL) {
 		st_console_display_request_repaint(state->console_display);
-		return;
+		goto done;
 	}
 	context = NSGraphicsContext.currentContext.CGContext;
 	damage  = CGRectIntersection(NSRectToCGRect(self.bounds), NSRectToCGRect(dirtyRect));
 	if (state->pixels == NULL || state->pixel_width == 0 || state->pixel_height == 0) {
 		paint_background(context, damage, CGRectNull);
-		return;
+		goto done;
 	}
 	bytes        = (size_t)state->pixel_width * state->pixel_height * sizeof(state->pixels[0]);
 	provider     = CGDataProviderCreateWithData(NULL, state->pixels, bytes, NULL);
@@ -584,7 +584,7 @@ paint_background(CGContextRef context, CGRect damage, CGRect destination)
 	CGDataProviderRelease(provider);
 	if (image == NULL) {
 		paint_background(context, damage, CGRectNull);
-		return;
+		goto done;
 	}
 	scale = state->window.backingScaleFactor;
 	if (scale <= 0)
@@ -598,6 +598,8 @@ paint_background(CGContextRef context, CGRect damage, CGRect destination)
 						      : kCGInterpolationNone);
 	CGContextDrawImage(context, destination, image);
 	CGImageRelease(image);
+done:
+	st_console_display_set_frame_pending(state->console_display, false);
 }
 
 - (void)keyDown:(NSEvent *)event
@@ -1009,10 +1011,15 @@ render(struct quartz_state *state, const st_console_t *console, bool forced)
 	height = (uint32_t)(size.height * scale);
 	status = st_console_bitmap_presenter_frame(state->presenter, console, width, height, now_ms(), upload,
 	    state, &state->frame);
-	if (status == 0 && state->frame.scaling_mode != ST_CONSOLE_SCALING_OPENGL
-	    && (state->frame.changed || forced))
+	if (status != 0)
+		return status;
+	if (state->frame.scaling_mode == ST_CONSOLE_SCALING_OPENGL)
+		st_console_display_set_frame_pending(state->console_display, false);
+	else if (state->frame.changed || forced) {
 		invalidate_damage(state, forced || !st_console_rects_equal(&previous, &state->frame.destination));
-	return status;
+		st_console_display_set_frame_pending(state->console_display, state->view.needsDisplay);
+	}
+	return 0;
 }
 
 static NSCursor *
@@ -1173,6 +1180,7 @@ create_state(struct quartz_state *state, uint32_t width, uint32_t height, uint32
 static void
 destroy_state(struct quartz_state *state)
 {
+	st_console_display_set_frame_pending(state->console_display, false);
 	st_console_bitmap_gl_close(state->presenter);
 	state->view->consoleState     = NULL;
 	state->delegate->consoleState = NULL;

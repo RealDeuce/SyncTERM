@@ -74,7 +74,7 @@ pointer, clipboard objects, and shared-memory buffers per display.  A black
 toplevel surface contains a positioned video subsurface, allowing viewporter
 scaling to preserve both the aspect-ratio offset and margins without composing
 a window-sized image in software.  Busy buffers retain their pending damage;
-release copies only that damage from the presenter's current image.  Wayland
+the next commit copies that damage from the presenter's current image.  Wayland
 and xkbcommon are loaded at runtime. When the build's `wayland-protocols`
 package supplies xdg-decoration and the compositor advertises it, the backend
 requests server-side decorations before committing its toplevel. The compositor
@@ -351,7 +351,11 @@ The worker retains the dirty raster spans, palette and overlay state under the
 console lock. The presenter then resolves the selected image from that data
 before scaling and submitting the frame. Writes during display accumulate in
 the live console for the next frame. The worker waits before rasterization
-while the bitmap window is hidden or GDI has a frame awaiting `WM_PAINT`.
+while the bitmap window is hidden. GDI resumes after `WM_PAINT` and Quartz
+after `drawRect:`. Wayland resumes when the compositor releases enough
+shared-memory buffers for the next commit. X11 sends an event to its own
+window after the bitmap drawing requests. Receipt of the latest event lets
+the worker prepare another frame without blocking the X11 event thread.
 A window resize during an open batch uses the last complete image and the new
 window dimensions. Libretro consumes pending changes when the frontend queries
 or copies a frame.
