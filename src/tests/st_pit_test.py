@@ -263,7 +263,8 @@ SLOT_SPIN = {
 }
 BOUNDARY_CAPTURES = ("equipment-shop-native-projectile-wrap", "magic-shop-native-wrap",
                      "multiline-page-boundaries", "returning-dark-avenger", "returning-consecutive-ambushes",
-                     "player-state-three-multiline", "multiline-no-weapon-417", "multiline-no-weapon-418")
+                     "player-state-three-multiline", "multiline-no-weapon-417", "multiline-no-weapon-418",
+                     "multiline-no-weapon-418-cancel")
 
 # PTERM 4.17 scene 104 uses the same boxed notice for arena resume and both
 # ambushes. Start with the original arena-resume-pterm.png box and replace only
@@ -365,6 +366,7 @@ SCREEN_CHECKS = {
     "arena-projectile-style-1": {},
     "multiline-no-weapon-417": {6: ARENA_ATTACK_ONLY, 7: ARENA_DIRECTIONS},
     "multiline-no-weapon-418": {6: ARENA_ATTACK_ONLY},
+    "multiline-no-weapon-418-cancel": {6: ARENA_ATTACK_ONLY},
     "arena-ranged-native-depletion": {
         3: ARENA_DIRECTIONS,
         17: (VILLAGE_PANEL, "fcfc1152aca6579768f4b59fb5551ac554b45c83605e7d79afe22c46b49e1c78"),
@@ -569,8 +571,9 @@ def recovery(args, encoding):
                 receive(peer, b"y")
 
 
-def duel_no_weapon(root, version):
+def duel_no_weapon(root, capture):
     # Replay the original challenge and setup until the first local turn.
+    legacy = capture == "multiline-no-weapon-417"
     source = (root / "multiline-combat-node1.jsonl").read_text().splitlines()
     rows = []
     for side, group in itertools.groupby(map(json.loads, source), key=lambda r: r[1]):
@@ -581,14 +584,17 @@ def duel_no_weapon(root, version):
             # None descriptor recorded in arena-ranged-native-no-weapon.
             data = ("1830004e6f6e6500000000000000000000000000000000000000000000000000"
                     "000000000000000000000000000d0000000000aab804")
-        if side == "host" and version == 418 and data == "180200a101015d04":
+        if side == "host" and not legacy and data == "180200a101015d04":
             data = "180200a201015e04"  # Release word from pit418-tavern-repeat-hire.
         rows.append((0, side, data))
     else:
         raise AssertionError("Missing first local Arena turn")
     rows += [(0, "client", "0518010046491e04"), (0, "host", "0606")]  # Uppercase F and ACK.
-    if version == 417:
+    if legacy:
         rows += [(0, "client", "05180100636c1e04"), (0, "host", "0606")]  # Cancel aim.
+    elif capture == "multiline-no-weapon-418-cancel":
+        # The door waits for the announced cancel ACK before sending the turn marker.
+        rows += [(0, "host", "05180100636c1e04"), (0, "client", "0606")]
     # Next turn, peer-ready event, peer has left, and chat status.
     for data in ("180100000f1e04", "0518010006091e04", "1801000f001e04", "180100000f1e04",
                  "1802000000f0e204", "180100000f1e04", "180100010e1e04"):
@@ -619,7 +625,7 @@ def run(args, encoding, manual=False, capture="bbs-handoff-village-exit", zero_t
         ("X", (185, 178), village_menu),
     ]
     no_weapon_duel = capture.startswith("multiline-no-weapon-")
-    rows = (duel_no_weapon(root, int(capture[-3:])) if no_weapon_duel
+    rows = (duel_no_weapon(root, capture) if no_weapon_duel
             else [json.loads(line) for line in path.read_text().splitlines()])
     with socket.socket() as listener:
         listener.bind(("127.0.0.1", 0))

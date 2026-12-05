@@ -285,6 +285,20 @@ announced_key(struct game *g)
 	return -1;
 }
 
+unsigned
+pit_duel_turn_after_fire(struct game *g)
+{
+	/* The door can announce an aim cancellation before the turn record. */
+	footer(g, "Receiving Data...");
+	unsigned prefix = pit_read_byte(g);
+	while (prefix == 5) {
+		announced_key(g);
+		prefix = pit_read_byte(g);
+	}
+	pit_check(g, pit_receive_record(&g->host->wire, 1, &g->record, prefix == 24));
+	return g->record.bytes[0];
+}
+
 static int
 remote_key(struct game *g)
 {

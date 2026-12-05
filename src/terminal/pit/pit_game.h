@@ -50,6 +50,7 @@ void           pit_leave(struct game *, int);
 void           pit_check(struct game *, int);
 const uint8_t *pit_read(struct game *, size_t);
 unsigned       pit_number(struct game *, size_t);
+unsigned       pit_duel_turn_after_fire(struct game *);
 void           pit_string(struct game *, char *, size_t);
 void           pit_draw_scene(struct game *, unsigned);
 void           pit_present_dialog(struct game *);

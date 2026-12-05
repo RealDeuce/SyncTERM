@@ -915,8 +915,7 @@ attack(struct game *g, struct battle *b, bool ranged)
 {
 	unsigned ammo  = g->equipment[1][0x12];
 	uint8_t *stock = ammo == 2 ? g->player + 0x55 : ammo == 3 ? g->player + 0x57 : NULL;
-	/* The 4.17 duel asks for a direction even with projectile type zero. */
-	if (b->attacks <= 0 || (ranged && !ammo && (!g->duel || g->door_version >= 418)))
+	if (b->attacks <= 0 || (ranged && !g->duel && !ammo))
 		return false;
 	b->mercy = false;
 	int key = direction_key(g);
@@ -1660,10 +1659,13 @@ pit_duel(struct game *g, bool incoming)
 		b.player        = position(pit_read(g, 2));
 		b.wall          = position(pit_read(g, 2));
 	}
+	bool fire_unavailable = false;
 	while (active) {
 		b.attacks = 1;
 		draw_combat(g, &b);
-		if (!pit_number(g, 1)) {
+		unsigned turn = fire_unavailable ? pit_duel_turn_after_fire(g) : pit_number(g, 1);
+		fire_unavailable = false;
+		if (!turn) {
 			active = peer_turn(g, &b);
 			continue;
 		}
@@ -1684,7 +1686,10 @@ pit_duel(struct game *g, bool incoming)
 			--b.confusion;
 			key = (int)pit_number(g, 1);
 		}
-		if (key == 'a' || key == 'f')
+		/* In 4.17 the player can supply a direction even without a ranged weapon.
+		 * A 4.18 door may advance the turn as soon as it acknowledges Fire. */
+		fire_unavailable = key == 'f' && g->door_version >= 418 && !g->equipment[1][0x12];
+		if (key == 'a' || (key == 'f' && !fire_unavailable))
 			attack(g, &b, key == 'f');
 		if (key == 'u')
 			use_item(g, &b);

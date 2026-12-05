@@ -94,10 +94,11 @@ the last bullet, and after moving east. The test compares the available actions
 on both bitmap planes and checks the moved sprite and action strip in the same
 frame.
 The connected duel replay starts with no ranged weapon and sends uppercase F.
-The 4.17 replay checks the direction prompt and cancels it. The 4.18 replay
-advances directly to the opponent's turn. Both variants check the hidden
-Fire action, return to multiline chat, and exit to a responsive ANSI BBS
-prompt in CP437 and UTF-8.
+The 4.17 replay checks the direction prompt and cancels it. Two 4.18
+variants advance to the opponent's turn, one directly and one after the
+terminal acknowledges the door's announced cancellation. All three check the
+hidden Fire action, return to multiline chat, and exit to a responsive ANSI
+BBS prompt in CP437 and UTF-8.
 Two resumed fights begin with one loss and two active opponents. One player
 receives a mercy roll of 6 followed by 5, and the other cancels a melee attack
 and escapes through the wall opening. The test checks PTERM's mercy notice
