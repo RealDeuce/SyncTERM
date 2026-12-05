@@ -654,6 +654,8 @@ int st_console_write_cells(st_console_t *console, const struct st_console_rect *
  */
 int st_console_write_complete_cells(st_console_t *console, const struct st_console_rect *destination,
     const struct st_console_cell *cells, size_t stride);
+/* True when every cell is the same space, including its style, and none owns pixels. */
+int st_console_region_is_blank(st_console_t *console, const struct st_console_rect *region, bool *blank);
 /* Returns resolved cell state; source Unicode text is not retained. */
 int st_console_read_cells(st_console_t *console, const struct st_console_rect *source,
     struct st_console_cell *cells, size_t stride);

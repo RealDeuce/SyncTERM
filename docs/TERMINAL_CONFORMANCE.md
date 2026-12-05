@@ -515,7 +515,9 @@ release. Mixed-width scrollback repaints its hover title when the URL changes.
 
 `cterm` and the connected ANSI margins suites cover screen-clear history bounds
 for ED2 and FF, with origin mode on/off, and preserved rows outside the cleared
-window. Native cases also position the terminal within a larger console.
+window. Repeating a whole-page clear on identical space cells leaves the ring
+position unchanged. A different cell attribute or a graphics pixel preserves
+the page. Native cases also position the terminal within a larger console.
 The margins suites also check cursor placement after selecting an origin, saving
 modes, and restoring a changed, unchanged, or unsaved origin mode.
 The connected CP437/UTF-8 suites check complete cell and solid-colour pixel rows

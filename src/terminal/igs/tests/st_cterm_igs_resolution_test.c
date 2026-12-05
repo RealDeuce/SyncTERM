@@ -338,8 +338,8 @@ memory_and_failures(void)
 		CHECK(f.terminal->backfilled == 2);
 		struct st_history_row saved = {0};
 		CHECK(st_cterm_history_row(f.terminal, 0, &saved) == 0);
-		CHECK(saved.geometry.columns == (target == 1 ? 40u : 80u));
-		CHECK(saved.cells[0].glyph == (target == 1 ? '{' : ' '));
+		/* The return switch leaves a blank 80-column page. Both switches retain the 40-column text. */
+		CHECK(saved.geometry.columns == 40 && saved.cells[0].glyph == '{');
 		st_history_row_clear(&saved);
 		for (unsigned i = 0; i < 2; ++i) {
 			CHECK(igs->memory[i]->planes == (target == 1 ? 2u : 4u));

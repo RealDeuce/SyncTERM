@@ -4943,8 +4943,9 @@ available in a connected VM.
   failure returns ScreenError.
 
 | Menu.offlineScrollbackHeight
-| Number of rows in the most recently completed session, including its saved
-  terminal page, subject to the configured capacity.
+| Number of rows in the most recently completed session, including its final
+  terminal page when it contains more than uniform spaces or has pixel graphics,
+  subject to the configured capacity.
 
 | Menu.offlineScrollbackRow(index), Menu.offlineScrollbackGeometry(index)
 | Read one detached row or its original geometry, using the same coordinates

@@ -67,7 +67,7 @@
     {"id": "RegionScrollRecovery", "suite": "margins", "scope": "Reset recovers cursor and text after region scrolling"},
     {"id": "RegionFullWidthWrap", "suite": "margins", "scope": "Writes ending at column 79 versus reaching column 80, including trailing spaces; immediate/deferred/disabled wrapping, partial regions, origin on/off, exact rows, solid RGB pixels, cursor and history counts. Native cases also cover 80x25/80x43 and full-height regions. The observed v1.10b missed wrap scroll is not normative"},
     {"id": "RegionWrapRecovery", "suite": "margins", "scope": "Reset restores ordinary text after both region wrap policies"},
-    {"id": "RegionClearScrollback", "suite": "margins", "scope": "ED2 and FF with origin mode on/off: exact cleared and preserved rows, blank pixels, cursor and archived row counts"},
+    {"id": "RegionClearScrollback", "suite": "margins", "scope": "ED2 and FF with origin mode on/off: exact cleared and preserved rows, blank pixels, cursor and archived row counts on first and repeated clears"},
     {"id": "RegionClearRecovery", "suite": "margins", "scope": "Reset restores text after margin-restricted clears"},
     {"id": "NUL", "source_line": 209, "suite": "movement", "scope": "Expected cursor coordinates; defaults, clamping and tab stops"},
     {"id": "BEL", "source_line": 214, "suite": "extensions", "scope": "Partial: parsing/recovery only; audibility needs audio-device validation"},

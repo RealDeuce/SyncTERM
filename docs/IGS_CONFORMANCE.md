@@ -281,7 +281,8 @@ following wire bytes resume. Partial/invalid arguments have no command effects;
 timeout, EOF, reset and disconnect discard pending input/work. Palette and clip
 completion do not run after a failed mode preparation.
 
-A successful clearing transition archives the outgoing terminal page once at
+A successful clearing transition skips a page of identical space cells without
+pixel graphics. It archives each other outgoing terminal page at
 its native cell and pixel dimensions, including blank terminal lines and
 excluding reserved status rows. A failed switch preserves the existing ring.
 `syncterm_mixed_scrollback` checks the page counts and retrieves text and

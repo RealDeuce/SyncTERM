@@ -397,6 +397,9 @@ def region_clear(t):
             app = frame.application
             assert (app["cterm.x"], app["cterm.y"]) == (1, first)
             assert (app["cterm.scrollback_pos"] - before.application["cterm.scrollback_pos"]) % app["cterm.scrollback_lines"] == last - first + 1
+            repeated = t.exchange(command)
+            delta = (repeated.application["cterm.scrollback_pos"] - app["cterm.scrollback_pos"]) % app["cterm.scrollback_lines"]
+            assert delta == (last - first + 1 if origin else 0), (origin, command, delta)
     t.check("RegionClearRecovery", b"RECOVERED", (10, 1), ((1, 1, "RECOVERED"),))
 
 

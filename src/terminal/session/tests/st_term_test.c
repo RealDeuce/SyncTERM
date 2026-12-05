@@ -1145,7 +1145,7 @@ test_shell_utf8_boundary(void)
 }
 
 static int
-test_remote_disconnect(bool hide_status, bool ddofx)
+test_remote_disconnect(bool hide_status, bool ddofx, bool clear_final_page)
 {
 	const struct st_console_display_config display  = {.backend = ST_CONSOLE_BACKEND_HEADLESS};
 	const struct st_console_config         geometry = {
@@ -1199,10 +1199,18 @@ test_remote_disconnect(bool hide_status, bool ddofx)
 	CHECK(st_term_session_pump(session, &disposition, &finished) == 0 && !finished);
 	st_term_session_set_auxiliary_active(session, false);
 	CHECK(st_term_session_pump(session, &disposition, &finished) == 0 && finished);
+	if (clear_final_page)
+		CHECK(st_cterm_write(st_term_session_cterm(session), "\033[2J", 4, &written) == 0 && written == 4);
 	struct st_console_cell *before = NULL, *after = NULL;
 	uint32_t                before_columns;
 	size_t                  before_rows;
 	CHECK(st_cterm_copy_history(st_term_session_cterm(session), &before, &before_columns, &before_rows) == 0);
+	if (clear_final_page) {
+		uint32_t width, height;
+		CHECK(st_cterm_size(st_term_session_cterm(session), &width, &height) == 0);
+		CHECK(before_rows == 2 * height);
+		before_rows -= height;
+	}
 	CHECK(st_term_session_status_visible(session) == (ddofx ? hide_status : !hide_status));
 	CHECK(st_connection_close(connection) == 0);
 	/* Preparation and history publication must not touch the freed connection. */
@@ -1449,10 +1457,11 @@ st_term_test_main(void)
 	CHECK(test_remote_speed_transition(ST_CTERM_ENCODING_UTF8, true) == 0);
 	CHECK(test_remote_speed_transition(ST_CTERM_ENCODING_CODEPAGE, true) == 0);
 	CHECK(test_shell_utf8_boundary() == 0);
-	CHECK(test_remote_disconnect(false, false) == 0);
-	CHECK(test_remote_disconnect(true, false) == 0);
-	CHECK(test_remote_disconnect(false, true) == 0);
-	CHECK(test_remote_disconnect(true, true) == 0);
+	CHECK(test_remote_disconnect(false, false, false) == 0);
+	CHECK(test_remote_disconnect(false, false, true) == 0);
+	CHECK(test_remote_disconnect(true, false, false) == 0);
+	CHECK(test_remote_disconnect(false, true, false) == 0);
+	CHECK(test_remote_disconnect(true, true, false) == 0);
 	CHECK(test_shell_rip_cp437_boundary() == 0);
 	CHECK(test_controller_demand() == 0);
 	CHECK(test_response_policy() == 0);

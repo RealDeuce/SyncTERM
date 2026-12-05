@@ -1270,7 +1270,20 @@ cterm_clear2bol(struct cterminal *cterm)
 void
 cterm_page_to_scrollback(struct cterminal *cterm)
 {
-	/* Save the terminal viewport independently of the scroll margins. */
+	struct cterminal *display = cterm->history_display ? cterm->history_display : cterm;
+	if (!display->scrollback)
+		return;
+	/* A RIP text view archives the composited display, including any underlying graphics. */
+	int  status = display == cterm ? 0 : st_console_present(cterm->screen.console);
+	bool blank;
+	if (status == 0)
+		status = cterm_history_grid_is_blank(display, display->width, display->height, &blank);
+	if (status != 0) {
+		cterm_render_record_error(cterm, status);
+		return;
+	}
+	if (blank)
+		return;
 	for (int i = 0; i < cterm->height; ++i)
 		cterm_line_to_scrollback(cterm, cterm->y + i);
 }
@@ -1291,13 +1304,16 @@ cterm_clearscreen(struct cterminal *cterm, char attr)
 		cterm_start(cterm);
 
 	/* Archive exactly the current addressing window, which origin mode
-	 * restricts to the margins. Session-end history still saves the page. */
+	 * restricts to the margins. */
 	int miny = CURR_MINY;
 	int maxy = CURR_MAXY;
 	cterm_coord_conv_xy(cterm, CTERM_COORD_CURR, CTERM_COORD_SCREEN, NULL, &miny);
 	cterm_coord_conv_xy(cterm, CTERM_COORD_CURR, CTERM_COORD_SCREEN, NULL, &maxy);
-	for (int row = miny; row <= maxy; ++row)
-		cterm_line_to_scrollback(cterm, row);
+	if (miny == cterm->y && maxy == cterm->y + cterm->height - 1)
+		cterm_page_to_scrollback(cterm);
+	else
+		for (int row = miny; row <= maxy; ++row)
+			cterm_line_to_scrollback(cterm, row);
 	cterm_render_clear_window(cterm);
 	cterm_render_set_position(cterm, CURR_MINX, CURR_MINY);
 	if (cterm->device.home != NULL)

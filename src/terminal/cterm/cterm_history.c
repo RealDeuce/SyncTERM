@@ -350,13 +350,27 @@ cterm_history_finish_boundary(struct cterminal *t, struct cterm_history_boundary
 }
 
 int
+cterm_history_grid_is_blank(struct cterminal *t, int width, int height, bool *blank)
+{
+	const struct st_console_rect grid = {t->x - 1, t->y - 1, width, height};
+	return st_console_region_is_blank(t->screen.console, &grid, blank);
+}
+
+int
 cterm_history_prepare_grid(struct cterminal *t, struct cterm_history_page *page, int width, int height)
 {
+	int status = cterm_history_prepare_boundary(t, &page->boundary);
+	if (status != 0 || !t->backlines)
+		return status;
+	bool blank;
+	status = cterm_history_grid_is_blank(t, width, height, &blank);
+	if (status != 0 || blank)
+		return status;
 	/* Only the retained tail of the outgoing page can enter the ring. */
 	page->count = height < t->backlines ? (size_t)height : (size_t)t->backlines;
-	page->rows = page->count ? calloc(page->count, sizeof(*page->rows)) : NULL;
-	int status = page->count && !page->rows ? IO_ERROR_OUT_OF_MEMORY
-	                                       : cterm_history_prepare_boundary(t, &page->boundary);
+	page->rows  = calloc(page->count, sizeof(*page->rows));
+	if (!page->rows)
+		return IO_ERROR_OUT_OF_MEMORY;
 	for (size_t i = 0; status == 0 && i < page->count; ++i)
 		status =
 		    cterm_capture_row(t, t->x, t->y + height - (int)page->count + (int)i, width, &page->rows[i]);

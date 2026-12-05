@@ -352,10 +352,11 @@ test_scrollback_clears(void)
 		CHECK(actual.history[40].glyph == ' ');
 		CHECK(actual.history[60].glyph == ' ');
 		CHECK(actual.history[80].glyph == 'C');
-		/* Completely blank pages remain part of the captured stream. */
+		/* Repeated clears on a uniform page leave the previous page in the ring. */
 		run(&actual, (enum st_cterm_encoding)encoding, "A\033[2J\033[2JC", SIZE_MAX, false);
 		CHECK(actual.history_rows == 8);
-		for (size_t row = 0; row < 4; ++row)
+		CHECK(actual.history[0].glyph == 'A');
+		for (size_t row = 1; row < 4; ++row)
 			CHECK(actual.history[row * 20].glyph == ' ');
 		CHECK(actual.history[80].glyph == 'C');
 		/* Internal spacing also survives page archival. */
@@ -383,10 +384,14 @@ test_scrollback_clears(void)
 		CHECK(actual.history[60].glyph == 'E');
 		CHECK(actual.history[80].glyph == ' ');
 		CHECK(actual.history[100].glyph == 'D');
-		/* Spaces with a different background can be meaningful ANSI art. */
+		/* A uniform page can have any background. One different space makes a real page. */
 		run(&actual, (enum st_cterm_encoding)encoding, "\033[41m\033[2J\033[40m\033[2J", SIZE_MAX, false);
+		CHECK(actual.history_rows == 4);
+		run(&actual, (enum st_cterm_encoding)encoding, "\033[2J\033[4;20H\033[41m \033[2J", SIZE_MAX,
+		    false);
 		CHECK(actual.history_rows == 8);
-		CHECK(actual.history[0].background != actual.history[80].background);
+		CHECK(actual.history[79].glyph == ' '
+		      && actual.history[79].background != actual.history[0].background);
 	}
 }
 
@@ -816,7 +821,7 @@ test_scrollback_termtest_reset(void)
 		int position = rig.terminal->backpos;
 		/* termtest.js sends RIS after main(), then clears the display and
 		 * prints the summary. RIS itself must leave every history byte and
-		 * ring coordinate unchanged. The following clear is a real page. */
+		 * ring coordinate unchanged. The following clear sees the blank reset page. */
 		feed(&rig, "\033c", 2);
 		CHECK(rig.terminal->backfilled == filled);
 		CHECK(rig.terminal->backstart == start && rig.terminal->backpos == position);
@@ -834,18 +839,14 @@ test_scrollback_termtest_reset(void)
 		}
 		struct st_console_cell *after = NULL;
 		CHECK(st_cterm_copy_history(rig.terminal, &after, &columns, &rows) == 0);
-		CHECK(rows == 302);
+		CHECK(rows == (size_t)filled + 101);
 		CHECK(memcmp(after, before, (size_t)filled * columns * sizeof(*before)) == 0);
-		for (size_t row = (size_t)filled; row < (size_t)filled + 25; ++row) {
-			for (size_t col = 0; col < columns; ++col)
-				CHECK(after[row * columns + col].glyph == ' ');
-		}
 		for (unsigned line = 0; line < 100; ++line) {
 			char text[32];
 			int  size = snprintf(text, sizeof(text), "Summary %03u", line);
 			CHECK(size > 0 && (size_t)size < sizeof(text));
 			for (int col = 0; col < size; ++col)
-				CHECK(after[((size_t)filled + 25 + line) * columns + (size_t)col].glyph
+				CHECK(after[((size_t)filled + line) * columns + (size_t)col].glyph
 				      == (unsigned char)text[col]);
 		}
 		free(after);
@@ -948,6 +949,53 @@ test_scrollback_pixel_flag(void)
 		else if (pass == 1)
 			feed(&rig, "\033[2J", 4);
 	}
+	close_rig(&rig);
+}
+
+static void
+test_blank_page_history(void)
+{
+	struct rig rig;
+	open_history_rig(&rig, ST_CTERM_ENCODING_CODEPAGE, 2);
+	feed(&rig, "\033[2J", 4);
+	CHECK(rig.terminal->backfilled == 0);
+	/* An ordinary line feed still contributes a blank row. */
+	feed(&rig, "\033[4;1H\n", 7);
+	CHECK(rig.terminal->backfilled == 1);
+	/* A single pixel on a page of spaces requires the full page archive. */
+	uint32_t colour = ST_CONSOLE_COLOR_RGB_VALUE(3, 2, 1);
+	CHECK(st_console_set_pixel(rig.console, 159, 63, colour) == 0);
+	feed(&rig, "\f", 1);
+	CHECK(rig.terminal->backfilled == 2);
+	struct st_history_row row = {0};
+	CHECK(st_cterm_history_row(rig.terminal, 1, &row) == 0 && row.pixels);
+	CHECK(row.pixels->primary[159 + 15 * 160] == colour);
+	st_history_row_clear(&row);
+	/* A mode change decides on the whole page even with a two-row ring. */
+	struct cterm_history_page page = {0};
+	CHECK(cterm_history_prepare_page(rig.terminal, &page) == 0 && page.count == 0);
+	cterm_history_finish_page(rig.terminal, &page, true);
+	feed(&rig, "X", 1);
+	page = (struct cterm_history_page) {0};
+	CHECK(cterm_history_prepare_page(rig.terminal, &page) == 0 && page.count == 2);
+	CHECK(page.rows[0].cells[0].glyph == ' ' && page.rows[1].cells[0].glyph == ' ');
+	cterm_history_finish_page(rig.terminal, &page, true);
+	/* The semantic space can have any glyph index in a downloaded font. */
+	static const uint8_t bitmap[] = {0x80, 0};
+	static const struct st_console_font_mapping mapping[] = {{0, 1}, {' ', 1}, {'X', 0}};
+	const struct st_console_font font = {
+		.bitmap = bitmap, .bitmap_size = sizeof(bitmap), .width = 8, .height = 1,
+		.glyph_count = 2, .row_stride = 1, .glyph_stride = 1,
+		.mapping = mapping, .mapping_count = sizeof(mapping) / sizeof(mapping[0]),
+	};
+	const struct st_console_rect grid = {0, 0, 20, 4};
+	struct st_console_cell cell = {.glyph = 1};
+	CHECK(st_console_register_static_font(rig.console, &font, &cell.font) == 0);
+	cell.glyph_font = cell.font;
+	CHECK(st_console_fill(rig.console, &grid, &cell) == 0);
+	page = (struct cterm_history_page) {0};
+	CHECK(cterm_history_prepare_page(rig.terminal, &page) == 0 && page.count == 0);
+	cterm_history_finish_page(rig.terminal, &page, true);
 	close_rig(&rig);
 }
 
@@ -1528,6 +1576,7 @@ st_cterm_text_test_main(void)
 	test_scrollback_termtest_reset();
 	test_scrollback_odd_width();
 	test_scrollback_pixel_flag();
+	test_blank_page_history();
 	test_scrollback_partial_geometry();
 	test_scrollback_read_failure();
 	test_cursor_and_blink_background();

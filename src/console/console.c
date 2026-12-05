@@ -3155,6 +3155,38 @@ font_lookup_text_exact(const struct st_console_font *font, bool scalar, uint32_t
 	return font_lookup_cluster_exact(font, text, text_size, glyph);
 }
 
+int
+st_console_region_is_blank(st_console_t *console, const struct st_console_rect *region, bool *blank)
+{
+	if (!console || !region || !blank)
+		return IO_ERROR_INVALID_ARGUMENT;
+	if (st_rwlock_read_lock(st_console_state_lock(console)) != ST_THREAD_SUCCESS)
+		return IO_ERROR_IO;
+	if (!st_console_rect_valid(console, region)) {
+		(void)st_rwlock_unlock(st_console_state_lock(console));
+		return IO_ERROR_OUT_OF_RANGE;
+	}
+	size_t                        start = (size_t)region->y * console->columns + region->x;
+	const struct st_console_cell *first = st_console_cell_at(console, start);
+	const struct st_console_font *font = st_console_font_locked(console, first->glyph_font);
+	uint32_t space;
+	bool uniform = !(first->flags & (ST_CONSOLE_CELL_PIXEL_GRAPHICS | ST_CONSOLE_CELL_CONTINUATION))
+	    && font && font_lookup_text_exact(font, true, ' ', NULL, 0, &space) && first->glyph == space;
+	for (uint32_t y = 0; uniform && y < region->height; ++y) {
+		const struct st_console_cell *row =
+		    st_console_cell_at(console, start + (size_t)y * console->columns);
+		for (uint32_t x = 0; x < region->width; ++x) {
+			if (!cells_equal(first, &row[x])) {
+				uniform = false;
+				break;
+			}
+		}
+	}
+	(void)st_rwlock_unlock(st_console_state_lock(console));
+	*blank = uniform;
+	return 0;
+}
+
 static const struct st_console_font *
 font_lookup_text_locked(st_console_t *console, uint16_t identifier, bool scalar, uint32_t codepoint,
     const char *text, size_t text_size, uint8_t columns, uint16_t *glyph_font, uint32_t *glyph, bool *missing)

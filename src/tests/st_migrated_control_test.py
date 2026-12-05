@@ -590,7 +590,9 @@ def scrollback(executable, encoding, reports):
         with connection(executable, reports, encoding=encoding,
                         settings="ScrollBackLines=100\n", hide_popups=hide_popups) as (client, root, peer, send):
             sample = "é".encode("utf-8") if encoding == "UTF-8" else b"\x82"
-            send(b"\x1b[2J\x1b[H" + b"\r\n".join(sample + f" row {i:02d}".encode() for i in range(45)))
+            # Keep the oldest label clear of the viewer's top-left indicator.
+            rows = [b" " * 12 + sample + f" row {i:02d}".encode() for i in range(45)]
+            send(b"\x1b[2J\x1b[H" + b"\r\n".join(rows))
             client.wait_text("row 44")
             # RIS preserves the existing history instead of rotating it.
             send(b"\x1bc\x1b[2J\x1b[HAFTER-RESET\r\nSUMMARY\x1b[25;1HTAIL-ROW")
@@ -598,13 +600,13 @@ def scrollback(executable, encoding, reports):
             client.command_key(48)
             client.wait_text("Scrollback")
             client.key("home")
-            client.wait_for(lambda s: "Scrollback" in s.text and "SUMMARY" not in s.text)
-            client.key("page_down")
-            client.wait_text("row 01")
-            client.key("up")
             oldest = client.wait_text("row 00")
             assert oldest.text.index("row 00") < oldest.text.index("row 01")
             assert "é row 00" in oldest.text
+            client.key("page_down")
+            client.wait_text("SUMMARY")
+            client.key("page_up")
+            client.wait_text("row 00")
             client.key("end")
             newest = client.wait_text("SUMMARY")
             client.key("up")
@@ -626,8 +628,6 @@ def scrollback(executable, encoding, reports):
                 assert "TAIL-ROW" in viewer.lines[-1]
                 assert "SUMMARY" in viewer.text
                 client.key("home")
-                client.key("page_down")
-                client.key("up")
                 oldest = client.wait_text("row 00")
                 check_viewer_row(oldest, has_status=False)
                 check_terminal_unchanged(notice, oldest)
@@ -652,8 +652,6 @@ def scrollback(executable, encoding, reports):
             assert "TAIL-ROW" in newest.text
             assert "Disconnected:" not in newest.text
             client.key("home")
-            client.key("page_down")
-            client.key("up")
             client.wait_text("row 00")
             client.key("escape")
 

@@ -1458,8 +1458,14 @@ publish_history(st_term_session_t *session)
 	status = st_cterm_history_geometry(session->cterm, archived, &display);
 	if (status != 0)
 		return status;
-	size_t total = archived + height;
 	size_t count = st_session_history_capacity(history);
+	bool   blank = false;
+	if (count) {
+		status = cterm_history_grid_is_blank(session->cterm, width, height, &blank);
+		if (status != 0)
+			return status;
+	}
+	size_t total = archived + (blank ? 0 : height);
 	if (count > total)
 		count = total;
 	struct st_history_row *rows = calloc(count, sizeof(*rows));

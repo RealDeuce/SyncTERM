@@ -461,6 +461,7 @@ struct cterm_history_page {
 	struct st_history_row *rows;
 	size_t count;
 };
+int  cterm_history_grid_is_blank(struct cterminal *, int width, int height, bool *blank);
 int  cterm_history_prepare_grid(struct cterminal *, struct cterm_history_page *, int width, int height);
 int  cterm_history_prepare_page(struct cterminal *, struct cterm_history_page *);
 void cterm_history_finish_page(struct cterminal *, struct cterm_history_page *, bool commit);
