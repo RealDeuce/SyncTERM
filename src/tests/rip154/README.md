@@ -2,10 +2,12 @@
 
 These are the original primitive `.rip` inputs and compressed reference pixels
 from historical **RIPTERM** DOSBox captures. They are not SyncTERM snapshots.
-See [the coverage and provenance notes](../../../docs/RIP154_CONFORMANCE.md)
-for source hashes, historical commits, exact DAC comparison, command line-ending
-normalization and the case-specific capture UI exclusions (including the mouse
-pointer tip in two captures).
+The [capture manifest](captures.json) records the original XWD, input and
+decoded pixel hashes and the UI rectangles excluded for each scene. These
+can include RIPterm’s cursor, status bar, and the mouse pointer tip at
+(639,349) in `test03_floodfill` and `test14_thick_xor_ellipse`. The wire
+fixture sends source-file LF endings as CRLF and compares the six-bit DAC
+channels exactly in both blink planes.
 
 `captures.json` is the inventory. Each `.rgb6.z` expands with Python's standard
 `zlib.decompress()` to 672,000 bytes: 640x350 top-down pixels, RGB order, one byte

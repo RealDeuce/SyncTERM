@@ -91,9 +91,8 @@ the initial session state.
 == Implementation and verification references
 
 link:../src/terminal/cterm/cterm_atascii.c[cterm_atascii.c] defines every
-control and the one-byte quote. link:TERMINAL_CONFORMANCE.md[Terminal
-conformance] and native CTerm text tests record byte-mode, tab and split-input
-coverage. See link:Manual.txt[the user manual] for local keyboard behavior.
+control and the one-byte quote. The link:../src/terminal/cterm/tests/st_cterm_text_test.c[native CTerm text tests]
+cover byte-mode, tab and split-input behavior. See link:Manual.txt[the user manual] for local keyboard behavior.
 Section 5 of Atari's OS reference describes the keyboard, screen editor and
 internal character codes.
 link:https://bitsavers.trailing-edge.com/pdf/atari/400_800/CO16555_Atari_Home_Computer_Technical_Reference_Notes_1982.pdf[Atari Technical Reference Notes].

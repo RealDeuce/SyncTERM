@@ -3462,7 +3462,7 @@
     "fonts.amiga-renderer": {
       "status": "host-owned",
       "wren": "selected SkyPix engine and menu family importer",
-      "reason": "Native HUNK/descriptor decoding, confined relative bitmap paths, glyph bits/stride/offset, signed raster metrics, baseline, nominal width and font lifetime belong to the SkyPix renderer and validated importer. Remote font commands select exact installed/bundled strikes with configured-default fallback. Initial lookup defaults to Pearl 8. The configured strike determines initial/reset text and native cell geometry; fixed cells retain descenders and proportional default home accounts for its baseline. Updated JR-Comm position probes independently establish nominal-width BS/HT, independent CR/LF and inert VT; further ANSI, receive-buffer-wrap, scrolling and hardware-cursor gaps are recorded in the conformance inventory. Loaded fonts own input bytes and survive package replacement/removal. Scripts manage families via Menu; this does not expose native pointers or claim resolution of the broader existing font-raster-model finding.",
+      "reason": "Native HUNK/descriptor decoding, confined relative bitmap paths, glyph bits/stride/offset, signed raster metrics, baseline, nominal width and font lifetime belong to the SkyPix renderer and validated importer. Remote font commands select exact installed/bundled strikes with configured-default fallback. Initial lookup defaults to Pearl 8. The configured strike determines initial/reset text and native cell geometry; fixed cells retain descenders and proportional default home accounts for its baseline. Updated JR-Comm position probes independently establish nominal-width BS/HT, independent CR/LF and inert VT. Those probes cover neither general ANSI behavior nor receive-buffer wrap, scrolling or hardware cursors. Loaded fonts own input bytes and survive package replacement/removal. Scripts manage families via Menu; this does not expose native pointers or claim resolution of the broader existing font-raster-model finding.",
       "vm": "native owner; menu family workflow and connected terminal protocol",
       "evidence": [
         {
@@ -4648,16 +4648,6 @@
       "aspect": "Supplemental direct-host-reset coverage remains distinct from RIS protocol expectations and historical RIP captures."
     },
     {
-      "path": "docs/TERMINAL_CONFORMANCE.md",
-      "anchor": "syncterm_behavior_cterm_reset_cp437",
-      "aspect": "Native/application reset coverage and dedicated decode-error representation, without audio/native-display claims."
-    },
-    {
-      "path": "docs/RIP154_CONFORMANCE.md",
-      "anchor": "st_cterm_reset_terminal",
-      "aspect": "Direct host reset, callback/reload/failure teardown coverage is separate from RIP protocol reset commands and historical capture provenance."
-    },
-    {
       "path": "src/scripting/wren_host/tests/digest.wren",
       "anchor": "class DigestChecks",
       "aspect": "Pinned independent five-algorithm byte/file vectors, empty/binary/Unicode distinctions, programmer errors and owned error lifetime."
@@ -4723,9 +4713,9 @@
       "aspect": "Pinned upstream bitmap inputs and independently verified native baseline corrections"
     },
     {
-      "path": "docs/SKYPIX_CONFORMANCE.md",
-      "anchor": "Reference provenance",
-      "aspect": "Supported subset, independent sources, coherent captures and explicit verification limits"
+      "path": "src/tests/st_skypix_report_test.py",
+      "anchor": "check_pixel_planes",
+      "aspect": "Connected SkyPix regression checks against independent pixel expectations."
     },
     {
       "path": "src/fonts/catalog/tests/st_font_catalog_test.c",

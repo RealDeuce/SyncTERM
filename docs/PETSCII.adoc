@@ -101,7 +101,7 @@ white, print a reverse-video greeting, then end reverse and return.
 == Implementation and verification references
 
 link:../src/terminal/cterm/cterm_petscii.c[cterm_petscii.c] contains every
-control and both color tables. link:TERMINAL_CONFORMANCE.md[Terminal conformance]
-and the native CTerm text tests cover byte dispatch, retained cells, encoding
+control and both color tables. The link:../src/terminal/cterm/tests/st_cterm_text_test.c[native CTerm text tests]
+cover byte dispatch, retained cells, encoding
 and input partitions. See link:Manual.txt[the user manual] for local keyboard
 translation and connection setup.

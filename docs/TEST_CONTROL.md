@@ -203,14 +203,12 @@ not call console APIs or reenter Wren while capture holds the display locks.
 
 The `syncterm_conformance_*` suites add independent expected-result terminal
 checks in CP437 and UTF-8, plus bounded seeded parser recovery. See
-[the termtest coverage inventory](TERMINAL_CONFORMANCE.md) for individual cases
-and explicit audio/native-device limitations. Their fixtures disable physical
+[the termtest manifest](../src/tests/terminal_conformance.json) for the individual cases. Their fixtures disable physical
 audio output. Failures retain case traces and exact reply bytes alongside the
 normal snapshot and wire diagnostics.
 
-The `syncterm_rip154_*` suites add [RIPterm 1.54 historical raster, wire and
-interaction checks](RIP154_CONFORMANCE.md) in both encodings. Their independent
-reference captures include explicit provenance and UI-artifact exclusions;
+The `syncterm_rip154_*` suites check historical rasters, wire replies and interactions in
+both encodings. Their [reference captures](../src/tests/rip154/README.md) include explicit provenance and UI-artifact exclusions;
 parser unit tests still exercise every input split without relying on TCP
 packet boundaries.
 

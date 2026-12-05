@@ -22,5 +22,4 @@ The SHA-256 of its `EMULATOR.PRG` is
 
 The native renderer uses the original art and menu text. Randomized motion,
 weather, combat choreography and sound timing can differ from a physical ST.
-The conformance tests identify the specific scenes compared with original
-client captures in [the terminal inventory](../../../docs/TERMINAL_CONFORMANCE.md).
+The [connected fixture](../../tests/st_thieves_guild_test.py) checks the screen and replies for individual scenes.

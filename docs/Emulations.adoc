@@ -2,8 +2,7 @@
 :toc:
 
 These manuals describe the input, output and compatibility behavior implemented
-by SyncTERM. They are references for BBS authors and terminal users. The
-`*_CONFORMANCE.md` documents record compatibility decisions, reference evidence and test coverage.
+by SyncTERM. They are references for BBS authors and terminal users.
 
 == Choosing an emulation
 
@@ -22,12 +21,31 @@ ordinary text; it does not translate command bytes or binary payloads.
 |link:SkyPix.adoc[SkyPix] |SkyPix (Kick 1.3 / Kick 3.1) |Amiga graphics, native fonts, brushes, transfers and input reports
 |link:IGS.adoc[IGS 2.21] |IGS (2.21) |Atari graphics, VT52 console, images, sound and interactive scripts
 |link:BIG.adoc[BIG 1.03] |BIG (1.03) |PC graphics, BGI text, pages, sound and interactive scripts
-|link:DDOFX_CONFORMANCE.md[DDO F/X 2.0] |DDO F/X 2.0 |Lite scripts and sound, Normal graphics and interactive controls, ZMODEM asset installation, and Professional directory and file queries
+|<<ddofx,DDO F/X 2.0>> |DDO F/X 2.0 |Lite scripts and sound, Normal graphics and interactive controls, ZMODEM asset installation, and Professional directory and file queries
 |link:OOII.adoc[Operation Overkill II] |Automatic banner detection / local OOII mode |Embedded ANSI artwork, menus, scanner and sampled sounds
 |===
 
-RIP is outside this manual expansion. Existing RIP implementation and
-conformance documents retain their own scope.
+[[ddofx]]
+== DDO F/X 2.0
+
+Select *DDO F/X 2.0* under *Graphics* in the BBS entry. The session starts
+in Lite mode. Ordinary text and ANSI commands pass through to the selected
+text emulation. A door can switch to Normal mode for graphics and interactive
+controls, and use ZMODEM to install resources in its BBS cache.
+
+On a bitmap display with static libdosbox available, `8EXEC` runs the
+installed Professional client. COM1 uses the active BBS connection. Ctrl-Esc
+exits the guest and returns to the terminal. Safe mode disables execution.
+
+[cols="1,3,3",options="header"]
+|===
+|Guest drive |Connected Professional client |Main menu DOS Shell
+|`C:` |Active BBS cache, read/write |Application cache, read/write
+|`D:` |Entry download directory, read/write |Default download directory, read/write
+|`S:` |SyncTERM data directory's `dosbox-x` subdirectory, read-only |Same directory, read/write. The prompt starts here.
+|`U:` |Entry upload directory, read-only |Default upload directory, read-only
+|`Z:\APP` |Embedded LI-TERM runtime files, read-only, on DOS PATH |Same
+|===
 
 == Notation
 

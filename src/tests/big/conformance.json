@@ -2482,7 +2482,7 @@
           ],
           "references": [
             "Existing APC channel1 Flush O=frames contract and mixer overlay envelope",
-            "docs/BIG_CONFORMANCE.md#native-n-notes-and-channel1-source"
+            "docs/BIG.adoc#_sound_and_synchronization"
           ],
           "deviations": [],
           "verification": [
@@ -4944,7 +4944,7 @@
       "wren_menu_contract",
       "wren_settings_runtime"
     ],
-    "manual_checklist": "docs/BIG_CONFORMANCE.md#manual-audio-checklist",
+    "manual_checklist": "src/terminal/big/tests/README.md#manual-audio-checklist",
     "coverage_limits": [
       "No physical-audio/MIDI or auditory validation.",
       "External Wayland compositor integration skipped; internal Wayland tests passed.",

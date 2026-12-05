@@ -4,7 +4,7 @@
   "revision": "1e0bff4190bc2bc10faf357b060a4a4c2e6e535b",
   "previous_revision": "b36caf046d2cea146aa90f35aa9401d3202e665d",
   "authorization": "User selected fork stable as reference. Existing explicit exclusion of VT-102 mode remains authoritative.",
-  "acceptance_scope": "See docs/RIP3_CONFORMANCE.md#acceptance-scope and the current requirements ledger. These adoption and implementation records are historical evidence. They do not add requirements for ordinary ANSI behavior, transport negotiation or client features.",
+  "acceptance_scope": "The requirements ledger identifies the in-scope wire commands, variables, framing rules and interoperability requirements. These adoption and implementation records are historical evidence. They do not add requirements for ordinary ANSI behavior, transport negotiation or client features.",
   "upstream_state_at_adoption": "Fork stable incorporates the updated #354.",
   "archive_sha256": "68e7fc063f5a74e40ca98596277e62c2e2dd64ec582ebc820e0250a4eecdbf37",
   "normative_scope": [

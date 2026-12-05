@@ -5,8 +5,6 @@ all101 tests recursively named in the
 [ledger](../../../tests/big/conformance.json) passed in the final native run.
 The coherent application fixture checks4,228 scenes across the supported
 resolution/encoding/status/startup profiles, including native N/X7 progress.
-The [BIG conformance inventory](../../../../docs/BIG_CONFORMANCE.md) records
-the regression evidence, compatibility decisions and manual audio checks.
 The provenance notes below retain their historical implementation stages;
 current fonts are the shared RIP data, and native b/n/N are integrated.
 
@@ -1072,3 +1070,14 @@ only as input/observations for independent analytic/level expectations, not
 as expected files from the implementation. The device-free engine provides
 real mixer captures without audible output. b/n parser/stream/schedule and
 OPL2 level/lifecycle acceptance are separate work.
+
+## Manual audio checklist
+
+Use a terminal session with physical audio enabled for these listening checks.
+
+- Set equal master and channel levels for BEL, ANSI music, BIG `b`/`n` and `N`. Compare a steady 440 Hz note, a typical effect and a polyphonic score.
+- Play an `N` score alongside a `b` or `n` effect. Adjust and flush channels 0 and 1 independently.
+- Play melodic, rhythm and waveform-enabled scores. Check dynamics, release tails and explicit key-offs. A held key can continue sounding after the record stream ends.
+- Load `N0` during playback, apply `N4` and `N5`, then try `b`, `n` and `X8`. Check live replacement, warm reset, tempo override and restoration of the cached rate.
+- Mute and re-enable audio during a score. Check that playback advances while muted and that volume ramps, fades and waits finish as expected.
+- Switch between ANSI and BIG music. Reset or disconnect during loading and playback. Listen for stuck notes and verify a fresh music buffer after reconnect.

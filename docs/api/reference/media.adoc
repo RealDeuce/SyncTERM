@@ -29,7 +29,7 @@ snapshot checks. The application retains the configured default strike until
 terminal destruction;
 remote selections own their decoded strikes. Scripts receive immutable
 family metadata through the menu API rather than native bitmap pointers.
-See link:../../SKYPIX_CONFORMANCE.md[SkyPix conformance] for sources and tests.
+See the link:../../../src/fonts/amiga/data/README.md[native font manifest] for the source strikes.
 
 `st_font_catalog_load_amiga` borrows an immutable native strike for the call,
 registers a copied fixed-cell raster, and associates its byte positions with the

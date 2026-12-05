@@ -193,7 +193,5 @@ None of those examples requires a CR/LF terminator.
 The command table and native console policies are in
 link:../src/terminal/cterm/cterm_vt52.c[cterm_vt52.c]. Text placement and
 encoding are described in link:../src/terminal/cterm/README.md[the input guide].
-link:TERMINAL_CONFORMANCE.md[Terminal conformance] records base-terminal
-coverage; link:IGS_CONFORMANCE.md[IGS conformance] records native cursor,
-erasure, movement, wrapping and reset expectations. See link:IGS.adoc[IGS]
+See link:IGS.adoc[IGS]
 for its higher-level console commands and timing.

@@ -335,8 +335,6 @@ are not reproduced.
 
 == Sources, compatibility decisions and verification
 
-link:BIG_CONFORMANCE.md[BIG conformance] describes the completed native
-contract, safe corrections, headless captures and audio coverage limits.
 The complete 36 top-level / 9-selector list is
 link:../src/tests/big/conformance.json[the command ledger].
 The active wire descriptors are in

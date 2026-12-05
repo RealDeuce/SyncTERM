@@ -230,8 +230,6 @@ The executable contracts are in
 link:../src/terminal/skypix/cterm_skypix_parser.c[the parser],
 link:../src/terminal/skypix/cterm_skypix.c[the renderer], and
 link:../src/terminal/skypix/cterm_skypix_audio.c[the sample player].
-link:SKYPIX_CONFORMANCE.md[SkyPix conformance] records the primary JR-Comm,
-SkyTERM and ROM provenance, intentional dialect choices, independent raster
-expectations, native tests and application captures. Its remaining text
-compatibility gaps qualify exact Amiga equivalence; headless PCM checks
-do not establish audible-device coverage.
+The link:../src/fonts/amiga/data/README.md[font manifest] identifies the native
+strikes and their sources. The link:../src/tests/st_skypix_report_test.py[connected
+bitmap test] checks font selection, command ordering, flood fill and text editing.

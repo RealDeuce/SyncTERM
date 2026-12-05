@@ -108,7 +108,7 @@ zero with a `malloc`-owned string to accept; a nonzero result reports an error.
 `rip_prompt_context` is passed to that callback unchanged.
 
 SkyPix requires ANSI-BBS and a bitmap canvas. Both variants use the practical
-protocol recorded in link:../../SKYPIX_CONFORMANCE.md[SkyPix conformance];
+protocol recorded in link:../../SkyPix.adoc[the SkyPix manual];
 Kick 1.3/3.1 select rendering arithmetic and per-character proportional overhang.
 Session setup honours profile ScreenMode and Encoding. The screen mode supplies
 the system cell grid; the Amiga strike supplies independent native text metrics.

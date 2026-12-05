@@ -160,6 +160,4 @@ serial attribute language.
 
 link:../src/terminal/cterm/cterm_prestel.c[cterm_prestel.c] owns serial
 attributes, motion, memory replies and both byte dispatchers. Retained
-SAA5050 cell rendering is in the console component. See
-link:TERMINAL_CONFORMANCE.md[Terminal conformance] for the existing mosaic,
-double-height, editing, reveal and text-boundary checks.
+SAA5050 cell rendering is in the console component. See the link:../src/terminal/cterm/tests/[CTerm tests] for emulation and text-boundary checks.

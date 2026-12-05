@@ -2,8 +2,7 @@
 :toc:
 :toclevels: 3
 
-This is the implementation reference for the parser findings recorded in
-link:RIP154_CONFORMANCE.md[RIP154_CONFORMANCE.md]. It records the accepted
+This implementation reference records the accepted
 bytes, the 16-bit argument representation, and the checks and conversions in
 all 62 RIPterm command-table entries. A command's documented protocol range
 is not evidence that its implementation enforces that range.
@@ -54,8 +53,7 @@ address calculation is not permission to access outside a C object.
 
 This is a disassembly/source audit. It does not claim fresh execution of
 the DOS binary, every hardware mode, or malformed inputs that corrupt its
-memory. Earlier native parser/live comparisons and their limits are recorded
-in the conformance inventory. Modern source comparisons include commit
+memory. Modern source comparisons include commit
 `ea6f88d5b0aeb00bc49652207f8d8d3f71df786c`; the earlier parser comparison
 used `794e369`.
 
@@ -909,16 +907,16 @@ machine-word arithmetic.
 
 == SyncTERM comparison and work still required
 
-The earlier inventory recorded P1–P3 and S1–S7 at its pinned baselines.
+The parser comparison preserved at commit `2300288a` used the identifiers
+P1–P3 and S1–S7 for its findings.
 The subsequent interleaving fix, compared with legacy `8781091d92`, closes
 modern S2/S4 and the mid-ANSI SOH/STX priority difference: RIPv1 retains
 the ANSI prefix while a separate RIP command assembles, then resumes ANSI
 after completion suppression. It also releases bogus introducers in stream
 order and records consumed wire history. RIPv3 retains escape priority;
-SkyPix is a separately selected parser. See the conformance inventory for
-the follow-up tests. The numeric follow-up also closes P1 and the conversion
-portion of S5, as detailed below. Other modern audit findings remain open;
-recent legacy fixes are distinguished there from the historical v1.10b baseline.
+SkyPix is a separately selected parser. The link:../src/tests/rip154/captures.json[RIP test manifest]
+identifies the interleaving and signed-word regression tests. The shared
+numeric decoder also addresses P1 and the conversion portion of S5.
 
 P1 (host raw-width decoding), P2 (CSI fallback swallowing following text)
 and P3 (wire finish
@@ -927,8 +925,6 @@ EBC/ESC ordering, bare-pipe reset, consumed-byte history, signed/word
 decoding, padded autosense and `0 ESC` prefix handling are inherited
 findings in the v1.8/v1.10b and v2.0 baselines.
 
-The historical source baselines and parser-replay qualifications remain in
-link:RIP154_CONFORMANCE.md#command-parser-comparison-2026-11-14[the comparison].
 Explicit `refs/tags/syncterm-1.8` and `refs/tags/syncterm-1.9` have identical
 numeric/descriptor/introducer/feed functions in the reviewed areas;
 `refs/tags/syncterm-1.8rc2` contains an earlier assembler. These comparisons

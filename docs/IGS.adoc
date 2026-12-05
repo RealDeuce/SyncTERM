@@ -380,9 +380,7 @@ Disabled physical playback does not change command ownership or cleanup.
 
 == Sources, corrections and verification
 
-link:IGS_CONFORMANCE.md[IGS conformance] records per-command behavior,
-intentional safe corrections, primary source identities, audio limits and
-independent tests. The complete 47 top-level / 16-selector
+The complete 47 top-level / 16-selector
 inventory is link:../src/tests/igs/conformance.json[the command ledger].
 link:../src/terminal/igs/cterm_igs.c[The command dispatcher] and its
 neighboring console, image, input, audio and loop modules define the current

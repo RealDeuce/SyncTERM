@@ -45,10 +45,7 @@ enum st_cterm_graphics_mode {
 	ST_CTERM_GRAPHICS_RIP_3     = 2,
 	ST_CTERM_GRAPHICS_SKYPIX_13 = 3,
 	ST_CTERM_GRAPHICS_SKYPIX_31 = 4,
-	/* IGS integration is under development; command coverage is documented
-	 * in docs/IGS_CONFORMANCE.md. */
 	ST_CTERM_GRAPHICS_IGS_221 = 5,
-	/* BIG command coverage is tracked in docs/BIG_CONFORMANCE.md. */
 	ST_CTERM_GRAPHICS_BIG_103 = 6,
 };
 
