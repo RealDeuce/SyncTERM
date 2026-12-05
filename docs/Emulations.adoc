@@ -71,5 +71,4 @@ Update the corresponding manual when changing a command, reply, default,
 reset rule, encoding rule or compatibility exception. Document current
 observable behavior, and identify an unsupported operation explicitly.
 An available font file, decoder or rendering primitive alone does not establish
-that its wire command is implemented. Keep evidence and independent test
-coverage in the existing conformance inventories.
+that its wire command is implemented.

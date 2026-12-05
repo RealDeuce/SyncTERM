@@ -931,7 +931,6 @@ This inventory tracks the local Synchronet termtest reference at SHA-256
 cases, its one commented historical regression, and all 59 keyboard cases.
 Repeated names have `.2` suffixes. The JSON manifest beside the runner is the
 machine-readable inventory; each group fails if it misses an assigned case.
-Update both inventories when adding or changing coverage.
 
 Expected cells, cursor coordinates, colours and replies are specified independently
 of the emulator. A terminal status reply fences input processing; a single control
