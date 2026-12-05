@@ -23,9 +23,9 @@ typedef struct ini_section  ini_section_t;
 /*
  * Section and key names are nonempty NFC UTF-8 without controls or leading or
  * trailing Unicode whitespace, and compare by Unicode canonical caseless
- * matching. Section names cannot contain '[' or ']'. Key names cannot contain
- * '=' or ':', or begin with ';' or '['. Values are valid UTF-8 in NFC and
- * cannot contain NUL.
+ * matching. Section headers use the outer '[' and ']' of the trimmed line as
+ * delimiters. Key names cannot contain '=' or ':', or begin with ';' or '['.
+ * Values are valid UTF-8 in NFC and cannot contain NUL.
  * Returned views and borrowed strings are invalidated by the next document
  * mutation or by freeing the document.
  *

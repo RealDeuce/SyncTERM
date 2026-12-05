@@ -261,7 +261,7 @@ test_result_replacement_and_invalid_input(void)
 	CHECK(ini_document_add_section(NULL, "x", NULL, &section) == IO_ERROR_INVALID_ARGUMENT);
 	CHECK(ini_document_add_section(document, "", NULL, &section) == IO_ERROR_INVALID_ARGUMENT);
 	CHECK(ini_document_add_section(document, " bad", NULL, &section) == IO_ERROR_INVALID_ARGUMENT);
-	CHECK(ini_document_add_section(document, "bad]", NULL, &section) == IO_ERROR_INVALID_ARGUMENT);
+	CHECK(ini_document_add_section(document, "bad\nname", NULL, &section) == IO_ERROR_INVALID_ARGUMENT);
 	style.section_separator = NULL;
 	CHECK(ini_document_add_section(document, "Valid", &style, &section) == IO_ERROR_INVALID_ARGUMENT);
 	CHECK(section == NULL);

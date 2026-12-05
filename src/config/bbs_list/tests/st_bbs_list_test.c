@@ -698,7 +698,7 @@ check_loaded_names(const struct st_app_paths *original)
 	static const char text[] =
 	    "[A Brother To Dragons (Photon BBS)]\nAddress=first.example\n"
 	    "[A Brother To Dragons (Photon BBS) again]\nAddress=last.example\n"
-	    "Unknown=preserve\n[Short (name)]\nAddress=short.example\n";
+	    "Unknown=preserve\n[[Short name]]\nAddress=short.example\n";
 	char                personal[sizeof(ST_BBS_TEST_DIRECTORY) + 32];
 	char                lock_path[sizeof(personal) + 8];
 	char                missing[sizeof(personal)];
@@ -730,8 +730,8 @@ check_loaded_names(const struct st_app_paths *original)
 	CHECK(st_bbs_loaded_name(prefix, unicode));
 	CHECK(strlen(prefix) == 29);
 	CHECK(!st_bbs_loaded_name(prefix, "invalid\x01 name"));
-	CHECK(st_bbs_loaded_name(prefix, "Short (name)"));
-	CHECK(strcmp(prefix, "Short (name)") == 0);
+	CHECK(st_bbs_loaded_name(prefix, "[Short name]"));
+	CHECK(strcmp(prefix, "[Short name]") == 0);
 
 	CHECK(snprintf(personal, sizeof(personal), "%s/long-names.lst", ST_BBS_TEST_DIRECTORY)
 	      < (int)sizeof(personal));
@@ -748,6 +748,9 @@ check_loaded_names(const struct st_app_paths *original)
 	CHECK(diagnostic->status == IO_ERROR_NAME_TOO_LONG);
 	CHECK(strcmp(diagnostic->section_name, full) == 0);
 	st_profile_init(&profile);
+	CHECK(copy_named(&profile, list, "[SHORT NAME]") == 0);
+	CHECK(strcmp(profile.name, "[Short name]") == 0);
+	CHECK(strcmp(profile.address, "short.example") == 0);
 	CHECK(copy_named(&profile, list, truncated) == 0);
 	CHECK(strcmp(profile.address, "last.example") == 0);
 	strcpy(profile.address, "edited.example");
@@ -757,13 +760,19 @@ check_loaded_names(const struct st_app_paths *original)
 	CHECK(ini_document_section_count(list->personal_document) == 2);
 	CHECK(file_contains(personal, "Unknown=preserve"));
 	/* Explicit rename and delete must find/remove the original long section. */
-	strcpy(profile.name, "Renamed (entry)");
+	strcpy(profile.name, "Renamed [entry");
 	CHECK(st_bbs_list_update(list, truncated, &profile, NULL) == 0);
 	CHECK(st_bbs_list_reload(list) == 0);
 	CHECK(st_bbs_list_find(list, truncated) == NULL);
 	CHECK(st_bbs_list_find(list, profile.name) != NULL);
 	CHECK(st_bbs_list_remove(list, profile.name, NULL) == 0);
 	CHECK(st_bbs_list_count(list) == 1);
+	strcpy(profile.name, "Closing ]");
+	CHECK(st_bbs_list_add(list, &profile, NULL) == 0);
+	CHECK(file_contains(personal, "[Closing ]]"));
+	CHECK(st_bbs_list_reload(list) == 0);
+	CHECK(copy_named(&profile, list, "Closing ]") == 0);
+	CHECK(strcmp(profile.address, "edited.example") == 0);
 	st_profile_dispose(&profile);
 	CHECK(write_text(personal, text) == 0);
 	CHECK(st_bbs_list_reload(list) == 0);

@@ -408,7 +408,7 @@ parse_line(struct ini_document *document, struct ini_section **current, const ch
 		name = duplicate_span(line, name_begin, name_end);
 		if (name == NULL)
 			return IO_ERROR_OUT_OF_MEMORY;
-		if (!valid_normalized_name(name, "[]")) {
+		if (!valid_normalized_name(name, NULL)) {
 			free(name);
 			*current = NULL;
 			goto trivia;
@@ -1594,7 +1594,7 @@ ini_document_add_section(ini_document_t *document, const char *name, const struc
 	size_t              total;
 	int                 error;
 
-	if (document == NULL || !valid_name(name, "[]"))
+	if (document == NULL || !valid_name(name, NULL))
 		return IO_ERROR_INVALID_ARGUMENT;
 	if (style == NULL)
 		style = &ini_default_style;
@@ -1745,7 +1745,7 @@ ini_document_rename_section(ini_document_t *document, ini_section_t *section, co
 	size_t newline_length;
 
 	if (document == NULL || section == NULL || section == &document->root || section->document != document
-	    || !valid_name(name, "[]"))
+	    || !valid_name(name, NULL))
 		return false;
 	copy = strdup(name);
 	if (copy == NULL)

@@ -245,7 +245,7 @@ check_name_files(void)
 	CHECK(strlen(base) + strlen(key) < sizeof(base));
 	(void)strcat(base, key);
 	CHECK(snprintf(marker, sizeof(marker), "%s/%s", base, ST_BBS_CACHE_NAME_FILE) < (int)sizeof(marker));
-	const char *const invalid[] = {"", "[invalid]", "\xff",
+	const char *const invalid[] = {"", "invalid\nname", "\xff",
 	    "01234567890123456789012345678901234567890123456789012345678901234567890"};
 	for (size_t i = 0; i < sizeof(invalid) / sizeof(invalid[0]); ++i) {
 		CHECK(write_text(marker, invalid[i]) == 0);
@@ -260,7 +260,7 @@ check_name_files(void)
 	CHECK(st_bbs_cache_sweep(&list) == 0);
 	CHECK(fs_get_info(&info, marker) == 0);
 	CHECK(fs_remove_file(marker) == 0 && fs_remove_directory(base) == 0);
-	CHECK(st_bbs_cache_path_for_name(&path, root, "Orphan") == 0);
+	CHECK(st_bbs_cache_path_for_name(&path, root, "[Orphan]") == 0);
 	/* Orphaned suffixes with a valid name file are collected too. */
 	CHECK(snprintf(base, sizeof(base), "%s-2", path) < (int)sizeof(base));
 	CHECK(fs_rename(path, base) == 0);

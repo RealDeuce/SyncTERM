@@ -45,8 +45,8 @@ bbs_name_valid(const char *name, bool known_normalized)
 {
 	bool valid =
 	    known_normalized
-	        ? st_unicode_name_valid_normalized(name, ST_PROFILE_NAME_SCALAR_MAX, ST_PROFILE_NAME_MAX, "[]")
-	        : st_unicode_name_valid(name, ST_PROFILE_NAME_SCALAR_MAX, ST_PROFILE_NAME_MAX, "[]");
+	        ? st_unicode_name_valid_normalized(name, ST_PROFILE_NAME_SCALAR_MAX, ST_PROFILE_NAME_MAX, NULL)
+	        : st_unicode_name_valid(name, ST_PROFILE_NAME_SCALAR_MAX, ST_PROFILE_NAME_MAX, NULL);
 
 	return valid && !st_bbs_name_equal(name, "syncterm-system-cache");
 }
@@ -57,11 +57,11 @@ st_bbs_loaded_name(char result[ST_PROFILE_NAME_MAX + 1], const char *name)
 	size_t offset = 0, valid = 0, scalars = 0;
 	size_t size = strlen(name);
 	if (size <= ST_PROFILE_NAME_MAX
-	    && st_unicode_name_valid_normalized(name, ST_PROFILE_NAME_SCALAR_MAX, ST_PROFILE_NAME_MAX, "[]")) {
+	    && st_unicode_name_valid_normalized(name, ST_PROFILE_NAME_SCALAR_MAX, ST_PROFILE_NAME_MAX, NULL)) {
 		memcpy(result, name, size + 1);
 		return true;
 	}
-	if (!st_unicode_name_valid_normalized(name, SIZE_MAX, SIZE_MAX, "[]"))
+	if (!st_unicode_name_valid_normalized(name, SIZE_MAX, SIZE_MAX, NULL))
 		return false;
 	while (offset < size && scalars < ST_PROFILE_NAME_SCALAR_MAX) {
 		uint32_t scalar;
@@ -74,8 +74,7 @@ st_bbs_loaded_name(char result[ST_PROFILE_NAME_MAX + 1], const char *name)
 		++scalars;
 		result[offset] = '\0';
 		/* A limit can land on whitespace; retain the last valid prefix. */
-		if (st_unicode_name_valid_normalized(result, ST_PROFILE_NAME_SCALAR_MAX, ST_PROFILE_NAME_MAX,
-			"[]"))
+		if (st_unicode_name_valid_normalized(result, ST_PROFILE_NAME_SCALAR_MAX, ST_PROFILE_NAME_MAX, NULL))
 			valid = offset;
 	}
 	result[valid] = '\0';

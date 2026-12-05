@@ -5051,10 +5051,10 @@ available in a connected VM.
 
 | Menu.nameAvailable(name)
 | Test whether a new personal entry name is valid and unused by another
-  personal entry. Names are 1..30 Unicode scalars and at most 60 UTF-8 bytes;
-  identity uses Unicode canonical caseless matching. The reserved
-  `syncterm-system-cache` name is rejected. A personal entry may
-  intentionally shadow a read-only system entry of the same name.
+  personal entry. Names are 1..30 Unicode scalars and at most 60 UTF-8 bytes.
+  Names can contain `[` and `]`. Identity uses Unicode canonical caseless
+  matching. The reserved `syncterm-system-cache` name is rejected. A personal
+  entry may intentionally shadow a read-only system entry of the same name.
 
 | Menu.create(name)
 | Create an unsaved personal entry from `Menu.defaults`, reset its
