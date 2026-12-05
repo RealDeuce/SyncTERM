@@ -68,7 +68,7 @@ On the Wren side, async results resume captured fibers; Wren is cooperative and
 single-threaded, not an `async`/`await` runtime.  Menu, picker, and connected
 VMs have different available bindings and lifetimes.  Module resolution checks
 the root user script directory, then the active event directory, then embedded
-modules.  Follow link:WREN_GUIDANCE.md[WREN_GUIDANCE.md] before editing
+modules.  Follow link:wren-guidance.md[the Wren implementation guidance] before editing
 scripts or bindings.
 
 Tests include `wren_host`, the `wren_*` script suites, directory and picker

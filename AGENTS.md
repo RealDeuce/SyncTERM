@@ -236,7 +236,7 @@ publish changes unless explicitly requested.
 ## Source conventions
 
 Before editing or debugging Wren scripts or their C host bindings, read
-`docs/WREN_GUIDANCE.md` and the relevant sections of `docs/Wren.adoc`. The
+`docs/wren-guidance.md` and the relevant sections of `docs/Wren.adoc`. The
 latter is the authoritative description of SyncTERM's Wren API.
 
 When extracting legacy code, preserve its dominant style unless the same

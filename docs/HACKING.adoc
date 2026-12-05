@@ -518,11 +518,11 @@ include::api/reference/application.adoc[]
 * link:Console.adoc[console API and rendering semantics]
 * link:Themes.adoc[theme files, roles, glyphs, and editor behavior]
 * link:Wren.adoc[authoritative SyncTERM Wren API]
-* link:WREN_GUIDANCE.md[Wren implementation guidance]
+* link:wren-guidance.md[Wren implementation guidance]
 * link:cterm.adoc[retained CTerm protocol specification]
 * link:UnicodeBoundary.adoc[terminal wire and Unicode boundary design]
 
-Before editing Wren source or bindings, read both `WREN_GUIDANCE.md` and the
+Before editing Wren source or bindings, read both `wren-guidance.md` and the
 relevant `Wren.adoc` sections.  Before moving legacy code, trace actual modern
 consumers and their transitive needs; this project does not aim to recreate
 general-purpose `xpdev`, `conio`, or `ciolib` libraries.

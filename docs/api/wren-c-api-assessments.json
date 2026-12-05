@@ -639,7 +639,7 @@
       "vm": "all script VMs",
       "evidence": [
         {
-          "path": "docs/WREN_GUIDANCE.md",
+          "path": "docs/wren-guidance.md",
           "anchor": "single-threaded"
         },
         {
@@ -655,7 +655,7 @@
       "vm": "all script VMs",
       "evidence": [
         {
-          "path": "docs/WREN_GUIDANCE.md",
+          "path": "docs/wren-guidance.md",
           "anchor": "single-threaded"
         },
         {
@@ -671,7 +671,7 @@
       "vm": "all script VMs",
       "evidence": [
         {
-          "path": "docs/WREN_GUIDANCE.md",
+          "path": "docs/wren-guidance.md",
           "anchor": "single-threaded"
         },
         {
@@ -687,7 +687,7 @@
       "vm": "all script VMs",
       "evidence": [
         {
-          "path": "docs/WREN_GUIDANCE.md",
+          "path": "docs/wren-guidance.md",
           "anchor": "single-threaded"
         },
         {
@@ -3025,7 +3025,7 @@
           "anchor": ""
         },
         {
-          "path": "docs/WREN_GUIDANCE.md",
+          "path": "docs/wren-guidance.md",
           "anchor": "arbitrary bytes"
         }
       ]
@@ -3217,7 +3217,7 @@
           "anchor": "st_utf8_decode_one"
         },
         {
-          "path": "docs/WREN_GUIDANCE.md",
+          "path": "docs/wren-guidance.md",
           "anchor": "continuation byte"
         }
       ],
