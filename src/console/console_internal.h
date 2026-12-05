@@ -562,8 +562,8 @@ void st_console_set_cell_locked(st_console_t *console, size_t index, const struc
 const struct st_console_font        *st_console_font_locked(st_console_t *console, uint16_t identifier);
 const struct st_console_color_glyph *st_console_font_color_glyph(const struct st_console_font *font,
     uint32_t                                                                                   glyph);
-const struct st_console_font *st_console_resolve_font_raster_locked(st_console_t *console,
-    uint16_t identifier, const struct st_console_font **source);
+const struct st_console_font *st_console_resolve_font_raster_locked(st_console_t *console, uint16_t identifier,
+    uint32_t width, uint32_t height, const struct st_console_font **source);
 const uint8_t *st_console_font_underscore(const struct st_console_font *font, uint32_t *width, size_t *stride);
 bool   st_console_font_remap_glyph(const struct st_console_font *source, const struct st_console_font *destination,
     uint32_t *glyph);

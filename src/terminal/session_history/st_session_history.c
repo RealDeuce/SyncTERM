@@ -24,6 +24,7 @@ void
 st_history_row_clear(struct st_history_row *row)
 {
 	free(row->cells);
+	free(row->layout.upper_cells);
 	st_pixel_buffer_destroy(row->pixels);
 	*row = (struct st_history_row) {0};
 }
@@ -43,11 +44,20 @@ st_history_row_clone(struct st_history_row *result, const struct st_history_row 
 	struct st_history_row copy = *source;
 	copy.cells                 = malloc((size_t)copy.geometry.columns * sizeof(*copy.cells));
 	copy.pixels                = NULL;
+	copy.layout.upper_cells    = NULL;
 	if (copy.cells == NULL)
 		return IO_ERROR_OUT_OF_MEMORY;
 	memcpy(copy.cells, source->cells, (size_t)copy.geometry.columns * sizeof(*copy.cells));
 	int status = 0;
-	if (source->pixels)
+	if (source->layout.upper_cells) {
+		size_t bytes            = (size_t)source->geometry.columns * sizeof(*copy.layout.upper_cells);
+		copy.layout.upper_cells = malloc(bytes);
+		if (copy.layout.upper_cells)
+			memcpy(copy.layout.upper_cells, source->layout.upper_cells, bytes);
+		else
+			status = IO_ERROR_OUT_OF_MEMORY;
+	}
+	if (status == 0 && source->pixels)
 		status = st_pixel_buffer_clone(&copy.pixels, source->pixels);
 	if (status != 0)
 		st_history_row_clear(&copy);
@@ -72,13 +82,19 @@ st_history_capture_pixels(struct st_pixel_buffer **result, st_console_t *console
 {
 	if (result == NULL || console == NULL || cells == NULL || columns == 0 || pixels == NULL)
 		return IO_ERROR_INVALID_ARGUMENT;
-	bool graphics = false;
 	for (uint32_t x = 0; x < columns; ++x)
-		graphics |= (cells[x].flags & ST_CONSOLE_CELL_PIXEL_GRAPHICS) != 0;
-	if (!graphics) {
-		*result = NULL;
-		return 0;
-	}
+		if (cells[x].flags & ST_CONSOLE_CELL_PIXEL_GRAPHICS)
+			return st_history_capture_strip(result, console, pixels);
+	*result = NULL;
+	return 0;
+}
+
+int
+st_history_capture_strip(struct st_pixel_buffer **result, st_console_t *console,
+    const struct st_console_rect *pixels)
+{
+	if (!result)
+		return IO_ERROR_INVALID_ARGUMENT;
 	struct st_pixel_buffer *copy   = NULL;
 	int                     status = st_console_get_pixels(&copy, console, pixels, false);
 	if (status != 0)

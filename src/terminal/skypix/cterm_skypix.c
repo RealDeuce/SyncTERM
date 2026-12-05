@@ -15,7 +15,6 @@
 #include "io_error.h"
 #include "st_amiga_fonts.h"
 #include "st_font_catalog.h"
-#include "st_session_history.h"
 #include "st_time.h"
 #include "st_utf8.h"
 
@@ -1168,8 +1167,7 @@ scroll_pixels(struct cterm_skypix *s, uint32_t distance)
 	 * the drawable bottom; leaving a font-height remainder stationary tears
 	 * graphics when a later, shorter font scrolls that remainder into view. */
 	uint32_t                     height = s->height;
-	struct st_pixel_buffer      *image = NULL, *retired = NULL;
-	struct st_console_cell      *cells = NULL;
+	struct st_pixel_buffer      *image  = NULL;
 	struct st_console_cell       fill;
 	const struct st_console_rect grid = {0, 0, (uint32_t)s->terminal->width * s->cell_width,
 	    (uint32_t)s->terminal->height * s->cell_height};
@@ -1184,22 +1182,8 @@ scroll_pixels(struct cterm_skypix *s, uint32_t distance)
 		updating = status == 0;
 	}
 	if (status == 0 && s->terminal->scrollback != NULL) {
-		if (aligned) {
-			const struct st_console_rect rows = {0, 0, (uint32_t)s->terminal->width,
-			    distance / s->cell_height};
-			cells  = malloc((size_t)rows.width * rows.height * sizeof(*cells));
-			status = cells == NULL ? IO_ERROR_OUT_OF_MEMORY
-			                       : st_console_read_cells(s->terminal->screen.console, &rows, cells,
-						     rows.width);
-		}
-		const struct st_console_cell graphics = {.flags = ST_CONSOLE_CELL_PIXEL_GRAPHICS};
-		const struct st_console_rect strip    = {0, 0, (uint32_t)s->terminal->width * s->cell_width,
-		    distance};
-		if (status == 0)
-			status =
-			    st_history_capture_pixels(&retired, s->terminal->screen.console, &graphics, 1, &strip);
-		if (status == 0)
-			status = cterm_history_append_pixels(s->terminal, retired, cells, s->cell_height);
+		const struct st_console_rect strip = {0, 0, grid.width, distance};
+		status = cterm_history_archive_strip(s->terminal, &strip, s->cell_height);
 	}
 	if (status == 0) {
 		if (aligned && distance < height) {
@@ -1238,9 +1222,7 @@ scroll_pixels(struct cterm_skypix *s, uint32_t distance)
 		if (status == 0)
 			status = finished;
 	}
-	st_pixel_buffer_destroy(retired);
 	st_pixel_buffer_destroy(image);
-	free(cells);
 	return status;
 }
 

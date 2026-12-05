@@ -3014,31 +3014,31 @@ font_lookup_cluster_exact(const struct st_console_font *font, const char *text, 
 }
 
 static bool
-font_matches_raster(const st_console_t *console, const struct st_console_font *font)
+font_matches_raster(const st_console_t *console, const struct st_console_font *font, uint32_t width,
+    uint32_t height)
 {
-	uint32_t width = console->cell_width;
-
 	/* VGA's ninth column is composed after the eight-pixel font raster. */
 	if (width == 9 && (console->video_flags & ST_CONSOLE_VIDEO_EXPAND) != 0)
 		width = 8;
-	return font->width == width && font->height == console->cell_height;
+	return font->width == width && font->height == height;
 }
 
 const struct st_console_font *
-st_console_resolve_font_raster_locked(st_console_t *console, uint16_t identifier, const struct st_console_font **source)
+st_console_resolve_font_raster_locked(st_console_t *console, uint16_t identifier, uint32_t width, uint32_t height,
+    const struct st_console_font **source)
 {
 	const struct st_console_font_registration *registration = font_registration_locked(console, identifier);
 	const struct st_console_font *font = registration ? &registration->font : NULL;
 	*source = font;
 	if (registration && registration->strike)
 		return &registration->strike->font;
-	if (font == NULL || font->raster_family == NULL || font_matches_raster(console, font))
+	if (font == NULL || font->raster_family == NULL || font_matches_raster(console, font, width, height))
 		return font;
 	for (size_t i = array_list_count(console->fonts); i > 0; --i) {
 		const struct st_console_font_registration *candidate = console->fonts[i - 1];
 
 		if (candidate->font.raster_family == font->raster_family
-		    && font_matches_raster(console, &candidate->font))
+		    && font_matches_raster(console, &candidate->font, width, height))
 			return st_console_font_locked(console, candidate->identifier);
 	}
 	return font;
@@ -3449,7 +3449,8 @@ register_font(st_console_t *console, const struct st_console_font *font, uint16_
 	/* Installing a matching strike changes how saved cells are rasterized,
 	 * even though their immutable font/glyph fields have not changed. */
 	result = 0;
-	if (font->raster_family != NULL && font_matches_raster(console, font)) {
+	if (font->raster_family != NULL
+	    && font_matches_raster(console, font, console->cell_width, console->cell_height)) {
 		for (size_t i = 0; i < array_list_count(console->fonts); ++i) {
 			const struct st_console_font_registration *other = console->fonts[i];
 

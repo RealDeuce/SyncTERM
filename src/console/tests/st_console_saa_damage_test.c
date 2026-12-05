@@ -60,13 +60,37 @@ main(void)
 
 	CHECK(st_console_create(&console, &display, &config) == 0);
 	CHECK(st_console_register_static_font(console, &font, &identifier) == 0);
-	cells[0].font = identifier;
-	cells[1].font = identifier;
+	cells[0].font = cells[0].glyph_font = identifier;
+	cells[1].font = cells[1].glyph_font = identifier;
 	CHECK(st_console_write_cells(console, &grid, cells, 1) == 0);
 	CHECK(st_console_present(console) == 0);
+	/* Each saved row must reproduce its half even after the upper glyph changes. */
+	struct st_console_text_row_layout layouts[2] = {0};
+	for (uint32_t y = 0; y < 2; ++y) {
+		const struct st_console_rect rect = {0, y, 1, 1};
+		CHECK(st_console_teletext_row_layout(console, &rect, &layouts[y]) == 0);
+	}
+	CHECK(layouts[0].double_top && !layouts[0].upper_cells);
+	CHECK(!layouts[1].double_top && layouts[1].upper_cells && layouts[1].upper_cells[0].glyph == 1);
+	struct st_console_cell saved_top = cells[0];
 	/* Change the glyph but retain double-height mode in the upper row. */
 	cells[0].glyph = 0;
 	CHECK(st_console_write_cells(console, &top, cells, 1) == 0);
+	uint32_t foreground, background;
+	CHECK(st_console_get_palette(console, 7, &foreground, 1) == 0);
+	CHECK(st_console_get_palette(console, 0, &background, 1) == 0);
+	for (uint32_t y = 0; y < 2; ++y) {
+		struct st_pixel_buffer *row = NULL;
+		CHECK(st_console_render_text_row(console, y ? &cells[1] : &saved_top, 1, 8, 2, &layouts[y], &row)
+		      == 0);
+		for (unsigned i = 0; i < 16; ++i) {
+			uint32_t colour =
+			    ST_PIXEL_COLOR_RGB_TAG | (i % 8 == (y ? 7U : 0U) ? foreground : background);
+			CHECK(row->primary[i] == colour && row->alternate[i] == colour);
+		}
+		free(layouts[y].upper_cells);
+		st_pixel_buffer_destroy(row);
+	}
 	CHECK(st_console_get_pixels(&incremental, console, &raster, false) == 0);
 	CHECK(st_console_get_pixels(&forced, console, &raster, true) == 0);
 	equal = memcmp(incremental->primary, forced->primary, 32 * sizeof(incremental->primary[0])) == 0

@@ -70,6 +70,7 @@ struct surface_storage {
 	struct st_console_cell  *cells;
 	struct st_pixel_buffer **pixels;
 	uint32_t                 pixel_cell_width, pixel_cell_height;
+	struct st_console_text_row_layout history_layout;
 	struct st_wren_host     *host;
 	struct surface_storage  *previous;
 	struct surface_storage  *next;
@@ -397,6 +398,7 @@ storage_release(struct surface_storage *storage)
 		if (storage->next != NULL)
 			storage->next->previous = storage->previous;
 		free(storage->cells);
+		free(storage->history_layout.upper_cells);
 		st_history_free_pixels(storage->pixels, storage->height);
 		free(storage);
 	}
@@ -3957,6 +3959,11 @@ st_wren_read_history_row(WrenVM *vm, st_cterm_t *terminal, st_session_history_t 
 	st_wren_push_surface_take(vm, row.cells, row.geometry.columns, 1);
 	row.cells = NULL;
 	if (wrenGetSlotType(vm, 0) == WREN_TYPE_FOREIGN) {
+		struct foreign_surface *surface     = surface_value(vm, 0);
+		surface->storage->history_layout    = row.layout;
+		row.layout.upper_cells              = NULL;
+		surface->storage->pixel_cell_width  = row.geometry.cell_width;
+		surface->storage->pixel_cell_height = row.geometry.cell_height;
 		status = st_wren_surface_take_row_pixels(vm, 0, 0, row.geometry.columns, row.pixels);
 		row.pixels = NULL;
 	}
@@ -4008,6 +4015,17 @@ fn_surface_paint_history(WrenVM *vm)
 	if (status != 0) {
 		st_wren_screen_result(vm, status, "history viewport");
 		return;
+	}
+	struct st_pixel_buffer *rendered = NULL;
+	if (!pixels && (capabilities & ST_CONSOLE_CAP_PIXELS) && storage->pixel_cell_width
+	    && storage->pixel_cell_height) {
+		status = st_console_render_text_row(console, storage->cells, storage->width,
+		    storage->pixel_cell_width, storage->pixel_cell_height, &storage->history_layout, &rendered);
+		if (status != 0) {
+			st_wren_screen_result(vm, status, "render history text");
+			return;
+		}
+		pixels = rendered;
 	}
 	if (pixels && (capabilities & ST_CONSOLE_CAP_PIXELS)) {
 		if (left < pixels->width) {
@@ -4076,6 +4094,7 @@ fn_surface_paint_history(WrenVM *vm)
 			free(cells);
 		}
 	}
+	st_pixel_buffer_destroy(rendered);
 	st_wren_screen_result(vm, status, "history viewport");
 }
 

@@ -817,6 +817,21 @@ int st_console_pixel_size(st_console_t *console, uint32_t *width, uint32_t *heig
  * Screen reads, snapshots and scrolling use the underlying cells and pixels. */
 int st_console_write_status_row(st_console_t *console, const struct st_console_cell *cells, size_t count);
 int st_console_show_status_row(st_console_t *console, bool visible);
+
+/* SAA5050 lower halves may display glyphs from the row above. The caller
+ * owns upper_cells when present. Ordinary rows use a zero-initialized layout. */
+struct st_console_text_row_layout {
+	bool                    double_top;
+	struct st_console_cell *upper_cells;
+};
+
+int st_console_teletext_row_layout(st_console_t *, const struct st_console_rect *,
+    struct st_console_text_row_layout *result);
+/* Render a saved text row at its native cell size into an owned two-phase RGB bitmap. */
+int st_console_render_text_row(st_console_t *, const struct st_console_cell *, uint32_t columns,
+    uint32_t cell_width, uint32_t cell_height, const struct st_console_text_row_layout *,
+    struct st_pixel_buffer **result);
+
 int st_console_set_pixel(st_console_t *console, uint32_t x, uint32_t y, uint32_t colour);
 /*
  * Edit the native indexed/RGB raster under the console write lock. Pending

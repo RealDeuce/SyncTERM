@@ -889,7 +889,7 @@ test_scrollback_partial_geometry(void)
 		strip->primary[i]   = ST_PIXEL_COLOR_RGB_TAG | (uint32_t)(1 + i / 424);
 		strip->alternate[i] = ST_PIXEL_COLOR_RGB_TAG | (uint32_t)(20 + i / 424);
 	}
-	CHECK(cterm_history_append_pixels(rig.terminal, strip, NULL, 16) == 0);
+	CHECK(cterm_history_append_pixels(rig.terminal, strip, 16) == 0);
 	st_pixel_buffer_destroy(strip);
 	CHECK(rig.terminal->backpartial_rows == 2 && cterm_history_rows(rig.terminal) == 3);
 	struct st_console_config invalid = {.columns = 132,
@@ -904,9 +904,7 @@ test_scrollback_partial_geometry(void)
 	struct st_history_row row = {0};
 	CHECK(st_cterm_history_row(rig.terminal, 0, &row) == 0 && row.geometry.columns == 80);
 	CHECK(row.cells[0].glyph == 'W');
-	CHECK(!row.graphics && row.pixels && row.pixels->alternate);
-	CHECK(row.pixels->width == 640 && row.pixels->height == 16);
-	CHECK(memcmp(row.pixels->primary, row.pixels->alternate, 640 * 16 * sizeof(*row.pixels->primary)) == 0);
+	CHECK(!row.graphics && row.pixels == NULL);
 	st_history_row_clear(&row);
 	for (size_t i = 0; i < 2; ++i) {
 		CHECK(st_cterm_history_row(rig.terminal, i + 1, &row) == 0 && row.geometry.columns == 53);
@@ -919,6 +917,36 @@ test_scrollback_partial_geometry(void)
 			      == (ST_PIXEL_COLOR_RGB_TAG | (scan < 14 ? 0 : scan + 6)));
 		}
 		st_history_row_clear(&row);
+	}
+	close_rig(&rig);
+}
+
+static void
+test_scrollback_pixel_flag(void)
+{
+	struct rig rig;
+	open_history_rig(&rig, ST_CTERM_ENCODING_CODEPAGE, 4);
+	static const char text[] = "text\r\nmixed";
+	feed(&rig, text, sizeof(text) - 1);
+	uint32_t colour = ST_CONSOLE_COLOR_RGB_VALUE(1, 2, 3);
+	CHECK(st_console_set_pixel(rig.console, 159, 31, colour) == 0);
+	for (unsigned pass = 0; pass < 3; ++pass) {
+		struct st_history_row row = {0};
+		CHECK(st_cterm_history_row(rig.terminal, 0, &row) == 0);
+		CHECK(row.cells[0].glyph == 't' && !row.graphics && !row.pixels);
+		st_history_row_clear(&row);
+		CHECK(st_cterm_history_row(rig.terminal, 1, &row) == 0);
+		CHECK(row.cells[0].glyph == 'm' && (row.cells[19].flags & ST_CONSOLE_CELL_PIXEL_GRAPHICS));
+		CHECK(row.graphics && row.pixels && row.pixels->width == 160 && row.pixels->height == 16);
+		CHECK(row.pixels->primary[159 + 15 * 160] == colour
+		      && row.pixels->alternate[159 + 15 * 160] == colour);
+		st_history_row_clear(&row);
+		if (pass == 0)
+			CHECK(cterm_history_archive_strip(rig.terminal, &(struct st_console_rect) {0, 0, 160, 32},
+				  16)
+			      == 0);
+		else if (pass == 1)
+			feed(&rig, "\033[2J", 4);
 	}
 	close_rig(&rig);
 }
@@ -1499,6 +1527,7 @@ st_cterm_text_test_main(void)
 	test_scrollback_resets();
 	test_scrollback_termtest_reset();
 	test_scrollback_odd_width();
+	test_scrollback_pixel_flag();
 	test_scrollback_partial_geometry();
 	test_scrollback_read_failure();
 	test_cursor_and_blink_background();

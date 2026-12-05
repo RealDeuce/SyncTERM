@@ -3810,8 +3810,11 @@ with blank cell metadata rather than stale text at the wrong position.
   `height`. An index past the live page returns null.
 
 | `row(index)`
-| Return an owned, one-row Surface at its original width, with font, glyph,
-  hyperlink and available bitmap data. The indexes match `rowGeometry`.
+| Return an owned, one-row Surface at its original width, with font, glyph
+  and hyperlink data. Text rows draw at their original cell size using the
+  console's fonts and palette. A row with pixel graphics retains its native
+  bitmap, as do scroll strips that cut through the display cell grid.
+  The indexes match `rowGeometry`.
   Call `surface.drawHistoryRow(left, x, y, width, height)` to draw a clipped
   portion from horizontal offset `left` at the zero-based destination.
   Bitmap consoles use native pixels on both axes. Text consoles use columns

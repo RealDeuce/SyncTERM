@@ -126,6 +126,7 @@ struct underline_glyph {
 };
 
 struct font_cache {
+	uint32_t                       cell_width, cell_height;
 	struct underline_glyph         underline;
 	const struct st_console_font *font;
 	const struct st_console_font *source;
@@ -150,7 +151,8 @@ static const struct st_console_font *
 cached_font(st_console_t *console, struct font_cache *cache, uint16_t identifier, uint32_t *glyph)
 {
 	if (!cache->valid || cache->identifier != identifier) {
-		cache->font       = st_console_resolve_font_raster_locked(console, identifier, &cache->source);
+		cache->font       = st_console_resolve_font_raster_locked(console, identifier, cache->cell_width,
+		    cache->cell_height, &cache->source);
 		cache->identifier = identifier;
 		cache->valid      = true;
 	}
@@ -300,13 +302,13 @@ draw_rule(struct st_pixel_buffer *pixels, size_t pixel, uint32_t width, uint32_t
 
 static void
 render_underline(st_console_t *console, struct st_pixel_buffer *pixels, const struct st_console_cell *cell,
-    uint32_t x, uint32_t y, uint32_t draw_width, uint32_t draw_height, enum row_scale scale,
-    struct underline_glyph *line, uint32_t foreground, uint32_t background)
+    uint32_t x, uint32_t y, uint32_t draw_width, uint32_t draw_height, enum row_scale scale, uint32_t cell_width,
+    uint32_t cell_height, struct underline_glyph *line, uint32_t foreground, uint32_t background)
 {
 	if (!line->valid || line->identifier != cell->font) {
 		const struct st_console_font *source;
 		const struct st_console_font *font =
-		    st_console_resolve_font_raster_locked(console, cell->font, &source);
+		    st_console_resolve_font_raster_locked(console, cell->font, cell_width, cell_height, &source);
 		line->bitmap = st_console_font_underscore(font, &line->width, &line->stride);
 		line->height = font != NULL ? font->height : 0;
 		line->identifier = cell->font;
@@ -321,7 +323,7 @@ render_underline(st_console_t *console, struct st_pixel_buffer *pixels, const st
 	}
 	for (uint32_t py = 0; py < draw_height; ++py) {
 		if (line->bitmap != NULL) {
-			uint32_t row = first + (uint32_t)((uint64_t)py * span / console->cell_height);
+			uint32_t row = first + (uint32_t)((uint64_t)py * span / cell_height);
 			if (row >= line->height)
 				continue;
 			const uint8_t *bits = line->bitmap + (size_t)row * line->stride;
@@ -331,9 +333,9 @@ render_underline(st_console_t *console, struct st_pixel_buffer *pixels, const st
 			if (byte == whole && (tail == 0 || (bits[byte] >> (8 - tail)) == 0))
 				continue;
 		}
-		else if (py + 1 != console->cell_height)
+		else if (py + 1 != cell_height)
 			continue; /* Fonts without an underscore keep the single bottom rule. */
-		size_t pixel = render_pixel_position(console, pixels, x * console->cell_width, y * console->cell_height + py);
+		size_t pixel = render_pixel_position(console, pixels, x * cell_width, y * cell_height + py);
 		draw_rule(pixels, pixel, draw_width, foreground,
 		    (cell->flags & ST_CONSOLE_CELL_BLINK) ? background : foreground);
 	}
@@ -345,7 +347,7 @@ render_color_rll(st_console_t *console, struct st_pixel_buffer *pixels, uint32_t
     const struct st_console_cell *source, const struct st_console_font *font,
     const struct st_console_color_glyph *color, uint32_t glyph_width, uint32_t glyph_x, uint32_t first_y,
     uint32_t y_span, bool expanded, bool repeat_last, uint32_t foreground, uint32_t background,
-    uint32_t draw_width, uint32_t draw_height)
+    uint32_t draw_width, uint32_t draw_height, uint32_t cell_width, uint32_t cell_height)
 {
 	uint32_t                           width      = color->width == 0 ? glyph_width : color->width;
 	uint32_t                           split      = width / 2;
@@ -356,10 +358,10 @@ render_color_rll(st_console_t *console, struct st_pixel_buffer *pixels, uint32_t
 	struct st_console_color_rll_cursor row_cursors[2] = {0};
 	uint32_t                           previous_y     = UINT32_MAX;
 	uint32_t                           font_y = first_y, y_accumulator = 0;
-	uint32_t                           y_step      = y_span / console->cell_height;
-	uint32_t                           y_remainder = y_span % console->cell_height;
-	uint32_t                           x_step      = font->width / console->cell_width;
-	uint32_t                           x_remainder = font->width % console->cell_width;
+	uint32_t                           y_step      = y_span / cell_height;
+	uint32_t                           y_remainder = y_span % cell_height;
+	uint32_t                           x_step      = font->width / cell_width;
+	uint32_t                           x_remainder = font->width % cell_width;
 
 	for (uint32_t py = 0; py < draw_height; ++py) {
 		if (font_y == previous_y) {
@@ -371,8 +373,7 @@ render_color_rll(st_console_t *console, struct st_pixel_buffer *pixels, uint32_t
 			row_cursors[1] = cursors[1];
 		}
 		previous_y = font_y;
-		size_t pixel =
-		    render_pixel_position(console, pixels, x * console->cell_width, y * console->cell_height + py);
+		size_t   pixel  = render_pixel_position(console, pixels, x * cell_width, y * cell_height + py);
 		uint32_t font_x = glyph_x, x_accumulator = 0;
 		for (uint32_t px = 0; px < draw_width; ++px) {
 			bool     gap   = expanded && px == font->width && !repeat_last;
@@ -392,7 +393,7 @@ render_color_rll(st_console_t *console, struct st_pixel_buffer *pixels, uint32_t
 				if (argb != NULL)
 					value = composite_rgb(console, argb + 1, argb[0], background);
 			}
-			if (py + 1 == console->cell_height && source->hyperlink != 0 && (px & 3U) == 0)
+			if (py + 1 == cell_height && source->hyperlink != 0 && (px & 3U) == 0)
 				value = foreground;
 			pixels->primary[pixel + px] = value;
 			pixels->alternate[pixel + px] =
@@ -400,16 +401,16 @@ render_color_rll(st_console_t *console, struct st_pixel_buffer *pixels, uint32_t
 			if (!expanded) {
 				font_x += x_step;
 				x_accumulator += x_remainder;
-				if (x_accumulator >= console->cell_width) {
-					x_accumulator -= console->cell_width;
+				if (x_accumulator >= cell_width) {
+					x_accumulator -= cell_width;
 					++font_x;
 				}
 			}
 		}
 		font_y += y_step;
 		y_accumulator += y_remainder;
-		if (y_accumulator >= console->cell_height) {
-			y_accumulator -= console->cell_height;
+		if (y_accumulator >= cell_height) {
+			y_accumulator -= cell_height;
 			++font_y;
 		}
 	}
@@ -420,6 +421,7 @@ render_cell_pixels(st_console_t *console, struct st_pixel_buffer *pixels, const 
     uint32_t x, uint32_t y, enum row_scale row_scale, bool draw_glyph, struct font_cache *font_cache,
     uint32_t draw_width, uint32_t draw_height)
 {
+	uint32_t cell_width = font_cache->cell_width, cell_height = font_cache->cell_height;
 	struct st_console_cell               effective;
 	const struct st_console_font        *font;
 	const uint8_t                       *glyph = NULL;
@@ -438,8 +440,7 @@ render_cell_pixels(st_console_t *console, struct st_pixel_buffer *pixels, const 
 	source      = &effective;
 	if (pixels->fast_blink) {
 		for (uint32_t py = 0; py < draw_height; ++py) {
-			size_t at = render_pixel_position(console, pixels, x * console->cell_width,
-			    y * console->cell_height + py);
+			size_t at = render_pixel_position(console, pixels, x * cell_width, y * cell_height + py);
 			st_pixel_fill_bits(pixels->fast_blink, at, draw_width,
 			    (source->flags & ST_CONSOLE_CELL_FAST_BLINK) != 0);
 		}
@@ -472,8 +473,8 @@ render_cell_pixels(st_console_t *console, struct st_pixel_buffer *pixels, const 
 	    || ((source->flags & ST_CONSOLE_CELL_CONCEAL) != 0 && (source->flags & ST_CONSOLE_CELL_REVEAL) == 0);
 	if (hidden) {
 		for (uint32_t py = 0; py < draw_height; ++py) {
-			size_t pixel = render_pixel_position(console, pixels, x * console->cell_width,
-			    y * console->cell_height + py);
+			size_t pixel =
+			    render_pixel_position(console, pixels, x * cell_width, y * cell_height + py);
 
 			for (uint32_t px = 0; px < draw_width; ++px) {
 				pixels->primary[pixel + px]   = background;
@@ -484,11 +485,11 @@ render_cell_pixels(st_console_t *console, struct st_pixel_buffer *pixels, const 
 	}
 	if (font == NULL) {
 		for (uint32_t py = 0; py < draw_height; ++py) {
-			size_t pixel = render_pixel_position(console, pixels, x * console->cell_width,
-			    y * console->cell_height + py);
+			size_t pixel =
+			    render_pixel_position(console, pixels, x * cell_width, y * cell_height + py);
 
 			for (uint32_t px = 0; px < draw_width; ++px) {
-				bool set = py + 1 == console->cell_height && source->hyperlink != 0 && (px & 3U) == 0;
+				bool set = py + 1 == cell_height && source->hyperlink != 0 && (px & 3U) == 0;
 
 				pixels->primary[pixel + px] = set ? foreground : background;
 				pixels->alternate[pixel + px] =
@@ -498,18 +499,18 @@ render_cell_pixels(st_console_t *console, struct st_pixel_buffer *pixels, const 
 		goto decorate;
 	}
 	if (color == NULL && row_scale == ROW_SCALE_NORMAL && font->width == 8 && glyph_width == 8
-	    && console->cell_width == 8 && font->height == console->cell_height
+	    && cell_width == 8 && font->height == cell_height
 	    && (source->flags & ST_CONSOLE_CELL_SEPARATED) == 0) {
 		bool blink = (source->flags & ST_CONSOLE_CELL_BLINK) != 0;
 
 		for (uint32_t py = 0; py < draw_height; ++py) {
 			uint8_t bits  = glyph[(size_t)py * glyph_row_stride];
-			size_t  pixel = render_pixel_position(console, pixels, x * console->cell_width,
-			    y * console->cell_height + py);
+			size_t  pixel =
+			    render_pixel_position(console, pixels, x * cell_width, y * cell_height + py);
 
 			if ((source->flags & ST_CONSOLE_CELL_BOLD) != 0)
 				bits |= bits >> 1;
-			if (py + 1 == console->cell_height && source->hyperlink != 0)
+			if (py + 1 == cell_height && source->hyperlink != 0)
 				bits |= UINT8_C(0x88);
 			for (uint32_t px = 0; px < draw_width; ++px) {
 				bool set = (bits & (UINT8_C(0x80) >> px)) != 0;
@@ -526,10 +527,10 @@ render_cell_pixels(st_console_t *console, struct st_pixel_buffer *pixels, const 
 		uint32_t y_accumulator = 0;
 		uint32_t y_step;
 		uint32_t y_remainder;
-		uint32_t x_step      = font->width / console->cell_width;
-		uint32_t x_remainder = font->width % console->cell_width;
+		uint32_t x_step      = font->width / cell_width;
+		uint32_t x_remainder = font->width % cell_width;
 		bool expanded = (console->video_flags & ST_CONSOLE_VIDEO_EXPAND) != 0 && font->width < UINT32_MAX
-		                && font->width + 1 == console->cell_width;
+		                && font->width + 1 == cell_width;
 		bool repeat_last = expanded && (console->video_flags & ST_CONSOLE_VIDEO_LINE_GRAPHICS_EXPAND) != 0
 		                   && source->glyph >= UINT32_C(0xc0) && source->glyph <= UINT32_C(0xdf);
 		bool separated   = (source->flags & ST_CONSOLE_CELL_SEPARATED) != 0 && source->glyph >= 160;
@@ -548,16 +549,17 @@ render_cell_pixels(st_console_t *console, struct st_pixel_buffer *pixels, const 
 		}
 		if (color != NULL && color->row_stride == 0) {
 			render_color_rll(console, pixels, x, y, source, font, color, glyph_width, glyph_x, font_y,
-			    y_span, expanded, repeat_last, foreground, background, draw_width, draw_height);
+			    y_span, expanded, repeat_last, foreground, background, draw_width, draw_height,
+			    cell_width, cell_height);
 			goto decorate;
 		}
-		y_step      = y_span / console->cell_height;
-		y_remainder = y_span % console->cell_height;
+		y_step      = y_span / cell_height;
+		y_remainder = y_span % cell_height;
 		for (uint32_t py = 0; py < draw_height; ++py) {
 			const uint8_t *font_row =
 			    font_y < font->height ? glyph + (size_t)font_y * glyph_row_stride : NULL;
-			size_t   pixel         = render_pixel_position(console, pixels, x * console->cell_width,
-			    y * console->cell_height + py);
+			size_t pixel =
+			    render_pixel_position(console, pixels, x * cell_width, y * cell_height + py);
 			uint32_t font_x        = glyph_x;
 			uint32_t x_accumulator = 0;
 			for (uint32_t px = 0; px < draw_width; ++px) {
@@ -579,12 +581,12 @@ render_cell_pixels(st_console_t *console, struct st_pixel_buffer *pixels, const 
 					    || nominal_y == 12 || nominal_y == 13 || nominal_y >= 18)
 						set = false;
 				}
-				if (source->hyperlink != 0 && py + 1 == console->cell_height && (px & 3U) == 0)
+				if (source->hyperlink != 0 && py + 1 == cell_height && (px & 3U) == 0)
 					set = true;
 				uint32_t value = set ? foreground : background;
 				if (color != NULL) {
-					bool decoration = py + 1 == console->cell_height && source->hyperlink != 0
-					                  && (px & 3U) == 0;
+					bool decoration =
+					    py + 1 == cell_height && source->hyperlink != 0 && (px & 3U) == 0;
 
 					value = background;
 					if (!expansion_gap && font_y < font->height) {
@@ -606,16 +608,16 @@ render_cell_pixels(st_console_t *console, struct st_pixel_buffer *pixels, const 
 				if (!expanded) {
 					font_x += x_step;
 					x_accumulator += x_remainder;
-					if (x_accumulator >= console->cell_width) {
-						x_accumulator -= console->cell_width;
+					if (x_accumulator >= cell_width) {
+						x_accumulator -= cell_width;
 						++font_x;
 					}
 				}
 			}
 			font_y += y_step;
 			y_accumulator += y_remainder;
-			if (y_accumulator >= console->cell_height) {
-				y_accumulator -= console->cell_height;
+			if (y_accumulator >= cell_height) {
+				y_accumulator -= cell_height;
 				++font_y;
 			}
 		}
@@ -623,35 +625,34 @@ render_cell_pixels(st_console_t *console, struct st_pixel_buffer *pixels, const 
 
 decorate:
 	if ((source->flags & ST_CONSOLE_CELL_OVERLINE) != 0 && row_scale != ROW_SCALE_BOTTOM) {
-		size_t at = render_pixel_position(console, pixels, x * console->cell_width, y * console->cell_height);
+		size_t at = render_pixel_position(console, pixels, x * cell_width, y * cell_height);
 		draw_rule(pixels, at, draw_width, foreground,
 		    (source->flags & ST_CONSOLE_CELL_BLINK) ? background : foreground);
 	}
 	if ((source->flags & ST_CONSOLE_CELL_STRIKETHROUGH) != 0
 	    && !(row_scale == ROW_SCALE_TOP && (source->flags & ST_CONSOLE_CELL_DOUBLE_HEIGHT))) {
 		/* A double-height character crosses its midpoint at the start of the lower half. */
-		uint32_t row = row_scale == ROW_SCALE_BOTTOM ? 0 : console->cell_height / 2;
+		uint32_t row = row_scale == ROW_SCALE_BOTTOM ? 0 : cell_height / 2;
 		if (row < draw_height) {
-			size_t at = render_pixel_position(console, pixels, x * console->cell_width,
-			    y * console->cell_height + row);
+			size_t at = render_pixel_position(console, pixels, x * cell_width, y * cell_height + row);
 			draw_rule(pixels, at, draw_width, foreground,
 			    (source->flags & ST_CONSOLE_CELL_BLINK) ? background : foreground);
 		}
 	}
 	if ((source->flags & ST_CONSOLE_CELL_DOUBLE_UNDERLINE) != 0) {
-		for (uint32_t offset = 1; offset <= 3 && offset <= console->cell_height; offset += 2) {
-			uint32_t row = console->cell_height - offset;
+		for (uint32_t offset = 1; offset <= 3 && offset <= cell_height; offset += 2) {
+			uint32_t row = cell_height - offset;
 			if (row < draw_height) {
-				size_t at = render_pixel_position(console, pixels, x * console->cell_width,
-				    y * console->cell_height + row);
+				size_t at =
+				    render_pixel_position(console, pixels, x * cell_width, y * cell_height + row);
 				draw_rule(pixels, at, draw_width, foreground,
 				    (source->flags & ST_CONSOLE_CELL_BLINK) ? background : foreground);
 			}
 		}
 	}
 	else if ((source->flags & ST_CONSOLE_CELL_UNDERLINE) != 0)
-		render_underline(console, pixels, source, x, y, draw_width, draw_height, row_scale,
-		    &font_cache->underline, foreground, background);
+		render_underline(console, pixels, source, x, y, draw_width, draw_height, row_scale, cell_width,
+		    cell_height, &font_cache->underline, foreground, background);
 }
 
 static void
@@ -703,6 +704,104 @@ st_console_set_display_origin(st_console_t *console, uint32_t rows, uint32_t x, 
 	return status;
 }
 
+static bool
+double_height_row(const st_console_t *console, uint32_t y)
+{
+	const uint32_t                flags = ST_CONSOLE_CELL_SAA5050 | ST_CONSOLE_CELL_DOUBLE_HEIGHT;
+	const struct st_console_cell *cells = st_console_cell_at(console, (size_t)y * console->columns);
+	for (uint32_t x = 0; x < console->columns; ++x)
+		if ((cells[x].flags & flags) == flags)
+			return true;
+	return false;
+}
+
+int
+st_console_teletext_row_layout(st_console_t *console, const struct st_console_rect *rect,
+    struct st_console_text_row_layout *result)
+{
+	if (!console || !rect || !result || rect->height != 1)
+		return IO_ERROR_INVALID_ARGUMENT;
+	if (st_rwlock_read_lock(st_console_state_lock(console)) != ST_THREAD_SUCCESS)
+		return IO_ERROR_IO;
+	int                               status = 0;
+	struct st_console_text_row_layout layout = {0};
+	if (!st_console_rect_valid(console, rect))
+		status = IO_ERROR_OUT_OF_RANGE;
+	else {
+		uint32_t first = rect->y;
+		while (first && double_height_row(console, first - 1))
+			--first;
+		if ((rect->y - first) % 2) {
+			size_t bytes       = (size_t)rect->width * sizeof(*layout.upper_cells);
+			layout.upper_cells = malloc(bytes);
+			if (layout.upper_cells)
+				memcpy(layout.upper_cells,
+				    st_console_cell_at(console,
+					(size_t)(rect->y - 1) * console->columns + rect->x),
+				    bytes);
+			else
+				status = IO_ERROR_OUT_OF_MEMORY;
+		}
+		else
+			layout.double_top = rect->y + 1 < console->rows && double_height_row(console, rect->y);
+	}
+	(void)st_rwlock_unlock(st_console_state_lock(console));
+	if (!status)
+		*result = layout;
+	return status;
+}
+
+int
+st_console_render_text_row(st_console_t *console, const struct st_console_cell *cells, uint32_t columns,
+    uint32_t cell_width, uint32_t cell_height, const struct st_console_text_row_layout *layout,
+    struct st_pixel_buffer **result)
+{
+	if (!console || !cells || !layout || !columns || !cell_width || !cell_height
+	    || columns > UINT32_MAX / cell_width || !result)
+		return IO_ERROR_INVALID_ARGUMENT;
+	struct st_pixel_buffer *row;
+	int                     status = st_pixel_buffer_create(&row, columns * cell_width, cell_height, true);
+	if (status != 0)
+		return status;
+	if (st_rwlock_read_lock(st_console_state_lock(console)) != ST_THREAD_SUCCESS) {
+		st_pixel_buffer_destroy(row);
+		return IO_ERROR_IO;
+	}
+	struct font_cache cache = {.cell_width = cell_width, .cell_height = cell_height};
+	enum row_scale    scale = layout->upper_cells  ? ROW_SCALE_BOTTOM
+	                          : layout->double_top ? ROW_SCALE_TOP
+	                                               : ROW_SCALE_NORMAL;
+	if (console->aspect_width && console->pixels)
+		cache.tall_pixels = ((double)console->pixels->width * console->aspect_height)
+		                        / ((double)console->pixels->height * console->aspect_width)
+		                    >= 1.1;
+	for (uint32_t x = 0; x < columns; ++x) {
+		const struct st_console_cell *cell = &cells[x];
+		if (layout->upper_cells && (cell->flags & ST_CONSOLE_CELL_TERMINAL_FONT))
+			cell = &layout->upper_cells[x];
+		bool draw_glyph = scale != ROW_SCALE_BOTTOM || (cell->flags & ST_CONSOLE_CELL_DOUBLE_HEIGHT);
+		if ((cell->flags & ST_CONSOLE_CELL_FAST_BLINK) && !row->fast_blink) {
+			status = st_pixel_buffer_ensure_fast_blink(row);
+			if (status != 0)
+				break;
+		}
+		render_cell_pixels(console, row, cell, x, 0, scale, draw_glyph, &cache, cell_width, cell_height);
+	}
+	if (status == 0) {
+		for (size_t i = 0; i < (size_t)row->width * row->height; ++i) {
+			if (row->primary[i] <= UINT16_MAX)
+				row->primary[i] = ST_PIXEL_COLOR_RGB_TAG | console->palette[row->primary[i]];
+			if (row->alternate[i] <= UINT16_MAX)
+				row->alternate[i] = ST_PIXEL_COLOR_RGB_TAG | console->palette[row->alternate[i]];
+		}
+		*result = row;
+	}
+	else
+		st_pixel_buffer_destroy(row);
+	(void)st_rwlock_unlock(st_console_state_lock(console));
+	return status;
+}
+
 int
 st_console_write_status_row(st_console_t *console, const struct st_console_cell *cells, size_t count)
 {
@@ -744,7 +843,7 @@ st_console_write_status_row(st_console_t *console, const struct st_console_cell 
 			}
 	}
 	if (status == 0) {
-		struct font_cache cache = {0};
+		struct font_cache cache = {.cell_width = console->cell_width, .cell_height = console->cell_height};
 		if (console->aspect_width != 0)
 			cache.tall_pixels = ((double)console->pixels->width * console->aspect_height)
 			                        / ((double)console->pixels->height * console->aspect_width)
@@ -784,7 +883,7 @@ int
 st_console_rasterize_locked(st_console_t *console, bool force)
 {
 	bool              previous_top = false;
-	struct font_cache font_cache   = {0};
+	struct font_cache font_cache   = {.cell_width = console->cell_width, .cell_height = console->cell_height};
 
 	if (console->pixels == NULL || (console->raster_parent != NULL && !console->raster_enabled))
 		return 0;
@@ -819,17 +918,9 @@ st_console_rasterize_locked(st_console_t *console, bool force)
 			scale        = ROW_SCALE_BOTTOM;
 			previous_top = false;
 		}
-		else if (y + 1 < console->rows) {
-			for (uint32_t x = 0; x < console->columns; ++x) {
-				const struct st_console_cell *cell = &cells[x];
-
-				if ((cell->flags & (ST_CONSOLE_CELL_SAA5050 | ST_CONSOLE_CELL_DOUBLE_HEIGHT))
-				    == (ST_CONSOLE_CELL_SAA5050 | ST_CONSOLE_CELL_DOUBLE_HEIGHT)) {
-					scale        = ROW_SCALE_TOP;
-					previous_top = true;
-					break;
-				}
-			}
+		else if (y + 1 < console->rows && double_height_row(console, y)) {
+			scale        = ROW_SCALE_TOP;
+			previous_top = true;
 		}
 		row_changed = console->raster_rows[st_console_row_index(console, y)] != (uint8_t)scale;
 		for (uint32_t x = 0; x < console->columns;) {
