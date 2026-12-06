@@ -914,8 +914,9 @@ starts with the values from Program Settings. *Save Mode* stores all five
 values together. *Use Program Settings* makes the entry follow the program
 values again. Selecting another screen mode retains the saved geometry.
 New Connection Defaults can supply a saved mode for new entries.
-For RIPv3, this editor is available even when Custom is absent from the
-screen-mode choices. A saved mode with square pixels makes Custom available.
+For RIPv3, Custom keeps graphics enabled when its geometry has square
+pixels. Screen modes that would turn off the active graphics protocol
+appear after the compatible choices and are marked in the picker.
 
 See <<_current_screen_mode,Current Screen Mode>> and
 <<custom_screen_mode,Custom Screen Mode>> for additional information.
@@ -1005,8 +1006,10 @@ Happy Eyeballs:::
 	serial bridges, so this mode must be selected explicitly.
  
 Font::
-Choses a font (and by implication, a codepage) for the connection.
-Custom fonts are also listed in this menu.
+Chooses a font for the connection. Fonts that work with the current encoding
+and graphics settings appear first. Choosing a built-in font for another
+single-byte encoding switches to that encoding. Choices that turn off the
+active graphics protocol are marked in the picker.
 
 Hide Popups::
 Do not show status and progress popups.
@@ -1018,8 +1021,8 @@ BBSs starting in the early 90s.  The RIP support in SyncTERM is
 not complete, and may not be compatible with other terminals.
 RIPv1 is the one most commonly used by old BBS software, and it
 requires that the Screen Mode be set to an EGA mode.  RIPv3
-is an updated version that is not backward compatible, but can
-be used in any mode.
+is an updated version that requires a screen mode with square pixels
+and is incompatible with RIPv1.
 
 Force LCF Mode::
 This setting will force the DEC terminal

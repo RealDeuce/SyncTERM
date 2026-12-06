@@ -138,6 +138,29 @@ if (true) {
   BbsEditor.changeScreen_(draft, 32)
   BbsEditor.changeEncoding_(draft, 255)
   if (draft["graphics"] != 6 || draft["screenMode"] != 32 || draft["font"] != "Codepage 437 English") Fiber.abort("BIG choices")
+
+  import "syncterm" for Screen
+  import "syncterm_menu" for Menu
+  var modes = BbsEditor.profileChoices_(draft, "screenMode", Menu.screenModeChoices,
+      Fn.new {|d, value| BbsEditor.changeScreen_(d, value) })
+  if (modes[0].count != Menu.screenModeChoices.count || modes[1] != 36 ||
+      modes[0][0][0] != 4 || modes[0][1][0] != 32 || modes[0][2][0] != 23 ||
+      modes[0][3][1] != "Current (turns off BIG)") Fiber.abort("BIG screen choice groups")
+  var encodings = BbsEditor.profileChoices_(draft, "encoding", Menu.encodings,
+      Fn.new {|d, value| BbsEditor.changeEncoding_(d, value) })[0]
+  if (encodings.count != Menu.encodings.count || encodings[0][0] != 0 ||
+      encodings[1][0] != 255 || !encodings[2][1].contains("(turns off BIG)")) Fiber.abort("BIG encoding choice groups")
+  var fontCatalog = Menu.fontsCatalog.map {|row| [row[1], row[1]] }.toList
+  var fonts = BbsEditor.profileChoices_(draft, "font", fontCatalog,
+      Fn.new {|d, value| BbsEditor.changeFont_(d, value) })[0]
+  if (fonts.count != fontCatalog.count || fonts[0][1] != "Codepage 437 English" ||
+      !fonts[1][1].contains("off BIG)") || fonts[1][0] != fontCatalog[1][0]) Fiber.abort("BIG font choice groups")
+  var font = BbsEditor.graphicsOffLabel_("A long font name using 日本語 and more", "DDO F/X")
+  if (Screen.textWidth(font, 0) > 31 || !font.contains("…") || !font.endsWith(" (off DDO F/X)")) Fiber.abort("Narrow graphics warning")
+  var latin = BbsEditor.graphicsOffLabel_("Codepage 850 Multilingual Latin I", "BIG")
+  var thin = BbsEditor.graphicsOffLabel_("Codepage 850 Multilingual Latin I, (thin)", "BIG")
+  if (latin == thin || !thin.contains("(thin)")) Fiber.abort("Narrow font variant label")
+  if (draft["graphics"] != 6 || draft["encoding"] != 255 || draft["screenMode"] != 32) Fiber.abort("Choice list changed profile")
 }
 if (true) {
   import "menu_bbs_editor" for BbsEditor
@@ -167,6 +190,8 @@ if (true) {
   BbsEditor.changeScreen_(draft, 2)
   BbsEditor.changeGraphics_(draft, 2)
   if (draft["screenMode"] != 2 || draft["graphics"] != 2) Fiber.abort("RIPv3 LCD mode")
+  BbsEditor.changeScreen_(draft, 6)
+  if (draft["screenMode"] != 6 || draft["graphics"] != 0) Fiber.abort("RIPv3 incompatible screen choice")
 }
 
 if (true) {

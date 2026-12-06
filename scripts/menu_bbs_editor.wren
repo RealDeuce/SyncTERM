@@ -1,5 +1,5 @@
 import "syncterm" for ConnType, GraphicsMode, FilePickerOptions, Host, Key, KeyEvent, Mod,
-    MouseEvent, TLSVersion, Profile, Error, Text, ScreenMode, Codepage
+    MouseEvent, TLSVersion, Profile, Error, Text, Screen, ScreenMode, Codepage
 import "syncterm_menu" for Menu, DirectoryEntry
 import "menu_ui" for ChoiceViewState, MenuUi, MenuPanel
 import "ui_app" for App
@@ -1177,7 +1177,9 @@ class BbsEditor {
   }
 
   static changeScreen_(d, mode) {
-    if (d["graphics"] == 2) mode = rip3Mode_(mode, d["customScreenMode"])
+    if (d["graphics"] == 2 && !Menu.rip3ScreenModeChoices(d["customScreenMode"]).any {|row| row[0] == mode }) {
+      d["graphics"] = 0
+    }
     if (skyPix_(d["graphics"])) {
       d["screenMode"] = mode
       return
@@ -1273,6 +1275,63 @@ class BbsEditor {
       }
       d["screenMode"] = rip3Mode_(d["screenMode"], d["customScreenMode"])
     }
+  }
+
+  static graphicsOffLabel_(name, graphics) {
+    // A 40-column screen gives a 36-column popup. Its frame, list padding
+    // and scrollbar take five more cells.
+    var width = 31
+    var note = " (turns off %(graphics))"
+    if (Screen.checked_(Screen.textWidth(name + note, 0)) <= width) return name + note
+    note = " (off %(graphics))"
+    var remaining = width - note.count
+    if (Screen.checked_(Screen.textWidth(name, 0)) <= remaining) return name + note
+    // Preserve trailing variant names such as "(thin)" where possible.
+    var clusters = Text.graphemes(name)
+    var tail = ""
+    var tailWidth = 0
+    for (i in (clusters.count - 1)..0) {
+      var cells = Screen.checked_(Screen.textWidth(clusters[i], 0))
+      if (tailWidth + cells > 7) break
+      tail = clusters[i] + tail
+      tailWidth = tailWidth + cells
+    }
+    var prefix = ""
+    for (cluster in clusters) {
+      if (Screen.checked_(Screen.textWidth(prefix + cluster, 0)) + tailWidth >= remaining) break
+      prefix = prefix + cluster
+    }
+    return prefix + "…" + tail + note
+  }
+
+  static profileChoices_(d, field, catalog, change) {
+    var graphics = d["graphics"]
+    if (skyPix_(graphics) || (graphics == 0 && field != "font")) return [catalog, 0]
+    var mode = ["", "RIPv1", "RIPv3", "", "", "IGS", "BIG", "DDO F/X"][graphics]
+    var compatible = []
+    var changesEncoding = []
+    var turnsOff = []
+    for (row in catalog) {
+      var preview = {}
+      for (key in d.keys) preview[key] = d[key]
+      change.call(preview, row[0])
+      if (graphics != 0 && preview["graphics"] == 0) {
+        turnsOff.add([row[0], graphicsOffLabel_(row[1], mode)])
+      } else if (field == "font" && preview["encoding"] != d["encoding"]) {
+        changesEncoding.add(row)
+      } else {
+        compatible.add(row)
+      }
+    }
+    compatible.addAll(changesEncoding)
+    compatible.addAll(turnsOff)
+    return [compatible, turnsOff.count > 0 ? 36 : 0]
+  }
+
+  static editProfileChoice_(app, d, field, title, catalog, help, change) {
+    var choices = profileChoices_(d, field, catalog, change)
+    var value = MenuUi.choice(app, title, choices[0], d[field], help, null, null, choices[1])
+    if (value != null) change.call(d, value)
   }
 
   static amigaFontRow_(app, d) {
@@ -1534,34 +1593,31 @@ class BbsEditor {
     }
 
     var screenChoices = skyPix_(d["graphics"]) ? Menu.canvasModes : Menu.screenModeChoices
-    if (d["graphics"] == 2) screenChoices = Menu.rip3ScreenModeChoices(d["customScreenMode"])
-    if (d["graphics"] == 6) screenChoices = screenChoices.where {|row| row[0] == 32 || row[0] == 23 || row[0] == 4 }.toList
-    if (d["graphics"] == 5) screenChoices = screenChoices.where {|row| family_(row[0]) == 4 }.toList
     var screenName = MenuUi.rowName(screenChoices, d["screenMode"])
     rows.add(row_("Screen Mode", screenName, screenChoices,
         Fn.new {
-      var value = MenuUi.choice(app, "Screen Mode", screenChoices,
-          d["screenMode"], skyPix_(d["graphics"]) ? "# SkyPix Canvas\n\nChoose the screen mode, including its resolution, aspect ratio and system cell grid. The Amiga font supplies text metrics independently. Status uses the last row inside the mode." : screenModeHelp_())
-      if (value != null) changeScreen_(d, value)
+      var help = skyPix_(d["graphics"]) ? "# SkyPix Canvas\n\nChoose the screen mode, including its resolution, aspect ratio and system cell grid. The Amiga font supplies text metrics independently. Status uses the last row inside the mode." : screenModeHelp_()
+      editProfileChoice_(app, d, "screenMode", "Screen Mode", screenChoices, help,
+          Fn.new {|draft, value| changeScreen_(draft, value) })
     }))
     if (d["screenMode"] == ScreenMode.custom || d["graphics"] == 2) rows.add(customModeRow_(app, d))
     rows.add(boolRow_(d, "noAspectCorrection", "Use Square Pixels"))
-    rows.add(row_("Encoding", MenuUi.rowName(Menu.encodings, d["encoding"]), Menu.encodings,
+    var encodingChoices = Menu.encodings
+    rows.add(row_("Encoding", MenuUi.rowName(encodingChoices, d["encoding"]), encodingChoices,
         Fn.new {
-      var value = MenuUi.choice(app, "Encoding", Menu.encodings,
-          d["encoding"], skyPix_(d["graphics"]) ? "# SkyPix Encoding\n\nChoose the BBS text encoding. Amiga bitmap fonts have byte-indexed glyphs and no encoding tag. With UTF-8 input the Amiga glyph mapping defaults to Latin-1." : encodingHelp_())
-      if (value != null) changeEncoding_(d, value)
+      var help = skyPix_(d["graphics"]) ? "# SkyPix Encoding\n\nChoose the BBS text encoding. Amiga bitmap fonts have byte-indexed glyphs and no encoding tag. With UTF-8 input the Amiga glyph mapping defaults to Latin-1." : encodingHelp_()
+      editProfileChoice_(app, d, "encoding", "Encoding", encodingChoices, help,
+          Fn.new {|draft, value| changeEncoding_(draft, value) })
     }))
     if (skyPix_(d["graphics"])) {
       rows.add(amigaFontRow_(app, d))
     } else {
-      var fontChoices = Menu.fontsForEncoding(d["encoding"]).map {|row|
+      var fontChoices = Menu.fontsCatalog.map {|row|
         return [row[1], row[1]]
       }.toList
       rows.add(row_("Font", d["font"], fontChoices, Fn.new {
-        var value = MenuUi.choice(app, "Font", fontChoices, d["font"],
-            fontHelp_())
-        if (value != null) changeFont_(d, value)
+        editProfileChoice_(app, d, "font", "Font", fontChoices, fontHelp_(),
+            Fn.new {|draft, value| changeFont_(draft, value) })
       }))
     }
     if (ssh_(d["connType"]) || telnet_(d["connType"]) ||

@@ -353,13 +353,14 @@ class ModalPane is MenuPanel {
 
 // A titleless choice list joined to a form field's value rectangle.
 class AttachedChoice is ModalPane {
-  construct new(app, owner, labels, selected, helpText) {
+  construct new(app, owner, labels, selected, helpText, minimumWidth) {
     super(Fn.new { app.popModal() })
     _app = app
     _owner = owner
     _anchorFor = owner.choiceAnchor_
     _anchor = _anchorFor.call()
     _result = null
+    _minimumWidth = minimumWidth
     focused = true
     shadow = false
     frameKind = "display"
@@ -392,7 +393,7 @@ class AttachedChoice is ModalPane {
     var height = _list.count + 2
     var upwards = below < height && above > below
     height = height.min(upwards ? above : below).max(3).min(size[1])
-    var width = _anchor.w.max(3).min(size[0])
+    var width = _anchor.w.max(3).max(_minimumWidth).min(size[0])
     var x = _anchor.x.max(1).min(size[0] - width + 1)
     var y = upwards ? _anchor.y - height : _anchor.bottom + 1
     var rect = Rect.new(x, y.max(1).min(size[1] - height + 1), width, height)
@@ -663,11 +664,15 @@ class MenuUi {
   }
 
   static choice(app, title, rows, current, helpText, onSelect, viewState) {
+    return choice(app, title, rows, current, helpText, onSelect, viewState, 0)
+  }
+
+  static choice(app, title, rows, current, helpText, onSelect, viewState, minimumWidth) {
     if (app is App && onSelect == null && viewState == null && app.modalTop.choiceAnchor_ != null) {
       if (rows.count == 0) return null
       var labels = rows.map {|row| row is List ? row[1] : row }.toList
       var selected = current == null ? 0 : rows[0] is List ? rowIndex(rows, current) : current
-      var pane = AttachedChoice.new(app, app.modalTop, labels, selected, helpText)
+      var pane = AttachedChoice.new(app, app.modalTop, labels, selected, helpText, minimumWidth)
       app.modal(pane)
       return pane.result == null ? null : rowValue_(rows, pane.result)
     }
@@ -676,7 +681,7 @@ class MenuUi {
       onResult = Fn.new {|picked| onSelect.call(picked[1]) }
     }
     var picked = commandChoice(app, title, rows, current, helpText, {},
-        onResult, viewState)
+        onResult, viewState, minimumWidth)
     if (picked == null) return null
     return picked[1]
   }
@@ -699,6 +704,11 @@ class MenuUi {
 
   static commandChoice(app, title, rows, current, helpText, commands,
       onResult, viewState) {
+    return commandChoice(app, title, rows, current, helpText, commands, onResult, viewState, 0)
+  }
+
+  static commandChoice(app, title, rows, current, helpText, commands,
+      onResult, viewState, minimumWidth) {
     if (rows.count == 0) return null
     var state = {"result": null}
     var cancel = Fn.new { app.popModal() }
@@ -730,7 +740,7 @@ class MenuUi {
       var labelWidth = Screen.checked_(Screen.textWidth(label, 0)) + 4
       if (labelWidth > longest) longest = labelWidth
     }
-    var w = longest.max(24).min(size[0] - 4)
+    var w = longest.max(24).max(minimumWidth).min(size[0] - 4)
     var h = (labels.count + 4).min(size[1] - 4)
     pane.bounds = Pane.modalBounds(w, h)
     pane.onClose = cancel

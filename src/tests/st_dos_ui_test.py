@@ -710,6 +710,24 @@ def dropdowns(executable, reports):
         contents = (root / "syncterm.lst").read_text()
         assert "ConnectionType=SSH" in contents and "Port=22" in contents, contents
 
+    entries = ("[BIG]\nAddress=example.invalid\nConnectionType=Raw\nPort=23\n"
+               "Graphics=BIG (1.03)\nScreenMode=EGA80x25\n")
+    with fixture(executable, entries=entries, settings="MainUI=Retro\n", reports=reports) as (client, root):
+        client.wait_text("Directory:")
+        client.grid_resize(40, 25)
+        client.wait_for(lambda s: s.metadata["columns"] == 40)
+        client.key("f2")
+        shot = client.wait_text("Edit Directory Entry")
+        click_text(client, shot, "Terminal")
+        click_text(client, client.wait_text("Screen Mode"), "Screen Mode")
+        shot = client.wait_text("80x25 (turns off BIG)")
+        assert shot.text.index("CGA 80x25") < shot.text.index("80x25 (turns off BIG)"), shot.text
+        click_text(client, shot, "80x25 (turns off BIG)")
+        client.key("f10")
+        client.wait_text("Directory:")
+        saved = (root / "syncterm.lst").read_text()
+        assert "ScreenMode=80x25" in saved and "Graphics=BIG" not in saved, saved
+
 
 def switching(executable, reports):
     with fixture(executable, entries=ENTRIES, reports=reports) as (client, root):

@@ -1741,7 +1741,7 @@ def editor(executable, reports):
         client.key("home"); client.key("down"); client.key("enter")
         frame = client.wait_text("Graphics")
         click_text(client, frame, "Encoding")
-        client.wait_text("Enter Select"); client.key("end"); client.key("enter")
+        client.wait_text("Enter Select"); client.key("home"); client.key("down"); client.key("enter")
         client.wait_for(lambda f: "UTF-8" in f.text and "CGA 80x25" in f.text and "BIG (1.03)" in f.text)
         client.key("escape"); client.wait_text("Directory: Name")
         saved = (root / "syncterm.lst").read_text()
