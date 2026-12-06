@@ -204,32 +204,32 @@ int main(void)
 endif()
 
 if(NOT ST_AUDIO_WASAPI STREQUAL "OFF")
+	set(_st_audio_wasapi_libraries avrt ole32)
 	set(_st_audio_saved_required_libraries ${CMAKE_REQUIRED_LIBRARIES})
-	set(CMAKE_REQUIRED_LIBRARIES ${CMAKE_REQUIRED_LIBRARIES}
-		avrt ole32 uuid)
+	set(CMAKE_REQUIRED_LIBRARIES ${CMAKE_REQUIRED_LIBRARIES} ${_st_audio_wasapi_libraries})
 	syncterm_check_c17_source([=[
 #define COBJMACROS
-#include <initguid.h>
+#include <windows.h>
 #include <audioclient.h>
 #include <avrt.h>
 #include <mmdeviceapi.h>
-#include <windows.h>
+#include <mmreg.h>
 int main(void)
 {
+	const GUID id = {0};
 	IMMDeviceEnumerator *enumerator = 0;
 	DWORD index = 0;
-	(void)AvSetMmThreadCharacteristicsW(L"Audio", &index);
-	int flags = AUDCLNT_STREAMFLAGS_EVENTCALLBACK
+	DWORD flags = AUDCLNT_STREAMFLAGS_EVENTCALLBACK
 	    | AUDCLNT_STREAMFLAGS_AUTOCONVERTPCM
 	    | AUDCLNT_STREAMFLAGS_SRC_DEFAULT_QUALITY;
 	(void)flags;
-	return CoCreateInstance(&CLSID_MMDeviceEnumerator, 0,
-	    CLSCTX_INPROC_SERVER, &IID_IMMDeviceEnumerator,
-	    (void **)&enumerator) == S_OK ? 0 : 0;
+	(void)AvSetMmThreadCharacteristicsW(L"Audio", &index);
+	return FAILED(CoCreateInstance(&id, 0, CLSCTX_INPROC_SERVER,
+	    &id, (void **)&enumerator));
 }
-]=] ST_AUDIO_WASAPI_WORKS)
+]=] ST_AUDIO_WASAPI_C_API_WORKS)
 	set(CMAKE_REQUIRED_LIBRARIES ${_st_audio_saved_required_libraries})
-	if(ST_AUDIO_WASAPI_WORKS)
+	if(ST_AUDIO_WASAPI_C_API_WORKS)
 		set(ST_AUDIO_HAVE_WASAPI 1)
 		list(APPEND _st_audio_sources audio_backend_wasapi.c)
 	elseif(ST_AUDIO_WASAPI STREQUAL "ON")
@@ -309,7 +309,7 @@ if(ST_AUDIO_HAVE_CORE_AUDIO)
 	target_link_libraries(st_audio PRIVATE ${ST_AUDIO_AUDIO_TOOLBOX_FRAMEWORK})
 endif()
 if(ST_AUDIO_HAVE_WASAPI)
-	target_link_libraries(st_audio PRIVATE avrt ole32)
+	target_link_libraries(st_audio PRIVATE ${_st_audio_wasapi_libraries})
 endif()
 if(ST_AUDIO_OSS_LIBRARIES)
 	target_link_libraries(st_audio PRIVATE ${ST_AUDIO_OSS_LIBRARIES})

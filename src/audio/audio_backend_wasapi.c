@@ -4,17 +4,31 @@
  */
 
 #define COBJMACROS
-#include <initguid.h>
 #include <windows.h>
 #include <audioclient.h>
 #include <avrt.h>
 #include <mmdeviceapi.h>
+#include <mmreg.h>
 #include <stdint.h>
 #include <stdlib.h>
 
 #include "audio_internal.h"
 #include "io_error.h"
 #include "st_threads.h"
+
+/* The Windows SDK declares these COM IDs in C headers without defining them. */
+static const CLSID wasapi_device_enumerator_class = {
+	0xbcde0395, 0xe52f, 0x467c, {0x8e, 0x3d, 0xc4, 0x57, 0x92, 0x91, 0x69, 0x2e}
+};
+static const IID wasapi_device_enumerator_id = {
+	0xa95664d2, 0x9614, 0x4f35, {0xa7, 0x46, 0xde, 0x8d, 0xb6, 0x36, 0x17, 0xe6}
+};
+static const IID wasapi_audio_client_id = {
+	0x1cb9ad4c, 0xdbfa, 0x4c32, {0xb1, 0x78, 0xc2, 0xf5, 0x68, 0xa7, 0x03, 0xb2}
+};
+static const IID wasapi_render_client_id = {
+	0xf294acfc, 0x3146, 0x4483, {0xa7, 0xbf, 0xad, 0xdc, 0xa7, 0xc2, 0x60, 0xe2}
+};
 
 struct wasapi_state {
 	struct audio_backend_callbacks callbacks;
@@ -64,14 +78,14 @@ wasapi_thread(void *argument)
 	if (FAILED(result))
 		goto fail;
 	com_initialized = true;
-	result = CoCreateInstance(&CLSID_MMDeviceEnumerator, NULL, CLSCTX_INPROC_SERVER, &IID_IMMDeviceEnumerator,
-	    (void **)&enumerator);
+	result = CoCreateInstance(&wasapi_device_enumerator_class, NULL, CLSCTX_INPROC_SERVER,
+	    &wasapi_device_enumerator_id, (void **)&enumerator);
 	if (FAILED(result))
 		goto fail;
 	result = IMMDeviceEnumerator_GetDefaultAudioEndpoint(enumerator, eRender, eConsole, &device);
 	if (FAILED(result))
 		goto fail;
-	result = IMMDevice_Activate(device, &IID_IAudioClient, CLSCTX_INPROC_SERVER, NULL, (void **)&client);
+	result = IMMDevice_Activate(device, &wasapi_audio_client_id, CLSCTX_INPROC_SERVER, NULL, (void **)&client);
 	if (FAILED(result))
 		goto fail;
 	format.wFormatTag      = WAVE_FORMAT_PCM;
@@ -92,7 +106,7 @@ wasapi_thread(void *argument)
 	result = IAudioClient_GetBufferSize(client, &state->buffer_frames);
 	if (FAILED(result))
 		goto fail;
-	result = IAudioClient_GetService(client, &IID_IAudioRenderClient, (void **)&render);
+	result = IAudioClient_GetService(client, &wasapi_render_client_id, (void **)&render);
 	if (FAILED(result))
 		goto fail;
 	result = IAudioClient_Start(client);
