@@ -23,6 +23,7 @@ static const char *profile_keys[] = {"Address", "Port", "Added", "LastConnected"
     "Password", "SystemPassword", "ConnectionType", "FlowControl", "ScreenMode", "CustomScreenMode", "NoStatus", "DownloadPath",
     "UploadPath", "LogFile", "TransferLogLevel", "ProtocolLogLevel", "CTermLogLevel", "AppendLogFile", "BPSRate",
     "ANSIMusic", "AddressFamily", "Font", "Encoding", "HidePopups", "Graphics", "Comment", "AmigaFont",
+    "DetectOOII", "DetectPIT", "DetectMK", "DetectLoD",
     "AmigaFontSize", "WrenScripts", "NoAspectCorrection", "ForceLCF", "YellowIsYellow", "TerminalType", "LFExpand",
     "TelnetBrokenTextmode", "TelnetDeferNegotiate", "TLSTrustWebPKI", "TLSTrustedCertificate",
     "TLSClientCertificate", "TLSClientKey", "TLSPSKIdentity", "TLSPSK", "TLSPSKVersion", "TLSVersionFloor",

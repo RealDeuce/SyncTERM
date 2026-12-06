@@ -69,6 +69,7 @@ struct st_term_config {
 	 * boundary; CTerm and its RIP parser always receive UTF-8. */
 	enum st_cterm_encoding      encoding;
 	enum st_graphics_mode graphics_mode;
+	unsigned disabled_door_detection;
 	const char                 *rip_directory;
 	const char                 *ddofx_directory;
 	const char                 *lod_directory;

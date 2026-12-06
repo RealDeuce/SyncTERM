@@ -109,6 +109,14 @@ enum st_graphics_mode {
 	ST_GRAPHICS_DDOFX_20,
 };
 
+enum st_door_detection {
+	ST_DOOR_DETECT_OOII = 1 << 0,
+	ST_DOOR_DETECT_PIT  = 1 << 1,
+	ST_DOOR_DETECT_MK   = 1 << 2,
+	ST_DOOR_DETECT_LOD  = 1 << 3,
+	ST_DOOR_DETECT_ALL  = ST_DOOR_DETECT_OOII | ST_DOOR_DETECT_PIT | ST_DOOR_DETECT_MK | ST_DOOR_DETECT_LOD,
+};
+
 enum st_profile_parity {
 	ST_PROFILE_PARITY_NONE,
 	ST_PROFILE_PARITY_EVEN,
@@ -193,6 +201,7 @@ struct st_profile {
 	int      music;
 	int      address_family;
 	int      graphics_mode;
+	unsigned disabled_door_detection;
 	uint16_t amiga_font_size;
 	char     amiga_font[256];
 	int      flow_control;

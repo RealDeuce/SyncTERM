@@ -1,5 +1,5 @@
 import "syncterm" for ConnType, GraphicsMode, FilePickerOptions, Host, Key, KeyEvent, Mod,
-    MouseEvent, TLSVersion, Profile, Error, Text, Screen, ScreenMode, Codepage
+    MouseEvent, TLSVersion, Profile, Error, Text, Screen, ScreenMode, Codepage, DoorDetection
 import "syncterm_menu" for Menu, DirectoryEntry
 import "menu_ui" for ChoiceViewState, MenuUi, MenuPanel
 import "ui_app" for App
@@ -462,6 +462,7 @@ class BbsEditor {
       "noAspectCorrection": p.noAspectCorrection,
       "noStatus": p.noStatus,
       "hidePopups": p.hidePopups,
+      "disabledDoorDetection": p.disabledDoorDetection,
       "yellowIsYellow": p.yellowIsYellow,
       "forceLcf": p.forceLcf,
       "lfExpand": p.lfExpand,
@@ -722,7 +723,8 @@ class BbsEditor {
     text = text + helpItem_("LF Expand",
         "Treat each LF as though CR and LF were received") +
         helpItem_("Encoding", "The remote wire character set") +
-        helpItem_("Font", "The font used for this entry")
+        helpItem_("Font", "The font used for this entry") +
+        helpItem_("Door Detection", "Choose which door terminals start automatically")
     if (ansi_(d["screenMode"])) {
       text = text + helpItem_("ANSI Music", "The ANSI music dialect") +
           helpItem_("RIP", "Enable or disable a RIP mode") +
@@ -1362,6 +1364,29 @@ class BbsEditor {
     return prefix + "…" + tail + note
   }
 
+  static doorDetectionRow_(app, d) {
+    var disabled = d["disabledDoorDetection"]
+    var summary = "Custom"
+    if (disabled == 0) summary = "All On"
+    if (disabled == DoorDetection.all) summary = "All Off"
+    return row_("Door Detection", summary, Fn.new {
+      var doors = [[DoorDetection.ooii, "Operation Overkill"], [DoorDetection.pit, "The PIT!"],
+                   [DoorDetection.mk, "Metal Knights"], [DoorDetection.lod, "Land of Devastation"]]
+      var selected = DoorDetection.ooii
+      var help = "# Door Detection\n\nSelect a door terminal to toggle " +
+          "whether its startup banner is detected automatically. Escape returns to the entry editor."
+      while (true) {
+        var rows = doors.map {|door|
+          var enabled = (d["disabledDoorDetection"] & door[0]) == 0
+          return [door[0], line_(door[1], enabled ? "On" : "Off")]
+        }.toList
+        selected = MenuUi.choice(app, "Door Detection", rows, selected, help)
+        if (selected == null) return
+        d["disabledDoorDetection"] = d["disabledDoorDetection"] ^ selected
+      }
+    })
+  }
+
   static profileChoices_(d, field, catalog, change) {
     var graphics = d["graphics"]
     if (skyPix_(graphics) || (graphics == 0 && field != "font")) return [catalog, 0]
@@ -1697,6 +1722,7 @@ class BbsEditor {
           graphicsHelp_(choices[2]), null, null, choices[1])
       if (value != null) changeGraphics_(d, value)
     }))
+    rows.add(doorDetectionRow_(app, d))
     if (ansi_(d["screenMode"]) || skyPix_(d["graphics"])) {
       if (d["graphics"] < 3 || d["graphics"] == GraphicsMode.ddofx20) rows.add(choiceRow_(app, d, "music", "ANSI Music", Menu.musicModes))
       if (d["graphics"] < 3 || d["graphics"] == GraphicsMode.ddofx20) rows.add(boolRow_(d, "forceLcf", "Force LCF Mode"))
@@ -1838,6 +1864,7 @@ class BbsEditor {
     p.noAspectCorrection = d["noAspectCorrection"]
     p.noStatus = d["noStatus"]
     p.hidePopups = d["hidePopups"]
+    p.disabledDoorDetection = d["disabledDoorDetection"]
     p.yellowIsYellow = d["yellowIsYellow"]
     p.forceLcf = d["forceLcf"]
     p.lfExpand = d["lfExpand"]

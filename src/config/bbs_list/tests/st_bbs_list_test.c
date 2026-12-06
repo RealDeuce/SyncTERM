@@ -104,6 +104,7 @@ check_complete_profile_roundtrip(void)
 			source.music              = ST_PROFILE_MUSIC_ALL;
 			source.address_family     = ST_ADDRESS_FAMILY_HAPPY_EYEBALLS;
 			source.graphics_mode      = ST_GRAPHICS_RIP_3;
+			source.disabled_door_detection = ST_DOOR_DETECT_OOII | ST_DOOR_DETECT_MK;
 			source.amiga_font_size    = 12;
 			(void)strcpy(source.amiga_font, "Ruby.font");
 			source.flow_control         = ST_PROFILE_FLOW_NONE;
@@ -147,6 +148,7 @@ check_complete_profile_roundtrip(void)
 		NUMBER(music);
 		NUMBER(address_family);
 		NUMBER(graphics_mode);
+		NUMBER(disabled_door_detection);
 		NUMBER(flow_control);
 		NUMBER(tls_psk_version);
 		NUMBER(tls_version_floor);

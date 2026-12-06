@@ -2,6 +2,8 @@
 """End-to-end tests of the normal SyncTERM executable's testing bitmap driver."""
 # Copyright (c) 2026 Stephen Hurd; SPDX-License-Identifier: BSD-2-Clause
 import binascii
+import itertools
+import json
 import os
 from pathlib import Path
 import signal
@@ -402,6 +404,56 @@ def automatic_zmodem(executable):
                 client.wait_text("RESUMED*")
 
 
+def door_detection(executable):
+    entry = "[Door]\nConnectionType=Raw\nAddress=example.invalid\nPort=23\n"
+    for retro in (False, True):
+        settings = "MainUI=Retro\n" if retro else "MainUI=Classic\n"
+        with fixture(executable, entries=entry, settings=settings) as (client, root):
+            client.wait_text("Door")
+            client.key("f2")
+            frame = client.wait_text("Edit Directory Entry")
+            if retro:
+                click_text(client, frame, "Terminal")
+            click_text(client, client.wait_text("Door Detection"), "All On" if retro else "Door Detection")
+            frame = client.wait_text("Operation Overkill  On")
+            click_text(client, frame, "Operation Overkill")
+            client.wait_text("Operation Overkill  Off")
+            client.key("escape")
+            client.wait_for(lambda s: "Door Detection" in s.text and "Operation Overkill" not in s.text)
+            client.key("f10" if retro else "escape")
+            client.wait_for(lambda s: "Directory:" in s.text and "Edit Directory Entry" not in s.text)
+            saved = (root / "syncterm.lst").read_text()
+            assert "DetectOOII=false" in saved and "DetectPIT=" not in saved, saved
+
+    capture = Path(__file__).resolve().parents[1] / "terminal/pit/tests/bbs-handoff-village-exit.jsonl"
+    rows = (json.loads(line) for line in capture.read_text().splitlines())
+    pit = b"".join(bytes.fromhex(row[2]) for row in itertools.takewhile(lambda row: row[1] == "host", rows))
+    ooii = b"".join(bytes((0xdb, 8, c)) for c in b"  [[ Maintenance Complete ]] ")
+    ooii += b"\x08\r\n\r\n\r\n\x1b[0;0;36mDo you have the Overkill Ansiterm installed? (y/N)  \xe9 "
+    invitations = {"OOII": ooii, "PIT": pit, "MK": b"*METAL KNIGHTS*", "LoD": b"\\GE\b\b\b"}
+    for encoding in ("CP437", "UTF-8"):
+        for door, invitation in invitations.items():
+            with listener() as server:
+                port = server.getsockname()[1]
+                entry = (f"[Door]\nConnectionType=Raw\nAddress=127.0.0.1\nPort={port}\n"
+                         f"ScreenMode=80x25\nEncoding={encoding}\nDetect{door}=false\n")
+                with fixture(executable, entries=entry) as (client, root):
+                    client.wait_text("Door")
+                    client.key("enter")
+                    with server.accept()[0] as peer:
+                        wire = invitation.decode("cp437").encode("utf-8") if door == "PIT" and encoding == "UTF-8" else invitation
+                        peer.sendall(wire[:-1])
+                        peer.sendall(wire[-1:])
+                        if door == "OOII":
+                            peer.sendall("½?_2|".encode(encoding))
+                        peer.sendall(b"\r\nANSI-READY>\x1b[5n")
+                        assert receive(peer, b"\x1b[0n") == b"\x1b[0n", (door, encoding)
+                        assert client.wait_text("ANSI-READY>").application["session_active"] == 1
+                        if door == "PIT":
+                            peer.sendall(ooii + "½?_2|".encode(encoding))
+                            assert receive(peer, b"\xaf2|") == b"\xaf2|"
+
+
 def kiosk(executable):
     for settings in ("", "MainUI=Retro\n"):
         with fixture(executable, extra=("-k",), settings=settings,
@@ -506,5 +558,7 @@ if __name__ == "__main__":
         transfer(executable)
     elif variant == "kiosk":
         kiosk(executable)
+    elif variant == "door_detection":
+        door_detection(executable)
     else:
         raise ValueError(variant)

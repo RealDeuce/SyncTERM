@@ -4860,7 +4860,8 @@ updating another entry's statistics.
 
 | Presentation
 | `music`, `graphics`, `termName`, `screenMode`, `customScreenMode`, `font`, `amigaFont`, `amigaFontSize`, `encoding`,
-  `palette`, `noAspectCorrection`, `noStatus`, `hidePopups`, `yellowIsYellow`, `forceLcf`, `lfExpand`
+  `palette`, `noAspectCorrection`, `noStatus`, `hidePopups`, `yellowIsYellow`, `forceLcf`, `lfExpand`,
+  `disabledDoorDetection`
 
 | Files and logging
 | `dlDir`, `ulDir`, `logFile`, `appendLogFile`,
@@ -4877,6 +4878,11 @@ updating another entry's statistics.
 
 Connection strings, credentials, paths, and comments use the normal strict
 UTF-8/NFC text boundary without NUL, with field-specific size limits.
+`disabledDoorDetection` is a bitmask from `DoorDetection` in the `syncterm`
+module. Combine `ooii` (1), `pit` (2), `mk` (4), and `lod` (8) to suppress
+the corresponding automatic detections for a connection. The default is 0
+and `DoorDetection.all` suppresses all four. Manual terminal controls remain
+available.
 `tlsPsk` is literal text, without
 hexadecimal or Base64 decoding. `sshFingerprint` is an exact byte String of
 length 0, 20 or 32; use `.bytes.count` for its length. `palette` and

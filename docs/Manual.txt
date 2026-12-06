@@ -1018,6 +1018,14 @@ and graphics settings appear first. Choosing a built-in font for another
 single-byte encoding switches to that encoding. Choices that turn off the
 active graphics protocol are marked in the picker.
 
+Door Detection::
+Toggle automatic detection for Operation Overkill ][, The PIT!, Metal Knights,
+and Land of Devastation for this entry. Each detector starts enabled unless
+disabled for the entry. To edit a list file directly, set `DetectOOII=false`,
+`DetectPIT=false`, `DetectMK=false`, or `DetectLoD=false` in the entry's section.
+The Online Menu can still start The PIT! Terminal or set the Operation
+Overkill mode manually.
+
 Hide Popups::
 Do not show status and progress popups.
 

@@ -650,6 +650,8 @@ def run(args, encoding, manual=False, capture="bbs-handoff-village-exit", zero_t
         listener.settimeout(10)
         entry = (f"[Dungeon]\nConnectionType=Raw\nAddress=127.0.0.1\nPort={listener.getsockname()[1]}\n"
                  f"ScreenMode=80x25\nEncoding={encoding}\nGraphics=Off\n")
+        if manual:
+            entry += "DetectPIT=false\n"
         with fixture(args.executable, entries=entry, reports=args.reports) as (client, _):
             client.wait_text("Dungeon")
             client.key("enter")

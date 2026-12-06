@@ -1167,6 +1167,7 @@ run_session(st_wren_host_t *host, st_console_display_t *display, st_console_t *c
 	    .rip_directory           = rip_directory,
 	    .ddofx_directory         = ddofx_directory,
 	    .lod_directory           = lod_directory,
+	    .disabled_door_detection = profile->disabled_door_detection,
 	    .lod_font_height         = st_settings.lod_font_height,
 	    .mk_directory            = mk_directory,
 	    .rip3_data_directory     = paths->rip_data_directory,

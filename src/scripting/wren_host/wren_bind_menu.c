@@ -4998,6 +4998,7 @@ BBS_NUM_PROPERTY(port, port, uint16_t, 0, UINT16_MAX)
 BBS_NUM_PROPERTY(conn_type, connection_type, int, ST_CONNECTION_UNKNOWN, ST_CONNECTION_TELNET_WSS)
 BBS_NUM_PROPERTY(music, music, int, ST_PROFILE_MUSIC_SYNCTERM, ST_PROFILE_MUSIC_ALL)
 BBS_NUM_PROPERTY(graphics, graphics_mode, int, ST_GRAPHICS_NONE, ST_GRAPHICS_DDOFX_20)
+BBS_NUM_PROPERTY(disabled_door_detection, disabled_door_detection, unsigned, 0, ST_DOOR_DETECT_ALL)
 BBS_NUM_PROPERTY(amigaFontSize, amiga_font_size, uint16_t, 1, UINT16_MAX)
 BBS_NUM_PROPERTY(address_family, address_family, int, ST_ADDRESS_FAMILY_UNSPECIFIED,
     ST_ADDRESS_FAMILY_HAPPY_EYEBALLS)
@@ -5937,6 +5938,7 @@ static const struct binding bindings[] = {
     BIND_GETSET("Profile", "syspass", bbs_syspass),
     BIND_GETSET("Profile", "music", bbs_music),
     BIND_GETSET("Profile", "graphics", bbs_graphics),
+    BIND_GETSET("Profile", "disabledDoorDetection", bbs_disabled_door_detection),
     BIND_GETSET("Profile", "addressFamily", bbs_address_family),
     BIND_GETSET("Profile", "termName", bbs_term_name),
     BIND_GETSET("Profile", "screenMode", bbs_screen_mode),

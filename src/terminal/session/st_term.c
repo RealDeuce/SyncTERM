@@ -3156,7 +3156,8 @@ st_term_session_service(st_term_session_t *session, enum st_term_disposition *di
 		/* Inspect only original bytes. A banner can end mid-read; deliver its
 		 * last byte through the hooks before the next byte enters OO][ mode. */
 		bool banner = false;
-		if (st_ooii_mode(session->ooii) == 0) {
+		unsigned disabled = session->config.disabled_door_detection;
+		if ((disabled & ST_DOOR_DETECT_OOII) == 0 && st_ooii_mode(session->ooii) == 0) {
 			for (size_t i = 0; i < count; ++i) {
 				if (st_ooii_detect(session->ooii, bytes[*position + i])) {
 					count  = i + 1;
@@ -3168,17 +3169,20 @@ st_term_session_service(st_term_session_t *session, enum st_term_disposition *di
 		bool start_pit = false, start_lod = false, start_mk = false;
 		if (!replay && session->door_graphics_capable && session->text_config.emulation == ST_CTERM_ANSI_BBS) {
 			for (size_t i = 0; i < count; ++i) {
-				if (st_term_mk_invitation(&session->mk_matched, bytes[*position + i])) {
+				if ((disabled & ST_DOOR_DETECT_MK) == 0
+				    && st_term_mk_invitation(&session->mk_matched, bytes[*position + i])) {
 					count = i + 1;
 					start_mk = true;
 					break;
 				}
-				if (lod_invitation(&session->lod_detector, bytes[*position + i])) {
+				if ((disabled & ST_DOOR_DETECT_LOD) == 0
+				    && lod_invitation(&session->lod_detector, bytes[*position + i])) {
 					count = i + 1;
 					start_lod = true;
 					break;
 				}
-				if (pit_invitation(&session->pit_invitation, bytes[*position + i])) {
+				if ((disabled & ST_DOOR_DETECT_PIT) == 0
+				    && pit_invitation(&session->pit_invitation, bytes[*position + i])) {
 					count = i + 1;
 					start_pit = true;
 					break;

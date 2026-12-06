@@ -33,6 +33,15 @@ static const char *graphics_modes[]   = {"Off", "RIPv1", "RIPv3", "SkyPix (Kick 
     "IGS (2.21)", "BIG (1.03)", "DDO F/X 2.0", NULL};
 static const char *parities[]         = {"None", "Even", "Odd", NULL};
 static const char *tls_versions[]     = {"Unknown", "TLS1.2", "TLS1.3", NULL};
+static const struct {
+	const char *key;
+	unsigned bit;
+} door_detection[] = {
+    {"DetectOOII", ST_DOOR_DETECT_OOII},
+    {"DetectPIT",  ST_DOOR_DETECT_PIT },
+    {"DetectMK",   ST_DOOR_DETECT_MK  },
+    {"DetectLoD",  ST_DOOR_DETECT_LOD },
+};
 
 #define ENUM_NAMES(table) (table), (sizeof(table) / sizeof((table)[0]) - 1)
 
@@ -152,6 +161,10 @@ st_bbs_decode_profile(struct st_profile *profile, const ini_section_t *section, 
 	profile->graphics_mode =
 	    (int)ini_section_get_enum_names(section, ini_section_has_key(section, "Graphics") ? "Graphics" : "RIP",
 		ENUM_NAMES(graphics_modes), ST_GRAPHICS_NONE);
+	for (size_t door = 0; door < sizeof(door_detection) / sizeof(door_detection[0]); ++door) {
+		if (!ini_section_get_bool(section, door_detection[door].key, true))
+			profile->disabled_door_detection |= door_detection[door].bit;
+	}
 	copy_fixed(profile->amiga_font, sizeof(profile->amiga_font), section, "AmigaFont", "Pearl.font");
 	profile->amiga_font_size  = (uint16_t)bounded_int(section, "AmigaFontSize", 8, 1, UINT16_MAX);
 	profile->no_aspect_correction = ini_section_get_bool(section, "NoAspectCorrection", false);
@@ -315,6 +328,13 @@ st_bbs_encode_profile(ini_section_t *section, const struct st_profile *profile, 
 	st_bbs_remove_legacy_graphics_keys(section);
 	ENCODE(ini_section_set_enum_names(section, "Graphics", ENUM_NAMES(graphics_modes),
 	    (size_t)profile->graphics_mode, &ini_default_style));
+	for (size_t door = 0; door < sizeof(door_detection) / sizeof(door_detection[0]); ++door) {
+		if ((profile->disabled_door_detection & door_detection[door].bit) != 0) {
+			ENCODE(ini_section_set_bool(section, door_detection[door].key, false, &ini_default_style));
+		}
+		else
+			(void)ini_section_remove_key(section, door_detection[door].key);
+	}
 	ENCODE(ini_section_set_string(section, "AmigaFont", profile->amiga_font, &ini_default_style));
 	ENCODE(ini_section_set_uint64(section, "AmigaFontSize", profile->amiga_font_size, &ini_default_style));
 	ENCODE(ini_section_set_bool(section, "NoAspectCorrection", profile->no_aspect_correction, &ini_default_style));

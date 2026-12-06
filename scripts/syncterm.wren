@@ -1449,6 +1449,8 @@ foreign class Profile {
   foreign music=(value)
   foreign graphics
   foreign graphics=(value)
+  foreign disabledDoorDetection
+  foreign disabledDoorDetection=(value)
   foreign comment
   foreign comment=(value)
   foreign addressFamily
@@ -1627,6 +1629,13 @@ class GraphicsMode {
   static igs221 { 5 }
   static big103 { 6 }
   static ddofx20 { 7 }
+}
+class DoorDetection {
+  static ooii { 1 }
+  static pit { 2 }
+  static mk { 4 }
+  static lod { 8 }
+  static all { ooii | pit | mk | lod }
 }
 class Parity {
   static none { 0 }
