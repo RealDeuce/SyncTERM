@@ -961,8 +961,11 @@ class BbsEditor {
         "SyncTERM's `ESC [ |` form uses a legal private extension."
   }
 
-  static graphicsHelp_() {
-    return "# Graphics\n\nNone uses ordinary terminal emulation. RIP v1 " +
+  static graphicsHelp_() { graphicsHelp_("") }
+
+  static graphicsHelp_(changes) {
+    return "# Graphics\n\n" + changes +
+        "None uses ordinary terminal emulation. RIP v1 " +
         "selects its EGA, CP437 and RIPterm preset. RIP v3 uses ANSI screen " +
         "modes. SkyPix uses the selected canvas, encoding and Amiga font. " +
         "Its initial preset is 640x200, Latin-1 and Pearl 8. Kick 1.3 and Kick 3.1 select the " +
@@ -1277,10 +1280,65 @@ class BbsEditor {
     }
   }
 
+  static copyDraft_(d) {
+    var copy = {}
+    for (key in d.keys) copy[key] = d[key]
+    return copy
+  }
+
+  // A 40-column screen gives a 36-column popup. Its frame, list padding
+  // and scrollbar take five more cells.
+  static notedChoiceWidth_ { 36 }
+  static notedLabelWidth_ { notedChoiceWidth_ - 5 }
+
+  static graphicsChoices_(d, catalog) {
+    var compatible = []
+    var presets = []
+    var changes = ""
+    var screenNames = Menu.screenModes
+    var encodingNames = Menu.encodings
+    var wasSkyPix = skyPix_(d["graphics"])
+    for (row in catalog) {
+      var preview = copyDraft_(d)
+      changeGraphics_(preview, row[0])
+      var values = []
+      var fields = []
+      var details = []
+      if (preview["screenMode"] != d["screenMode"]) {
+        values.add(screenNames[preview["screenMode"]])
+        fields.add("mode")
+        details.add("Screen Mode to %(values[-1])")
+      }
+      if (preview["encoding"] != d["encoding"]) {
+        values.add(MenuUi.rowName(encodingNames, preview["encoding"]))
+        fields.add("enc")
+        details.add("Encoding to %(values[-1])")
+      }
+      var isSkyPix = skyPix_(preview["graphics"])
+      if (isSkyPix != wasSkyPix || (!isSkyPix && preview["font"] != d["font"])) {
+        values.add(isSkyPix ? "%(preview["amigaFont"]) %(preview["amigaFontSize"])" : preview["font"])
+        fields.add("font")
+        details.add("Font to %(values[-1])")
+      }
+      if (values.count == 0) {
+        compatible.add(row)
+      } else {
+        var label = "%(row[1]) (%(values.join(", ")))"
+        if (Screen.checked_(Screen.textWidth(label, 0)) > notedLabelWidth_) {
+          label = "%(row[1]) (%(fields.join("/")))"
+          if (Screen.checked_(Screen.textWidth(label, 0)) > notedLabelWidth_) label = label.replace("Kick ", "")
+        }
+        presets.add([row[0], label])
+        changes = changes + "- %(row[1]) sets %(details.join(", ")).\n"
+      }
+    }
+    compatible.addAll(presets)
+    if (changes != "") changes = "Changes from the current profile settings\n\n" + changes + "\n"
+    return [compatible, presets.count > 0 ? notedChoiceWidth_ : 0, changes]
+  }
+
   static graphicsOffLabel_(name, graphics) {
-    // A 40-column screen gives a 36-column popup. Its frame, list padding
-    // and scrollbar take five more cells.
-    var width = 31
+    var width = notedLabelWidth_
     var note = " (turns off %(graphics))"
     if (Screen.checked_(Screen.textWidth(name + note, 0)) <= width) return name + note
     note = " (off %(graphics))"
@@ -1312,8 +1370,7 @@ class BbsEditor {
     var changesEncoding = []
     var turnsOff = []
     for (row in catalog) {
-      var preview = {}
-      for (key in d.keys) preview[key] = d[key]
+      var preview = copyDraft_(d)
       change.call(preview, row[0])
       if (graphics != 0 && preview["graphics"] == 0) {
         turnsOff.add([row[0], graphicsOffLabel_(row[1], mode)])
@@ -1325,7 +1382,7 @@ class BbsEditor {
     }
     compatible.addAll(changesEncoding)
     compatible.addAll(turnsOff)
-    return [compatible, turnsOff.count > 0 ? 36 : 0]
+    return [compatible, turnsOff.count > 0 ? notedChoiceWidth_ : 0]
   }
 
   static editProfileChoice_(app, d, field, title, catalog, help, change) {
@@ -1632,12 +1689,14 @@ class BbsEditor {
       }))
     }
     rows.add(boolRow_(d, "lfExpand", "LF Expand"))
-      rows.add(row_("Graphics", MenuUi.rowName(Menu.graphicsModes, d["graphics"]), Menu.graphicsModes,
-          Fn.new {
-        var value = MenuUi.choice(app, "Graphics", Menu.graphicsModes, d["graphics"],
-            graphicsHelp_())
-        if (value != null) changeGraphics_(d, value)
-      }))
+    var graphicsChoices = Menu.graphicsModes
+    rows.add(row_("Graphics", MenuUi.rowName(graphicsChoices, d["graphics"]), graphicsChoices,
+        Fn.new {
+      var choices = graphicsChoices_(d, graphicsChoices)
+      var value = MenuUi.choice(app, "Graphics", choices[0], d["graphics"],
+          graphicsHelp_(choices[2]), null, null, choices[1])
+      if (value != null) changeGraphics_(d, value)
+    }))
     if (ansi_(d["screenMode"]) || skyPix_(d["graphics"])) {
       if (d["graphics"] < 3 || d["graphics"] == GraphicsMode.ddofx20) rows.add(choiceRow_(app, d, "music", "ANSI Music", Menu.musicModes))
       if (d["graphics"] < 3 || d["graphics"] == GraphicsMode.ddofx20) rows.add(boolRow_(d, "forceLcf", "Force LCF Mode"))

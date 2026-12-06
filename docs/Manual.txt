@@ -1016,6 +1016,9 @@ Do not show status and progress popups.
 
 RIP::
 Selects the version for Remote Imaging Protocol ("RIP").
+The Graphics picker lists choices that preserve Screen Mode, Encoding and
+Font first. Other choices show the settings they will change. Press F1 in
+the picker for the exact values when a row has an abbreviated note.
 RIP allows graphics and mouse usage, and was used by doors and
 BBSs starting in the early 90s.  The RIP support in SyncTERM is
 not complete, and may not be compatible with other terminals.

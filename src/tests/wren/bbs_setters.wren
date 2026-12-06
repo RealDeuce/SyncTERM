@@ -161,6 +161,21 @@ if (true) {
   var thin = BbsEditor.graphicsOffLabel_("Codepage 850 Multilingual Latin I, (thin)", "BIG")
   if (latin == thin || !thin.contains("(thin)")) Fiber.abort("Narrow font variant label")
   if (draft["graphics"] != 6 || draft["encoding"] != 255 || draft["screenMode"] != 32) Fiber.abort("Choice list changed profile")
+
+  draft["amigaFont"] = "Ruby.font"
+  draft["amigaFontSize"] = 12
+  var graphics = BbsEditor.graphicsChoices_(draft, Menu.graphicsModes)
+  if (graphics[0][0][1] != "None" || graphics[0][1][1] != "DDO F/X 2.0" ||
+      !graphics[0].any {|row| row[0] == 6 && row[1] == "BIG (1.03) (EGA 80x25, CP437)" }) Fiber.abort("Graphics preset choice groups")
+  if (!graphics[2].contains("Font to Ruby.font 12") ||
+      !graphics[2].contains("Screen Mode to Atari ST 40x25") ||
+      !graphics[2].contains("Encoding to CP437")) Fiber.abort("Graphics preset details")
+  if (graphics[0].any {|row| Screen.textWidth(row[1], 0) > 31 }) Fiber.abort("Narrow graphics preset labels")
+  if (draft["graphics"] != 6 || draft["encoding"] != 255 || draft["screenMode"] != 32) Fiber.abort("Graphics preview changed profile")
+  BbsEditor.changeGraphics_(draft, 3)
+  var skyPix = BbsEditor.graphicsChoices_(draft, Menu.graphicsModes)
+  if (!skyPix[0].any {|row| row[0] == 4 && row[1] == "SkyPix (Kick 3.1)" } ||
+      !skyPix[2].contains("None sets Font to Codepage 437 English")) Fiber.abort("SkyPix font switch preview")
 }
 if (true) {
   import "menu_bbs_editor" for BbsEditor

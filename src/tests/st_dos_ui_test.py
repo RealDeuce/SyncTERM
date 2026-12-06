@@ -727,6 +727,20 @@ def dropdowns(executable, reports):
         client.wait_text("Directory:")
         saved = (root / "syncterm.lst").read_text()
         assert "ScreenMode=80x25" in saved and "Graphics=BIG" not in saved, saved
+        client.key("f2")
+        shot = client.wait_text("Edit Directory Entry")
+        click_text(client, shot, "Terminal")
+        click_text(client, client.wait_text("Graphics"), "Graphics")
+        client.wait_text("BIG (1.03) (EGA 80x25)")
+        client.key("f1")
+        client.wait_text("Changes from the current")
+        client.key("escape")
+        shot = client.wait_for(lambda s: "BIG (1.03) (EGA 80x25)" in s.text and "Changes from the current" not in s.text)
+        click_text(client, shot, "BIG (1.03) (EGA 80x25)")
+        client.key("f10")
+        client.wait_text("Directory:")
+        saved = (root / "syncterm.lst").read_text()
+        assert "ScreenMode=EGA80x25" in saved and "Graphics=BIG (1.03)" in saved, saved
 
 
 def switching(executable, reports):
