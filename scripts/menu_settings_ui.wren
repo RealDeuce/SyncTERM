@@ -608,7 +608,7 @@ class SettingsMenu {
         helpItem_("Atari ST Key Clicks", "Play a click when typing in an Atari ST session; select to toggle") +
         helpItem_("Scrollback Buffer Lines", "The number of retained scrollback rows") +
         helpItem_("Modem/Comm Device", "The modem communications device") +
-        helpItem_("Modem/Comm Rate", "The modem-port DTE rate") +
+        helpItem_("Modem/Comm Rate", "The default modem-port DTE rate") +
         helpItem_("Modem Init String", "The command used to initialize a modem") +
         helpItem_("Modem Dial String", "The command prefix used to dial a modem") +
         helpItem_("List Path", "The path or URI of the personal directory") +
@@ -648,6 +648,7 @@ class SettingsMenu {
     if (title == "Default Cursor Style") {
       return "# Default Cursor Style\n\nSelect the cursor's normal appearance."
     }
+    if (title == "Modem/Comm Rate") return modemRateHelp_()
     if (title == "Custom Font Height") {
       return "# Custom Font Height\n\nChoose the font height for the custom screen mode."
     }
@@ -689,7 +690,8 @@ class SettingsMenu {
   }
 
   static modemRateHelp_() {
-    return "# Modem/Comm Rate\n\nSelect the DTE rate in bits per second. Use " +
+    return "# Modem/Comm Rate\n\nSelect the default DTE rate for modem entries " +
+        "whose Comm Rate is Current. Use " +
         "the highest rate supported by the communications port and modem, " +
         "such as `38400`, `57600`, or `115200`. This is sometimes " +
         "incorrectly called the baud rate. Select `Current` to use the current " +

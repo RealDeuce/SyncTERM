@@ -972,12 +972,15 @@ Append Log File::: If set you Yes, the log file retains old information
 	for each new connection.
 
 Comm Rate (Modem, Serial, and 3-wire)::
-Specifies the speed to open the serial port at.
+Specifies the baud rate for the serial port. For a Modem entry, *Current*
+uses *Modem/Comm Rate* in Program Settings. For a direct serial entry,
+*Current* keeps the rate reported by the device.
 
 Fake Comm Rate (network connections)::
 Specifies the character pacing display speed for network connections.
 This controls the simulated baud rate shown in the status line and
 the character output pacing.
+Select *Unlimited* to display received characters without simulated pacing.
 
 ANSI Music::
 There are three options in this sub-menu.
@@ -1345,9 +1348,8 @@ will be "COM1" to "COM9".  If it's COM10 or higher, it needs to be
 specified as "\\.\COM10".
 
 Modem/Comm Rate::
-Specifies the speed to communicate with the modem at.
-If set to 0, the speed is not set by SyncTERM, and the default is
-used.
+Sets the fallback serial-port speed for Modem entries whose *Comm Rate*
+is *Current*. A value of 0 keeps the rate reported by the device.
 
 Modem Init String::
 The string to send to the modem when the device is

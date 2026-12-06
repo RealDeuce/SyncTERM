@@ -222,7 +222,7 @@ test_three_wire(void)
 }
 
 static int
-test_modem(void)
+test_modem(uint32_t entry_rate, uint32_t expected_rate)
 {
 	struct log_state           log = {0};
 	struct st_profile          profile;
@@ -236,6 +236,7 @@ test_modem(void)
 	CHECK(configure_modem_settings() == 0);
 	st_profile_init(&profile);
 	profile.connection_type = ST_CONNECTION_MODEM;
+	profile.bps_rate        = entry_rate;
 	profile.data_bits       = 8;
 	profile.stop_bits       = 1;
 	strcpy(profile.address, "555");
@@ -244,6 +245,7 @@ test_modem(void)
 	hooks.log_context   = &log;
 	hooks.setup_context = &setup_state;
 	CHECK(st_connection_connect_modem(&connection, &profile, &hooks, NULL) == 0);
+	CHECK(st_connection_serial_fake_config().baud_rate == expected_rate);
 	CHECK((setup_state.phases & (1U << ST_CONNECTION_SETUP_OPENING_DEVICE)) != 0);
 	CHECK((setup_state.phases & (1U << ST_CONNECTION_SETUP_INITIALIZING_MODEM)) != 0);
 	CHECK((setup_state.phases & (1U << ST_CONNECTION_SETUP_DIALING)) != 0);
@@ -387,7 +389,8 @@ main(void)
 	CHECK(test_serial() == 0);
 	CHECK(test_serial_open_failure() == 0);
 	CHECK(test_three_wire() == 0);
-	CHECK(test_modem() == 0);
+	CHECK(test_modem(0, 57600) == 0);
+	CHECK(test_modem(38400, 38400) == 0);
 	CHECK(test_profile_flow_mapping() == 0);
 	CHECK(test_invalid_flow_control() == 0);
 	st_connection_serial_fake_dispose();

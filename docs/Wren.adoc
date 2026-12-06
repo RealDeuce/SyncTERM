@@ -4699,8 +4699,10 @@ arguments or native resources.
 
 | `CTerm.throttleSpeed`, `CTerm.throttleSpeed = bps`
 | Current network character-pacing rate in BPS.  `0` = unthrottled
-  (no per-byte sleep).  Always `0` on serial connections; the
-  configured port speed lives in `Session.current.profile.bpsRate`.  Default status bar
+  (no per-byte sleep). Direct serial connections always report `0`.
+  Modem connections also start unthrottled. Their configured port speed comes
+  from `Session.current.profile.bpsRate`, with zero using the program's modem
+  rate. Default status bar
   reads this to render the live rate; the `online_menu` Output Rate
   picker writes via the setter.
 

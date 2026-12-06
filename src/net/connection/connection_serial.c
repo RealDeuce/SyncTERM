@@ -267,6 +267,7 @@ connect_serial_common(st_connection_t **result, const struct st_profile *profile
 	struct serial_transport *transport;
 	serial_port_t           *port;
 	const char              *device;
+	uint32_t                 baud_rate;
 	unsigned                 flow_control;
 	bool                     three_wire;
 	const char              *source = modem ? "Modem" : "Serial";
@@ -297,7 +298,8 @@ connect_serial_common(st_connection_t **result, const struct st_profile *profile
 		return st_connection_fail(error, status, ST_CONNECTION_SETUP_OPENING_DEVICE,
 		    "unable to open serial device");
 	}
-	status = configure_port(port, profile, modem ? st_settings.modem_rate : profile->bps_rate, flow_control);
+	baud_rate = modem && profile->bps_rate == 0 ? st_settings.modem_rate : profile->bps_rate;
+	status = configure_port(port, profile, baud_rate, flow_control);
 	if (status == 0 && three_wire)
 		status = serial_port_set_rts(port, false);
 	if (status == 0)
@@ -311,7 +313,7 @@ connect_serial_common(st_connection_t **result, const struct st_profile *profile
 	}
 	st_connection_log_hooks(hooks, source, ST_CONNECTION_LOG_INFO,
 	    "configured baud=%u data=%u stop=%u parity=%d flow=0x%X three-wire=%s",
-	    (unsigned)(modem ? st_settings.modem_rate : profile->bps_rate),
+	    (unsigned)baud_rate,
 	    profile->data_bits != 0 ? profile->data_bits : 8, profile->stop_bits != 0 ? profile->stop_bits : 1,
 	    profile->parity, flow_control, three_wire ? "yes" : "no");
 	if (modem) {

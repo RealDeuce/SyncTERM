@@ -1200,7 +1200,7 @@ run_session(st_wren_host_t *host, st_console_display_t *display, st_console_t *c
 	    .suppress_responses       = profile->connection_type == ST_CONNECTION_MQTT,
 	    .throttle_supported       = profile->connection_type != ST_CONNECTION_SERIAL
 	                                && profile->connection_type != ST_CONNECTION_SERIAL_3WIRE,
-	    .initial_throttle_bps     = profile->bps_rate,
+	    .initial_throttle_bps     = profile->connection_type == ST_CONNECTION_MODEM ? 0 : profile->bps_rate,
 	    .rip_prompt               = run_rip_prompt,
 	    .rip_prompt_context       = host,
 	    .rip_variable_prompt      = run_rip_variable_prompt,

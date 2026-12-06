@@ -766,7 +766,7 @@ class BbsEditor {
     if (key == "addr") return addressHelp_()
     if (key == "addressFamily") return addressFamilyHelp_()
     if (key == "flowControl") return flowControlHelp_()
-    if (key == "bpsRate") return commRateHelp_()
+    if (key == "bpsRate") return commRateHelp_(d["connType"])
     if (key == "parity") return parityHelp_()
     if (key == "user") {
       if (d["connType"] == 6) {
@@ -935,15 +935,18 @@ class BbsEditor {
         "built-in fonts or a configured custom font."
   }
 
-  static commRateHelp_() {
-    return "# Comm Rate\n\n" +
-        "## TCP Connections\n\n" +
-        "Select the rate at which received characters are displayed. " +
-        "This lets animated ANSI and some games run as intended.\n\n" +
-        "## Serial Connections\n\nSelect the DTE rate for the port."
+  static commRateHelp_(type) {
+    if (type == ConnType.modem) {
+      return "# Comm Rate\n\nSelect the modem's serial-port speed. " +
+          "Current uses the Modem/Comm Rate in Program Settings."
+    }
+    if (serial_(type)) {
+      return "# Comm Rate\n\nSelect the serial-port speed. Current keeps the device's baud rate."
+    }
+    return "# Fake Comm Rate\n\nPace the display of received characters. Unlimited disables pacing."
   }
 
-  static rateName_(rate) { rate == 0 ? "Current" : "%(rate)bps" }
+  static rateName_(rate, zeroLabel) { rate == 0 ? zeroLabel : "%(rate)bps" }
 
   static rateSelection_(rates, current) {
     for (row in rates) {
@@ -1609,13 +1612,13 @@ class BbsEditor {
             fieldHelp_("flowControl", d))
         if (value != null) d["flowControl"] = value
       }))
-      rows.add(row_("Comm Rate", rateName_(d["bpsRate"]),
+      rows.add(row_("Comm Rate", rateName_(d["bpsRate"], "Current"),
           d["connType"] == 7 ? Menu.rates : Menu.serialRates(d["addr"]), Fn.new {
         var rates = Menu.rates
         if (d["connType"] != 7) rates = Menu.serialRates(d["addr"])
         var current = rateSelection_(rates, d["bpsRate"])
         var value = MenuUi.choice(app, "Comm Rate", rates, current,
-            commRateHelp_())
+            commRateHelp_(d["connType"]))
         if (value != null) d["bpsRate"] = value
       }))
       rows.add(row_("Stop Bits", d["stopBits"], Fn.new {
@@ -1739,11 +1742,11 @@ class BbsEditor {
       editLog_(app, d, Fn.new { update_(app, b, d, defaults) })
     }))
     if (!serial_(d["connType"])) {
-      rows.add(row_("Fake Comm Rate", rateName_(d["bpsRate"]), Menu.rates, Fn.new {
-        var rates = Menu.rates
+      var rates = Menu.rates.map {|row| row[0] == 0 ? [0, "Unlimited"] : row }.toList
+      rows.add(row_("Fake Comm Rate", rateName_(d["bpsRate"], "Unlimited"), rates, Fn.new {
         var current = rateSelection_(rates, d["bpsRate"])
         var value = MenuUi.choice(app, "Fake Comm Rate", rates, current,
-            commRateHelp_())
+            commRateHelp_(d["connType"]))
         if (value != null) d["bpsRate"] = value
       }))
     }

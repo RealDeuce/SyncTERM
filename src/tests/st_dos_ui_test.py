@@ -743,6 +743,22 @@ def dropdowns(executable, reports):
         assert "ScreenMode=EGA80x25" in saved and "Graphics=BIG (1.03)" in saved, saved
 
 
+    entries = "[Paced]\nAddress=example.invalid\nConnectionType=Raw\nPort=23\nBPSRate=2400\n"
+    with fixture(executable, entries=entries, settings="MainUI=Retro\n", reports=reports) as (client, root):
+        client.wait_text("Directory:")
+        client.key("f2")
+        shot = client.wait_text("Edit Directory Entry")
+        click_text(client, shot, "Terminal")
+        click_text(client, client.wait_text("Fake Comm Rate"), "Fake Comm Rate")
+        client.key("end")
+        shot = client.wait_text("Unlimited")
+        click_text(client, shot, "Unlimited")
+        client.wait_for(lambda s: any("Fake Comm Rate" in row and "Unlimited" in row for row in s.lines))
+        client.key("f10")
+        client.wait_text("Directory:")
+        assert "BPSRate=0" in (root / "syncterm.lst").read_text()
+
+
 def switching(executable, reports):
     with fixture(executable, entries=ENTRIES, reports=reports) as (client, root):
         shot = client.wait_text("Program Settings")
