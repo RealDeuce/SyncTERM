@@ -3,7 +3,7 @@ Copyright (C) 1993-94 David Vincent
 
 METAL83.ZIP is the unchanged METAL.ZIP terminal distribution from
 MKDOOR83.ZIP. SyncTERM builds its stock pictures, sounds and city names
-from the METAL.DAT member. The original distribution accompanies releases.
+from the METAL.DAT member.
 
 The author's distribution notice in SYSOP.DOC reads:
 
