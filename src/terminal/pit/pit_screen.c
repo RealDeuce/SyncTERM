@@ -423,6 +423,20 @@ pit_caption(struct pit_screen *s, int x, int y, int right, int bottom, unsigned 
 }
 
 void
+pit_magic_title(struct pit_screen *s, int x, int y, int right, const char *prefix, unsigned category,
+    const char *suffix)
+{
+	char title[40];
+	snprintf(title, sizeof(title), "%s%.*s%s", prefix, (int)sizeof(s->class_names->magic[category]),
+	    (const char *)s->class_names->magic[category], suffix);
+	/* PTERM uppercases ASCII letters while preserving the other CP437 bytes. */
+	for (char *c = title; *c; ++c)
+		if (*c >= 'a' && *c <= 'z')
+			*c -= 'a' - 'A';
+	pit_caption(s, x, y, right, y + 10, 14, 7, title);
+}
+
+void
 pit_put(struct pit_screen *s, unsigned page, int x, int y, const char *text, unsigned colour)
 {
 	pit_text(s, page, x, y, (const uint8_t *)text, strlen(text), colour, 255);
@@ -470,8 +484,20 @@ pit_menu_option(struct pit_screen *s, unsigned page, unsigned index, unsigned hi
 	struct pit_data row = menu_row(s->menu, index, true);
 	if (row.size) {
 		const uint8_t *m = row.data;
+		const uint8_t *caption = m + 12;
+		size_t length = 25;
+		if (s->class_names) {
+			if (s->menu == 36 && index < 12) {
+				caption = s->class_names->arena[index];
+				length = sizeof(s->class_names->arena[index]);
+			}
+			else if ((s->menu == 28 && index < 5) || ((s->menu == 30 || s->menu == 33) && index < 6)) {
+				caption = s->class_names->magic[index];
+				length = sizeof(s->class_names->magic[index]);
+			}
+		}
 		button(s, page, coord(m + 2), coord(m + 4), coord(m + 6), coord(m + 8), m[10], highlight,
-		    fg, pit_word(m + 39), m + 12, 25);
+		    fg, pit_word(m + 39), caption, length);
 	}
 }
 

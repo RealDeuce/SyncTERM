@@ -1,6 +1,5 @@
 /* Native single-line arena for The PIT! 4.17.
  * Copyright (c) 2026 Stephen Hurd; SPDX-License-Identifier: BSD-2-Clause */
-#include <ctype.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -1208,12 +1207,6 @@ select_arena_item(struct game *g)
 	s->menu = 30;
 	pit_draw_scene(g, 55);
 	pit_caption(s, 202, 69, 436, 79, 14, 7, "USE ITEM");
-	for (unsigned i = 0; i < 6; ++i) {
-		const uint8_t *caption = g->magic_classes[i];
-		const uint8_t *end = memchr(caption, 0, sizeof(g->magic_classes[i]));
-		size_t length = end ? (size_t)(end - caption) : sizeof(g->magic_classes[i]);
-		pit_option_caption(s, 1, i, caption, length);
-	}
 	s->pointer_hidden = true;
 	pit_present_dialog(g);
 	int category = pit_input(g, "123456c\xfe", true);
@@ -1225,11 +1218,7 @@ select_arena_item(struct game *g)
 		if (owned) {
 			pit_copy_page(s, 3, 1);
 			pit_draw_scene(g, 56);
-			char title[40];
-			snprintf(title, sizeof(title), "SELECT %.17s MENU", (const char *)g->magic_classes[index]);
-			for (char *c = title; *c; ++c)
-				*c = (char)toupper((unsigned char)*c);
-			pit_caption(s, 51, 65, 587, 75, 14, 7, title);
+			pit_magic_title(s, 51, 65, 587, "SELECT ", index, " MENU");
 			for (unsigned slot = 0; slot < 16; ++slot) {
 				if (owned & (1u << slot)) {
 					char name[48];

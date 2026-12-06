@@ -666,10 +666,11 @@ login(struct game *g, const char **exit_notice)
 	memcpy(g->header, pit_read(g, 27), 27);
 	pit_string(g, g->currency, sizeof(g->currency));
 	pit_string(g, g->abbreviation, sizeof(g->abbreviation));
-	memcpy(g->classes, pit_read(g, 180), 180);
+	memcpy(g->class_names.arena, pit_read(g, sizeof(g->class_names.arena)), sizeof(g->class_names.arena));
 	g->starting_cash = pit_number(g, 4);
 	memcpy(g->options, pit_read(g, 4), 4);
-	memcpy(g->magic_classes, pit_read(g, sizeof(g->magic_classes)), sizeof(g->magic_classes));
+	memcpy(g->class_names.magic, pit_read(g, sizeof(g->class_names.magic)), sizeof(g->class_names.magic));
+	g->screen.class_names = &g->class_names;
 	memcpy(g->item_map, pit_read(g, 24), 24);
 	if ((int16_t)pit_number(g, 2) > 0 && (int16_t)pit_word(g->header + 10) > 0) {
 		player(g);

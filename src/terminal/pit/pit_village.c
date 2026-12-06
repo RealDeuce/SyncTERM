@@ -446,11 +446,8 @@ buy_magic(struct game *g)
 	for (bool first = true;; first = false) {
 		pit_copy_page(&g->screen, 2, 1);
 		pit_draw_scene(g, 53);
-		const char *categories[] = {"RING", "AMULET", "MISC", "POTION", "SCROLL"};
-		char        title[40];
-		snprintf(title, sizeof(title), "BUY ITEM: %s", categories[cat]);
 		pit_catalog_arrows(&g->screen, 223, 89, 122);
-		pit_caption(&g->screen, 82, 67, 566, 77, 14, 7, title);
+		pit_magic_title(&g->screen, 82, 67, 566, "BUY ITEM: ", cat, "");
 		for (unsigned i = 0; i < count; ++i)
 			magic_row(g, i, i == row, items[i]);
 		pit_present_dialog(g);
@@ -503,9 +500,12 @@ trade_magic(struct game *g, bool identify)
 	pit_copy_page(&g->screen, 2, 1);
 	if (k == 'c')
 		return;
-	unsigned base          = (unsigned)(k - '1') * 16;
+	unsigned category      = (unsigned)(k - '1');
+	unsigned base          = category * 16;
 	char     names[16][48] = {{0}};
 	pit_draw_scene(g, identify ? 62 : 56);
+	/* PTERM leaves scene 56 at SELL RINGS even for other categories. */
+	pit_magic_title(&g->screen, 51, 65, 587, identify ? "IDENTIFY " : "SELL ", category, identify ? " MENU" : "");
 	for (unsigned i = 0; i < 16; ++i) {
 		if (!owns(g, base + i))
 			continue;

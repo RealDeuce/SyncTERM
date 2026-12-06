@@ -29,9 +29,14 @@ struct pit_pointer {
 
 struct pit_choice;
 
+struct pit_class_names {
+	uint8_t arena[12][15], magic[6][17];
+};
+
 struct pit_screen {
 	uint8_t  pixels[4][PIT_HEIGHT][PIT_WIDTH];
 	unsigned visible, drawing, menu;
+	const struct pit_class_names *class_names;
 	/* GLF buttons refer to immutable arguments in the current scene. */
 	const uint8_t  *buttons[16];
 	unsigned        button_count;
@@ -53,6 +58,8 @@ void    pit_field(struct pit_screen *, unsigned page, int x, int y, int right, i
 void    pit_panel(struct pit_screen *, unsigned page, int x, int y, int right, int bottom, unsigned style);
 void    pit_caption(struct pit_screen *, int x, int y, int right, int bottom, unsigned colour, unsigned style,
        const char *text);
+void    pit_magic_title(struct pit_screen *, int x, int y, int right, const char *prefix, unsigned category,
+           const char *suffix);
 void    pit_put(struct pit_screen *, unsigned page, int x, int y, const char *text, unsigned colour);
 void pit_sprite(struct pit_screen *, int x, int y, struct pit_data library, unsigned index, unsigned cell);
 int  pit_scene(struct pit_screen *, struct pit_data library, unsigned scene);

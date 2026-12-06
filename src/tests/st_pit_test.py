@@ -261,7 +261,9 @@ SLOT_SPIN = {
     0x618: "fd1d29bcc669b0e292315525d4e152ec1823bebd11f04309a9bc9df0a840f3a4",
     0x61f: "cecc6c595c47a8454d128a9bc9f865481e5dea8954782e9677f26aa5ceb8348a",
 }
-BOUNDARY_CAPTURES = ("equipment-shop-native-projectile-wrap", "magic-shop-native-wrap",
+CLASS_CAPTURES = {"custom-magic-classes": "display-magic-shop",
+                  "custom-arena-classes": "display-healer-options-arena"}
+BOUNDARY_CAPTURES = (*CLASS_CAPTURES, "equipment-shop-native-projectile-wrap", "magic-shop-native-wrap",
                      "multiline-page-boundaries", "returning-dark-avenger", "returning-consecutive-ambushes",
                      "player-state-three-multiline", "multiline-no-weapon-417", "multiline-no-weapon-418",
                      "multiline-no-weapon-418-cancel")
@@ -275,7 +277,22 @@ ASSASSIN_NOTICE = ((189, 80, 449, 119), "e6a0048c2ce3bd61d19132ad3c9ee3f78af546c
 # The busy-player caption at DS:42a2 uses the same PTERM notice routine.
 BUSY_NOTICE = ((189, 80, 449, 119), "c99266da4a7149bef302cd6cbd45743f0c05dfc2d17321fdc7a1195363c08a6f")
 
+# Button interiors constructed from original MENU9.FNT at PTERM's 0xbb8b
+# label origin. Checked the same layout against arena-item-categories,
+# arena-item-potions and arena-lobby-before from the original DOS captures.
+CAFE_OPTION = ((204, 84, 316, 93), "db8451f639608bf9ca7cef807a4e337960c73fce91855b0b6f42ef0b895b3524")
+BANDITS_OPTION = ((7, 119, 92, 128), "04f78d7a582ea774989438539ae35f762376eeada7c604f668944cd7d9314ded")
+
 SCREEN_CHECKS = {
+    "custom-magic-classes": {
+        5: CAFE_OPTION,  # Buy, Identify and Sell offer the same mixed-case category.
+        6: ((84, 68, 565, 77), "10ba1c6ea1cac2a20c75faf2f55d1fbde2ca88dbc23a282dabeafc9c12b39b54"),  # BUY ITEM: CAFé
+        11: CAFE_OPTION,
+        12: ((53, 66, 586, 75), "ce57f86d333f85156f86a548ae85e76fcdd201427563da41bcc3fcc10757549f"),  # IDENTIFY CAFé MENU
+        16: CAFE_OPTION,
+        17: ((53, 66, 586, 75), "48c43d1c3be9d155b1b4cb3a39c6a5d15512ef8a9400b400af8d6efc29014d14"),  # SELL CAFé
+    },
+    "custom-arena-classes": {2: BANDITS_OPTION, 4: BANDITS_OPTION, 6: BANDITS_OPTION},
     "player-state-three-multiline": {0: BUSY_NOTICE},
     "returning-dark-avenger": {1: AVENGER_NOTICE},
     "returning-consecutive-ambushes": {1: AVENGER_NOTICE, 5: ASSASSIN_NOTICE},
@@ -614,7 +631,7 @@ def run(args, encoding, manual=False, capture="bbs-handoff-village-exit", zero_t
     loot = capture == "victory-equipment-offers"
     offers = iter(OFFERS)
     root = Path(__file__).resolve().parents[1] / "terminal/pit/tests"
-    path = root / (capture + ".jsonl")
+    path = root / (CLASS_CAPTURES.get(capture, capture) + ".jsonl")
     actions = [
         ("y", (381, 136), lambda f: region(f, (332, 131, 433, 142), FAST_LOGIN)),
         ("W", (52, 122), village_menu),
@@ -642,6 +659,13 @@ def run(args, encoding, manual=False, capture="bbs-handoff-village-exit", zero_t
                 for index, (side, group) in enumerate(itertools.groupby(rows, key=lambda r: r[1])):
                     chunk = b"".join(bytes.fromhex(r[2]) for r in group)
                     if side == "host":
+                        # Replace the first fixed-width name and its frame checksum.
+                        if capture == "custom-magic-classes" and chunk.startswith(b"\x18\x66\x00Ring"):
+                            assert len(chunk) == 108 and chunk.endswith(bytes.fromhex("e7 95 04"))
+                            chunk = chunk[:3] + b"Caf\x82" + chunk[7:-3] + bytes.fromhex("6b 21 04")
+                        if capture == "custom-arena-classes" and chunk.startswith(b"\x18\xb4\x00Trainees"):
+                            assert len(chunk) == 186 and chunk.endswith(bytes.fromhex("1e 21 04"))
+                            chunk = chunk[:3] + b"Bandits\0" + chunk[11:-3] + bytes.fromhex("e4 48 04")
                         if capture == "arena-walk" and keys >= 3:
                             # ACK the step, then hold the door's next turn record.
                             # The player should already occupy the destination.

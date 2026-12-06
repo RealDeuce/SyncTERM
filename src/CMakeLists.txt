@@ -219,6 +219,11 @@ if(BUILD_TESTING)
 				--capture magic-shop-native-wrap --capture multiline-page-boundaries)
 			set_tests_properties(syncterm_pit_menu_boundaries PROPERTIES TIMEOUT 30 LABELS "terminal;conformance")
 			foreach(encoding CP437 UTF-8)
+				add_test(NAME syncterm_pit_class_names_${encoding}
+					COMMAND Python3::Interpreter -B ${CMAKE_CURRENT_SOURCE_DIR}/tests/st_pit_test.py
+					$<TARGET_FILE:syncterm_app> --reports ${CMAKE_BINARY_DIR}/reports/test-control
+					--encoding ${encoding} --capture custom-magic-classes --capture custom-arena-classes)
+				set_tests_properties(syncterm_pit_class_names_${encoding} PROPERTIES TIMEOUT 30 LABELS "terminal;conformance")
 				add_test(NAME syncterm_pit_duel_no_weapon_${encoding}
 					COMMAND Python3::Interpreter -B ${CMAKE_CURRENT_SOURCE_DIR}/tests/st_pit_test.py
 					$<TARGET_FILE:syncterm_app> --reports ${CMAKE_BINARY_DIR}/reports/test-control
