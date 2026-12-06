@@ -1729,7 +1729,7 @@ def run(executable, reports, resolution, encoding, status, screen=None):
 
 
 def editor(executable, reports):
-    with fixture(executable, entries="[BIG editor]\nAddress=example.invalid\nFont=Atari ST\n", reports=reports) as (client, root):
+    with fixture(executable, entries="[BIG editor]\nConnectionType=Raw\nAddress=example.invalid\nFont=Atari ST\n", reports=reports) as (client, root):
         client.wait_text("BIG editor"); client.key("f2")
         click_text(client, client.wait_text("Graphics"), "Graphics")
         click_text(client, client.wait_text("BIG (1.03)"), "BIG (1.03)")
@@ -1738,7 +1738,7 @@ def editor(executable, reports):
         click_text(client, frame, "Screen Mode")
         frame = client.wait_text("Enter Select")
         assert "CGA 80x25" in frame.text and "EGA 80x25" in frame.text and "80x30" in frame.text
-        client.key("home"); client.key("enter")
+        client.key("home"); client.key("down"); client.key("enter")
         frame = client.wait_text("Graphics")
         click_text(client, frame, "Encoding")
         client.wait_text("Enter Select"); client.key("end"); client.key("enter")

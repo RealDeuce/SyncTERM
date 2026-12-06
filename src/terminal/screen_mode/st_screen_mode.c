@@ -294,13 +294,47 @@ st_screen_mode_at(size_t index)
 const struct st_screen_mode_descriptor *
 st_screen_mode_choice_at(size_t index)
 {
-	/* Insert the CGA choice before EGA without renumbering saved/API values.
-	 * Modes appended after CGA retain their ordinary relative order. */
-	if (index == ST_SCREEN_MODE_EGA_80X25)
-		index = ST_SCREEN_MODE_CGA_80X25;
-	else if (index > ST_SCREEN_MODE_EGA_80X25 && index <= ST_SCREEN_MODE_CGA_80X25)
-		--index;
-	return st_screen_mode_at(index);
+	/* Menu order is independent of the stable screen mode IDs. */
+	static const enum st_screen_mode choices[] = {
+	    ST_SCREEN_MODE_CURRENT,
+	    ST_SCREEN_MODE_80X25,
+	    ST_SCREEN_MODE_80X30,
+	    ST_SCREEN_MODE_132X37,
+	    ST_SCREEN_MODE_C64,
+	    ST_SCREEN_MODE_ATARI,
+	    ST_SCREEN_MODE_PRESTEL,
+	    ST_SCREEN_MODE_BEEB,
+	    ST_SCREEN_MODE_ATARIST_80X25,
+	    ST_SCREEN_MODE_AMIGA_640X200,
+	    ST_SCREEN_MODE_CUSTOM,
+
+	    ST_SCREEN_MODE_80X28,
+	    ST_SCREEN_MODE_80X43,
+	    ST_SCREEN_MODE_80X50,
+	    ST_SCREEN_MODE_80X60,
+	    ST_SCREEN_MODE_132X25,
+	    ST_SCREEN_MODE_132X28,
+	    ST_SCREEN_MODE_132X30,
+	    ST_SCREEN_MODE_132X34,
+	    ST_SCREEN_MODE_132X43,
+	    ST_SCREEN_MODE_132X50,
+	    ST_SCREEN_MODE_132X52,
+	    ST_SCREEN_MODE_132X60,
+
+	    ST_SCREEN_MODE_CGA_80X25,
+	    ST_SCREEN_MODE_EGA_80X25,
+	    ST_SCREEN_MODE_VGA_80X25,
+	    ST_SCREEN_MODE_LCD_80X25,
+
+	    ST_SCREEN_MODE_C128_40,
+	    ST_SCREEN_MODE_C128_80,
+	    ST_SCREEN_MODE_ATARI_XEP80,
+	    ST_SCREEN_MODE_ATARIST_40X25,
+	    ST_SCREEN_MODE_ATARIST_80X25_MONO,
+	    ST_SCREEN_MODE_AMIGA_640X400,
+	};
+	_Static_assert(sizeof(choices) / sizeof(choices[0]) == ST_SCREEN_MODE_COUNT, "Every screen mode needs a menu choice");
+	return index < st_screen_mode_count() ? st_screen_mode_get(choices[index]) : NULL;
 }
 
 const struct st_screen_mode_descriptor *

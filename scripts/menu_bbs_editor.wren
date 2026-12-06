@@ -1535,8 +1535,8 @@ class BbsEditor {
 
     var screenChoices = skyPix_(d["graphics"]) ? Menu.canvasModes : Menu.screenModeChoices
     if (d["graphics"] == 2) screenChoices = Menu.rip3ScreenModeChoices(d["customScreenMode"])
-    if (d["graphics"] == 6) screenChoices = [32, 23, 4].map {|m| [m, Menu.screenModes[m]] }.toList
-    if (d["graphics"] == 5) screenChoices = (27..29).map {|m| [m, Menu.screenModes[m]] }.toList
+    if (d["graphics"] == 6) screenChoices = screenChoices.where {|row| row[0] == 32 || row[0] == 23 || row[0] == 4 }.toList
+    if (d["graphics"] == 5) screenChoices = screenChoices.where {|row| family_(row[0]) == 4 }.toList
     var screenName = MenuUi.rowName(screenChoices, d["screenMode"])
     rows.add(row_("Screen Mode", screenName, screenChoices,
         Fn.new {

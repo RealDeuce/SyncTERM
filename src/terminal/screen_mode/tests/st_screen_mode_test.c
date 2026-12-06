@@ -32,8 +32,9 @@ main(void)
 	CHECK(ST_SCREEN_MODE_EGA_80X25 == 23 && ST_SCREEN_MODE_VGA_80X25 == 24);
 	CHECK(ST_SCREEN_MODE_CGA_80X25 == 32);
 	CHECK(st_screen_mode_count() == 33);
-	static const unsigned choices[] = {0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19,
-	    20, 21, 22, 32, 23, 24, 25, 26, 27, 28, 29, 30, 31};
+	static const unsigned choices[] = {0, 1, 4, 8, 17, 20, 25, 26, 28, 30, 22,
+	    3, 5, 6, 7, 10, 11, 12, 13, 14, 15, 9, 16, 32, 23, 24, 2, 18, 19, 21, 27, 29, 31};
+	CHECK(sizeof(choices) / sizeof(*choices) == st_screen_mode_count());
 	for (size_t i = 0; i < sizeof(choices) / sizeof(*choices); ++i) {
 		mode = st_screen_mode_choice_at(i);
 		CHECK(mode != NULL && (unsigned)mode->mode == choices[i]);

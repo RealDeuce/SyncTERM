@@ -5552,8 +5552,10 @@ duplicate platform-dependent enum tables:
 Custom for that entry. The getter and a `null` argument use Program Settings.
 
 | `screenModeChoices`
-| Ordered `[ScreenMode, displayName]` rows for screen-mode pickers. CGA 80x25
-  appears immediately before EGA 80x25; values retain their stable IDs.
+| Ordered `[ScreenMode, displayName]` rows for screen-mode pickers. The list
+  starts with Current, 80x25, 80x30, 132x37, C64, Atari, Prestel, BBC Micro
+  Mode 7, Atari ST 80x25, Amiga 640x200 and Custom. Each row carries its
+  stable mode ID.
 
 | `screenModes`, `cursorStyles`, `scalingModes`
 | Lists of display names indexed by the corresponding numeric setting.

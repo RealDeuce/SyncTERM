@@ -98,7 +98,7 @@ def run(executable, reports, resolution, encoding, status):
 
 
 def editor(executable, reports):
-    with fixture(executable, entries='[IGS editor]\nAddress=example.invalid\n',
+    with fixture(executable, entries='[IGS editor]\nConnectionType=Raw\nAddress=example.invalid\n',
                  reports=reports) as (client, root):
         client.wait_text('IGS editor')
         client.key('f2')
@@ -106,6 +106,11 @@ def editor(executable, reports):
         click_text(client, screen, 'Graphics')
         click_text(client, client.wait_text('IGS (2.21)'), 'IGS (2.21)')
         screen = client.wait_for(lambda s: 'Atari ST 40x25' in s.text and 'IGS (2.21)' in s.text)
+        click_text(client, screen, 'Screen Mode')
+        client.wait_text('Enter Select')
+        client.key('home')
+        client.key('enter')
+        screen = client.wait_for(lambda s: 'Screen Mode         Atari ST 80x25' in s.text)
         click_text(client, screen, 'Screen Mode')
         client.wait_text('Enter Select')
         client.key('end')
