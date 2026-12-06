@@ -352,6 +352,7 @@ usage(FILE *stream, const char *program)
 	    "  -b path       use path as the personal BBS list\n"
 	    "  -c            hide the status line\n"
 	    "  -h            use SSH when URL has no scheme\n"
+	    "  -k            kiosk mode (request fullscreen and suppress interactive exit)\n"
 	    "  -iX           select output mode X (default: configured or automatic)\n"
 	    "                Modes compiled into this build:\n",
 	    program);
@@ -1576,10 +1577,10 @@ run_application(int argc, char **argv, const struct st_application_host *fronten
 	(void)st_console_set_title(picker_console, application_title);
 	if (startup.fullscreen) {
 		status = st_console_set_fullscreen(console, true);
-		if (status != 0) {
+		if (status != 0 && (!command.kiosk || status != IO_ERROR_NOT_SUPPORTED))
 			fprintf(stderr, "SyncTERM: cannot enter fullscreen mode (%d)\n", status);
+		if (status != 0 && !command.kiosk)
 			goto finished;
-		}
 	}
 #if ST_CONSOLE_TEST
 	if (command.test_control) {
@@ -1631,6 +1632,7 @@ run_application(int argc, char **argv, const struct st_application_host *fronten
 	st_wren_host_check_package_updates(host);
 	st_profile_init(&selected);
 	profile_initialized = true;
+	const char *launch_url = command.url;
 	for (;;) {
 		enum st_term_disposition disposition = ST_TERM_RETURN_TO_PICKER;
 		if (frontend != NULL && frontend->stopping != NULL && frontend->stopping(frontend->context)) {
@@ -1639,11 +1641,12 @@ run_application(int argc, char **argv, const struct st_application_host *fronten
 		}
 
 		has_selection = false;
-		if (command.url != NULL) {
-			status        = st_wren_host_select_url(host, command.url,
+		if (launch_url != NULL) {
+			status        = st_wren_host_select_url(host, launch_url,
 			    command.connection_type_set ? command.connection_type : ST_CONNECTION_UNKNOWN,
 			    &selected);
 			has_selection = status == 0;
+			launch_url = NULL;
 		}
 		else
 			status = st_wren_host_run_menu(host, &selected, &has_selection);
@@ -1672,7 +1675,7 @@ run_application(int argc, char **argv, const struct st_application_host *fronten
 				fprintf(stderr, "SyncTERM: cannot offer to save the connection entry (%d)\n",
 				    save_status);
 		}
-		if (command.url != NULL || disposition == ST_TERM_EXIT_APPLICATION) {
+		if ((command.url != NULL && !command.kiosk) || disposition == ST_TERM_EXIT_APPLICATION) {
 			result = status == 0 ? 0 : 1;
 			break;
 		}
@@ -1691,7 +1694,8 @@ finished:
 #endif
 	if (published && frontend->release != NULL)
 		frontend->release(frontend->context);
-	persist_window_scaling(host, display, result == 0, command.safe_mode);
+	if (!command.kiosk)
+		persist_window_scaling(host, display, result == 0, command.safe_mode);
 	if (profile_initialized)
 		st_profile_dispose(&selected);
 	st_wren_host_destroy(host);

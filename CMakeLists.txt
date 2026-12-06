@@ -27,6 +27,9 @@ if(WIN32)
 else()
 	set(SYNCTERM_PLATFORM_WINDOWS FALSE)
 	set(SYNCTERM_PLATFORM_POSIX TRUE)
+	include(GNUInstallDirs)
+	install(FILES docs/syncterm.1 DESTINATION "${CMAKE_INSTALL_MANDIR}/man1"
+		COMPONENT Documentation)
 endif()
 
 syncterm_check_c17_source([=[

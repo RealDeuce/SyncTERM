@@ -614,8 +614,7 @@ done:
 	unichar              character   = characters.length == 0 ? 0 : [characters characterAtIndex:0];
 
 	if (command && !control && !option && (character == 'q' || character == 'Q')) {
-		(void)st_console_display_post_event(consoleState->console_display,
-		    &(struct st_console_event) {.type = ST_CONSOLE_EVENT_CLOSE});
+		(void)st_console_display_post_window_close(consoleState->console_display);
 		return;
 	}
 	if (command && !control && !option && (character == 'v' || character == 'V')) {
@@ -631,13 +630,16 @@ done:
 		return;
 	}
 	if (command && control && !option && (character == 'f' || character == 'F')) {
-		[consoleState->window toggleFullScreen:nil];
+		if (!consoleState->console_display->config.kiosk)
+			[consoleState->window toggleFullScreen:nil];
 		return;
 	}
 	if (post_physical(consoleState, event, true))
 		return;
 	if (command || option) {
 		if ((event.keyCode == kVK_Return || event.keyCode == kVK_ANSI_KeypadEnter) && !event.isARepeat) {
+			if (consoleState->console_display->config.kiosk)
+				return;
 			if (!consoleState->fullscreen) {
 				CGFloat scale = consoleState->window.backingScaleFactor;
 				NSSize  size  = consoleState->view.bounds.size;
@@ -759,8 +761,7 @@ done:
 - (BOOL)windowShouldClose:(NSWindow *)sender
 {
 	(void)sender;
-	(void)st_console_display_post_event(consoleState->console_display,
-	    &(struct st_console_event) {.type = ST_CONSOLE_EVENT_CLOSE});
+	(void)st_console_display_post_window_close(consoleState->console_display);
 	return NO;
 }
 
@@ -804,6 +805,8 @@ done:
 	[consoleState->window setContentSize:NSMakeSize(consoleState->windowed_pixel_width / scale,
 						 consoleState->windowed_pixel_height / scale)];
 	consoleState->fullscreen = false;
+	if (consoleState->console_display->config.kiosk)
+		[consoleState->window toggleFullScreen:nil];
 }
 
 - (void)windowDidBecomeKey:(NSNotification *)notification
@@ -823,6 +826,10 @@ done:
 									       .type = ST_CONSOLE_EVENT_FOCUS,
 									       .data.focus.focused = false,
 									   });
+	if (consoleState->console_display->config.kiosk) {
+		(void)[[NSRunningApplication currentApplication] activateWithOptions:0];
+		[consoleState->window makeKeyAndOrderFront:nil];
+	}
 }
 
 - (void)windowDidChangeBackingProperties:(NSNotification *)notification
@@ -1132,6 +1139,8 @@ create_state(struct quartz_state *state, uint32_t width, uint32_t height, uint32
 	content         = NSMakeRect(0, 0, width / scale, height / scale);
 	style           = NSWindowStyleMaskTitled | NSWindowStyleMaskClosable | NSWindowStyleMaskMiniaturizable
 	                  | NSWindowStyleMaskResizable;
+	if (state->console_display->config.kiosk)
+		style &= ~(NSWindowStyleMaskClosable | NSWindowStyleMaskMiniaturizable);
 	state->window   = [[NSWindow alloc] initWithContentRect:content
 						      styleMask:style
 							backing:NSBackingStoreBuffered

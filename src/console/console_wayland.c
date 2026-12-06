@@ -800,6 +800,8 @@ emit_key(struct state *state, uint32_t key, bool pressed, bool repeat)
 	sym = state->xkb.state_key_get_one_sym(state->xkb_state, code);
 	if ((mods & ST_CONSOLE_MODIFIER_ALT) != 0 && !repeat
 	    && (sym == XKB_KEY_Return || sym == XKB_KEY_KP_Enter)) {
+		if (state->console_display->config.kiosk)
+			return;
 		if (state->fullscreen || state->fullscreen_requested) {
 			state->fullscreen_requested = false;
 			xdg_toplevel_unset_fullscreen(state->toplevel);
@@ -1534,6 +1536,10 @@ top_configure(void *data, struct xdg_toplevel *top, int32_t w, int32_t h, struct
 		s->windowed_width  = s->window_width;
 		s->windowed_height = s->window_height;
 	}
+	if (!fullscreen && s->fullscreen && st_console_display_kiosk(s->console_display)) {
+		s->fullscreen_requested = true;
+		xdg_toplevel_set_fullscreen(top, NULL);
+	}
 	s->fullscreen = fullscreen;
 	s->maximized  = maximized;
 	if (w > 0)
@@ -1568,7 +1574,8 @@ top_close(void *data, struct xdg_toplevel *top)
 {
 	struct state *s = data;
 	(void)top;
-	post_close(s);
+	if (!st_console_display_kiosk(s->console_display))
+		post_close(s);
 }
 
 static void

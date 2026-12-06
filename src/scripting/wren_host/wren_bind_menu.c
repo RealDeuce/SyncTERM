@@ -1144,9 +1144,17 @@ fn_menu_show_entry(WrenVM *vm)
 }
 
 static void
+fn_menu_kiosk(WrenVM *vm)
+{
+	wrenSetSlotBool(vm, 0, st_console_display_kiosk(st_wren_host_from_vm(vm)->config.display));
+}
+
+static void
 fn_menu_quit(WrenVM *vm)
 {
-	st_wren_host_from_vm(vm)->exit_requested = true;
+	struct st_wren_host *host = st_wren_host_from_vm(vm);
+	if (!st_console_display_kiosk(host->config.display))
+		host->exit_requested = true;
 	wrenSetSlotNull(vm, 0);
 }
 
@@ -5690,6 +5698,7 @@ static const struct binding bindings[] = {
     {"Menu",               true,  "timeText",                   fn_menu_time_text                     },
     {"Menu",               true,  "timestamp",                  fn_menu_timestamp                     },
     {"Menu",               true,  "showEntry(_)",               fn_menu_show_entry                    },
+    {"Menu",               true,  "kiosk",                      fn_menu_kiosk                         },
     {"Menu",               true,  "quitApplication()",          fn_menu_quit                          },
     {"Menu",               true,  "entries",                    fn_menu_entries                       },
     {"Menu",               true,  "canAppendEntry",             fn_menu_can_append                    },

@@ -4273,6 +4273,33 @@ post_event(st_console_display_t *display, st_console_t *console, const struct st
 	result = st_mutex_lock(&display->input_mutex);
 	if (result != ST_THREAD_SUCCESS)
 		return IO_ERROR_IO;
+	if (display->config.kiosk) {
+		bool suppress = false;
+		if (event->type == ST_CONSOLE_EVENT_PHYSICAL_KEY) {
+			uint16_t key = event->data.physical_key.evdev;
+			uint32_t mods = event->data.physical_key.modifiers;
+			bool alt = (mods & ST_CONSOLE_MODIFIER_ALT) != 0;
+			bool gui = (mods & ST_CONSOLE_MODIFIER_GUI) != 0;
+			if (key == 15 || key == 28 || key == 45 || key == 62 || key == 96) {
+				if (event->data.physical_key.pressed)
+					suppress = alt || (gui && (key == 28 || key == 45 || key == 96));
+				else
+					suppress = !physical_key_down(display, key);
+			}
+		}
+		else if (event->type == ST_CONSOLE_EVENT_KEY_CODE) {
+			uint16_t key = event->data.key.code;
+			suppress = (event->data.key.modifiers & ST_CONSOLE_MODIFIER_ALT) != 0
+			    && (key == 9 || key == 13 || key == 'x' || key == 'X' || key == ST_CONSOLE_KEY_F4);
+		}
+		if (suppress) {
+			if (consumed != NULL)
+				*consumed = true;
+			alt_keypad_cancel(display);
+			(void)st_mutex_unlock(&display->input_mutex);
+			return 0;
+		}
+	}
 	if (console == NULL)
 		console = atomic_load_explicit(&display->input_active, memory_order_acquire);
 	if (console == NULL) {
@@ -4343,6 +4370,21 @@ int
 st_console_display_post_event(st_console_display_t *display, const struct st_console_event *event)
 {
 	return post_event(display, NULL, event, NULL);
+}
+
+int
+st_console_display_post_window_close(st_console_display_t *display)
+{
+	if (st_console_display_kiosk(display))
+		return 0;
+	const struct st_console_event event = {.type = ST_CONSOLE_EVENT_CLOSE};
+	return st_console_display_post_event(display, &event);
+}
+
+bool
+st_console_display_kiosk(const st_console_display_t *display)
+{
+	return display != NULL && display->config.kiosk;
 }
 
 int
@@ -4804,6 +4846,8 @@ st_console_display_open_url(st_console_display_t *display, const char *url)
 int
 st_console_display_set_fullscreen(st_console_display_t *display, bool fullscreen)
 {
+	if (!fullscreen && st_console_display_kiosk(display))
+		return 0;
 	return display_host_call(display, NULL, fullscreen, 3, NULL);
 }
 

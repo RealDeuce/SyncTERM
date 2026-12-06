@@ -579,12 +579,14 @@ class MainMenuApp {
     if (_clipboard != null) hints.add(["F6", "Paste"])
     hints.add(["INS", "Add"])
     hints.add(["DEL", "Delete"])
-    hints.add(["Esc", "Exit"])
+    if (_connected || !Menu.kiosk) hints.add(["Esc", "Exit"])
     return hints
   }
 
   settingsHints_() {
-    return [["F1", "Help"], ["Enter", "Open"], ["Esc", "Exit"]]
+    var hints = [["F1", "Help"], ["Enter", "Open"]]
+    if (_connected || !Menu.kiosk) hints.add(["Esc", "Exit"])
+    return hints
   }
 
   activateDosHint_(label) {
@@ -1267,6 +1269,7 @@ class MainMenuApp {
       _app.quit()
       return
     }
+    if (Menu.kiosk) return
     if (_confirmingExit) return
     var settings = Menu.settings
     var confirmed = true

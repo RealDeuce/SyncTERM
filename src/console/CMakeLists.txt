@@ -924,6 +924,10 @@ if(BUILD_TESTING)
 				"${CMAKE_CURRENT_SOURCE_DIR}/tests/run_stalled_x11.py"
 				"${ST_CONSOLE_XVFB}" "$<TARGET_FILE:st_console_x11_test>")
 			set_tests_properties(st_console_x11_stalled_server PROPERTIES TIMEOUT 40)
+			add_test(NAME st_console_x11_kiosk COMMAND "${Python3_EXECUTABLE}"
+				"${CMAKE_CURRENT_SOURCE_DIR}/tests/run_stalled_x11.py"
+				"${ST_CONSOLE_XVFB}" "$<TARGET_FILE:st_console_x11_test>" --kiosk)
+			set_tests_properties(st_console_x11_kiosk PROPERTIES TIMEOUT 40)
 		endif()
 		# These tests observe windows and framebuffer pixels on the same X display.
 		add_test(NAME st_console_x11_scaler_fallback COMMAND st_console_x11_test --gl-fallback)

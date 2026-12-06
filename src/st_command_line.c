@@ -237,6 +237,11 @@ st_command_line_parse(struct st_command_line *result, int argc, char *const argv
 				if (!parse_backend(&parsed, argument + 2))
 					goto invalid;
 				break;
+			case 'K':
+				if (argument[2] != '\0')
+					goto invalid;
+				parsed.kiosk = true;
+				break;
 			case 'L':
 				if (!parse_rows(&parsed.rows, argument + 2))
 					goto invalid;

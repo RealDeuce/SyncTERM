@@ -51,6 +51,8 @@ test_command_line(void)
 	char                  *ansi[]         = {"syncterm", "-ia"};
 	char                  *ansi_utf8[]    = {"syncterm", "-iau"};
 	char                  *ansi_cp437[]   = {"syncterm", "-iac"};
+	char                  *kiosk[]       = {"syncterm", "-K", "-ixw"};
+	char                  *bad_kiosk[]   = {"syncterm", "-kx"};
 
 	CHECK(st_command_line_parse(&command, (int)(sizeof(arguments) / sizeof(arguments[0])), arguments, &invalid)
 	      == 0);
@@ -60,6 +62,7 @@ test_command_line(void)
 	CHECK(strcmp(command.list_path, "/tmp/list.ini") == 0);
 	CHECK(strcmp(command.settings_path, "/tmp/st.ini") == 0);
 	CHECK(command.hide_status && command.hide_popups && command.safe_mode);
+	CHECK(!command.kiosk);
 	CHECK(command.backend_set && command.backend == ST_CONSOLE_BACKEND_SDL);
 	CHECK(command.fullscreen && command.rows_set && command.rows == 43);
 	CHECK(command.connection_type_set && command.connection_type == ST_CONNECTION_RLOGIN);
@@ -70,6 +73,9 @@ test_command_line(void)
 	      && command.connection_type_set && command.connection_type == ST_CONNECTION_TELNET);
 	CHECK(st_command_line_parse(&command, 2, bad, &invalid) != 0);
 	CHECK(invalid == bad[1]);
+	CHECK(st_command_line_parse(&command, 3, kiosk, NULL) == 0
+	      && command.kiosk && command.backend == ST_CONSOLE_BACKEND_X11 && !command.fullscreen);
+	CHECK(st_command_line_parse(&command, 2, bad_kiosk, &invalid) != 0 && invalid == bad_kiosk[1]);
 	CHECK(st_command_line_parse(&command, 2, curses, NULL) == 0
 	      && command.backend == ST_CONSOLE_BACKEND_NCURSES
 	      && command.text_presentation == ST_CONSOLE_TEXT_UNICODE);
@@ -209,6 +215,9 @@ test_console_startup(void)
 	CHECK(st_console_startup_configure(&startup, &settings, &command) == 0);
 	CHECK(startup.config.default_cursor.start == 0 && startup.config.default_cursor.end == 19
 	      && startup.config.default_cursor.blink);
+	command = (struct st_command_line) {.backend_set = true, .backend = ST_CONSOLE_BACKEND_X11, .kiosk = true};
+	CHECK(st_console_startup_configure(&startup, &settings, &command) == 0);
+	CHECK(startup.fullscreen && startup.display_config.kiosk && startup.display_config.backend == ST_CONSOLE_BACKEND_X11);
 	st_settings_dispose(&settings);
 	return 0;
 }

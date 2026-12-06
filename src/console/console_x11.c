@@ -339,6 +339,7 @@ struct x11_state {
 	Atom                                targets_atom;
 	Atom                                clipboard_property;
 	Atom                                net_wm_state;
+	Atom                                net_active_window;
 	Atom                                net_frame_extents;
 	Atom                                net_wm_desktop;
 	Atom                                net_workarea;
@@ -1668,6 +1669,7 @@ initialize_ewmh_atoms(struct x11_state *state)
 	    {"_NET_WM_PID",                  None, &state->net_wm_pid                 },
 	    {"_NET_WM_PING",                 None, &state->wm_ping                    },
 	    {"_NET_WM_STATE",                None, &state->net_wm_state               },
+	    {"_NET_ACTIVE_WINDOW",           None, &state->net_active_window          },
 	    {"_NET_WM_STATE_FULLSCREEN",     None, &state->net_wm_fullscreen          },
 	    {"_NET_WM_STATE_MAXIMIZED_VERT", None, &state->net_wm_maximized_vertical  },
 	    {"_NET_WM_STATE_MAXIMIZED_HORZ", None, &state->net_wm_maximized_horizontal},
@@ -1907,6 +1909,23 @@ update_window_state(struct x11_state *state)
 }
 
 static void
+request_kiosk_focus(struct x11_state *state)
+{
+	if (state->net_active_window == None)
+		return;
+	XEvent event = {0};
+	event.xclient.type         = ClientMessage;
+	event.xclient.display      = state->display;
+	event.xclient.window       = state->window;
+	event.xclient.message_type = state->net_active_window;
+	event.xclient.format       = 32;
+	event.xclient.data.l[0]    = 1;
+	(void)state->api.send_event(state->display, state->root, False,
+	    SubstructureNotifyMask | SubstructureRedirectMask, &event);
+	(void)state->api.flush(state->display);
+}
+
+static void
 handle_event(struct x11_state *state, XEvent *event)
 {
 	struct st_console_event output = {0};
@@ -1955,6 +1974,8 @@ handle_event(struct x11_state *state, XEvent *event)
 			output.type               = ST_CONSOLE_EVENT_FOCUS;
 			output.data.focus.focused = event->type == FocusIn;
 			(void)st_console_display_post_event(state->console_display, &output);
+			if (!output.data.focus.focused && state->console_display->config.kiosk)
+				request_kiosk_focus(state);
 			break;
 		case ClientMessage:
 			if (event->xclient.message_type == state->frame_complete) {
@@ -1964,10 +1985,8 @@ handle_event(struct x11_state *state, XEvent *event)
 					st_console_display_set_frame_pending(state->console_display, false);
 				break;
 			}
-			if ((Atom)event->xclient.data.l[0] == state->wm_delete) {
-				output.type = ST_CONSOLE_EVENT_CLOSE;
-				(void)st_console_display_post_event(state->console_display, &output);
-			}
+			if ((Atom)event->xclient.data.l[0] == state->wm_delete)
+				(void)st_console_display_post_window_close(state->console_display);
 			else if ((Atom)event->xclient.data.l[0] == state->wm_ping) {
 				event->xclient.window = state->root;
 				(void)state->api.send_event(state->display, state->root, False,
@@ -2139,6 +2158,8 @@ set_fullscreen(struct x11_state *state, bool enabled)
 {
 	XEvent event = {0};
 
+	if (!enabled && state->console_display->config.kiosk)
+		return 0;
 	if (state->net_wm_state == None || state->net_wm_fullscreen == None)
 		return IO_ERROR_NOT_SUPPORTED;
 	if (enabled == state->fullscreen)

@@ -43,6 +43,7 @@ struct st_command_line {
 	bool test_control;
 #endif
 	bool fullscreen;
+	bool kiosk;
 	bool connection_type_set;
 	bool rows_set;
 	bool hide_status;

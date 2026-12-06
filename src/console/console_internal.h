@@ -498,9 +498,10 @@ st_console_rect_accumulate(struct st_console_rect *damage, bool *valid, const st
 }
 
 int st_console_ansi_init(st_console_t *console, const struct st_console_ansi_io *io);
-/* Posts a native physical edge and returns whether numeric entry owns it.
- * A consumed edge must not also trigger native shortcuts or translated input. */
+/* Posts a native physical edge. A consumed edge must not also trigger
+ * native shortcuts or translated input. */
 bool st_console_display_post_key_event(st_console_display_t *display, const struct st_console_event *event);
+int st_console_display_post_window_close(st_console_display_t *display);
 bool st_console_control_key(uint32_t character, uint16_t *key);
 unsigned char st_console_ascii_character(st_console_t *console, const struct st_console_cell *cell,
     bool *alternate);

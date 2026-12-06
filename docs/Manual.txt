@@ -176,6 +176,13 @@ Changes the default to no status line.
 -H::
 Use SSH mode when connecting.
 
+-K::
+Requests kiosk mode for this launch. SyncTERM requests fullscreen and tries
+to keep focus where supported. Window close requests, Alt+F4, and in-app
+quit actions are ignored. The operating system can still switch away from
+or stop SyncTERM. A connection launched from the command line returns to
+the directory when it ends.
+
 -I(A[U|C]|C|F|I|G[W|F]|Q[W|F]|S[W|F]|W|X[W|F]|Y[W|F])::
 Selects the output mode. Not all modes are available in all builds or
 on all platforms; `-?` lists the modes compiled into the current build.

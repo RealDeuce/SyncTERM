@@ -1,4 +1,4 @@
-"""Run the server-grab regression on its own Xvfb."""
+"""Run an X11 regression on its own Xvfb."""
 # Copyright (c) 2026 Stephen Hurd; SPDX-License-Identifier: BSD-2-Clause
 
 import os
@@ -8,7 +8,7 @@ import sys
 import tempfile
 
 
-def main(xvfb, test):
+def main(xvfb, test, variant="--stalled-server"):
     env = os.environ.copy()
     for key in ("DISPLAY", "WAYLAND_DISPLAY", "XAUTHORITY", "XDG_RUNTIME_DIR"):
         env.pop(key, None)
@@ -20,7 +20,7 @@ def main(xvfb, test):
             if not select.select([server.stdout], [], [], 10)[0]:
                 raise RuntimeError("Xvfb startup timed out")
             env["DISPLAY"] = f":{int(server.stdout.readline())}"
-            return subprocess.run([test, "--stalled-server"], env=env, timeout=20).returncode
+            return subprocess.run([test, variant], env=env, timeout=20).returncode
         finally:
             server.terminate()
             server.wait()

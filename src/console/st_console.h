@@ -411,6 +411,8 @@ struct st_console_display_config {
 	bool text_left_justify;
 	/* Cell colour used for the surrounding area. */
 	uint32_t text_margin_colour;
+	/* Request window retention for this display's lifetime. */
+	bool kiosk;
 };
 
 enum st_console_event_type {
@@ -930,6 +932,7 @@ int st_console_display_set_clipboard_text(st_console_display_t *display, const c
 int st_console_display_get_clipboard_text(st_console_display_t *display, char **result);
 int st_console_display_open_url(st_console_display_t *display, const char *url);
 int st_console_display_set_fullscreen(st_console_display_t *display, bool fullscreen);
+bool st_console_display_kiosk(const st_console_display_t *display);
 /* Returns the physical window scale; result is unchanged on failure. */
 int st_console_display_get_scaling(st_console_display_t *display, double *result);
 

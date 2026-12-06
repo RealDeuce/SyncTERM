@@ -236,6 +236,8 @@ st_console_startup_configure(struct st_console_startup *result, const struct st_
 		startup.display_config.text_presentation = command->text_presentation;
 		startup.fullscreen                       = command->fullscreen;
 	}
+	startup.display_config.kiosk = command->kiosk;
+	startup.fullscreen           = startup.fullscreen || command->kiosk;
 	if (command->rows_set) {
 		lines = line_mode(command->rows);
 		if (lines == NULL)

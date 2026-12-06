@@ -606,6 +606,8 @@ command(st_console_display_t *display, const uint8_t *p, size_t n, struct test_b
 						return status;
 					}
 					if ((b & ST_CONSOLE_MODIFIER_ALT) != 0 && a == 13) {
+						if (display->config.kiosk)
+							return 0;
 						(void)st_mutex_lock(&display->backend_mutex);
 						state->fullscreen = !state->fullscreen;
 						(void)st_mutex_unlock(&display->backend_mutex);
@@ -666,7 +668,7 @@ command(st_console_display_t *display, const uint8_t *p, size_t n, struct test_b
 					event.data.focus.focused = a != 0;
 					break;
 				case ST_CONSOLE_EVENT_CLOSE:
-					break;
+					return st_console_display_post_window_close(display);
 				default:
 					return IO_ERROR_NOT_SUPPORTED;
 			}

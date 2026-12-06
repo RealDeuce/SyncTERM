@@ -73,6 +73,7 @@ class Menu {
   foreign static showEntry(entry)
   // Set the process exit latch after the trusted menu has chosen to exit.
   foreign static quitApplication()
+  foreign static kiosk
   foreign static entries
   foreign static canAppendEntry
   // Valid root script modules available for per-entry connected loading.

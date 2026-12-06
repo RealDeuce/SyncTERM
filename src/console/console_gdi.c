@@ -30,6 +30,7 @@
 #include "st_windows_utf.h"
 
 #define GDI_COMMAND         (WM_APP + 1)
+#define GDI_REFOCUS         (WM_APP + 2)
 #define GDI_CURSOR_ARROW    32512
 #define GDI_CURSOR_IBEAM    32513
 #define GDI_CURSOR_HAND     32649
@@ -684,6 +685,8 @@ clipboard_get(HWND window, char **result)
 static bool
 set_fullscreen(struct gdi_state *state, bool enabled)
 {
+	if (!enabled && state->console_display->config.kiosk)
+		return true;
 	if (enabled == state->fullscreen)
 		return true;
 	if (enabled) {
@@ -702,7 +705,8 @@ set_fullscreen(struct gdi_state *state, bool enabled)
 		state->style      = (DWORD)GetWindowLongPtrW(state->window, GWL_STYLE);
 		state->fullscreen = true;
 		(void)SetWindowLongPtrW(state->window, GWL_STYLE, state->style & ~WS_OVERLAPPEDWINDOW);
-		if (!SetWindowPos(state->window, HWND_TOP, information.rcMonitor.left, information.rcMonitor.top,
+		HWND order = state->console_display->config.kiosk ? HWND_TOPMOST : HWND_TOP;
+		if (!SetWindowPos(state->window, order, information.rcMonitor.left, information.rcMonitor.top,
 			information.rcMonitor.right - information.rcMonitor.left,
 			information.rcMonitor.bottom - information.rcMonitor.top,
 			SWP_FRAMECHANGED | SWP_NOOWNERZORDER))
@@ -870,10 +874,7 @@ post_key(struct gdi_state *state, UINT message, WPARAM key, LPARAM detail)
 			return;
 		}
 		if (key == VK_F4) {
-			(void)st_console_display_post_event(state->console_display,
-			    &(struct st_console_event) {
-				.type = ST_CONSOLE_EVENT_CLOSE,
-			    });
+			(void)st_console_display_post_window_close(state->console_display);
 			return;
 		}
 	}
@@ -1149,10 +1150,19 @@ window_proc(HWND window, UINT message, WPARAM wparam, LPARAM lparam)
 				.type               = ST_CONSOLE_EVENT_FOCUS,
 				.data.focus.focused = message == WM_SETFOCUS,
 			    });
+			if (message == WM_KILLFOCUS && state->console_display->config.kiosk)
+				(void)PostMessageW(window, GDI_REFOCUS, 0, 0);
 			return 0;
+		case GDI_REFOCUS:
+			if (GetForegroundWindow() != window)
+				(void)SetForegroundWindow(window);
+			return 0;
+		case WM_SYSCOMMAND:
+			if (state->console_display->config.kiosk && (wparam & 0xfff0) == SC_MINIMIZE)
+				return 0;
+			return DefWindowProcW(window, message, wparam, lparam);
 		case WM_CLOSE:
-			(void)st_console_display_post_event(state->console_display,
-			    &(struct st_console_event) {.type = ST_CONSOLE_EVENT_CLOSE});
+			(void)st_console_display_post_window_close(state->console_display);
 			return 0;
 		case WM_KEYDOWN:
 		case WM_SYSKEYDOWN:
@@ -1268,7 +1278,8 @@ worker(void *argument)
 		st_console_bitmap_gl_host(state->presenter,
 		    (struct st_gl_host) {state, gdi_gl_current, gdi_gl_symbol, gdi_gl_swap, gdi_gl_close});
 #endif
-		state->window = CreateWindowExW(0, L"STConsoleGDI", L"SyncTERM", WS_OVERLAPPEDWINDOW | WS_VISIBLE,
+		DWORD ex_style = state->console_display->config.kiosk ? WS_EX_TOPMOST : 0;
+		state->window = CreateWindowExW(ex_style, L"STConsoleGDI", L"SyncTERM", WS_OVERLAPPEDWINDOW | WS_VISIBLE,
 		    CW_USEDEFAULT, CW_USEDEFAULT, rectangle.right - rectangle.left,
 		    rectangle.bottom - rectangle.top, NULL, NULL, GetModuleHandleW(NULL), state);
 	}

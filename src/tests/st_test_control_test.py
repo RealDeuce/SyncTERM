@@ -402,6 +402,43 @@ def automatic_zmodem(executable):
                 client.wait_text("RESUMED*")
 
 
+def kiosk(executable):
+    for settings in ("", "MainUI=Retro\n"):
+        with fixture(executable, extra=("-k",), settings=settings,
+                     entries="[Kiosk]\nAddress=example.invalid\n") as (client, root):
+            assert client.wait_text("Directory:").metadata["fullscreen"] == 1
+            client.key("escape")
+            client.key("enter", ALT)
+            client.key("f4", ALT)
+            client.physical_key(62, True, ALT)
+            client.physical_key(62, False)
+            client.event(7)  # Native window close.
+            client.key("f2")
+            client.wait_text("Edit Directory Entry")
+            client.key("escape")
+            assert client.wait_text("Directory:").metadata["fullscreen"] == 1
+            client.process.stdin.close()
+            client.process.wait(timeout=client.timeout)
+
+    with listener() as server:
+        port = server.getsockname()[1]
+        with fixture(executable, extra=("-k", f"raw://127.0.0.1:{port}"),
+                     settings="PromptSave=false\n") as (client, root):
+            with server.accept()[0] as peer:
+                peer.sendall(b"KIOSK CONNECTED")
+                client.wait_text("KIOSK CONNECTED")
+                client.key("f4", ALT)
+                client.key(ord("x"), ALT)
+                client.event(7)
+                peer.sendall(b"KIOSK STILL CONNECTED")
+                frame = client.wait_text("KIOSK STILL CONNECTED")
+                assert frame.application["session_active"] == 1
+                assert frame.metadata["fullscreen"] == 1
+            assert client.wait_text("Directory:").metadata["fullscreen"] == 1
+            client.process.stdin.close()
+            client.process.wait(timeout=client.timeout)
+
+
 def transfer(executable):
     automatic_zmodem(executable)
     # Real receivers wait for input: inspection/cancellation needs no timer race.
@@ -467,5 +504,7 @@ if __name__ == "__main__":
         protocol(executable)
     elif variant == "transfer":
         transfer(executable)
+    elif variant == "kiosk":
+        kiosk(executable)
     else:
         raise ValueError(variant)

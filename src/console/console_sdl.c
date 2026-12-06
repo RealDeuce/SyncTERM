@@ -30,6 +30,7 @@ typedef void(SDLCALL *sdl_quit_subsystem_fn)(Uint32);
 typedef void(SDLCALL *sdl_quit_fn)(void);
 typedef Uint32(SDLCALL *sdl_was_init_fn)(Uint32);
 typedef SDL_Window *(SDLCALL *sdl_create_window_fn)(const char *, int, int, int, int, Uint32);
+typedef void(SDLCALL *sdl_raise_window_fn)(SDL_Window *);
 typedef void(SDLCALL *sdl_destroy_window_fn)(SDL_Window *);
 typedef Uint32(SDLCALL *sdl_get_window_id_fn)(SDL_Window *);
 typedef void(SDLCALL *sdl_get_window_size_fn)(SDL_Window *, int *, int *);
@@ -104,6 +105,7 @@ struct sdl_api {
 	void(SDLCALL *quit)(void);
 	Uint32(SDLCALL *was_init)(Uint32);
 	SDL_Window *(SDLCALL *create_window)(const char *, int, int, int, int, Uint32);
+	void(SDLCALL *raise_window)(SDL_Window *);
 	void(SDLCALL *destroy_window)(SDL_Window *);
 	Uint32(SDLCALL *get_window_id)(SDL_Window *);
 	void(SDLCALL *get_window_size)(SDL_Window *, int *, int *);
@@ -269,7 +271,7 @@ initialize_manager(void)
 	(((api)->member = (sdl_##member##_fn)dynamic_library_symbol((library), (name))) != NULL)
 
 static int
-load_sdl(void)
+load_sdl(bool kiosk)
 {
 #if ST_DEP_SDL2_LINKED
 	if (manager.initialized)
@@ -292,6 +294,7 @@ load_sdl(void)
 	manager.api.quit                      = SDL_Quit;
 	manager.api.was_init                  = SDL_WasInit;
 	manager.api.create_window             = SDL_CreateWindow;
+	manager.api.raise_window              = SDL_RaiseWindow;
 	manager.api.destroy_window            = SDL_DestroyWindow;
 	manager.api.get_window_id             = SDL_GetWindowID;
 	manager.api.get_window_size           = SDL_GetWindowSize;
@@ -347,6 +350,7 @@ load_sdl(void)
 	    || !LOAD_REQUIRED(&manager.api, manager.library, quit, "SDL_Quit")
 	    || !LOAD_REQUIRED(&manager.api, manager.library, was_init, "SDL_WasInit")
 	    || !LOAD_REQUIRED(&manager.api, manager.library, create_window, "SDL_CreateWindow")
+	    || !LOAD_REQUIRED(&manager.api, manager.library, raise_window, "SDL_RaiseWindow")
 	    || !LOAD_REQUIRED(&manager.api, manager.library, destroy_window, "SDL_DestroyWindow")
 	    || !LOAD_REQUIRED(&manager.api, manager.library, get_window_id, "SDL_GetWindowID")
 	    || !LOAD_REQUIRED(&manager.api, manager.library, get_window_size, "SDL_GetWindowSize")
@@ -415,6 +419,8 @@ load_sdl(void)
 	    (sdl_get_window_borders_size_fn)dynamic_library_symbol(manager.library, "SDL_GetWindowBordersSize");
 #endif
 	manager.api.set_main_ready();
+	if (kiosk)
+		(void)manager.api.set_hint("SDL_NO_SIGNAL_HANDLERS", "1");
 	if (manager.api.init_subsystem(SDL_INIT_VIDEO | SDL_INIT_EVENTS) != 0) {
 		manager.library = NULL;
 		memset(&manager.api, 0, sizeof(manager.api));
@@ -510,6 +516,8 @@ set_window_pixel_geometry(struct sdl_state *state, uint32_t width, uint32_t heig
 static int
 set_fullscreen_state(struct sdl_state *state, bool enabled)
 {
+	if (!enabled && state->console_display->config.kiosk)
+		return 0;
 	if (enabled == state->fullscreen)
 		return 0;
 	if (enabled) {
@@ -672,12 +680,16 @@ create_state(struct sdl_state *state, uint32_t width, uint32_t height, uint32_t 
 	const struct st_console_icon *icon = state->console_display->config.icon;
 	int                           status;
 
-	status = load_sdl();
+	status = load_sdl(state->console_display->config.kiosk);
 	if (status != 0)
 		return status;
 	if (width == 0 || height == 0 || width > INT_MAX || height > INT_MAX)
 		return IO_ERROR_OUT_OF_RANGE;
 	Uint32 flags = SDL_WINDOW_RESIZABLE | SDL_WINDOW_ALLOW_HIGHDPI;
+#if SDL_VERSION_ATLEAST(2, 0, 5)
+	if (state->console_display->config.kiosk)
+		flags |= SDL_WINDOW_ALWAYS_ON_TOP;
+#endif
 #if ST_CONSOLE_HAVE_SDL_GL
 	if (manager.api.gl_create && manager.api.gl_delete && manager.api.gl_make_current
 	    && manager.api.gl_get_window && manager.api.gl_get_context && manager.api.gl_symbol
@@ -1273,10 +1285,8 @@ dispatch_event(const SDL_Event *source)
 	struct st_console_event event = {0};
 
 	if (source->type == SDL_QUIT) {
-		for (state = manager.states; state != NULL; state = state->next) {
-			event.type = ST_CONSOLE_EVENT_CLOSE;
-			(void)st_console_display_post_event(state->console_display, &event);
-		}
+		for (state = manager.states; state != NULL; state = state->next)
+			(void)st_console_display_post_window_close(state->console_display);
 		return;
 	}
 	if (state == NULL)
@@ -1289,6 +1299,8 @@ dispatch_event(const SDL_Event *source)
 			else if (source->window.event == SDL_WINDOWEVENT_SHOWN
 				 || source->window.event == SDL_WINDOWEVENT_RESTORED)
 				st_console_display_set_window_hidden(state->console_display, false);
+			if (source->window.event == SDL_WINDOWEVENT_MINIMIZED && state->console_display->config.kiosk)
+				manager.api.restore_window(state->window);
 			if (source->window.event == SDL_WINDOWEVENT_MAXIMIZED)
 				state->maximized = true;
 			else if (source->window.event == SDL_WINDOWEVENT_RESTORED) {
@@ -1311,10 +1323,11 @@ dispatch_event(const SDL_Event *source)
 				event.type               = ST_CONSOLE_EVENT_FOCUS;
 				event.data.focus.focused = state->focused;
 				(void)st_console_display_post_event(state->console_display, &event);
+				if (!state->focused && state->console_display->config.kiosk)
+					manager.api.raise_window(state->window);
 			}
 			else if (source->window.event == SDL_WINDOWEVENT_CLOSE) {
-				event.type = ST_CONSOLE_EVENT_CLOSE;
-				(void)st_console_display_post_event(state->console_display, &event);
+				(void)st_console_display_post_window_close(state->console_display);
 			}
 			else if (source->window.event == SDL_WINDOWEVENT_EXPOSED)
 				st_console_display_request_repaint(state->console_display);

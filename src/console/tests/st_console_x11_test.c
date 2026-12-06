@@ -1443,6 +1443,85 @@ check_stalled_server(void)
 	return 0;
 }
 
+static int
+check_kiosk(const struct st_console_config *config)
+{
+	const struct st_console_display_config options = {.backend = ST_CONSOLE_BACKEND_X11, .kiosk = true};
+	st_console_t *console = NULL;
+	Display *observer = XOpenDisplay(NULL);
+	CHECK(observer != NULL);
+	Window root = DefaultRootWindow(observer);
+	Atom active = XInternAtom(observer, "_NET_ACTIVE_WINDOW", False);
+	Atom fullscreen = XInternAtom(observer, "_NET_WM_STATE_FULLSCREEN", False);
+	Atom state = XInternAtom(observer, "_NET_WM_STATE", False);
+	Atom check = XInternAtom(observer, "_NET_SUPPORTING_WM_CHECK", False);
+	Atom supported = XInternAtom(observer, "_NET_SUPPORTED", False);
+	Atom features[] = {active, fullscreen, state};
+	Window manager = XCreateSimpleWindow(observer, root, 0, 0, 1, 1, 0, 0, 0);
+	XChangeProperty(observer, root, check, XA_WINDOW, 32, PropModeReplace, (const unsigned char *)&manager, 1);
+	XChangeProperty(observer, manager, check, XA_WINDOW, 32, PropModeReplace, (const unsigned char *)&manager, 1);
+	XChangeProperty(observer, root, supported, XA_ATOM, 32, PropModeReplace, (const unsigned char *)features, 3);
+	XSync(observer, False);
+	CHECK(st_console_create(&console, &options, config) == 0);
+	CHECK(st_console_set_title(console, "st_console X11 kiosk") == 0);
+	Window window = wait_named_window(observer, root, "st_console X11 kiosk");
+	CHECK(window != None);
+	XSelectInput(observer, root, SubstructureNotifyMask);
+	XSetInputFocus(observer, window, RevertToParent, CurrentTime);
+	XSync(observer, False);
+	XSetInputFocus(observer, root, RevertToParent, CurrentTime);
+	XSync(observer, False);
+	CHECK(st_console_set_fullscreen(console, true) == 0);
+	CHECK(st_console_set_fullscreen(console, false) == 0);
+
+	bool requested_focus = false, requested_fullscreen = false;
+	for (unsigned i = 0; i < 200 && (!requested_focus || !requested_fullscreen); ++i) {
+		XEvent request;
+		while (XCheckTypedEvent(observer, ClientMessage, &request)) {
+			if (request.xclient.window != window)
+				continue;
+			if (request.xclient.message_type == active)
+				requested_focus = true;
+			if (request.xclient.message_type == state && (Atom)request.xclient.data.l[1] == fullscreen) {
+				CHECK(request.xclient.data.l[0] == 1);
+				requested_fullscreen = true;
+			}
+		}
+		if (!requested_focus || !requested_fullscreen)
+			(void)nanosleep(&(struct timespec) {0, 10000000}, NULL);
+	}
+	CHECK(requested_focus && requested_fullscreen);
+	XEvent close = {0};
+	close.xclient.type         = ClientMessage;
+	close.xclient.display      = observer;
+	close.xclient.window       = window;
+	close.xclient.message_type = XInternAtom(observer, "WM_PROTOCOLS", False);
+	close.xclient.format       = 32;
+	close.xclient.data.l[0]    = (long)XInternAtom(observer, "WM_DELETE_WINDOW", False);
+	CHECK(XSendEvent(observer, window, False, NoEventMask, &close) != 0);
+	CHECK(send_key_with_state(observer, window, XK_F4, true, Mod1Mask) == 0);
+	CHECK(send_key_with_state(observer, window, XK_F4, false, Mod1Mask) == 0);
+	CHECK(send_key(observer, window, XK_a, true) == 0);
+	XFlush(observer);
+	struct timespec deadline;
+	CHECK(timespec_get(&deadline, TIME_UTC) == TIME_UTC);
+	deadline.tv_sec += 2;
+	struct st_console_event event;
+	bool marker = false;
+	while (!marker && st_console_event_timedwait(console, &event, &deadline) == 0) {
+		CHECK(event.type != ST_CONSOLE_EVENT_CLOSE);
+		if (event.type == ST_CONSOLE_EVENT_PHYSICAL_KEY)
+			CHECK(event.data.physical_key.evdev != 62);
+		if (event.type == ST_CONSOLE_EVENT_KEY_CODE)
+			CHECK(event.data.key.code != ST_CONSOLE_KEY_F4);
+		marker = event.type == ST_CONSOLE_EVENT_TEXT && event.data.text.codepoint == 'a';
+	}
+	CHECK(marker);
+	XCloseDisplay(observer);
+	st_console_destroy(console);
+	return 0;
+}
+
 int
 main(int argc, char **argv)
 {
@@ -1471,6 +1550,8 @@ main(int argc, char **argv)
 
 	(void)setlocale(LC_CTYPE, "");
 	CHECK(check_keys() == 0);
+	if (argc == 2 && strcmp(argv[1], "--kiosk") == 0)
+		return check_kiosk(&config);
 	if (argc == 2 && strcmp(argv[1], "--stalled-server") == 0)
 		return check_stalled_server();
 	if (argc == 2 && strcmp(argv[1], "--mode-changes") == 0)
