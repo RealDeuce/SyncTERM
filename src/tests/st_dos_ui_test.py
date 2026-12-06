@@ -743,13 +743,18 @@ def dropdowns(executable, reports):
         assert "ScreenMode=EGA80x25" in saved and "Graphics=BIG (1.03)" in saved, saved
 
 
-    entries = "[Paced]\nAddress=example.invalid\nConnectionType=Raw\nPort=23\nBPSRate=2400\n"
+    entries = "[Paced]\nAddress=example.invalid\nConnectionType=Raw\nPort=23\nBPSRate=230400\n"
     with fixture(executable, entries=entries, settings="MainUI=Retro\n", reports=reports) as (client, root):
         client.wait_text("Directory:")
         client.key("f2")
         shot = client.wait_text("Edit Directory Entry")
         click_text(client, shot, "Terminal")
         click_text(client, client.wait_text("Fake Comm Rate"), "Fake Comm Rate")
+        client.wait_for(lambda s: "┌" in s.text)
+        client.key("enter")
+        shot = client.wait_for(lambda s: "Fake Comm Rate" in s.text and "┌" not in s.text)
+        assert any("Fake Comm Rate" in row and "230400bps" in row for row in shot.lines), shot.text
+        click_text(client, shot, "Fake Comm Rate")
         client.key("end")
         shot = client.wait_text("Unlimited")
         click_text(client, shot, "Unlimited")

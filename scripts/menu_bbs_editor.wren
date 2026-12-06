@@ -1743,9 +1743,13 @@ class BbsEditor {
     }))
     if (!serial_(d["connType"])) {
       var rates = Menu.rates.map {|row| row[0] == 0 ? [0, "Unlimited"] : row }.toList
-      rows.add(row_("Fake Comm Rate", rateName_(d["bpsRate"], "Unlimited"), rates, Fn.new {
-        var current = rateSelection_(rates, d["bpsRate"])
-        var value = MenuUi.choice(app, "Fake Comm Rate", rates, current,
+      var savedRate = d["bpsRate"]
+      var nextPreset = rateSelection_(rates, savedRate)
+      if (nextPreset != savedRate) {
+        rates.insert(MenuUi.rowIndex(rates, nextPreset), [savedRate, savedRate.toString])
+      }
+      rows.add(row_("Fake Comm Rate", rateName_(savedRate, "Unlimited"), rates, Fn.new {
+        var value = MenuUi.choice(app, "Fake Comm Rate", rates, savedRate,
             commRateHelp_(d["connType"]))
         if (value != null) d["bpsRate"] = value
       }))
