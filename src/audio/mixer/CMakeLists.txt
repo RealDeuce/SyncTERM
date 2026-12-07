@@ -25,6 +25,7 @@ endif()
 add_library(st_audio_mixer STATIC audio_mixer.c)
 target_include_directories(st_audio_mixer PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
 target_link_libraries(st_audio_mixer PUBLIC syncterm_threads syncterm_io_error)
+syncterm_target_atomics(st_audio_mixer)
 
 syncterm_check_c17_source([=[
 #include <math.h>

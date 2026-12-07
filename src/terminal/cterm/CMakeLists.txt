@@ -119,6 +119,7 @@ if(BUILD_TESTING)
 	add_test(NAME cterm_apc COMMAND st_terminal_tests st_cterm_apc_test)
 	syncterm_add_test_case(st_terminal_tests st_cterm_apc_audio_test tests/st_cterm_apc_audio_test.c)
 	target_link_libraries(st_cterm_apc_audio_test PRIVATE st_cterm)
+	syncterm_target_atomics(st_cterm_apc_audio_test)
 	target_compile_definitions(st_cterm_apc_audio_test PRIVATE
 		ST_APC_TEST_DIRECTORY="${CMAKE_CURRENT_BINARY_DIR}/apc-audio-test-cache")
 	set_target_properties(st_cterm_apc_audio_test PROPERTIES

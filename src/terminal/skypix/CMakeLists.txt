@@ -16,6 +16,7 @@ if(BUILD_TESTING)
 	add_executable(st_cterm_skypix_audio_test tests/st_cterm_skypix_audio_test.c
 		tests/st_cterm_skypix_audio_test_bindings.c)
 	target_link_libraries(st_cterm_skypix_audio_test PRIVATE st_skypix st_fonts)
+	syncterm_target_atomics(st_cterm_skypix_audio_test)
 	set_target_properties(st_cterm_skypix_audio_test PROPERTIES
 		C_STANDARD 17 C_STANDARD_REQUIRED YES C_EXTENSIONS NO)
 	if(MSVC)
