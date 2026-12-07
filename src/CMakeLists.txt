@@ -24,7 +24,7 @@ if(ST_CONSOLE_TEST)
 	target_sources(st_controller PRIVATE input/controller/tests/controller_fixture.c)
 endif()
 
-add_library(st_application STATIC syncterm.c st_syncterm_icon.c st_terminfo.c)
+add_library(st_application STATIC syncterm.c st_connections.c st_syncterm_icon.c st_terminfo.c)
 target_include_directories(st_application PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
 set_target_properties(st_application PROPERTIES
 	C_STANDARD ${SYNCTERM_C_STANDARD} C_STANDARD_REQUIRED YES C_EXTENSIONS NO)
@@ -36,6 +36,9 @@ target_link_libraries(st_application PUBLIC st_console st_audio
 	st_session_history st_hyperlink st_bbs_list)
 target_link_libraries(st_application PRIVATE st_time syncterm_threads
 	syncterm_value_convert syncterm_filesystem syncterm_path)
+if(APPLE)
+	target_compile_definitions(st_application PRIVATE ST_APP_COMMAND_GUI)
+endif()
 syncterm_target_atomics(st_application)
 if(TARGET st_dosbox)
 	target_link_libraries(st_application PRIVATE st_dosbox)
@@ -985,7 +988,7 @@ if(BUILD_TESTING)
 						PROPERTIES TIMEOUT 90 LABELS "terminal;conformance")
 				endforeach()
 			endforeach()
-			foreach(_variant basic cp437 utf8 protocol transfer cp437_delivery kiosk door_detection)
+			foreach(_variant basic multiple cp437 utf8 protocol transfer cp437_delivery kiosk door_detection)
 				add_test(NAME syncterm_control_${_variant}
 					COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/st_test_control_test.py
 					$<TARGET_FILE:syncterm_app> ${_variant})

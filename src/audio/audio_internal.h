@@ -8,6 +8,7 @@
 #ifndef ST_AUDIO_INTERNAL_H_
 #define ST_AUDIO_INTERNAL_H_
 
+#include <stdatomic.h>
 #include <stddef.h>
 #include <stdint.h>
 
@@ -33,6 +34,7 @@ int audio_engine_create_with_backends(audio_engine_t **result, uint32_t allowed_
     const struct audio_backend_descriptor *const backends[], size_t backend_count);
 
 /* Single lifecycle owner. Stream handles remain valid for cleanup. */
+int  audio_engine_create_session(audio_engine_t **result, audio_engine_t *output, const atomic_bool *audible);
 void audio_engine_close_device(audio_engine_t *engine);
 
 #if defined(ST_AUDIO_TESTING)

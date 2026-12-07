@@ -1497,7 +1497,7 @@ kbd:[Alt+D]::
 Begins a download from the remote system.
 
 kbd:[Alt+E]::
-Brings up the Dialing Directory
+Opens the Dialing Directory for editing the current entry.
 
 kbd:[Alt+F]::
 Allows selecting a different font.  In some output modes, the
@@ -1511,7 +1511,27 @@ provided a refresh expression. The action is inactive while a scene
 header has locked input.
 
 kbd:[Alt+H]::
-Hangup and return to the main menu.
+Hangs up the current connection and returns to the most recently visited
+session. After the last session closes, SyncTERM returns to the Dialing
+Directory or exits if launched with a URL.
+
+kbd:[Alt+J]::
+Opens *Connections*. Choose a numbered session to return to its screen, or
+choose *New connection...* to dial another entry. You can open the same entry
+more than once. Press kbd:[Esc] to return without dialing.
+
+kbd:[Alt+PgUp], kbd:[Alt+PgDn]::
+Switch to the previous or next session in creation order, wrapping at either
+end. On macOS use kbd:[Cmd] for these shortcuts and kbd:[Cmd+J] for the list.
+Each session keeps its terminal mode, screen, scrollback, open dialogs and
+windowed size. Fullscreen applies to the whole window. The foreground session
+provides audio. A player using an external MIDI port retains it until close.
+Other sessions can use an enabled software synthesizer.
+
+A `*` at the left of the status bar means another connection changed state,
+needs input, or finished a transfer. The list marks each affected connection.
+Visiting one clears its mark. A background disconnect keeps its final screen
+and scrollback available until you dismiss the disconnect notice.
 
 kbd:[Alt+L]::
 Send auto-login information.  For protocols that allow auto-
@@ -1640,6 +1660,10 @@ cache directory. Its parent's `syncterm-cache-name.txt` identifies the entry.
 
 Allows menu-based selection of some of the above options, as well as
 some less-common operations that don't have a keyboard shortcut.
+
+Connections::
+Opens the session list. In Curses or ANSI mode use kbd:[Ctrl+S] and choose
+*Connections* to switch sessions or start another connection.
 
 Scrollback::
 Same as kbd:[Alt+B]

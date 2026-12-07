@@ -32,6 +32,8 @@ struct audio_engine {
 	st_mutex_t                             mutex;
 	st_thread_t                            worker;
 	bool                                   worker_started;
+	struct audio_engine                   *output;
+	struct audio_mixer_group               group;
 	bool        device_closed; /* Protected by mutex alongside backend latency queries. */
 	atomic_bool failed;
 };
@@ -166,8 +168,8 @@ audio_available_backends(void)
 	return result;
 }
 
-int
-audio_engine_create_pull(audio_engine_t **result)
+static int
+create_engine(audio_engine_t **result, audio_engine_t *output, const atomic_bool *audible)
 {
 	audio_engine_t *engine;
 	bool            expected = false;
@@ -175,7 +177,8 @@ audio_engine_create_pull(audio_engine_t **result)
 
 	if (result == NULL)
 		return IO_ERROR_INVALID_ARGUMENT;
-	if (!atomic_compare_exchange_strong_explicit(&engine_exists, &expected, true, memory_order_acq_rel,
+	if (!output
+	    && !atomic_compare_exchange_strong_explicit(&engine_exists, &expected, true, memory_order_acq_rel,
 		memory_order_acquire))
 		return IO_ERROR_BUSY;
 	engine = calloc(1, sizeof(*engine));
@@ -183,13 +186,18 @@ audio_engine_create_pull(audio_engine_t **result)
 		status = IO_ERROR_OUT_OF_MEMORY;
 		goto fail_existence;
 	}
+	engine->output        = output;
+	engine->group.audible = audible;
 	atomic_init(&engine->failed, false);
 	status = st_mutex_init(&engine->mutex, ST_MUTEX_PLAIN);
 	if (status != ST_THREAD_SUCCESS) {
 		status = IO_ERROR_IO;
 		goto fail_engine;
 	}
-	status = audio_mixer_create(&engine->mixer);
+	if (output)
+		engine->mixer = output->mixer;
+	else
+		status = audio_mixer_create(&engine->mixer);
 	if (status != 0)
 		goto fail_mutex;
 	*result = engine;
@@ -200,14 +208,27 @@ fail_mutex:
 fail_engine:
 	free(engine);
 fail_existence:
-	atomic_store_explicit(&engine_exists, false, memory_order_release);
+	if (!output)
+		atomic_store_explicit(&engine_exists, false, memory_order_release);
 	return status;
+}
+
+int
+audio_engine_create_pull(audio_engine_t **result)
+{
+	return create_engine(result, NULL, NULL);
+}
+
+int
+audio_engine_create_session(audio_engine_t **result, audio_engine_t *output, const atomic_bool *audible)
+{
+	return create_engine(result, output, audible);
 }
 
 int
 audio_engine_pull(audio_engine_t *engine, int16_t *frames, size_t frame_count)
 {
-	if (engine == NULL || engine->backend != NULL || frames == NULL
+	if (engine == NULL || engine->output || engine->backend != NULL || frames == NULL
 	    || frame_count > SIZE_MAX / AUDIO_FRAME_SIZE)
 		return IO_ERROR_INVALID_ARGUMENT;
 	(void)backend_pull(engine, frames, frame_count);
@@ -218,7 +239,7 @@ void
 audio_engine_stop(audio_engine_t *engine)
 {
 	if (engine != NULL)
-		audio_mixer_stop(engine->mixer, IO_ERROR_CANCELLED);
+		audio_mixer_stop_group(engine->mixer, engine->output ? &engine->group : NULL, IO_ERROR_CANCELLED);
 }
 
 int
@@ -311,15 +332,19 @@ audio_engine_destroy(audio_engine_t *engine)
 		audio_mixer_stream_destroy(stream->mixer_stream);
 		free(stream);
 	}
-	audio_mixer_destroy(engine->mixer);
+	if (!engine->output)
+		audio_mixer_destroy(engine->mixer);
 	st_mutex_destroy(&engine->mutex);
+	if (!engine->output)
+		atomic_store_explicit(&engine_exists, false, memory_order_release);
 	free(engine);
-	atomic_store_explicit(&engine_exists, false, memory_order_release);
 }
 
 enum audio_backend
 audio_engine_backend(const audio_engine_t *engine)
 {
+	if (engine && engine->output)
+		engine = engine->output;
 	return engine == NULL || engine->backend == NULL ? AUDIO_BACKEND_NONE : engine->backend->backend;
 }
 
@@ -355,7 +380,8 @@ create_stream(audio_stream_t **result, audio_engine_t *engine, float volume_left
 	stream = calloc(1, sizeof(*stream));
 	if (stream == NULL)
 		return IO_ERROR_OUT_OF_MEMORY;
-	status = audio_mixer_stream_create(&stream->mixer_stream, engine->mixer, volume_left_db, volume_right_db);
+	status = audio_mixer_stream_create_grouped(&stream->mixer_stream, engine->mixer, volume_left_db,
+	    volume_right_db, engine->output ? &engine->group : NULL);
 	if (status != 0) {
 		free(stream);
 		return status;
@@ -572,9 +598,11 @@ audio_stream_buffered_frames(audio_stream_t *stream)
 uint32_t
 audio_stream_latency_ms(audio_stream_t *stream)
 {
-	if (stream == NULL || stream->engine->backend == NULL || stream->engine->backend->latency_ms == NULL)
+	if (!stream)
 		return 0;
-	audio_engine_t *engine = stream->engine;
+	audio_engine_t *engine = stream->engine->output ? stream->engine->output : stream->engine;
+	if (!engine->backend || !engine->backend->latency_ms)
+		return 0;
 	(void)st_mutex_lock(&engine->mutex);
 	uint32_t latency = engine->device_closed ? 0 : engine->backend->latency_ms(engine->backend_state);
 	(void)st_mutex_unlock(&engine->mutex);
@@ -680,8 +708,8 @@ audio_beep(audio_engine_t *engine, double frequency, uint32_t duration_ms)
 			status = audio_stream_drain(stream);
 		audio_stream_destroy(stream);
 		free(frames);
-		if (status == 0)
-			return 0;
+		if (status == 0 || engine->output)
+			return status;
 	}
 	if (audio_platform_beep(frequency, duration_ms) == 0)
 		return 0;

@@ -270,7 +270,10 @@ class SftpQueue {
 
   // Persistence file name in the per-BBS Cache directory.  Matches
   // the sandbox filename policy (1..64 chars, [A-Za-z0-9._-]).
-  static FILENAME { "sftp_queue.won" }
+  static FILENAME {
+    var slot = Host.sftpQueueSlot_
+    return slot == 1 ? "sftp_queue.won" : "sftp_queue%(slot).won"
+  }
 
   // Chunk size bounds.  CHUNK is the maximum (30 KiB — the largest
   // payload that fits in DeuceSSH's 32 KB channel max packet after
@@ -615,6 +618,7 @@ class SftpQueue {
         Timer.after(SftpQueue.IDLE_POLL_MS).await()
       } else {
         runJob_(job)
+        if (job.status == SftpQueue.DONE || job.status == SftpQueue.FAILED) Host.transferFinished_()
       }
     }
   }

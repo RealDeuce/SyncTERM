@@ -454,6 +454,47 @@ test_pull_runtime(void)
 	return 0;
 }
 
+static int
+test_session_runtime(void)
+{
+	st_audio_runtime_t *output, *first, *second;
+	audio_engine_t     *engine;
+	audio_stream_t     *a, *b;
+	const int16_t       samples[] = {100, -100, 200, -200};
+	int16_t             frames[2];
+	CHECK(st_audio_runtime_create_pull(&output) == 0);
+	CHECK(st_audio_runtime_create_session(&first, output) == 0);
+	CHECK(st_audio_runtime_create_session(&second, output) == 0);
+	CHECK(st_audio_runtime_claim_midi(first, first));
+	CHECK(!st_audio_runtime_claim_midi(second, second));
+	st_audio_runtime_release_midi(first, first);
+	CHECK(st_audio_runtime_claim_midi(second, second));
+	st_audio_runtime_release_midi(second, second);
+	CHECK(st_audio_runtime_acquire(first, &engine) == 0);
+	CHECK(audio_stream_create(&a, engine, 0, 0) == 0);
+	CHECK(st_audio_runtime_acquire(second, &engine) == 0);
+	CHECK(audio_stream_create(&b, engine, 0, 0) == 0);
+	CHECK(audio_stream_append(a, samples, 2, NULL) == 0);
+	CHECK(audio_stream_append(b, samples, 2, NULL) == 0);
+	st_audio_runtime_set_audible(first, true);
+	CHECK(st_audio_runtime_pull(output, frames, 1) == 0 && frames[0] == 98 && frames[1] == -99);
+	CHECK(audio_stream_buffered_frames(b) == 1);
+	st_audio_runtime_close_device(first);
+	CHECK(audio_stream_append(a, samples, 2, NULL) == IO_ERROR_CANCELLED);
+	audio_stream_destroy(a);
+	st_audio_runtime_destroy(first);
+	st_audio_runtime_set_audible(second, true);
+	CHECK(st_audio_runtime_pull(output, frames, 1) == 0 && frames[0] == 198 && frames[1] == -199);
+	CHECK(audio_stream_append(b, samples, 2, NULL) == 0);
+	st_audio_runtime_stop(output);
+	CHECK(st_audio_runtime_stopped(second));
+	CHECK(audio_stream_drain(b) == IO_ERROR_CANCELLED);
+	audio_stream_destroy(b);
+	st_audio_runtime_destroy(second);
+	st_audio_runtime_destroy(output);
+	return 0;
+}
+
 int
 main(void)
 {
@@ -477,5 +518,6 @@ main(void)
 	CHECK(test_one_shot_reclamation() == 0);
 	CHECK(test_synthesis() == 0);
 	CHECK(test_pull_runtime() == 0);
+	CHECK(test_session_runtime() == 0);
 	return 0;
 }

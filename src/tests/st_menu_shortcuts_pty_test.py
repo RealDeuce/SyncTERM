@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Drive the real ANSI/curses BBS menu through an isolated pseudo-terminal."""
 # Copyright (c) 2026 Stephen Hurd; SPDX-License-Identifier: BSD-2-Clause
+import contextlib
 import errno
 import fcntl
 import os
@@ -9,6 +10,7 @@ import pty
 import re
 import select
 import signal
+import socket
 import struct
 import sys
 import tempfile
@@ -22,7 +24,7 @@ def main():
     assert ESCAPES.sub(b"", b"\x1b]4;1;rgb:00/00/aa\x1b\\Directory: Name"
                        b"\x1b]4;2;rgb:aa/00/00\x1b\\") == b"Directory: Name"
     executable, backend = str(Path(sys.argv[1]).resolve()), sys.argv[2]
-    with tempfile.TemporaryDirectory(prefix="syncterm-shortcut-pty-") as directory:
+    with tempfile.TemporaryDirectory(prefix="syncterm-shortcut-pty-") as directory, contextlib.ExitStack() as stack:
         root = Path(directory)
         env = dict(os.environ)
         for name in ("DISPLAY", "WAYLAND_DISPLAY", "XAUTHORITY", "XDG_RUNTIME_DIR"):
@@ -34,7 +36,15 @@ def main():
         config = root / "config" / "syncterm"
         config.mkdir(parents=True)
         (config / "syncterm.ini").write_text("[SyncTERM]\nAudioModes=0\nMidiModes=0\nConfirmClose=false\n")
-        (config / "syncterm.lst").write_text("[Alpha]\n[Target One]\n[Target Two]\n")
+        entries = "[Alpha]\n"
+        connections = backend in ("a", "c")
+        if connections:
+            server = stack.enter_context(socket.socket())
+            server.bind(("127.0.0.1", 0))
+            server.listen()
+            server.settimeout(10)
+            entries += f"ConnectionType=Raw\nAddress=127.0.0.1\nPort={server.getsockname()[1]}\nEncoding=CP437\n"
+        (config / "syncterm.lst").write_text(entries + "[Target One]\n[Target Two]\n")
         scripts = root / "data" / "syncterm" / "scripts" / "auto" / "menu"
         scripts.mkdir(parents=True)
         (scripts / "zzz_shortcut.wren").write_text('''
@@ -79,6 +89,52 @@ MainMenu.registerCommand(121, Mod.control, "Ctrl-Y", "Capture selection", Fn.new
 
         try:
             wait("Directory: Name")
+            if connections:
+                up = b"\x1bOA" if backend == "c" else b"\x1b[A"
+                down = b"\x1bOB" if backend == "c" else b"\x1b[B"
+
+                def dial(label):
+                    send(b"\r")
+                    deadline = time.monotonic() + 10
+                    while True:
+                        ready = select.select([master, server], [], [], max(0, deadline - time.monotonic()))[0]
+                        if server in ready:
+                            break
+                        assert master in ready, ESCAPES.sub(b"", transcript[-6000:])
+                        transcript.extend(os.read(master, 65536))
+                    peer = stack.enter_context(server.accept()[0])
+                    peer.settimeout(5)
+                    peer.sendall(label.encode() + b"\x1b[0m")
+                    wait(label)
+                    return peer
+
+                def show_connections():
+                    send(b"\x13")
+                    wait("Connections")
+                    send(down + b"\r")
+                    wait("New connection...")
+
+                first = dial("PTY-FIRST")
+                show_connections()
+                send(up + b"\r")
+                wait("Directory: Name")
+                second = dial("PTY-SECOND")
+                first.sendall(b"\r\nPTY-BACKGROUND\x1b[5n")
+                reply = b""
+                while b"\x1b[0n" not in reply:
+                    chunk = first.recv(64)
+                    assert chunk
+                    reply += chunk
+                show_connections()
+                send(up + b"\r")
+                wait("PTY-BACKGROUND")
+                for returned in ("PTY-SECOND", "Directory: Name"):
+                    send(b"\x11")
+                    wait("Are you sure?")
+                    send(b"y")
+                    wait(returned)
+                first.close()
+                second.close()
             send(b"\x06")
             wait("Find")
             send(b"Target\r")

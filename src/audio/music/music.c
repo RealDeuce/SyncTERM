@@ -155,6 +155,7 @@ select_locked(st_music_t *m)
 	if (m->sink.send != NULL && (mask & m->sink.kind))
 		return true;
 	st_midi_sink_close(&m->sink);
+	st_audio_runtime_release_midi(m->runtime, m);
 
 	const enum st_midi_backend order[] = {ST_MIDI_WINMM, ST_MIDI_APPLE, ST_MIDI_ALSA, ST_MIDI_FLUIDSYNTH,
 	    ST_MIDI_ADLMIDI};
@@ -163,7 +164,10 @@ select_locked(st_music_t *m)
 		uint32_t bit = order[i];
 		if (!(mask & bit) || !(st_midi_compiled_backends() & bit) || (m->attempted & bit))
 			continue;
-		if (st_audio_runtime_is_pull(m->runtime) && (bit == ST_MIDI_ALSA || bit == ST_MIDI_WINMM))
+		bool external = bit == ST_MIDI_ALSA || bit == ST_MIDI_WINMM;
+		if (external
+		    && (st_audio_runtime_is_pull(m->runtime) || !st_audio_runtime_audible(m->runtime)
+			|| !st_audio_runtime_claim_midi(m->runtime, m)))
 			continue;
 		m->attempted |= bit;
 		if (st_midi_sink_open(&m->sink, order[i], cancelled, m) == 0) {
@@ -171,6 +175,8 @@ select_locked(st_music_t *m)
 				return true;
 			st_midi_sink_close(&m->sink);
 		}
+		if (external)
+			st_audio_runtime_release_midi(m->runtime, m);
 	}
 	return false;
 }
@@ -256,6 +262,8 @@ controls(st_music_t *m, uint64_t clock)
 	st_mutex_unlock(&m->mutex);
 	if (stop || st_audio_runtime_stopped(m->runtime))
 		return IO_ERROR_CANCELLED;
+	if (!m->sink.render && !st_audio_runtime_audible(m->runtime))
+		left = right = -192;
 	if (!m->playing_module && m->sink.send != NULL
 	    && (!m->gain_valid || left != m->applied_left || right != m->applied_right)) {
 		int result = st_midi_sink_gain(&m->sink, left, right);
@@ -818,6 +826,7 @@ st_music_destroy(st_music_t *m)
 	if (m->started)
 		(void)st_thread_join(m->thread, NULL);
 	st_midi_sink_close(&m->sink);
+	st_audio_runtime_release_midi(m->runtime, m);
 	audio_stream_destroy(*m->pcm);
 	*m->pcm = NULL;
 	st_condition_destroy(&m->changed);

@@ -74,7 +74,8 @@ class OnlineMenu {
       ["Edit Dialing Directory", Fn.new { Host.editBBSList() }],
       ["Exit", Fn.new { Conn.endSession(true) }],
     ]
-    if (!Screen.checked_(Host.textTerminal) && CTerm.emulation == Emulation.ansiBbs) {
+    var textTerminal = Screen.checked_(Host.textTerminal)
+    if (!textTerminal && CTerm.emulation == Emulation.ansiBbs) {
       if (CTerm.pitActive_) {
         entries.insert(6, ["Stop The PIT! Terminal", Fn.new { CTerm.stopPit_() }])
       } else {
@@ -88,6 +89,7 @@ class OnlineMenu {
       }])
     }
     if (Emoji.canSend) entries.insert(1, ["Insert Emoji...", Fn.new { EmojiFlow.run() }])
+    if (textTerminal) entries.insert(1, ["Connections", Fn.new { Host.showConnections() }])
     return entries
   }
 

@@ -1278,7 +1278,7 @@ process_command(struct quartz_command *command)
 					maximum_height = (uint32_t)(available.size.height * scale);
 				}
 			}
-			if (st_console_mode_change_size(&state->window_geometry, &next, current_width,
+			if (st_console_window_size(state->console, &state->window_geometry, &next, current_width,
 				current_height, maximum_width, maximum_height, &width, &height,
 				&state->minimum_pixel_width, &state->minimum_pixel_height)
 			    != 0)

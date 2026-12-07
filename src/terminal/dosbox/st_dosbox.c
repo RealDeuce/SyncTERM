@@ -368,10 +368,10 @@ run_mapped(const struct st_dosbox_host *host, st_term_session_t *session, const 
 {
 	const libdosbox_api_v2 *api      = libdosbox_get_api(LIBDOSBOX_ABI_V2);
 	struct guest            g        = {.host = host, .session = session};
-	st_console_t           *previous = NULL;
+	st_console_t           *previous = host->console;
 	uint32_t                caps     = 0, cols, rows;
-	if (!api || !host->display || st_console_display_active(host->display, &previous) || !previous
-	    || st_console_capabilities(previous, &caps) || !(caps & ST_CONSOLE_CAP_PIXELS))
+	if (!api || !host->display || (!previous && st_console_display_active(host->display, &previous))
+	    || !previous || st_console_capabilities(previous, &caps) || !(caps & ST_CONSOLE_CAP_PIXELS))
 		return IO_ERROR_NOT_SUPPORTED;
 	int status;
 	struct st_console_config config;

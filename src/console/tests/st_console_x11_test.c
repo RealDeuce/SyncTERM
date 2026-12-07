@@ -1691,6 +1691,22 @@ main(int argc, char **argv)
 			CHECK(st_console_display_activate(display, first) == 0);
 		}
 		CHECK(check_window_size("st_console X11 large", 171, 128, 85, 64) == 0);
+		Display *observer = XOpenDisplay(NULL);
+		CHECK(observer != NULL);
+		Window window = wait_named_window(observer, DefaultRootWindow(observer), "st_console X11 large");
+		CHECK(window != None);
+		XResizeWindow(observer, window, 299, 211);
+		XSync(observer, False);
+		CHECK(check_window_size("st_console X11 large", 299, 211, 85, 64) == 0);
+		CHECK(st_console_display_select(display, second) == 0);
+		XResizeWindow(observer, window, 377, 284);
+		XSync(observer, False);
+		CHECK(check_window_size("st_console X11 small", 377, 284, 43, 32) == 0);
+		CHECK(st_console_display_select(display, first) == 0);
+		CHECK(check_window_size("st_console X11 large", 299, 211, 85, 64) == 0);
+		CHECK(st_console_display_select(display, second) == 0);
+		CHECK(check_window_size("st_console X11 small", 377, 284, 43, 32) == 0);
+		XCloseDisplay(observer);
 		st_console_destroy(second);
 		st_console_destroy(first);
 		st_console_display_destroy(display);

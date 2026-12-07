@@ -73,6 +73,8 @@ class Menu {
   foreign static showEntry(entry)
   // Set the process exit latch after the trusted menu has chosen to exit.
   foreign static quitApplication()
+  foreign static saveView_(selected, scrollTop)
+  foreign static inheritedView_
   foreign static kiosk
   foreign static entries
   foreign static canAppendEntry

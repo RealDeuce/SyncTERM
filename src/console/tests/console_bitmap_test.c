@@ -1263,7 +1263,17 @@ test_font_definition_snapshot(void)
 	uint16_t unchanged = 123;
 	CHECK(st_console_font_snapshot_register(NULL, snapshot, &unchanged) == IO_ERROR_INVALID_ARGUMENT
 	      && unchanged == 123);
+	uint16_t plain, strike, repeated;
+	CHECK(st_console_import_history_font(target, source, id, &plain) == 0);
+	CHECK(st_console_import_history_font(target, source, id, &repeated) == 0 && repeated == plain);
+	CHECK(st_console_set_font_strike(source, id, &font) == 0);
+	CHECK(st_console_import_history_font(target, source, id, &strike) == 0 && strike != plain);
+	CHECK(st_console_import_history_font(target, source, id, &repeated) == 0 && repeated == strike);
+	CHECK(st_console_import_history_font(target, source, UINT16_MAX, &unchanged) == IO_ERROR_NOT_FOUND
+	      && unchanged == 123);
 	st_console_destroy(source);
+	const struct st_console_font_registration *archived = target->fonts[strike];
+	CHECK(archived->strike && archived->strike->font.bitmap[4] == 0x80);
 	for (size_t i = 0; i < sizeof(pixels); i++)
 		pixels[i] = 0;
 	for (unsigned attempt = 0; attempt < 2; attempt++) {

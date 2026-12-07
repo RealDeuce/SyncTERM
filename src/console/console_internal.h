@@ -100,6 +100,8 @@ struct st_console_display {
 	enum st_console_backend             backend;
 	uint8_t                             physical_keys[(UINT16_MAX + 1U) / 8U];
 	/* Alt+Keypad composition and physical state are protected by input_mutex. */
+	struct st_console_shortcut *shortcuts;
+	size_t shortcut_count;
 	st_console_t *alt_keypad_owner;
 	uint32_t      alt_keypad_value;
 	bool          alt_keypad_armed;
@@ -152,6 +154,10 @@ struct st_console_snapshot {
 struct st_console {
 	struct st_console_indexed_pointer indexed_pointer;
 	struct st_console_rect pointer_rect;
+	/* Synchronous backend resize during application view selection. */
+	st_console_t *leaving;
+	uint32_t remembered_width, remembered_height;
+	bool restoring_geometry;
 	unsigned pointer_skip_x, pointer_skip_y;
 	st_rwlock_t state_lock;
 	/* Positioned text views share their parent's raster and state lock. Their
@@ -241,6 +247,7 @@ struct st_console {
 	size_t                        event_capacity;
 	size_t                        event_head;
 	size_t                        event_count;
+	uint8_t                       physical_keys[(UINT16_MAX + 1U) / 8U];
 	char                         *title;
 	bool                          pointer_visible;
 	enum st_console_pointer_shape pointer_shape;
@@ -631,6 +638,10 @@ int st_console_preserve_geometry_scale(const struct st_console_bitmap_geometry *
     uint32_t *width, uint32_t *height, uint32_t *minimum_width, uint32_t *minimum_height);
 /* Mode changes retain approximate physical size, as opposed to the
  * continuous-resize fitting helper above. Zero limits mean unrestricted. */
+int  st_console_window_size(st_console_t *console, const struct st_console_bitmap_geometry *previous,
+    const struct st_console_bitmap_geometry *next, uint32_t current_width, uint32_t current_height,
+    uint32_t maximum_width, uint32_t maximum_height, uint32_t *width, uint32_t *height, uint32_t *minimum_width,
+    uint32_t *minimum_height);
 int  st_console_mode_change_size(const struct st_console_bitmap_geometry *previous,
     const struct st_console_bitmap_geometry *next, uint32_t current_width, uint32_t current_height,
     uint32_t maximum_width, uint32_t maximum_height, uint32_t *width, uint32_t *height, uint32_t *minimum_width,

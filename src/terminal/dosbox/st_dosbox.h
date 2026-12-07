@@ -8,6 +8,7 @@
 
 struct st_dosbox_host {
 	st_console_display_t      *display;
+	st_console_t              *console;
 	const struct st_app_paths *paths;
 	const struct st_profile   *profile;
 	const char                *cache;

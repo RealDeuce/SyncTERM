@@ -19,6 +19,7 @@
 #include "st_builtin_fonts.h"
 #include "st_command_line.h"
 #include "st_connection.h"
+#include "st_connections.h"
 #include "st_console.h"
 #include "st_console_startup.h"
 #include "st_font_catalog.h"
@@ -909,7 +910,7 @@ connection_setup(void *context, enum st_connection_setup_phase phase)
 {
 	struct connection_ui   *ui = context;
 	struct st_console_event event, resize = {0};
-	bool                    resized = false, cancel = ui->closed;
+	bool                    resized = false, cancel = ui->closed || st_connections_stopping();
 	if (phase != ui->phase) {
 		const char *messages[] = {NULL, "Looking up host", "Connecting...", "Opening device",
 		    "Initializing...", "Dialing...", "Starting shell", "Activating Session", "Authenticating",
@@ -1112,18 +1113,22 @@ run_session(st_wren_host_t *host, st_console_display_t *display, st_console_t *c
 	status = st_term_connect_profile(&connection, profile, console, &connection_hooks, &error);
 	connection_status(&connection_ui, NULL);
 	if (status != 0) {
+		st_connections_state(ST_VIEW_FAILED);
 		fprintf(stderr, "SyncTERM: connection failed (%d)%s%s\n", status,
 		    error.detail[0] == '\0' ? "" : ": ", error.detail[0] == '\0' ? "" : error.detail);
-		if (status != IO_ERROR_CANCELLED && !profile->hide_popups && !error.presented) {
+		if (status != IO_ERROR_CANCELLED && !st_connections_stopping()
+		    && (st_connections_background() || (!profile->hide_popups && !error.presented))) {
 			const char *choices[] = {"OK", "View Protocol Log"};
 			const char *detail =
 			    error.detail[0] == '\0' ? "Unable to establish the connection." : error.detail;
-			while (connection_choice(&connection_ui, "Connection failed", detail, choices, 2) == 1)
+			while (st_wren_host_choice(host, "Connection failed", detail, choices, 2) == 1)
 				connection_help(&connection_ui, "Connection failed", detail);
 		}
 		goto finished;
 	}
 	{
+		st_connections_transport(connection);
+		st_connections_state(ST_VIEW_ONLINE);
 		int stats_status = st_wren_host_record_connection(host, profile);
 		if (stats_status != 0)
 			fprintf(stderr, "SyncTERM: unable to save connection statistics (%d)\n", stats_status);
@@ -1145,8 +1150,13 @@ run_session(st_wren_host_t *host, st_console_display_t *display, st_console_t *c
 	if (status != 0)
 		goto finished;
 #ifdef ST_HAVE_DOSBOX
-	struct st_dosbox_host dos = {.display = display, .paths = paths, .profile = profile,
-	    .cache = cache_directory, .connection = connection, .audio = audio};
+	struct st_dosbox_host dos = {.display = display,
+	    .console                          = console,
+	    .paths                            = paths,
+	    .profile                          = profile,
+	    .cache                            = cache_directory,
+	    .connection                       = connection,
+	    .audio                            = audio};
 #endif
 	const struct st_term_config config = {
 #ifdef ST_HAVE_DOSBOX
@@ -1230,7 +1240,7 @@ run_session(st_wren_host_t *host, st_console_display_t *display, st_console_t *c
 #if ST_CONSOLE_TEST
 		inspection.session    = session;
 		inspection.connection = connection;
-		st_console_test_set_application_reader(display, inspect_application, &inspection);
+		st_console_test_set_session_reader(inspect_application, &inspection);
 #endif
 		st_cterm_set_music_mode(st_term_session_cterm(session), profile->music);
 		st_cterm_set_atari_st_key_clicks(st_term_session_cterm(session), st_settings.atari_st_key_clicks);
@@ -1265,7 +1275,7 @@ run_session(st_wren_host_t *host, st_console_display_t *display, st_console_t *c
 		bool     shell_close_notified = false;
 		uint64_t last_status_ms       = 0;
 
-		while (!finished && status == 0) {
+		while (!finished && status == 0 && !st_connections_stopping()) {
 			uint64_t now;
 			bool     show_status;
 
@@ -1308,8 +1318,12 @@ finished:
 		if (status == 0)
 			status = finish_status;
 	}
-	notify_disconnect = st_term_session_remote_closed(session) && !profile->hide_popups
-	                    && *disposition != ST_TERM_EXIT_APPLICATION && !st_wren_host_exit_requested(host);
+	bool remote_closed = st_term_session_remote_closed(session);
+	if (remote_closed)
+		st_connections_state(ST_VIEW_DISCONNECTED);
+	notify_disconnect = remote_closed && (!profile->hide_popups || st_connections_background())
+	                    && !st_connections_stopping() && *disposition != ST_TERM_EXIT_APPLICATION
+	                    && !st_wren_host_exit_requested(host);
 	if (notify_disconnect)
 		disconnect_details = st_wren_connected_status_details(connected);
 	st_wren_connected_destroy(connected);
@@ -1319,6 +1333,7 @@ finished:
 #if ST_CONSOLE_TEST
 		inspection.connection = NULL;
 #endif
+		st_connections_transport(NULL);
 		int close_status = st_connection_close(connection);
 
 		connection = NULL;
@@ -1353,7 +1368,7 @@ finished:
 	connection_log_close(&connection_ui);
 	free(disconnect_details);
 #if ST_CONSOLE_TEST
-	st_console_test_set_application_reader(display, NULL, NULL);
+	st_console_test_set_session_reader(NULL, NULL);
 #endif
 	st_term_session_destroy(&session);
 	st_audio_runtime_release_engine(audio);
@@ -1411,6 +1426,29 @@ run_selected(st_wren_host_t *host, st_console_display_t *display, st_console_t *
 }
 
 static int
+run_connection(void *directory, struct st_profile *profile, struct st_wren_host_config *config, bool *quit)
+{
+	st_wren_host_t *host   = NULL;
+	config->directory_host = directory;
+	int status             = st_wren_host_create(&host, config);
+	if (status)
+		return status;
+	enum st_term_disposition disposition = ST_TERM_RETURN_TO_PICKER;
+	status = run_selected(host, config->display, config->console, profile, config->paths,
+	    config->audio_runtime, config->hyperlinks, config->session_history, &disposition, config->controllers);
+	st_wren_host_publish_history(directory, host);
+	if (!st_connections_stopping()) {
+		bool saved;
+		int  save_status = st_wren_host_offer_save_profile(host, profile, &saved);
+		if (save_status)
+			fprintf(stderr, "SyncTERM: cannot offer to save the connection entry (%d)\n", save_status);
+	}
+	*quit = disposition == ST_TERM_EXIT_APPLICATION || st_wren_host_exit_requested(host);
+	st_wren_host_destroy(host);
+	return status;
+}
+
+static int
 run_application(int argc, char **argv, const struct st_application_host *frontend)
 {
 	struct st_command_line           command;
@@ -1432,6 +1470,7 @@ run_application(int argc, char **argv, const struct st_application_host *fronten
 	const struct st_console_font    *application_font;
 	struct st_presentation_font      presentation_font   = {0};
 	st_wren_host_t                  *host                = NULL;
+	st_connections_t                *connections         = NULL;
 	const char                      *invalid             = NULL;
 	bool                             has_selection       = false;
 	bool                             profile_initialized = false;
@@ -1599,6 +1638,12 @@ run_application(int argc, char **argv, const struct st_application_host *fronten
 	    .paths             = &paths,
 	    .application_title = application_title,
 	    .launch_script     = command.wren_script,
+	    .connections       = st_connections_show,
+	    .other_changed     = st_connections_other_changed,
+	    .cancel_directory  = st_connections_cancel_directory,
+	    .stopping          = st_connections_stopping,
+	    .prompt_state      = st_connections_prompt,
+	    .transfer_finished = st_connections_notice,
 	    .session_history   = session_history,
 	    .audio_runtime     = audio_runtime,
 	    .hyperlinks        = hyperlinks,
@@ -1633,9 +1678,19 @@ run_application(int argc, char **argv, const struct st_application_host *fronten
 	st_wren_host_check_package_updates(host);
 	st_profile_init(&selected);
 	profile_initialized = true;
+	const struct st_connections_config sessions = {
+	    .directory = host_config,
+	    .font      = application_font,
+	    .run       = run_connection,
+	    .context   = host,
+	    .direct    = command.url != NULL && !command.kiosk,
+	};
+	status = st_connections_create(&connections, &sessions);
+	if (status)
+		goto finished;
+	result                 = 0;
 	const char *launch_url = command.url;
-	for (;;) {
-		enum st_term_disposition disposition = ST_TERM_RETURN_TO_PICKER;
+	while (st_connections_directory(connections)) {
 		if (frontend != NULL && frontend->stopping != NULL && frontend->stopping(frontend->context)) {
 			result = 0;
 			break;
@@ -1651,45 +1706,44 @@ run_application(int argc, char **argv, const struct st_application_host *fronten
 		}
 		else
 			status = st_wren_host_run_menu(host, &selected, &has_selection);
+		if (st_connections_stopping())
+			break;
 		if (status != 0) {
 			const char *detail = st_wren_host_last_error(host);
 
+			result = 1;
 			fprintf(stderr, "SyncTERM: menu failed (%d)%s%s\n", status, detail == NULL ? "" : ": ",
 			    detail == NULL ? "" : detail);
 			break;
 		}
 		if (!has_selection) {
-			if (st_wren_host_exit_requested(host))
-				result = 0;
+			if (!st_wren_host_exit_requested(host) && st_connections_background())
+				continue;
+			result = st_wren_host_exit_requested(host) ? 0 : 1;
 			break;
 		}
 		apply_profile_overrides(&selected, &command);
-		status = run_selected(host, display, console, &selected, &paths, audio_runtime, hyperlinks,
-		    session_history, &disposition, controllers);
-		if (status != 0)
-			fprintf(stderr, "SyncTERM: session failed (%d)\n", status);
-		{
-			bool saved;
-			int  save_status = st_wren_host_offer_save_profile(host, &selected, &saved);
-
-			if (save_status != 0)
-				fprintf(stderr, "SyncTERM: cannot offer to save the connection entry (%d)\n",
-				    save_status);
+		status = st_connections_open(connections, &selected);
+		if (!status) {
+			/* This menu invocation has returned. The next visit constructs
+			 * a new directory view, which must not appear interactive early. */
+			struct st_console_rect area = {0};
+			if (!st_console_size(console, &area.width, &area.height)
+			    && !st_console_set_window(console, &area))
+				(void)st_console_clear_window(console, ' ');
 		}
-		if ((command.url != NULL && !command.kiosk) || disposition == ST_TERM_EXIT_APPLICATION) {
-			result = status == 0 ? 0 : 1;
-			break;
-		}
-		st_profile_dispose(&selected);
-		st_profile_init(&selected);
-		status = st_console_display_activate(display, console);
-		if (status != 0) {
-			fprintf(stderr, "SyncTERM: cannot return to the menu (%d)\n", status);
-			break;
+		else {
+			fprintf(stderr, "SyncTERM: cannot open session (%d)\n", status);
+			if (sessions.direct) {
+				result = 1;
+				break;
+			}
 		}
 	}
 
 finished:
+	if (st_connections_destroy(connections))
+		result = 1;
 #if ST_CONSOLE_TEST
 	st_console_test_stop_control(display);
 #endif

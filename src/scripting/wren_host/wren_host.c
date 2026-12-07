@@ -79,6 +79,8 @@ mark_host_hyperlinks(void *context, st_hyperlink_mark_fn mark, void *mark_contex
 		status = mark_console_hyperlinks(host->picker.console, mark, mark_context);
 	if (status == 0)
 		status = st_wren_mark_surface_hyperlinks(host, mark, mark_context);
+	if (status == 0 && host->pending_history)
+		status = st_session_history_mark(host->pending_history, mark, mark_context);
 	if (status != 0 || host->config.session_history == NULL)
 		return status;
 	return st_session_history_mark(host->config.session_history, mark, mark_context);
@@ -425,6 +427,38 @@ st_wren_host_capture_history_mode(st_wren_host_t *host)
 		host->history_mode_valid = true;
 	}
 	return status;
+}
+
+void
+st_wren_host_publish_history(st_wren_host_t *destination, st_wren_host_t *source)
+{
+	if (!source->history_mode_valid)
+		return;
+	st_session_history_t *target = destination->config.session_history;
+	int                   status = 0;
+	if (destination->offline_history_mode_active) {
+		target = destination->pending_history;
+		if (!target)
+			status = st_session_history_create(&target,
+			    st_session_history_capacity(destination->config.session_history));
+	}
+	if (!status)
+		status = st_session_history_move(target, destination->menu.console, source->config.session_history,
+		    source->menu.console);
+	if (status) {
+		if (destination->offline_history_mode_active && !destination->pending_history)
+			st_session_history_destroy(target);
+		fprintf(stderr, "SyncTERM: cannot retain offline scrollback (%d)\n", status);
+		return;
+	}
+	if (destination->offline_history_mode_active) {
+		destination->pending_history      = target;
+		destination->pending_history_mode = source->history_mode;
+	}
+	else {
+		destination->history_mode       = source->history_mode;
+		destination->history_mode_valid = true;
+	}
 }
 
 int
@@ -1219,6 +1253,8 @@ host_dialog(st_wren_host_t *host, const char *title, const char *question, const
 	status  = st_console_snapshot_create(&snapshot, host->config.console);
 	if (status != 0)
 		return status;
+	if (host->config.prompt_state)
+		host->config.prompt_state(true);
 	status = drain_prompt_input(host, host->config.console, &closed, &resized, &resize);
 	if (status != 0 || closed)
 		goto finished;
@@ -1312,6 +1348,8 @@ finished:
 			status = drain_status;
 	}
 	closed         = closed || host->exit_requested;
+	if (host->config.prompt_state)
+		host->config.prompt_state(false);
 	restore_status = st_console_snapshot_restore(host->config.console, snapshot, NULL);
 	st_console_snapshot_destroy(snapshot);
 	if (status == 0)
@@ -1484,6 +1522,7 @@ st_wren_host_status(st_wren_host_t *host, const char *title, const char *message
 bool
 st_wren_host_can_trust_tls(st_wren_host_t *host, const struct st_profile *profile)
 {
+	host = st_wren_host_directory(host);
 	if (host == NULL || profile == NULL || host->config.safe_mode || profile->name[0] == '\0')
 		return false;
 	const struct st_bbs_entry *entry = st_bbs_list_find(host->bbs_list, profile->name);
@@ -1521,6 +1560,7 @@ same_tls_peer(const struct st_wren_tls_observation *observation, const struct st
 void
 st_wren_host_apply_tls_version(st_wren_host_t *host, struct st_profile *profile)
 {
+	host = st_wren_host_directory(host);
 	if (host == NULL || profile == NULL)
 		return;
 	for (const struct st_wren_tls_observation *item = host->tls_observations; item != NULL; item = item->next)
@@ -1549,6 +1589,7 @@ forget_tls_observation(st_wren_host_t *host, const struct st_wren_tls_observatio
 int
 st_wren_host_remember_tls_version(st_wren_host_t *host, const struct st_profile *profile, int version)
 {
+	host = st_wren_host_directory(host);
 	if (host == NULL || profile == NULL || (version != ST_TLS_VERSION_1_2 && version != ST_TLS_VERSION_1_3))
 		return IO_ERROR_INVALID_ARGUMENT;
 	const struct st_bbs_entry      *entry = st_bbs_list_find(host->bbs_list, profile->name);
@@ -1592,6 +1633,7 @@ st_wren_host_remember_tls_version(st_wren_host_t *host, const struct st_profile 
 int
 st_wren_host_trust_tls(st_wren_host_t *host, const struct st_profile *profile, const char *pem, char **filename)
 {
+	host = st_wren_host_directory(host);
 	struct st_profile copy;
 	char              base[sizeof(profile->name) + 32], *directory = NULL, *path = NULL;
 	FILE             *file   = NULL;
@@ -1679,6 +1721,7 @@ finished:
 int
 st_wren_host_remember_ssh_key(st_wren_host_t *host, struct st_profile *profile, const uint8_t fingerprint[32])
 {
+	host = st_wren_host_directory(host);
 	struct st_profile          copy;
 	const struct st_bbs_entry *entry;
 	int                        status;
@@ -1713,6 +1756,7 @@ st_wren_host_safe_mode(const st_wren_host_t *host)
 int
 st_wren_host_record_connection(st_wren_host_t *host, struct st_profile *profile)
 {
+	host = st_wren_host_directory(host);
 	int status;
 	if (host == NULL || profile == NULL)
 		return IO_ERROR_INVALID_ARGUMENT;
@@ -2061,6 +2105,8 @@ st_wren_host_create(st_wren_host_t **result, const struct st_wren_host_config *c
 	host = calloc(1, sizeof(*host));
 	if (host == NULL)
 		return IO_ERROR_OUT_OF_MEMORY;
+	if (config->directory_host)
+		host->directory_view = config->directory_host->directory_view;
 	host->config                    = *config;
 	host->menu.host                 = host;
 	host->menu.transfer_log_level   = ST_PROFILE_LOG_INFO;
@@ -2081,10 +2127,12 @@ st_wren_host_create(st_wren_host_t **result, const struct st_wren_host_config *c
 		st_wren_host_destroy(host);
 		return IO_ERROR_OUT_OF_MEMORY;
 	}
-	host->current_screen_mode = st_settings.startup_mode >= ST_SCREEN_MODE_CURRENT
-	                                    && st_settings.startup_mode <= ST_SCREEN_MODE_COUNT - 1
-	                                ? (enum st_screen_mode)st_settings.startup_mode
-	                                : ST_SCREEN_MODE_CURRENT;
+	host->current_screen_mode = ST_SCREEN_MODE_CURRENT;
+	if (config->directory_host)
+		host->current_screen_mode = config->directory_host->current_screen_mode;
+	else if (st_settings.startup_mode >= ST_SCREEN_MODE_CURRENT
+		 && st_settings.startup_mode < ST_SCREEN_MODE_COUNT)
+		host->current_screen_mode = (enum st_screen_mode)st_settings.startup_mode;
 	st_profile_init(&host->selected);
 	st_wren_bbs_model_init(&host->bbs_model);
 	status = load_builtin_fonts(&host->menu);
@@ -2101,7 +2149,9 @@ st_wren_host_create(st_wren_host_t **result, const struct st_wren_host_config *c
 		struct st_screen_mode_descriptor        custom;
 		const struct st_screen_mode_descriptor *mode = st_screen_mode_get(host->current_screen_mode);
 
-		if (mode != NULL && mode->mode == ST_SCREEN_MODE_CUSTOM) {
+		if (config->directory_host)
+			mode = &config->directory_host->current_mode;
+		else if (mode != NULL && mode->mode == ST_SCREEN_MODE_CUSTOM) {
 			status = configured_custom_mode(&custom, NULL);
 			if (status == 0)
 				mode = &custom;
@@ -2140,10 +2190,14 @@ st_wren_host_create(st_wren_host_t **result, const struct st_wren_host_config *c
 	}
 	host->menu.vm = host->vm;
 	if (st_packages_open(&host->packages, config->paths) == 0 && !config->safe_mode) {
-		int recovery = st_packages_recover(host->packages);
-		host->packages_ready = recovery == 0;
-		if (recovery)
-			fprintf(stderr, "[packages] %s\n", st_packages_error(host->packages, recovery));
+		if (config->directory_host)
+			host->packages_ready = config->directory_host->packages_ready;
+		else {
+			int recovery         = st_packages_recover(host->packages);
+			host->packages_ready = recovery == 0;
+			if (recovery)
+				fprintf(stderr, "[packages] %s\n", st_packages_error(host->packages, recovery));
+		}
 	}
 	status = st_wren_interpret_event_scripts(host->vm, "menu");
 	if (status != 0 || !wrenHasModule(host->vm, "main_menu")
@@ -2194,6 +2248,7 @@ st_wren_host_destroy(st_wren_host_t *host)
 		st_hyperlink_registry_unregister_root(host->config.hyperlinks, mark_host_hyperlinks, host);
 		host->hyperlink_root_registered = false;
 	}
+	st_session_history_destroy(host->pending_history);
 	st_wren_picker_host_dispose(host);
 	st_packages_close(host->packages);
 	if (host->vm != NULL && host->menu_prompt != NULL)

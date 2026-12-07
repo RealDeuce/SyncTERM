@@ -62,6 +62,9 @@ int  st_session_history_publish_rows(st_session_history_t *, struct st_history_r
      struct st_history_geometry display, enum st_screen_mode, bool has_status);
 int  st_session_history_row(st_session_history_t *, size_t, struct st_history_geometry *, struct st_history_row *);
 int  st_session_history_mark(st_session_history_t *, int (*mark)(void *, uint16_t), void *);
+/* Both histories are exclusively owned by the application during handoff. */
+int  st_session_history_move(st_session_history_t *destination, st_console_t *target_console,
+    st_session_history_t *source, st_console_t *source_console);
 void st_session_history_clear(st_session_history_t *history);
 
 /* The caller owns *cells and frees it with free(). */

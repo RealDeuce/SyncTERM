@@ -1951,6 +1951,10 @@ class FilePickerOptions {
 // the relaxed-name policy - the picker UI is the sandbox boundary,
 // since the user explicitly chose the path.
 class Host {
+  foreign static showConnections()
+  foreign static sftpQueueSlot_
+  foreign static transferFinished_()
+  foreign static returnToConnection_()
   // Private UI-host state used to select atExit widgets during shutdown.
   foreign static exitRequested_
   // C-owned program theme. Theme caches the decoded data in each VM and
@@ -2121,6 +2125,7 @@ class Host {
 // `Status.enabled` is false while the SyncTERM-managed row is hidden
 // (DECSSDT or startup config); the callable should early-return then.
 class Status {
+  foreign static otherSessionChanged
   foreign static callable
   foreign static callable=(fn)
   // Optional Fn{} returning a complete, human-readable status snapshot.

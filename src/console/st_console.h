@@ -566,6 +566,29 @@ int  st_console_create_on_display(st_console_t **result, st_console_display_t *d
  * target the previous selection until a switch succeeds.
  */
 int st_console_display_activate(st_console_display_t *display, st_console_t *console);
+/* Application owner-thread hooks. Stack-owned contexts must be uninstalled
+ * before their thread exits. Backend and presentation threads have no hooks. */
+struct st_console_owner_hooks {
+	void (*waiting)(void *, bool);
+	void (*checkpoint)(void *);
+	bool (*filter)(void *, const struct st_console_event *);
+	void (*select)(void *, st_console_t *);
+	bool (*foreground)(void *);
+	void *context;
+};
+/* Backend key translation consumes the entire physical shortcut, including
+ * repeats and release. The caller keeps the table alive until uninstall. */
+struct st_console_shortcut {
+	uint16_t evdev, code;
+	uint32_t modifiers;
+	bool down;
+};
+void st_console_display_set_shortcuts(st_console_display_t *, struct st_console_shortcut *, size_t);
+bool st_console_close_pending(st_console_t *);
+void st_console_set_owner_hooks(const struct st_console_owner_hooks *);
+bool st_console_owner_foreground(void);
+/* Commit an owner selection including retained presentation and input. */
+int st_console_display_select(st_console_display_t *, st_console_t *);
 /* Returns a borrowed selection, or NULL for an empty display.  The caller
  * must coordinate destruction; this query does not extend console lifetime.
  */
@@ -754,6 +777,9 @@ int st_console_set_font_strike(st_console_t *, uint16_t identifier, const struct
  * No simultaneous console locks; source replacement/destruction after return
  * cannot invalidate the destination. Failure preserves identifier. */
 int st_console_copy_font(st_console_t *destination, st_console_t *source, uint16_t identifier, uint16_t *result);
+/* Import a font and its presentation strike from an exclusively owned source.
+ * Identical glyph banks already in the destination retain their identifiers. */
+int st_console_import_history_font(st_console_t *destination, st_console_t *source, uint16_t id, uint16_t *result);
 /* Explicit definition backups may outlive the source console. This owned
  * immutable font copy contains glyph/mapping resources only, no cells or screen pixels,
  * registry identity or console state. Registering returns a target-local ID.

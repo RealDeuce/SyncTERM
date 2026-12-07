@@ -452,3 +452,89 @@ st_session_history_mark(st_session_history_t *h, int (*mark)(void *, uint16_t), 
 	(void)st_mutex_unlock(&h->mutex);
 	return status;
 }
+
+/* Glyphs in archived rows use the capturing console's font registrations.
+ * Resolve every identifier before publishing any of the rows to the menu. */
+static int
+history_fonts(struct st_console_cell *cells, size_t count, st_console_t *target, st_console_t *source,
+    uint32_t *mapping, bool apply)
+{
+	for (size_t i = 0; cells && i < count; ++i) {
+		uint16_t *ids[] = {&cells[i].font, &cells[i].glyph_font};
+		for (size_t j = 0; j < 2; ++j) {
+			uint16_t id = *ids[j];
+			if (apply)
+				*ids[j] = (uint16_t)mapping[id];
+			else if (mapping[id] == UINT32_MAX) {
+				uint16_t assigned;
+				int      status = st_console_import_history_font(target, source, id, &assigned);
+				if (status)
+					return status;
+				mapping[id] = assigned;
+			}
+		}
+	}
+	return 0;
+}
+
+static int
+map_history_rows(st_session_history_t *history, st_console_t *target, st_console_t *source, uint32_t *mapping,
+    bool apply)
+{
+	for (size_t i = 0; i < history->lines; ++i) {
+		struct st_history_row *row = &history->rows[i];
+		int status = history_fonts(row->cells, row->geometry.columns, target, source, mapping, apply);
+		if (!status)
+			status = history_fonts(row->layout.upper_cells, row->geometry.columns, target, source,
+			    mapping, apply);
+		if (status)
+			return status;
+	}
+	return 0;
+}
+
+int
+st_session_history_move(st_session_history_t *destination, st_console_t *target_console,
+    st_session_history_t *source, st_console_t *source_console)
+{
+	if (!destination || !source || destination == source || !target_console || !source_console)
+		return IO_ERROR_INVALID_ARGUMENT;
+	uint32_t *mapping = NULL;
+	if (target_console != source_console && source->lines) {
+		const size_t size = (UINT16_MAX + 1U) * sizeof(*mapping);
+		mapping           = malloc(size);
+		if (!mapping)
+			return IO_ERROR_OUT_OF_MEMORY;
+		memset(mapping, 0xff, size);
+		int status = map_history_rows(source, target_console, source_console, mapping, false);
+		if (status) {
+			free(mapping);
+			return status;
+		}
+	}
+	/* The source belongs exclusively to the retiring session. Directory
+	 * capture readers see one complete archive under the destination lock. */
+	if (st_mutex_lock(&destination->mutex) != ST_THREAD_SUCCESS) {
+		free(mapping);
+		return IO_ERROR_IO;
+	}
+	if (mapping) {
+		(void)map_history_rows(source, target_console, source_console, mapping, true);
+		free(mapping);
+	}
+	st_history_rows_free(destination->rows, destination->lines);
+	keep_newest(source->rows, source->lines, destination->capacity);
+	if (source->lines > destination->capacity)
+		source->lines = destination->capacity;
+	destination->rows       = source->rows;
+	destination->lines      = source->lines;
+	destination->width      = source->width;
+	destination->display    = source->display;
+	destination->mode       = source->mode;
+	destination->has_status = source->has_status;
+	source->rows            = NULL;
+	source->lines           = 0;
+	source->width           = 0;
+	(void)st_mutex_unlock(&destination->mutex);
+	return 0;
+}

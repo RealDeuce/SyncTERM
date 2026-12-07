@@ -1902,10 +1902,10 @@ process(struct state *s, struct command *c)
 			                              ? s->windowed_height
 			                              : s->window_height;
 
-			if (st_console_mode_change_size(&s->window_geometry, &next, current_width, current_height,
-				s->bounds_width, s->bounds_height, &width, &height, &minimum_width,
+			if (st_console_window_size(s->console, &s->window_geometry, &next, current_width,
+				current_height, s->bounds_width, s->bounds_height, &width, &height, &minimum_width,
 				&minimum_height)
-			        != 0
+				!= 0
 			    || width > INT32_MAX || height > INT32_MAX)
 				return IO_ERROR_OUT_OF_RANGE;
 			s->windowed_width  = width;

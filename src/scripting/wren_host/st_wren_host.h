@@ -53,6 +53,15 @@ struct st_wren_connected_config {
 };
 
 struct st_wren_host_config {
+	/* Optional owner-thread application navigation and attention callbacks. */
+	void (*connections)(void);
+	bool (*cancel_directory)(void);
+	bool (*other_changed)(void);
+	size_t queue_slot;
+	bool (*stopping)(void);
+	void (*prompt_state)(bool);
+	void (*transfer_finished)(void);
+	st_wren_host_t *directory_host;
 	struct st_controllers *controllers;
 	st_console_display_t *display;
 	st_console_t         *console;
@@ -75,6 +84,7 @@ void st_wren_host_check_package_updates(st_wren_host_t *host);
 
 int  st_wren_host_create(st_wren_host_t **result, const struct st_wren_host_config *config);
 void st_wren_host_destroy(st_wren_host_t *host);
+void st_wren_host_publish_history(st_wren_host_t *destination, st_wren_host_t *source);
 bool st_wren_host_safe_mode(const st_wren_host_t *host);
 /* Update session counters even in safe mode; persist only saved entries. */
 int  st_wren_host_record_connection(st_wren_host_t *host, struct st_profile *profile);

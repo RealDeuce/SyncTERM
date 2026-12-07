@@ -851,6 +851,8 @@ finish(struct st_wren_context *context)
 		if (s->rip_scene)
 			(void)st_rip154_receive_end(st_term_session_rip154(context->session), false);
 		s->rip_scene = false;
+		if (context->host->config.transfer_finished)
+			context->host->config.transfer_finished();
 		(void)st_term_session_end_transfer(context->session);
 		if (s->skypix_directory != NULL)
 			(void)st_term_session_skypix_receive(context->session, NULL, 0);

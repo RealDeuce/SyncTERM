@@ -463,8 +463,8 @@ st_wren_file_push(WrenVM *vm, int slot, const char *path, enum st_wren_picker_di
 	bool                 available = false;
 	unsigned int         rights    = picker_read ? FILE_RIGHT_READ : FILE_RIGHT_READ | FILE_RIGHT_WRITE;
 
-	if (picker_read && host->bbs_list != NULL && st_bbs_list_picker_key(host->bbs_list, key, &available) == 0
-	    && available)
+	if (picker_read && st_wren_host_directory(host)->bbs_list != NULL
+	    && st_bbs_list_picker_key(st_wren_host_directory(host)->bbs_list, key, &available) == 0 && available)
 		(void)st_consent_token_sign(&token, key, path);
 	if (disposition != ST_WREN_PICKER_DISPOSITION_NONE && disposition != ST_WREN_PICKER_DISPOSITION_READ)
 		rights = FILE_RIGHT_WRITE;
@@ -1326,8 +1326,10 @@ st_wren_file_upload_path(WrenVM *vm, int slot)
 	else if (context->connected != NULL && context->profile != NULL) {
 		if (upload_below_root(path, context->profile->upload_directory))
 			return path;
-		if (context->host->bbs_list != NULL
-		    && st_bbs_list_cache_path(&cache, context->host->bbs_list, context->profile->name) == 0) {
+		if (st_wren_host_directory(context->host)->bbs_list != NULL
+		    && st_bbs_list_cache_path(&cache, st_wren_host_directory(context->host)->bbs_list,
+			   context->profile->name)
+			   == 0) {
 			bool allowed = upload_below_root(path, cache);
 			free(cache);
 			if (allowed)
@@ -1535,6 +1537,7 @@ fn_host_cache(WrenVM *vm)
 
 	if (profile == NULL && host->selected_valid)
 		profile = &host->selected;
+	host = st_wren_host_directory(host);
 	if (host->bbs_list == NULL || profile == NULL
 	    || st_bbs_list_cache_path(&path, host->bbs_list, profile->name) != 0
 	    || fs_create_directories(path) != 0 || !push_directory(vm, 0, path, false, NULL, 0))
@@ -1653,8 +1656,9 @@ fn_host_open_local(WrenVM *vm)
 	char                *path                           = NULL;
 	const char          *token;
 
-	if (wrenGetSlotType(vm, 1) != WREN_TYPE_STRING || host->bbs_list == NULL
-	    || st_bbs_list_picker_key(host->bbs_list, key, &available) != 0 || !available) {
+	if (wrenGetSlotType(vm, 1) != WREN_TYPE_STRING || st_wren_host_directory(host)->bbs_list == NULL
+	    || st_bbs_list_picker_key(st_wren_host_directory(host)->bbs_list, key, &available) != 0
+	    || !available) {
 		wrenSetSlotNull(vm, 0);
 		goto finished;
 	}

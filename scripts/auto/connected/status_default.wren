@@ -271,12 +271,15 @@ class StatusDefault {
   static render(surf) {
     if (!Status.enabled) return
     var w = surf.width
+    var changed = Status.otherSessionChanged
     var font = surf[0].font
     var uri = Status.hoverUri
     if (uri != null) {
       renderUri_(surf, uri)
+      if (changed) putChar_(surf, 0, "*")
       return
     }
+    if (changed) putChar_(surf, 0, "*")
     if (w < 8) return
 
     // Right-anchored slots after the name field.  At narrow widths

@@ -36,6 +36,7 @@ struct audio_mixer_buffer {
 };
 
 struct audio_mixer_stream {
+	struct audio_mixer_group  *group;
 	struct audio_mixer        *mixer;
 	struct audio_mixer_stream *next;
 	struct audio_mixer_buffer *head;
@@ -201,6 +202,13 @@ int
 audio_mixer_stream_create(audio_mixer_stream_t **result, audio_mixer_t *mixer, float volume_left_db,
     float volume_right_db)
 {
+	return audio_mixer_stream_create_grouped(result, mixer, volume_left_db, volume_right_db, NULL);
+}
+
+int
+audio_mixer_stream_create_grouped(audio_mixer_stream_t **result, audio_mixer_t *mixer, float volume_left_db,
+    float volume_right_db, struct audio_mixer_group *group)
+{
 	audio_mixer_stream_t *stream;
 	int                   status;
 
@@ -230,8 +238,9 @@ audio_mixer_stream_create(audio_mixer_stream_t **result, audio_mixer_t *mixer, f
 		free(stream);
 		return IO_ERROR_IO;
 	}
-	if (mixer->status != 0) {
-		status = mixer->status;
+	stream->group = group;
+	if (mixer->status != 0 || (group && group->stopped)) {
+		status = mixer->status ? mixer->status : IO_ERROR_CANCELLED;
 		(void)st_mutex_unlock(&mixer->mutex);
 		st_condition_destroy(&stream->condition);
 		st_mutex_destroy(&stream->mutex);
@@ -840,6 +849,8 @@ pull_chunk_locked(audio_mixer_t *mixer, int16_t *output, size_t frames, uint64_t
 		}
 		left_db  = stream->volume_left_db;
 		right_db = stream->volume_right_db;
+		if (stream->group && !atomic_load_explicit(stream->group->audible, memory_order_acquire))
+			left_db = right_db = -INFINITY;
 		if (stream->source_active) {
 			/* The marker carries only acknowledgment/sequence ownership;
 			 * callback PCM goes straight into this pull's mix accumulator. */
@@ -1079,6 +1090,12 @@ audio_mixer_wait_for_data(audio_mixer_t *mixer)
 void
 audio_mixer_stop(audio_mixer_t *mixer, int status)
 {
+	audio_mixer_stop_group(mixer, NULL, status);
+}
+
+void
+audio_mixer_stop_group(audio_mixer_t *mixer, struct audio_mixer_group *group, int status)
+{
 	audio_mixer_stream_t *stream;
 
 	if (mixer == NULL)
@@ -1087,8 +1104,13 @@ audio_mixer_stop(audio_mixer_t *mixer, int status)
 		status = IO_ERROR_CANCELLED;
 	if (st_mutex_lock(&mixer->mutex) != ST_THREAD_SUCCESS)
 		return;
-	mixer->status = status;
+	if (group)
+		group->stopped = true;
+	else
+		mixer->status = status;
 	for (stream = mixer->streams; stream != NULL; stream = stream->next) {
+		if (group && stream->group != group)
+			continue;
 		(void)st_mutex_lock(&stream->mutex);
 		stream->status        = status;
 		stream->source_active = false;

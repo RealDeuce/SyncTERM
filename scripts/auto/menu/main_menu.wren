@@ -362,7 +362,10 @@ class MainMenuApp {
     _dos = Menu.settings.mainUi == 1
     _switchUI = false
     var view = MainMenu.view_(connected)
-    if (connected && MainMenu.view_(false) != null) view = MainMenu.view_(false)
+    if (connected) {
+      var offline = MainMenu.view_(false) || Menu.inheritedView_
+      if (offline != null) view = offline
+    }
     _app = MainMenuEventApp.new(Fn.new { _consoleIndicator.refresh() })
     _app.menuPanels = _dos
     _connected = connected
@@ -1264,7 +1267,7 @@ class MainMenuApp {
     if (_app.root.focusedChild == _footer) {
       finishComment_(_footer.value, 0)
     }
-    if (_connected && !quitApplication) {
+    if (!quitApplication && (_connected || Host.returnToConnection_())) {
       if (!_app.closeModals()) return
       _app.quit()
       return
@@ -1300,6 +1303,7 @@ class MainMenu {
       __connectedView = view
     } else {
       __offlineView = view
+      Menu.saveView_(view[1] || 0, view[2])
     }
   }
 

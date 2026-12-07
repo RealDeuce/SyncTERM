@@ -381,7 +381,7 @@ settings_value(WrenVM *vm)
 	}
 	struct foreign_settings *settings = (struct foreign_settings *)header;
 
-	if (settings->generation != st_wren_host_from_vm(vm)->settings_generation) {
+	if (settings->generation != st_wren_host_directory(st_wren_host_from_vm(vm))->settings_generation) {
 		st_wren_abort(vm, "Settings: stale snapshot; reacquire it from Menu.settings");
 		return NULL;
 	}
@@ -663,7 +663,11 @@ fn_menu_load(WrenVM *vm)
 		return;
 	}
 	st_wren_bbs_model_init(&replacement_model);
-	status = st_bbs_list_open(&replacement_list, host->config.paths, password, password_size);
+	if (!password && host->config.directory_host)
+		status = st_bbs_list_open_replacement(&replacement_list, host->config.directory_host->bbs_list,
+		    host->config.paths, &st_settings);
+	else
+		status = st_bbs_list_open(&replacement_list, host->config.paths, password, password_size);
 	if (status == 0) {
 		message     = "The loaded directory could not be sorted.";
 		field_count = configured_sort_fields(fields);
@@ -1141,6 +1145,37 @@ fn_menu_show_entry(WrenVM *vm)
 		return;
 	(void)snprintf(composed, sizeof(composed), "%s - %s", title, bbs->record->profile.name);
 	st_wren_screen_result(vm, st_console_set_title(host->config.console, composed), "Menu.showEntry");
+}
+
+static void
+fn_menu_save_view(WrenVM *vm)
+{
+	struct st_wren_host *host = st_wren_host_from_vm(vm);
+	int64_t index, top;
+	if (!slot_integer(vm, 1, -1, INT32_MAX, &index) || !slot_integer(vm, 2, 0, INT32_MAX, &top))
+		return;
+	host->directory_view.index = index;
+	host->directory_view.top = top;
+	host->directory_view.valid = true;
+	wrenSetSlotNull(vm, 0);
+}
+
+static void
+fn_menu_inherited_view(WrenVM *vm)
+{
+	struct st_wren_host *host = st_wren_host_from_vm(vm);
+	if (!host->directory_view.valid || !host->config.directory_host) {
+		wrenSetSlotNull(vm, 0);
+		return;
+	}
+	wrenEnsureSlots(vm, 2);
+	wrenSetSlotNewList(vm, 0);
+	wrenSetSlotNull(vm, 1);
+	wrenInsertInList(vm, 0, -1, 1);
+	wrenSetSlotDouble(vm, 1, (double)host->directory_view.index);
+	wrenInsertInList(vm, 0, -1, 1);
+	wrenSetSlotDouble(vm, 1, (double)host->directory_view.top);
+	wrenInsertInList(vm, 0, -1, 1);
 }
 
 static void
@@ -1627,6 +1662,16 @@ fn_menu_finish_offline_scrollback(WrenVM *vm)
 		status = st_wren_host_end_session_mode(host);
 		if (status == 0)
 			host->offline_history_mode_active = false;
+		if (status == 0 && host->pending_history) {
+			status = st_session_history_move(host->config.session_history, host->menu.console,
+			    host->pending_history, host->menu.console);
+			if (!status) {
+				host->history_mode = host->pending_history_mode;
+				host->history_mode_valid = true;
+				st_session_history_destroy(host->pending_history);
+				host->pending_history = NULL;
+			}
+		}
 	}
 	st_wren_screen_result(vm, status, "Menu.finishOfflineScrollback");
 }
@@ -2107,7 +2152,7 @@ fn_menu_dos_shell(WrenVM *vm)
 	if (wrenGetSlotBool(vm, 0) && host->bbs_model.loaded) {
 		char *cache = NULL;
 		struct st_dosbox_host dos = {
-		    .display = host->config.display, .paths = host->config.paths,
+		    .display = host->config.display, .console = host->menu.console, .paths = host->config.paths,
 		    .cache = host->config.paths->cache_directory, .profile = &host->bbs_model.defaults.profile,
 		    .audio = host->config.audio_runtime,
 		};
@@ -2393,7 +2438,7 @@ fn_menu_select_theme(WrenVM *vm)
 		restore_theme_selection(host, &previous, error, sizeof(error));
 	}
 	else
-		++host->settings_generation;
+		++st_wren_host_directory(host)->settings_generation;
 	st_settings_dispose(&previous);
 	if (status != 0 && !native_status)
 		menu_error(vm, 0, 0, error);
@@ -2447,7 +2492,7 @@ fn_menu_delete_theme(WrenVM *vm)
 		restore_theme_selection(host, &previous, error, sizeof(error));
 	}
 	if (selection_changed && (status == 0 || selection_saved))
-		++host->settings_generation;
+		++st_wren_host_directory(host)->settings_generation;
 	st_settings_dispose(&previous);
 	theme_delete_result(vm, status, error, selection_saved);
 }
@@ -2969,7 +3014,7 @@ fn_menu_select_cloud_theme(WrenVM *vm)
 		restore_theme_selection(host, &previous, error, sizeof(error));
 	}
 	else
-		++host->settings_generation;
+		++st_wren_host_directory(host)->settings_generation;
 	st_settings_dispose(&previous);
 	if (status != 0 && !native_status)
 		menu_error(vm, 0, 0, error);
@@ -3019,7 +3064,7 @@ fn_menu_delete_cloud_theme(WrenVM *vm)
 		restore_theme_selection(host, &previous, error, sizeof(error));
 	}
 	if (selection_changed && (status == 0 || selection_saved))
-		++host->settings_generation;
+		++st_wren_host_directory(host)->settings_generation;
 	st_settings_dispose(&previous);
 	theme_delete_result(vm, status, error, selection_saved);
 }
@@ -4285,7 +4330,7 @@ fn_menu_settings(WrenVM *vm)
 
 	memset(settings, 0, sizeof(*settings));
 	settings->header.kind = MENU_FOREIGN_SETTINGS;
-	settings->generation  = st_wren_host_from_vm(vm)->settings_generation;
+	settings->generation  = st_wren_host_directory(st_wren_host_from_vm(vm))->settings_generation;
 	st_settings_init(&settings->settings);
 	if (!st_settings_copy(&settings->settings, &st_settings))
 		st_wren_abort(vm, "out of memory copying settings");
@@ -4703,8 +4748,8 @@ install_prepared_settings(struct st_wren_host *host, struct foreign_settings *se
 	st_audio_runtime_set_midi_allowed(host->config.audio_runtime, st_settings.midi_output_modes);
 	for (struct st_wren_context *context = host->poll_contexts; context != NULL; context = context->poll_next)
 		st_cterm_set_atari_st_key_clicks(context->cterm, st_settings.atari_st_key_clicks);
-	++host->settings_generation;
-	settings->generation = host->settings_generation;
+	++st_wren_host_directory(host)->settings_generation;
+	settings->generation = st_wren_host_directory(host)->settings_generation;
 	settings->dirty      = false;
 	return status;
 }
@@ -5699,6 +5744,8 @@ static const struct binding bindings[] = {
     {"Menu",               true,  "timeText",                   fn_menu_time_text                     },
     {"Menu",               true,  "timestamp",                  fn_menu_timestamp                     },
     {"Menu",               true,  "showEntry(_)",               fn_menu_show_entry                    },
+    {"Menu",               true,  "saveView_(_,_)",             fn_menu_save_view                     },
+    {"Menu",               true,  "inheritedView_",              fn_menu_inherited_view                },
     {"Menu",               true,  "kiosk",                      fn_menu_kiosk                         },
     {"Menu",               true,  "quitApplication()",          fn_menu_quit                          },
     {"Menu",               true,  "entries",                    fn_menu_entries                       },

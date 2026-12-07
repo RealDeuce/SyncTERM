@@ -8,6 +8,7 @@
 #ifndef ST_AUDIO_MIXER_H_
 #define ST_AUDIO_MIXER_H_
 
+#include <stdatomic.h>
 #include <stdbool.h>
 #include <stddef.h>
 #include <stdint.h>
@@ -27,8 +28,19 @@ struct audio_mixer_buffer_options {
 int  audio_mixer_create(audio_mixer_t **result);
 void audio_mixer_destroy(audio_mixer_t *mixer);
 
-int  audio_mixer_stream_create(audio_mixer_stream_t **result, audio_mixer_t *mixer, float volume_left_db,
+int audio_mixer_stream_create(audio_mixer_stream_t **result, audio_mixer_t *mixer, float volume_left_db,
     float volume_right_db);
+
+/* Session streams share the device clock. The group outlives its streams.
+ * stopped is protected by the mixer mutex. */
+struct audio_mixer_group {
+	const atomic_bool *audible;
+	bool               stopped;
+};
+
+int  audio_mixer_stream_create_grouped(audio_mixer_stream_t **, audio_mixer_t *, float, float,
+    struct audio_mixer_group *);
+void audio_mixer_stop_group(audio_mixer_t *, struct audio_mixer_group *, int status);
 void audio_mixer_stream_destroy(audio_mixer_stream_t *stream);
 /* Live sources run under mixer/stream locks on the existing consumer thread.
  * They must return promptly without calling mixer APIs. Return a filled

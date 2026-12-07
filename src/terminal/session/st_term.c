@@ -1710,6 +1710,8 @@ beep(st_term_session_t *session)
 {
 	audio_engine_t *engine = NULL;
 
+	if (!st_audio_runtime_audible(session->config.audio))
+		return;
 	if (session->config.audio != NULL)
 		(void)st_audio_runtime_acquire(session->config.audio, &engine);
 	(void)audio_beep(engine, 440.0, 100);
@@ -2882,7 +2884,7 @@ collect_controller(void *context, const struct st_controller_event *record)
 static bool
 controller_input_owned(const st_term_session_t *session)
 {
-	return !session->suspended && !session->unfocused && !session->wire_owner
+	return st_console_owner_foreground() && !session->suspended && !session->unfocused && !session->wire_owner
 	       && (!session->transfer || session->ddofx.background_download) && !session->transfer_reserved
 	       && !session->musicomm && st_connection_is_connected(session->config.connection);
 }

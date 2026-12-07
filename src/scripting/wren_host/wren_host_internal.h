@@ -276,6 +276,11 @@ struct st_wren_host {
 	struct st_wren_bbs_model         bbs_model;
 	WrenHandle                      *main_menu;
 	WrenHandle                      *run_menu;
+	/* Dialing viewport inherited by each session's Alt+E directory. */
+	struct {
+		int64_t index, top;
+		bool valid;
+	} directory_view;
 	const char                      *connected_menu_name; /* Borrowed during the connected menu call. */
 	WrenHandle                      *menu_ui_class;
 	WrenHandle                      *menu_prompt;
@@ -302,7 +307,8 @@ struct st_wren_host {
 	enum st_screen_mode              current_screen_mode;
 	struct st_screen_mode_descriptor current_mode;
 	struct st_screen_mode_descriptor menu_mode;
-	struct st_screen_mode_descriptor history_mode;
+	struct st_screen_mode_descriptor history_mode, pending_history_mode;
+	struct st_session_history       *pending_history;
 	bool                             history_mode_valid;
 	enum st_screen_mode              menu_mode_identity;
 	struct st_custom_screen_mode     session_custom_mode;
@@ -318,6 +324,12 @@ struct st_wren_host {
 	struct st_theme_manager *themes;
 	char                     last_error[512];
 };
+
+static inline struct st_wren_host *
+st_wren_host_directory(struct st_wren_host *host)
+{
+	return host && host->config.directory_host ? host->config.directory_host : host;
+}
 
 /* Observe native modal events before UI draining/translation consumes them. */
 void                    st_wren_observe_prompt_input(struct st_wren_host *host, st_console_t *console,

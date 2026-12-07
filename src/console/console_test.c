@@ -141,7 +141,7 @@ test_resize(st_console_t *console, uint32_t columns, uint32_t rows)
 	    rows * console->cell_height + console->pixel_extra_height, console->aspect_width,
 	    console->aspect_height, console->preserve_window_size};
 	uint32_t                          minimum_width, minimum_height, width, height;
-	int status = st_console_mode_change_size(&state->geometry, &next, state->width, state->height, 0, 0,
+	int status = st_console_window_size(console, &state->geometry, &next, state->width, state->height, 0, 0,
 	    &width, &height, &minimum_width, &minimum_height);
 	if (status == 0 && !st_console_test_dimensions(width, height))
 		status = IO_ERROR_OUT_OF_RANGE;
@@ -151,12 +151,6 @@ test_resize(st_console_t *console, uint32_t columns, uint32_t rows)
 		state->height   = height;
 	}
 	return status;
-}
-
-static int
-test_activate(st_console_t *console)
-{
-	return test_resize(console, console->columns, console->rows);
 }
 
 static int
@@ -249,7 +243,6 @@ static const struct st_console_backend_ops test_ops = {
     .prepare_frame       = test_prepare_frame,
     .show_frame          = test_show_frame,
     .resize              = test_resize,
-    .activate            = test_activate,
     .destroy             = test_destroy,
     .set_title           = test_title,
     .set_clipboard_text  = test_clipboard,
@@ -310,6 +303,16 @@ st_console_test_set_controller_input(st_console_display_t *display, st_console_t
 		state->controller_input   = input;
 		state->controller_context = context;
 	}
+}
+
+static ST_THREAD_LOCAL st_console_test_application_reader session_reader;
+static ST_THREAD_LOCAL void                              *session_context;
+
+void
+st_console_test_set_session_reader(st_console_test_application_reader reader, void *context)
+{
+	session_reader  = reader;
+	session_context = context;
 }
 
 void
@@ -468,7 +471,9 @@ st_console_test_capture(st_console_display_t *display, struct st_console_test_ca
 		    image->pixels + (size_t)y * image->width, (size_t)image->width * sizeof(uint32_t));
 	status = capture_glyphs(console, capture);
 	if (status == 0) {
-		if (state->reader != NULL)
+		if (session_reader != NULL)
+			session_reader(session_context, &capture->application);
+		else if (state->reader != NULL)
 			state->reader(state->reader_context, &capture->application);
 		else
 			st_console_test_number(&capture->application, "session_active", 0);

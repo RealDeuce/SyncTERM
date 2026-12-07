@@ -16,7 +16,7 @@ import queue
 import threading
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "tools" / "testing"))
-from syncterm_control import ALT, SHIFT, Cell, Client, CommandError, ProtocolError, Snapshot
+from syncterm_control import ALT, COMMAND, SHIFT, Cell, Client, CommandError, ProtocolError, Snapshot
 from syncterm_fixture import application, environment, fixture, click_text, listener, receive, check_pixel_planes
 
 
@@ -544,10 +544,115 @@ def transfer(executable):
                 client.wait_text("Directory: Name")
 
 
+def multiple(executable):
+    with listener() as server:
+        entries = "".join(
+            f"[{name}]\nConnectionType=Raw\nAddress=127.0.0.1\nPort={server.getsockname()[1]}"
+            f"\nScreenMode={mode}\nEncoding={encoding}\nRIP={rip}\n"
+            for name, mode, encoding, rip in (("Alpha", "80x25", "CP437", "Off"), ("Beta", "80x43", "UTF-8", "RIPv1")))
+        script = '''import "syncterm" for Conn
+import "sftp_queue" for SftpQueue
+Conn.sendText(SftpQueue.FILENAME)
+'''
+        with fixture(executable, entries=entries, script=script) as (client, _):
+            def connections():
+                client.key(ord("j"), COMMAND)
+                return client.wait_text("New connection...")
+
+            def directory():
+                connections()
+                client.key("home")
+                client.key("enter")
+                client.wait_text("Directory: Name")
+
+            def connect(index, text, queue=b"sftp_queue.won"):
+                client.key("home")
+                for _ in range(index):
+                    client.key("down")
+                client.key("enter")
+                peer = server.accept()[0]
+                receive(peer, queue)
+                peer.sendall(text + b"\x1b[0m")
+                client.wait_text(text.decode("ascii"))
+                return peer
+
+            client.wait_text("Directory: Name")
+            with connect(0, b"FIRST") as a:
+                client.resize(901, 619)
+                directory()
+                client.key("escape")
+                client.wait_text("FIRST")
+                directory()
+                with connect(1, b"SECOND") as b:
+                    client.resize(1003, 832)
+                    a.sendall(b"\r\nBACKGROUND\x1b[6n")
+                    receive(a, b"\x1b[2;11R")
+                    client.key("enter", ALT)
+                    client.wait_for(lambda f: f.metadata["fullscreen"] == 1)
+                    client.key("page_up", COMMAND)
+                    frame = client.wait_text("BACKGROUND")
+                    assert frame.metadata["fullscreen"] == 1
+                    client.key("enter", ALT)
+                    frame = client.wait_for(lambda f: f.metadata["fullscreen"] == 0)
+                    assert (frame.metadata["output_width"], frame.metadata["output_height"]) == (901, 619)
+                    assert frame.lines[-1][0] != "*"
+                    # Draw a red RIP pixel at (100,100) on the hidden bitmap.
+                    b.sendall(b"\r!|c04|X2S2S\r\n\x1b[5n")
+                    receive(b, b"\x1b[0n")
+                    client.key("page_down", COMMAND)
+                    frame = client.wait_text("SECOND")
+                    pixel = frame.primary[100 * frame.metadata["plane_width"] + 100]
+                    rgb = pixel if pixel & 0x80000000 else frame.palette[pixel]
+                    assert rgb & 0xffffff == 0xaa0000, hex(rgb)
+                    assert (frame.metadata["output_width"], frame.metadata["output_height"]) == (1003, 832)
+                    # A native shortcut switches away even while a Wren dialog
+                    # is consuming input. Returning resumes that exact dialog.
+                    client.command_key(44)
+                    client.wait_text("SyncTERM Online Menu")
+                    client.command_key(104)
+                    client.wait_text("BACKGROUND")
+                    client.command_key(109)
+                    client.wait_text("SyncTERM Online Menu")
+                    client.key("escape")
+                    client.wait_text("SECOND")
+                    client.command_key(36)
+                    client.wait_text("New connection...")
+                    client.key("home")
+                    client.key("enter")
+                    client.wait_text("Directory: Name")
+                    with connect(0, b"THIRD", b"sftp_queue2.won") as c:
+                        client.text("THIRD-INPUT")
+                        receive(c, b"THIRD-INPUT")
+                        client.command_key(104)
+                        client.wait_text("SECOND")
+                        client.command_key(44)
+                        client.wait_text("SyncTERM Online Menu")
+                        client.command_key(109)
+                        client.wait_text("THIRD")
+                        a.shutdown(socket.SHUT_RDWR)
+                        b.shutdown(socket.SHUT_RDWR)
+                        client.wait_for(lambda f: f.lines[-1].startswith("*"))
+                        connections()
+                        frame = client.wait_for(lambda f: f.text.count("Disconnected") == 2)
+                        assert "* 1  Alpha" in frame.text and "* 2  Beta" in frame.text, frame.lines
+                        client.key("escape")
+                        client.wait_for(lambda f: "THIRD" in f.text and f.lines[-1].startswith("*"))
+                        client.key("page_down", COMMAND)
+                        client.wait_text("BACKGROUND")
+                        client.key("page_down", COMMAND)
+                        client.wait_text("SyncTERM Online Menu")
+                        client.key("escape")
+                        client.wait_text("SECOND")
+                        client.key("page_down", COMMAND)
+                        client.wait_for(lambda f: "THIRD" in f.text and not f.lines[-1].startswith("*"))
+
+
 if __name__ == "__main__":
     executable, variant = sys.argv[1:3]
     if variant == "basic":
         basic(executable)
+    elif variant == "multiple":
+        multiple(executable)
     elif variant in ("cp437", "utf8"):
         session(executable, variant == "utf8")
     elif variant == "cp437_delivery":

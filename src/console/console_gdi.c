@@ -978,10 +978,10 @@ process_command(struct gdi_state *state, struct command *command)
 				if (h > 0)
 					maximum_height = (uint32_t)h;
 			}
-			if (st_console_mode_change_size(&state->window_geometry, &next, current_width,
+			if (st_console_window_size(state->console, &state->window_geometry, &next, current_width,
 				current_height, maximum_width, maximum_height, &width, &height,
 				&state->minimum_client_width, &state->minimum_client_height)
-			        != 0
+				!= 0
 			    || width > LONG_MAX || height > LONG_MAX) {
 				command->result = IO_ERROR_OUT_OF_RANGE;
 				break;

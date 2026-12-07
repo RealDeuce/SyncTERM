@@ -67,6 +67,13 @@ fn_status_details_set(WrenVM *vm)
 }
 
 static void
+fn_status_other_changed(WrenVM *vm)
+{
+	struct st_wren_host *host = st_wren_host_from_vm(vm);
+	wrenSetSlotBool(vm, 0, host->config.other_changed && host->config.other_changed());
+}
+
+static void
 fn_status_enabled(WrenVM *vm)
 {
 	wrenSetSlotBool(vm, 0, st_wren_context_from_vm(vm)->status_enabled);
@@ -88,6 +95,8 @@ st_wren_status_bind_method(const char *class_name, bool is_static, const char *s
 {
 	if (!is_static || strcmp(class_name, "Status") != 0)
 		return NULL;
+	if (strcmp(signature, "otherSessionChanged") == 0)
+		return fn_status_other_changed;
 	if (strcmp(signature, "callable") == 0)
 		return fn_status_callable;
 	if (strcmp(signature, "callable=(_)") == 0)

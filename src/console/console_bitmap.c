@@ -619,6 +619,35 @@ st_console_mode_change_size(const struct st_console_bitmap_geometry *previous,
 }
 
 int
+st_console_window_size(st_console_t *console, const struct st_console_bitmap_geometry *previous,
+    const struct st_console_bitmap_geometry *next, uint32_t current_width, uint32_t current_height,
+    uint32_t maximum_width, uint32_t maximum_height, uint32_t *width, uint32_t *height, uint32_t *minimum_width,
+    uint32_t *minimum_height)
+{
+	int status = st_console_mode_change_size(previous, next, current_width, current_height, maximum_width,
+	    maximum_height, width, height, minimum_width, minimum_height);
+	if (status || !console->restoring_geometry)
+		return status;
+	if (console->leaving) {
+		console->leaving->remembered_width  = current_width;
+		console->leaving->remembered_height = current_height;
+	}
+	if (console->remembered_width && console->remembered_height) {
+		*width  = console->remembered_width;
+		*height = console->remembered_height;
+		if (maximum_width && *width > maximum_width)
+			*width = maximum_width;
+		if (maximum_height && *height > maximum_height)
+			*height = maximum_height;
+		if (*width < *minimum_width)
+			*width = *minimum_width;
+		if (*height < *minimum_height)
+			*height = *minimum_height;
+	}
+	return 0;
+}
+
+int
 st_console_preserve_geometry_scale(const struct st_console_bitmap_geometry *previous,
     const struct st_console_bitmap_geometry *next, uint32_t current_width, uint32_t current_height,
     uint32_t *width, uint32_t *height, uint32_t *minimum_width, uint32_t *minimum_height)

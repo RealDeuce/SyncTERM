@@ -1208,7 +1208,8 @@ next_input_event(WrenVM *vm, bool wait, int64_t timeout_ms, bool at_exit, bool w
 	}
 	for (;;) {
 #if ST_CONSOLE_TEST
-		st_console_test_service(host->config.display);
+		if (st_console_owner_foreground())
+			st_console_test_service(host->config.display);
 #endif
 		struct st_wren_context *poll_context = context->cterm != NULL ? context : host->poll_contexts;
 		st_cterm_t             *terminal     = poll_context != NULL ? poll_context->cterm : NULL;
@@ -1231,7 +1232,14 @@ next_input_event(WrenVM *vm, bool wait, int64_t timeout_ms, bool at_exit, bool w
 			}
 		}
 		service = st_term_session_device_paused(session);
-		if (host->exit_requested && !at_exit) {
+		bool stopping = host->config.stopping && host->config.stopping();
+		if (stopping && at_exit) {
+			/* An exit-time dialog ignores close events. Its owner must
+			 * still unwind when another session closes the application. */
+			st_wren_abort(vm, "The application is closing");
+			return false;
+		}
+		if (stopping || (host->exit_requested && !at_exit)) {
 			record = (struct st_wren_input_record) {
 			    .type                 = ST_WREN_INPUT_KEY,
 			    .data.key.native.type = ST_CONSOLE_EVENT_CLOSE,
@@ -5078,6 +5086,38 @@ fn_host_alt_name(WrenVM *vm)
 }
 
 static void
+fn_host_connections(WrenVM *vm)
+{
+	struct st_wren_host *host = st_wren_host_from_vm(vm);
+	if (host->config.connections)
+		host->config.connections();
+	wrenSetSlotNull(vm, 0);
+}
+
+static void
+fn_host_queue_slot(WrenVM *vm)
+{
+	size_t slot = st_wren_host_from_vm(vm)->config.queue_slot;
+	wrenSetSlotDouble(vm, 0, slot ? (double)slot : 1);
+}
+
+static void
+fn_host_transfer_finished(WrenVM *vm)
+{
+	struct st_wren_host *host = st_wren_host_from_vm(vm);
+	if (host->config.transfer_finished)
+		host->config.transfer_finished();
+	wrenSetSlotNull(vm, 0);
+}
+
+static void
+fn_host_cancel_directory(WrenVM *vm)
+{
+	struct st_wren_host *host = st_wren_host_from_vm(vm);
+	wrenSetSlotBool(vm, 0, host->config.cancel_directory && host->config.cancel_directory());
+}
+
+static void
 fn_host_alt_short(WrenVM *vm)
 {
 #ifdef __APPLE__
@@ -5813,6 +5853,10 @@ static const struct binding bindings[] = {
     {"Host",             true,  "textTerminal",                                  fn_host_text_terminal                   },
     {"Host",             true,  "localControlKeys",                              fn_host_local_control_keys              },
     {"Host",             true,  "altKeyName",                                    fn_host_alt_name                        },
+    {"Host",             true,  "showConnections()",                             fn_host_connections                     },
+    {"Host",             true,  "sftpQueueSlot_",                                fn_host_queue_slot                      },
+    {"Host",             true,  "transferFinished_()",                           fn_host_transfer_finished               },
+    {"Host",             true,  "returnToConnection_()",                         fn_host_cancel_directory                },
     {"Host",             true,  "altKeyShort",                                   fn_host_alt_short                       },
     {"Host",             true,  "print(_)",                                      fn_host_print                           },
     {"Host",             true,  "launchScript",                                  fn_host_launch_script                   },

@@ -1117,6 +1117,8 @@ st_wren_picker_host_run(struct st_wren_host *host, struct st_wren_picker_call *c
 	}
 	else if (st_console_snapshot_create(&snapshot, host->config.console) != 0)
 		return false;
+	if (host->config.prompt_state)
+		host->config.prompt_state(true);
 	if (host->picker_class == NULL)
 		result = WREN_RESULT_RUNTIME_ERROR;
 	else {
@@ -1139,6 +1141,8 @@ st_wren_picker_host_run(struct st_wren_host *host, struct st_wren_picker_call *c
 			result = wrenCall(host->picker_vm, host->picker_recover);
 		}
 	}
+	if (host->config.prompt_state)
+		host->config.prompt_state(false);
 	call->active      = false;
 	host->picker_call = NULL;
 	if (!call->completed)

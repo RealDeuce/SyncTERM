@@ -1103,9 +1103,11 @@ apply_console(st_console_display_t *display, st_console_t *console, bool setup)
 	return status;
 }
 
+static ST_THREAD_LOCAL const struct st_console_owner_hooks *owner_hooks;
+
 /* lifecycle_mutex prevents the implicit previous console from being freed. */
 static int
-activate_console(st_console_display_t *display, st_console_t *console)
+activate_console(st_console_display_t *display, st_console_t *console, bool remember_size)
 {
 	st_console_t *previous;
 	int           status;
@@ -1129,9 +1131,17 @@ activate_console(st_console_display_t *display, st_console_t *console)
 	if (setup && previous && previous->synchronized_deadline)
 		set_synchronized_deadline(previous, 0);
 	display->backend_failed = false;
-	status                  = apply_console(display, console, setup);
+	console->restoring_geometry = previous != console && remember_size;
+	console->leaving            = console->restoring_geometry ? previous : NULL;
+	status                      = apply_console(display, console, setup);
+	console->restoring_geometry = false;
+	console->leaving            = NULL;
 	if (status != 0) {
+		if (previous)
+			previous->restoring_geometry = remember_size;
 		int restored = previous == NULL ? IO_ERROR_IO : apply_console(display, previous, true);
+		if (previous)
+			previous->restoring_geometry = false;
 
 		display->backend_failed = restored != 0;
 		atomic_store_explicit(&display->active, previous, memory_order_release);
@@ -1152,8 +1162,27 @@ activate_console(st_console_display_t *display, st_console_t *console)
 	return status;
 }
 
-int
-st_console_display_activate(st_console_display_t *display, st_console_t *console)
+void
+st_console_set_owner_hooks(const struct st_console_owner_hooks *hooks)
+{
+	owner_hooks = hooks;
+}
+
+bool
+st_console_owner_foreground(void)
+{
+	return !owner_hooks || owner_hooks->foreground(owner_hooks->context);
+}
+
+static void
+owner_waiting(bool waiting)
+{
+	if (owner_hooks)
+		owner_hooks->waiting(owner_hooks->context, waiting);
+}
+
+static int
+select_console(st_console_display_t *display, st_console_t *console, bool remember_size)
 {
 	int status;
 
@@ -1161,9 +1190,27 @@ st_console_display_activate(st_console_display_t *display, st_console_t *console
 		return IO_ERROR_INVALID_ARGUMENT;
 	if (st_mutex_lock(&display->lifecycle_mutex) != ST_THREAD_SUCCESS)
 		return IO_ERROR_IO;
-	status = display->backend_initialized ? activate_console(display, console) : IO_ERROR_INVALID_ARGUMENT;
+	status = display->backend_initialized ? activate_console(display, console, remember_size)
+	                                      : IO_ERROR_INVALID_ARGUMENT;
 	(void)st_mutex_unlock(&display->lifecycle_mutex);
 	return status;
+}
+
+int
+st_console_display_activate(st_console_display_t *display, st_console_t *console)
+{
+	int status = 0;
+	if (!owner_hooks || st_console_owner_foreground())
+		status = select_console(display, console, owner_hooks != NULL);
+	if (!status && owner_hooks)
+		owner_hooks->select(owner_hooks->context, console);
+	return status;
+}
+
+int
+st_console_display_select(st_console_display_t *display, st_console_t *console)
+{
+	return select_console(display, console, true);
 }
 
 const char *
@@ -1256,7 +1303,7 @@ st_console_destroy(st_console_t *console)
 		while (replacement == console)
 			replacement = replacement->next_display;
 		if (replacement != NULL) {
-			if (activate_console(display, replacement) != 0) {
+			if (activate_console(display, replacement, false) != 0) {
 				(void)st_mutex_lock(&display->backend_mutex);
 				if (display->backend_ops != NULL && display->backend_ops->activate != NULL)
 					display->backend_ops->activate(replacement);
@@ -3577,6 +3624,80 @@ st_console_copy_font(st_console_t *destination, st_console_t *source, uint16_t i
 	return status;
 }
 
+static bool
+same_bytes(const void *a, const void *b, size_t size)
+{
+	return !size || a == b || (a && b && !memcmp(a, b, size));
+}
+
+static bool
+same_history_font(const struct st_console_font *a, const struct st_console_font *b)
+{
+	if (a->width != b->width || a->height != b->height || a->glyph_count != b->glyph_count
+	    || a->row_stride != b->row_stride || a->glyph_stride != b->glyph_stride
+	    || a->wide_glyph_count != b->wide_glyph_count || a->wide_row_stride != b->wide_row_stride
+	    || a->wide_glyph_stride != b->wide_glyph_stride || a->fallback_glyph != b->fallback_glyph
+	    || a->wide_fallback_glyph != b->wide_fallback_glyph || a->decode_error_glyph != b->decode_error_glyph
+	    || a->raster_family != b->raster_family || a->raster_common_glyphs != b->raster_common_glyphs
+	    || a->mapping_count != b->mapping_count || a->cluster_mapping_count != b->cluster_mapping_count
+	    || a->color_glyph_count != b->color_glyph_count || a->bitmap_size != b->bitmap_size
+	    || a->wide_bitmap_size != b->wide_bitmap_size || !same_bytes(a->bitmap, b->bitmap, a->bitmap_size)
+	    || !same_bytes(a->wide_bitmap, b->wide_bitmap, a->wide_bitmap_size)
+	    || !same_bytes(a->mapping, b->mapping, a->mapping_count * sizeof(*a->mapping)))
+		return false;
+	if (a->cluster_mapping != b->cluster_mapping) {
+		for (size_t i = 0; i < a->cluster_mapping_count; ++i) {
+			const struct st_console_font_cluster_mapping *x = &a->cluster_mapping[i],
+								     *y = &b->cluster_mapping[i];
+			if (x->glyph != y->glyph || x->text_size != y->text_size
+			    || !same_bytes(x->text, y->text, x->text_size))
+				return false;
+		}
+	}
+	if (a->color_glyphs != b->color_glyphs) {
+		for (size_t i = 0; i < a->color_glyph_count; ++i) {
+			const struct st_console_color_glyph *x = &a->color_glyphs[i], *y = &b->color_glyphs[i];
+			if (x->glyph != y->glyph || x->row_stride != y->row_stride || x->width != y->width
+			    || x->size != y->size || x->tall_size != y->tall_size
+			    || !same_bytes(x->rgba, y->rgba, x->size)
+			    || !same_bytes(x->tall_rgba, y->tall_rgba, x->tall_size))
+				return false;
+		}
+	}
+	return true;
+}
+
+int
+st_console_import_history_font(st_console_t *destination, st_console_t *source, uint16_t id, uint16_t *result)
+{
+	if (!source || !destination || !result)
+		return IO_ERROR_INVALID_ARGUMENT;
+	/* The retiring session owns source exclusively through this call. */
+	size_t index;
+	if (!find_font(source, id, &index))
+		return IO_ERROR_NOT_FOUND;
+	const struct st_console_font_registration *font = source->fonts[index];
+	if (st_rwlock_read_lock(st_console_state_lock(destination)) != ST_THREAD_SUCCESS)
+		return IO_ERROR_IO;
+	for (size_t i = 0; i < array_list_count(destination->fonts); ++i) {
+		const struct st_console_font_registration *existing = destination->fonts[i];
+		if (!!font->strike == !!existing->strike && same_history_font(&font->font, &existing->font)
+		    && (!font->strike || same_history_font(&font->strike->font, &existing->strike->font))) {
+			*result = existing->identifier;
+			(void)st_rwlock_unlock(st_console_state_lock(destination));
+			return 0;
+		}
+	}
+	(void)st_rwlock_unlock(st_console_state_lock(destination));
+	uint16_t assigned;
+	int      status = st_console_register_font_copy(destination, &font->font, &assigned);
+	if (!status && font->strike)
+		status = st_console_set_font_strike(destination, assigned, &font->strike->font);
+	if (!status)
+		*result = assigned;
+	return status;
+}
+
 struct st_console_font_snapshot {
 	struct st_console_font_registration *resource;
 };
@@ -4042,7 +4163,7 @@ event_take_locked(st_console_t *console, struct st_console_event *event, const s
 
 	while (console->event_count == 0) {
 #if ST_CONSOLE_TEST
-		if (console->display->backend == ST_CONSOLE_BACKEND_TEST) {
+		if (console->display->backend == ST_CONSOLE_BACKEND_TEST && st_console_owner_foreground()) {
 			(void)st_mutex_unlock(&console->event_mutex);
 			st_console_test_service(console->display);
 			(void)st_mutex_lock(&console->event_mutex);
@@ -4056,10 +4177,16 @@ event_take_locked(st_console_t *console, struct st_console_event *event, const s
 #endif
 		if (polling)
 			return IO_ERROR_WOULD_BLOCK;
+		owner_waiting(true);
 		if (deadline == NULL)
 			result = st_condition_wait(&console->event_ready, &console->event_mutex);
 		else
 			result = st_condition_timedwait(&console->event_ready, &console->event_mutex, deadline);
+		if (owner_hooks) {
+			(void)st_mutex_unlock(&console->event_mutex);
+			owner_waiting(false);
+			(void)st_mutex_lock(&console->event_mutex);
+		}
 		if (result == ST_THREAD_TIMED_OUT)
 			return IO_ERROR_TIMED_OUT;
 		if (result != ST_THREAD_SUCCESS)
@@ -4114,21 +4241,30 @@ append_event_locked(st_console_t *console, const struct st_console_event *event)
 		(void)st_event_set(console->activity_waiter);
 }
 
-static bool
-physical_key_down(const st_console_display_t *display, uint16_t evdev)
+/* input_mutex protects both the native display state and keys synthesized
+ * by a script on a background console. */
+static uint8_t *
+key_bitmap(st_console_display_t *display, st_console_t *console)
 {
-	return (display->physical_keys[evdev / 8] & (uint8_t)(UINT8_C(1) << (evdev % 8))) != 0;
+	if (!console)
+		console = atomic_load_explicit(&display->input_active, memory_order_acquire);
+	return console && display->shortcuts ? console->physical_keys : display->physical_keys;
+}
+
+static bool
+physical_key_down(const uint8_t *keys, uint16_t evdev)
+{
+	return (keys[evdev / 8] & (uint8_t)(UINT8_C(1) << (evdev % 8))) != 0;
 }
 
 static void
-set_physical_key(st_console_display_t *display, uint16_t evdev, bool pressed)
+set_physical_key(uint8_t *keys, uint16_t evdev, bool pressed)
 {
 	uint8_t mask = (uint8_t)(UINT8_C(1) << (evdev % 8));
-
 	if (pressed)
-		display->physical_keys[evdev / 8] |= mask;
+		keys[evdev / 8] |= mask;
 	else
-		display->physical_keys[evdev / 8] &= (uint8_t)~mask;
+		keys[evdev / 8] &= (uint8_t)~mask;
 }
 
 static bool
@@ -4195,7 +4331,7 @@ alt_keypad_edge(st_console_display_t *display, st_console_t *console, const stru
 
 	if (display->alt_keypad_owner != console)
 		alt_keypad_cancel(display);
-	if (alt && down && !physical_key_down(display, key) && !display->alt_keypad_armed
+	if (alt && down && !physical_key_down(key_bitmap(display, console), key) && !display->alt_keypad_armed
 	    && (mods & (ST_CONSOLE_MODIFIER_CONTROL | ST_CONSOLE_MODIFIER_GUI)) == 0) {
 		display->alt_keypad_owner   = console;
 		display->alt_keypad_armed   = true;
@@ -4208,7 +4344,7 @@ alt_keypad_edge(st_console_display_t *display, st_console_t *console, const stru
 	if (!display->alt_keypad_armed)
 		return false;
 	if (alt) {
-		if (down || physical_key_down(display, key == 56 ? 100 : 56))
+		if (down || physical_key_down(key_bitmap(display, console), key == 56 ? 100 : 56))
 			return false;
 		bool     consumed = display->alt_keypad_digits;
 		uint32_t value    = display->alt_keypad_value;
@@ -4233,7 +4369,9 @@ alt_keypad_edge(st_console_display_t *display, st_console_t *console, const stru
 	}
 	/* Quartz keypads are always numeric and have no Num Lock state. */
 	bool numeric = (mods & ST_CONSOLE_MODIFIER_NUM_LOCK) != 0 || display->backend == ST_CONSOLE_BACKEND_QUARTZ;
-	if (digit >= 0 && numeric && (physical_key_down(display, 56) || physical_key_down(display, 100))
+	if (digit >= 0 && numeric
+	    && (physical_key_down(key_bitmap(display, console), 56)
+		|| physical_key_down(key_bitmap(display, console), 100))
 	    && (mods & (ST_CONSOLE_MODIFIER_CONTROL | ST_CONSOLE_MODIFIER_GUI)) == 0) {
 		if (down) {
 			if (!display->alt_keypad_digits)
@@ -4250,6 +4388,16 @@ alt_keypad_edge(st_console_display_t *display, st_console_t *console, const stru
 	if (down)
 		alt_keypad_cancel(display);
 	return false;
+}
+
+void
+st_console_display_set_shortcuts(st_console_display_t *display, struct st_console_shortcut *shortcuts,
+    size_t count)
+{
+	(void)st_mutex_lock(&display->input_mutex);
+	display->shortcuts      = shortcuts;
+	display->shortcut_count = count;
+	(void)st_mutex_unlock(&display->input_mutex);
 }
 
 static int
@@ -4273,6 +4421,35 @@ post_event(st_console_display_t *display, st_console_t *console, const struct st
 	result = st_mutex_lock(&display->input_mutex);
 	if (result != ST_THREAD_SUCCESS)
 		return IO_ERROR_IO;
+	uint8_t                *keys = key_bitmap(display, console);
+	struct st_console_event shortcut;
+	if (event->type == ST_CONSOLE_EVENT_PHYSICAL_KEY) {
+		uint32_t mods = event->data.physical_key.modifiers
+		                & ~(ST_CONSOLE_MODIFIER_CAPS_LOCK | ST_CONSOLE_MODIFIER_NUM_LOCK);
+		for (size_t i = 0; i < display->shortcut_count; ++i) {
+			struct st_console_shortcut *s = &display->shortcuts[i];
+			if (event->data.physical_key.evdev != s->evdev
+			    || (!s->down && (!event->data.physical_key.pressed || mods != s->modifiers)))
+				continue;
+			if (consumed)
+				*consumed = true;
+			bool was_down = s->down;
+			s->down       = event->data.physical_key.pressed;
+			if (!s->down || was_down || event->data.physical_key.repeat) {
+				(void)st_mutex_unlock(&display->input_mutex);
+				return 0;
+			}
+			shortcut = (struct st_console_event) {
+			    .type     = ST_CONSOLE_EVENT_KEY_CODE,
+			    .data.key = {.code = s->code, .modifiers = s->modifiers}
+                        };
+			event = &shortcut;
+			break;
+		}
+	}
+	else if (!console && event->type == ST_CONSOLE_EVENT_FOCUS && !event->data.focus.focused)
+		for (size_t i = 0; i < display->shortcut_count; ++i)
+			display->shortcuts[i].down = false;
 	if (display->config.kiosk) {
 		bool suppress = false;
 		if (event->type == ST_CONSOLE_EVENT_PHYSICAL_KEY) {
@@ -4284,7 +4461,7 @@ post_event(st_console_display_t *display, st_console_t *console, const struct st
 				if (event->data.physical_key.pressed)
 					suppress = alt || (gui && (key == 28 || key == 45 || key == 96));
 				else
-					suppress = !physical_key_down(display, key);
+					suppress = !physical_key_down(keys, key);
 			}
 		}
 		else if (event->type == ST_CONSOLE_EVENT_KEY_CODE) {
@@ -4305,8 +4482,7 @@ post_event(st_console_display_t *display, st_console_t *console, const struct st
 	if (console == NULL) {
 		alt_keypad_cancel(display);
 		if (event->type == ST_CONSOLE_EVENT_PHYSICAL_KEY)
-			set_physical_key(display, event->data.physical_key.evdev,
-			    event->data.physical_key.pressed);
+			set_physical_key(keys, event->data.physical_key.evdev, event->data.physical_key.pressed);
 		(void)st_mutex_unlock(&display->input_mutex);
 		return 0;
 	}
@@ -4317,7 +4493,7 @@ post_event(st_console_display_t *display, st_console_t *console, const struct st
 	}
 	if (event->type == ST_CONSOLE_EVENT_FOCUS && !event->data.focus.focused) {
 		for (unsigned int key = 0; key <= UINT16_MAX; ++key)
-			if (physical_key_down(display, (uint16_t)key))
+			if (physical_key_down(keys, (uint16_t)key))
 				++release_count;
 	}
 	result = reserve_events_locked(console, release_count + 2);
@@ -4343,16 +4519,16 @@ post_event(st_console_display_t *display, st_console_t *console, const struct st
 	}
 	if (release_count != 0) {
 		for (unsigned int key = 0; key <= UINT16_MAX; ++key) {
-			if (!physical_key_down(display, (uint16_t)key))
+			if (!physical_key_down(keys, (uint16_t)key))
 				continue;
 			release.data.physical_key.evdev = (uint16_t)key;
 			append_event_locked(console, &release);
-			set_physical_key(display, (uint16_t)key, false);
+			set_physical_key(keys, (uint16_t)key, false);
 		}
 		added += release_count;
 	}
 	if (event->type == ST_CONSOLE_EVENT_PHYSICAL_KEY)
-		set_physical_key(display, event->data.physical_key.evdev, event->data.physical_key.pressed);
+		set_physical_key(keys, event->data.physical_key.evdev, event->data.physical_key.pressed);
 	append_event_locked(console, event);
 	if (composed.type != ST_CONSOLE_EVENT_CLOSE) {
 		append_event_locked(console, &composed);
@@ -4404,8 +4580,7 @@ st_console_display_post_key_event(st_console_display_t *display, const struct st
 int
 st_console_physical_key_state(st_console_t *console, uint16_t evdev, bool *pressed)
 {
-	return console == NULL ? IO_ERROR_INVALID_ARGUMENT
-	                       : st_console_display_physical_key_state(console->display, evdev, pressed);
+	return st_console_physical_key_states(console, &evdev, pressed, 1);
 }
 
 int
@@ -4417,7 +4592,7 @@ st_console_physical_key_states(st_console_t *console, const uint16_t *evdev, boo
 	if (st_mutex_lock(&display->input_mutex) != ST_THREAD_SUCCESS)
 		return IO_ERROR_IO;
 	for (size_t i = 0; i < count; ++i)
-		pressed[i] = physical_key_down(display, evdev[i]);
+		pressed[i] = physical_key_down(key_bitmap(display, console), evdev[i]);
 	(void)st_mutex_unlock(&display->input_mutex);
 	return 0;
 }
@@ -4442,7 +4617,7 @@ st_console_synthesize_physical_key(st_console_t *console, uint16_t evdev, bool p
 	result  = st_mutex_lock(&display->input_mutex);
 	if (result != ST_THREAD_SUCCESS)
 		return IO_ERROR_IO;
-	if (physical_key_down(display, evdev) == pressed) {
+	if (physical_key_down(key_bitmap(display, console), evdev) == pressed) {
 		(void)st_mutex_unlock(&display->input_mutex);
 		return 0;
 	}
@@ -4454,7 +4629,7 @@ st_console_synthesize_physical_key(st_console_t *console, uint16_t evdev, bool p
 	result = reserve_events_locked(console, 1);
 	if (result == 0) {
 		append_event_locked(console, &event);
-		set_physical_key(display, evdev, pressed);
+		set_physical_key(key_bitmap(display, console), evdev, pressed);
 		result = st_condition_signal(&console->event_ready) == ST_THREAD_SUCCESS ? 0 : IO_ERROR_IO;
 	}
 	(void)st_mutex_unlock(&console->event_mutex);
@@ -4472,7 +4647,7 @@ st_console_display_physical_key_state(st_console_display_t *display, uint16_t ev
 	result = st_mutex_lock(&display->input_mutex);
 	if (result != ST_THREAD_SUCCESS)
 		return IO_ERROR_IO;
-	*pressed = physical_key_down(display, evdev);
+	*pressed = physical_key_down(key_bitmap(display, NULL), evdev);
 	(void)st_mutex_unlock(&display->input_mutex);
 	return 0;
 }
@@ -4484,8 +4659,12 @@ event_take(st_console_t *console, struct st_console_event *event, const struct t
 
 	if (console == NULL || event == NULL)
 		return IO_ERROR_INVALID_ARGUMENT;
+again:
+	if (owner_hooks && owner_hooks->checkpoint)
+		owner_hooks->checkpoint(owner_hooks->context);
 #if ST_CONSOLE_TEST
-	st_console_test_service(console->display);
+	if (st_console_owner_foreground())
+		st_console_test_service(console->display);
 #endif
 	result = st_mutex_lock(&console->event_mutex);
 	if (result != ST_THREAD_SUCCESS)
@@ -4496,7 +4675,23 @@ event_take(st_console_t *console, struct st_console_event *event, const struct t
 	if (result == 0)
 		st_console_test_event_read(console->display);
 #endif
+	if (result == 0 && owner_hooks && owner_hooks->filter(owner_hooks->context, event))
+		goto again;
 	return result;
+}
+
+bool
+st_console_close_pending(st_console_t *console)
+{
+	if (!console)
+		return false;
+	(void)st_mutex_lock(&console->event_mutex);
+	bool close = false;
+	for (size_t i = 0; !close && i < console->event_count; ++i)
+		close = console->events[(console->event_head + i) % console->event_capacity].type
+		        == ST_CONSOLE_EVENT_CLOSE;
+	(void)st_mutex_unlock(&console->event_mutex);
+	return close;
 }
 
 bool
@@ -4509,7 +4704,7 @@ st_console_events_pending(st_console_t *console)
 	bool pending = console->event_count != 0;
 	(void)st_mutex_unlock(&console->event_mutex);
 #if ST_CONSOLE_TEST
-	if (!pending && console->display->backend == ST_CONSOLE_BACKEND_TEST)
+	if (!pending && console->display->backend == ST_CONSOLE_BACKEND_TEST && st_console_owner_foreground())
 		pending = st_console_test_control_pending(console->display);
 #endif
 	return pending;
@@ -4528,7 +4723,7 @@ st_console_wait_activity(st_console_t *console, st_event_t *activity, const stru
 	}
 	bool ready = console->event_count != 0;
 #if ST_CONSOLE_TEST
-	if (!ready && console->display->backend == ST_CONSOLE_BACKEND_TEST)
+	if (!ready && console->display->backend == ST_CONSOLE_BACKEND_TEST && st_console_owner_foreground())
 		ready = st_console_test_control_pending(console->display);
 #endif
 	if (ready) {
@@ -4537,7 +4732,9 @@ st_console_wait_activity(st_console_t *console, st_event_t *activity, const stru
 	}
 	console->activity_waiter = activity;
 	(void)st_mutex_unlock(&console->event_mutex);
+	owner_waiting(true);
 	int status = deadline == NULL ? st_event_wait(activity) : st_event_timedwait(activity, deadline);
+	owner_waiting(false);
 	(void)st_mutex_lock(&console->event_mutex);
 	console->activity_waiter = NULL;
 	(void)st_mutex_unlock(&console->event_mutex);

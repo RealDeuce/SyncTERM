@@ -768,8 +768,7 @@ it:
 
 | `scripts/auto/<event>/<name>.wren`
 | Auto-loaded entry script.  Runs at the moment the framework fires
-  `<event>`.  `menu` runs once in the persistent main-menu VM;
-  `picker` runs once in the persistent file-picker VM; and
+  `<event>`.  `menu` and `picker` run once in each corresponding UI VM, and
   `connected` runs once in each connected-session VM.
 |===
 
@@ -1422,33 +1421,26 @@ standalone source-tree connected-VM script runner.
 
 === VM Lifetimes and Trust Boundaries [[vm-trust-boundaries]]
 
-SyncTERM deliberately uses three Wren VMs.  They do not share Wren
-objects, handles, modules, globals, hooks, timers, result queues, or
-foreign objects.
+The dialing directory has a persistent menu VM and picker VM. Each connection
+has its own connected VM and its own menu and picker VMs for session dialogs,
+Alt+E and local file selection. Each VM owns its modules, globals, hooks,
+timers, input claims and result queues. The REPL shares its VM’s console.
 
-The persistent menu and picker VMs each own a logical console.  A VM's normal
-UI and its REPL share that console rather than copying the screen into a
-separate REPL console.  Their cells, fonts, palette, cursor, dimensions, and
-pending input remain independent while one physical display switches
-synchronously between them.  Work on the inactive console remains off-screen
-until it is selected.  The connected terminal still uses the existing
-screen-ownership path pending its migration to the same display model.
+* The menu VM runs `scripts/auto/menu/`, edits the directory and settings,
+  and can request a picker operation. The main dialing directory survives
+  until application shutdown.
+* The connected VM runs `scripts/auto/connected/` after connecting. Its
+  terminal parser, hooks, timers and transfers continue while another session
+  is selected. Disconnect releases its resources.
+* The picker VM runs `scripts/auto/picker/` and waits for a picker request.
+  Its request exposes directory listings, path resolution, metadata and
+  one-shot completion methods. The picker loader restricts imports, including
+  access to the trusted menu API.
 
-* The *menu VM* is created once after conio and configuration are
-  initialized.  It owns `scripts/auto/menu/`, survives connections,
-  is parked while the connected screen is active, and is destroyed at
-  application shutdown.  It can edit the BBS list and settings and can
-  request a picker operation.
-* A fresh *connected VM* is created by `wren_host_init(bbs)` for each
-  BBS session and freed by `wren_host_shutdown()` on every exit path.
-  It owns `scripts/auto/connected/`.  Module statics, hooks, timers,
-  claims, and queued results do not survive disconnect.
-* The *picker VM* is created once after the menu VM, owns
-  `scripts/auto/picker/`, and remains parked except while a picker
-  request is active.  It cannot import `syncterm_menu`, inspect BBS
-  records, change settings, establish connections, or open files.  Its
-  request object exposes only directory listings, path resolution and
-  metadata, and one-shot completion methods.
+Switching sessions selects the owner's current logical console, including
+an open dialog or door. Keyboard and pointer events go to the selected
+console. `Host.showConnections()` opens the connection list when called
+from the foreground owner. A user selection is required to dial.
 
 The remote system is considered hostile.  A remotely supplied script
 may know the active entry's username, password, and system password;
@@ -7430,6 +7422,11 @@ host releases the previous handle when the callable changes.
   renderer should replace both callables when its state differs from the
   default bar.
 
+| `Status.otherSessionChanged`
+| True when another connection has an unacknowledged status change. The default
+  renderer shows `*` in the first column, including during hyperlink previews.
+  Selecting a connection acknowledges its changes.
+
 | `Status.hoverUri`
 | The OSC 8 hyperlink destination under the last unclaimed mouse position,
   or `null` outside the terminal, while suspended, or over an unlinked cell.
@@ -8089,7 +8086,9 @@ the local source changed; a compatible remote partial resumes from the saved
 frontier.
 
 The queue stores only queued and active work in
-`Cache/sftp_queue.won`.  Schema version 2 records the next stable job ID,
+`Cache/sftp_queue.won`. Simultaneous connections to the same entry use the
+lowest available queue slot, with additional files named `sftp_queue2.won`,
+`sftp_queue3.won`, and so on. Schema version 2 records the next stable job ID,
 source identity, cancellation request, and contiguous resume point.  Version
 1 documents are imported conservatively with resume set to zero.  Malformed
 or unsupported documents make the queue unavailable without rewriting the
