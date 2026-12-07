@@ -32,11 +32,42 @@ foreach(revision first second)
 	file(WRITE "${TEST_ROOT}/modules/DeuceSSH.cmake" "${current}")
 	file(REMOVE "${TEST_ROOT}/build/provider-include/provider.h")
 	run("${CMAKE_COMMAND}" -S "${CMAKE_CURRENT_LIST_DIR}/deucessh_provider"
-		-B "${TEST_ROOT}/build" "-DMODULES=${TEST_ROOT}/modules")
+		-B "${TEST_ROOT}/build" "-DMODULES=${TEST_ROOT}/modules"
+		-DST_DEP_DEUCESSH_SOURCE=BUNDLED -DEXPECTED_TARGET=deucessh_static)
 	run("${CMAKE_COMMAND}" --build "${TEST_ROOT}/build" --config Debug)
 	execute_process(COMMAND "${GIT_EXECUTABLE}" -C "${TEST_ROOT}/build/_deps/deucessh-src"
 		status --porcelain OUTPUT_VARIABLE changes COMMAND_ERROR_IS_FATAL ANY)
 	if(changes)
 		message(FATAL_ERROR "DeuceSSH ${revision} checkout was modified: ${changes}")
 	endif()
+endforeach()
+
+# An installed config may fail fatally while resolving its own dependencies.
+# AUTO must still reach the pinned source and honor explicit shared linkage.
+set(package "${TEST_ROOT}/package")
+file(MAKE_DIRECTORY "${package}")
+file(WRITE "${package}/deucesshConfigVersion.cmake" [=[
+set(PACKAGE_VERSION "1.0.0")
+set(PACKAGE_VERSION_COMPATIBLE TRUE)
+]=])
+file(WRITE "${package}/deucesshConfig.cmake" [=[
+message(FATAL_ERROR "Installed DeuceSSH fixture has a missing crypto dependency")
+]=])
+run("${CMAKE_COMMAND}" -S "${CMAKE_CURRENT_LIST_DIR}/deucessh_provider"
+	-B "${TEST_ROOT}/auto-shared" "-DMODULES=${TEST_ROOT}/modules"
+	"-Ddeucessh_DIR=${package}" -DST_DEP_DEUCESSH_LINKAGE=SHARED
+	-DEXPECTED_TARGET=deucessh_shared)
+run("${CMAKE_COMMAND}" --build "${TEST_ROOT}/auto-shared" --config Debug)
+
+file(WRITE "${package}/deucesshConfig.cmake" [=[
+add_library(OpenSSL::Crypto INTERFACE IMPORTED)
+add_library(deucessh::deucessh_static INTERFACE IMPORTED)
+set_property(TARGET deucessh::deucessh_static PROPERTY
+	INTERFACE_LINK_LIBRARIES OpenSSL::Crypto)
+]=])
+foreach(source AUTO INSTALLED)
+	run("${CMAKE_COMMAND}" -S "${CMAKE_CURRENT_LIST_DIR}/deucessh_provider"
+		-B "${TEST_ROOT}/installed-${source}" "-DMODULES=${TEST_ROOT}/modules"
+		"-Ddeucessh_DIR=${package}" "-DST_DEP_DEUCESSH_SOURCE=${source}"
+		-DST_DEP_DEUCESSH_LINKAGE=STATIC "-DEXPECTED_TARGET=deucessh::deucessh_static")
 endforeach()

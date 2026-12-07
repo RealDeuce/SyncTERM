@@ -22,10 +22,19 @@ runtime libraries retain their normal linkage.
 `CRYPTO_BACKEND` accepts `OpenSSL`, `Botan`, `none`, or an empty automatic
 selection. Automatic selection prefers a usable installed OpenSSL 3, then
 installed Botan 3, then the pinned Botan source build. SyncTERM crypto, TLS
-and the pinned DeuceSSH all consume the same resolved provider target.
-macOS does not supply a supported OpenSSL development installation. Installed
-DeuceSSH packages cannot currently establish provider provenance and are not
-used. Explicit `none` retains the crypto-disabled configuration.
+and a bundled DeuceSSH all consume the same resolved provider target.
+macOS does not supply a supported OpenSSL development installation.
+
+DeuceSSH itself comes either from an installed package or from the pinned
+source. `ST_DEP_DEUCESSH_SOURCE` accepts `AUTO`, `INSTALLED` or `BUNDLED`.
+`ST_DEP_DEUCESSH_LINKAGE` accepts `AUTO`, `SHARED` or `STATIC`. With the
+default source setting, SyncTERM uses an installed package when its
+dependencies and requested linkage are available and otherwise builds the
+pinned source. Automatic linkage prefers shared for installed packages and
+uses static for bundled builds. An installed package pins the crypto backend it was built against and does not export that
+provenance, so it is consumed as-is: SSH then runs on the package's backend
+rather than on `CRYPTO_BACKEND`, while SyncTERM's own crypto and TLS keep the
+selected provider. Explicit `none` retains the crypto-disabled configuration.
 
 USB controller input uses HIDAPI 0.14 or later on Windows and macOS,
 with a pinned source build available. On other targets CMake looks for

@@ -1,0 +1,18 @@
+# Copyright (c) 2026 Stephen Hurd; SPDX-License-Identifier: BSD-2-Clause
+cmake_minimum_required(VERSION 3.22)
+project(DeuceSSHPackageProbe LANGUAGES C)
+
+find_package(deucessh 1.0 CONFIG REQUIRED)
+if(ST_DEP_DEUCESSH_LINKAGE STREQUAL "STATIC")
+	set(targets deucessh::deucessh_static)
+elseif(ST_DEP_DEUCESSH_LINKAGE STREQUAL "SHARED")
+	set(targets deucessh::deucessh_shared)
+else()
+	set(targets deucessh::deucessh_shared deucessh::deucessh_static)
+endif()
+foreach(target IN LISTS targets)
+	if(TARGET ${target})
+		return()
+	endif()
+endforeach()
+message(FATAL_ERROR "Installed DeuceSSH does not provide ${ST_DEP_DEUCESSH_LINKAGE} linkage")
