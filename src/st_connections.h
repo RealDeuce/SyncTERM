@@ -20,8 +20,8 @@ enum st_connection_view_state {
 struct st_connections_config {
 	struct st_wren_host_config    directory;
 	const struct st_console_font *font;
-	int   (*run)(void *, struct st_profile *, struct st_wren_host_config *, bool *quit);
-	void *context;
+	int             (*run)(st_wren_host_t *, struct st_profile *, struct st_wren_host_config *, bool *quit);
+	st_wren_host_t *directory_host;
 	bool  direct;
 };
 

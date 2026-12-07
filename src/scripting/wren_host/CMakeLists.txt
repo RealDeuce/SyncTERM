@@ -54,6 +54,7 @@ set(_st_wren_scripts
 	${CMAKE_CURRENT_SOURCE_DIR}/../../../scripts/ui_markdown.wren
 	${CMAKE_CURRENT_SOURCE_DIR}/../../../scripts/ui_menubar.wren
 	${CMAKE_CURRENT_SOURCE_DIR}/../../../scripts/ui_pane.wren
+	${CMAKE_CURRENT_SOURCE_DIR}/../../../scripts/connection_picker.wren
 	${CMAKE_CURRENT_SOURCE_DIR}/../../../scripts/ui_picker.wren
 	${CMAKE_CURRENT_SOURCE_DIR}/../../../scripts/ui_popup.wren
 	${CMAKE_CURRENT_SOURCE_DIR}/../../../scripts/ui_progress.wren

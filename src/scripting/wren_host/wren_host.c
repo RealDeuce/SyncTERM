@@ -28,6 +28,7 @@
 #include "st_unicode_text.h"
 #include "st_utf8.h"
 #include "string_compat.h"
+#include "value_convert.h"
 #include "wren_host_internal.h"
 #include "wren_package_internal.h"
 
@@ -511,6 +512,21 @@ st_wren_host_external_screen_resize(struct st_wren_host *host, st_console_t *con
 
 	if (host == NULL || console == NULL || columns == 0 || rows == 0)
 		return;
+	if (host->connection_backdrop) {
+		uint32_t width, height;
+		if (st_console_size(console, &width, &height) || (width == columns && height == rows))
+			return;
+		/* App takes a new background after a grid resize. Remove the old
+		 * frame first so its border and shadow cannot enter that image. */
+		if (st_console_snapshot_restore(console, host->connection_backdrop, NULL))
+			return;
+		if (!st_console_resize(console, columns, rows)) {
+			st_console_snapshot_destroy(host->connection_backdrop);
+			host->connection_backdrop = NULL;
+			(void)st_console_snapshot_create(&host->connection_backdrop, console);
+		}
+		return;
+	}
 	other = console == host->menu.console ? host->picker.console : host->menu.console;
 	if (st_console_resize(console, columns, rows) == 0
 	    && (other == console || st_console_resize(other, columns, rows) == 0))
@@ -854,12 +870,37 @@ st_wren_load_module(WrenVM *vm, const char *name)
 	return result;
 }
 
+static void
+push_connection_row(void *context, uint64_t id, const char *label)
+{
+	WrenVM *vm = context;
+	char    key[32];
+	snprintf(key, sizeof(key), "%llu", (unsigned long long)id);
+	wrenSetSlotNewList(vm, 1);
+	wrenSetSlotString(vm, 2, key);
+	wrenInsertInList(vm, 1, -1, 2);
+	wrenSetSlotString(vm, 2, label);
+	wrenInsertInList(vm, 1, -1, 2);
+	wrenInsertInList(vm, 0, -1, 1);
+}
+
+static void
+connection_rows(WrenVM *vm)
+{
+	wrenEnsureSlots(vm, 3);
+	wrenSetSlotNewList(vm, 0);
+	st_wren_host_from_vm(vm)->config.connection_rows(push_connection_row, vm);
+}
+
 WrenForeignMethodFn
 st_wren_bind_method(WrenVM *vm, const char *module, const char *class_name, bool is_static, const char *signature)
 {
 	struct st_wren_host *host   = st_wren_host_from_vm(vm);
 	WrenForeignMethodFn  method = NULL;
 
+	if (strcmp(module, "connection_picker") == 0 && strcmp(class_name, "ConnectionPicker") == 0 && is_static
+	    && strcmp(signature, "rows") == 0)
+		return host->config.connection_rows ? connection_rows : st_wren_unsupported;
 	if (strcmp(module, "syncterm") == 0)
 		method = st_wren_session_object_bind_method(class_name, is_static, signature);
 	if (method == NULL && strcmp(module, "syncterm") == 0)
@@ -2177,7 +2218,7 @@ st_wren_host_create(st_wren_host_t **result, const struct st_wren_host_config *c
 	}
 	wrenInitConfiguration(&wren_config);
 	wren_config.userData            = &host->menu;
-	host->menu.event                = "menu";
+	host->menu.event                = config->connection_rows ? "connections" : "menu";
 	wren_config.writeFn             = st_wren_write_output;
 	wren_config.errorFn             = st_wren_report_error;
 	wren_config.loadModuleFn        = st_wren_load_module;
@@ -2189,6 +2230,24 @@ st_wren_host_create(st_wren_host_t **result, const struct st_wren_host_config *c
 		return IO_ERROR_OUT_OF_MEMORY;
 	}
 	host->menu.vm = host->vm;
+	/* The switcher runs one trusted widget without starting a dialing directory. */
+	if (config->connection_rows) {
+		const struct st_embedded_script *script = embedded_script("connection_picker");
+		status = script && wrenInterpret(host->vm, script->name, script->source) == WREN_RESULT_SUCCESS
+		             ? st_wren_input_context_init(host->vm)
+		             : IO_ERROR_INVALID_FORMAT;
+		if (!status) {
+			host->main_menu = class_handle(host->vm, "connection_picker", "ConnectionPicker");
+			host->run_menu  = wrenMakeCallHandle(host->vm, "pick(_)");
+			if (!host->main_menu || !host->run_menu)
+				status = IO_ERROR_OUT_OF_MEMORY;
+		}
+		if (status)
+			st_wren_host_destroy(host);
+		else
+			*result = host;
+		return status;
+	}
 	if (st_packages_open(&host->packages, config->paths) == 0 && !config->safe_mode) {
 		if (config->directory_host)
 			host->packages_ready = config->directory_host->packages_ready;
@@ -2249,6 +2308,7 @@ st_wren_host_destroy(st_wren_host_t *host)
 		host->hyperlink_root_registered = false;
 	}
 	st_session_history_destroy(host->pending_history);
+	st_console_snapshot_destroy(host->connection_backdrop);
 	st_wren_picker_host_dispose(host);
 	st_packages_close(host->packages);
 	if (host->vm != NULL && host->menu_prompt != NULL)
@@ -2318,6 +2378,46 @@ st_wren_host_run_connected_menu(struct st_wren_host *host, const char *current)
 	WrenInterpretResult result = wrenCall(host->vm, host->run_menu);
 	host->connected_menu_name = NULL;
 	return result == WREN_RESULT_SUCCESS ? 0 : IO_ERROR_INVALID_FORMAT;
+}
+
+int
+st_wren_host_prepare_connection_picker(st_wren_host_t *host, st_console_t *source)
+{
+	st_console_snapshot_destroy(host->connection_backdrop);
+	host->connection_backdrop = NULL;
+	/* The directory and online settings editors share this generation. */
+	if (host->settings_generation != host->config.directory_host->settings_generation) {
+		int status = st_theme_apply_settings(host->themes, &st_settings, host->last_error,
+		    sizeof(host->last_error));
+		if (status)
+			return status;
+		host->settings_generation = host->config.directory_host->settings_generation;
+	}
+	return st_console_copy_backdrop(host->menu.console, source, &host->connection_backdrop);
+}
+
+int
+st_wren_host_pick_connection(st_wren_host_t *host, uint64_t initial, uint64_t *selected)
+{
+	char key[32];
+	snprintf(key, sizeof(key), "%llu", (unsigned long long)initial);
+	WrenVM *vm = host->vm;
+	wrenEnsureSlots(vm, 2);
+	wrenSetSlotHandle(vm, 0, host->main_menu);
+	wrenSetSlotString(vm, 1, key);
+	WrenInterpretResult status = wrenCall(vm, host->run_menu);
+	st_console_snapshot_destroy(host->connection_backdrop);
+	host->connection_backdrop = NULL;
+	if (status != WREN_RESULT_SUCCESS)
+		return IO_ERROR_INVALID_FORMAT;
+	if (wrenGetSlotType(vm, 0) == WREN_TYPE_NULL)
+		return IO_ERROR_CANCELLED;
+	if (wrenGetSlotType(vm, 0) != WREN_TYPE_STRING)
+		return IO_ERROR_INVALID_FORMAT;
+	int length;
+	const char *text = wrenGetSlotBytes(vm, 0, &length);
+	return length > 0 && (size_t)length < sizeof(key) && !memchr(text, '\0', (size_t)length)
+	    && value_parse_uint64(text, selected) ? 0 : IO_ERROR_INVALID_FORMAT;
 }
 
 bool

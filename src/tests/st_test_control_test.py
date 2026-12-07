@@ -577,8 +577,27 @@ Conn.sendText(SftpQueue.FILENAME)
                 return peer
 
             client.wait_text("Directory: Name")
+            popup = connections()
+            assert "Directory: Name" in popup.text
+            client.key("escape")
+            client.wait_for(lambda f: "Directory: Name" in f.text and "New connection..." not in f.text)
             with connect(0, b"FIRST") as a:
                 client.resize(901, 619)
+                popup = connections()
+                assert popup.lines[0].startswith("FIRST"), popup.lines
+                title = next(i for i, line in enumerate(popup.lines) if "Connections" in line)
+                assert 0 < title < len(popup.lines) - 2 and popup.lines[title].index("Connections") > 1
+                assert (popup.metadata["output_width"], popup.metadata["output_height"]) == (901, 619)
+                client.grid_resize(100, 35)
+                client.wait_for(lambda f: f.metadata["columns"] == 100 and
+                                f.text.count("New connection...") == 1 and
+                                any("Connections" in line for line in f.lines[13:20]))
+                a.sendall(b"\x1b[5n")
+                receive(a, b"\x1b[0n")
+                client.key("f1")
+                client.wait_text("Choose a connection")
+                client.command_key(36)
+                client.wait_for(lambda f: f.lines[0].startswith("FIRST") and "New connection..." not in f.text)
                 directory()
                 client.key("escape")
                 client.wait_text("FIRST")
@@ -616,9 +635,13 @@ Conn.sendText(SftpQueue.FILENAME)
                     client.key("escape")
                     client.wait_text("SECOND")
                     client.command_key(36)
-                    client.wait_text("New connection...")
-                    client.key("home")
-                    client.key("enter")
+                    overlay = client.wait_text("New connection...")
+                    assert overlay.lines[0].startswith("SECOND"), overlay.lines
+                    pixel = overlay.primary[100 * overlay.metadata["plane_width"] + 100]
+                    rgb = pixel if pixel & 0x80000000 else overlay.palette[pixel]
+                    assert rgb & 0xffffff == 0xaa0000, hex(rgb)
+                    assert (overlay.metadata["output_width"], overlay.metadata["output_height"]) == (1003, 832)
+                    click_text(client, overlay, "New connection...")
                     client.wait_text("Directory: Name")
                     with connect(0, b"THIRD", b"sftp_queue2.won") as c:
                         client.text("THIRD-INPUT")
@@ -630,13 +653,14 @@ Conn.sendText(SftpQueue.FILENAME)
                         client.command_key(109)
                         client.wait_text("THIRD")
                         a.shutdown(socket.SHUT_RDWR)
-                        b.shutdown(socket.SHUT_RDWR)
                         client.wait_for(lambda f: f.lines[-1].startswith("*"))
                         connections()
+                        b.shutdown(socket.SHUT_RDWR)
                         frame = client.wait_for(lambda f: f.text.count("Disconnected") == 2)
                         assert "* 1  Alpha" in frame.text and "* 2  Beta" in frame.text, frame.lines
                         client.key("escape")
                         client.wait_for(lambda f: "THIRD" in f.text and f.lines[-1].startswith("*"))
+                        connections()
                         client.key("page_down", COMMAND)
                         client.wait_text("BACKGROUND")
                         client.key("page_down", COMMAND)
@@ -645,6 +669,7 @@ Conn.sendText(SftpQueue.FILENAME)
                         client.wait_text("SECOND")
                         client.key("page_down", COMMAND)
                         client.wait_for(lambda f: "THIRD" in f.text and not f.lines[-1].startswith("*"))
+                        connections()  # Exercise application shutdown with the popup open.
 
 
 if __name__ == "__main__":

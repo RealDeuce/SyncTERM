@@ -900,6 +900,10 @@ int st_console_get_pixels(struct st_pixel_buffer **result, st_console_t *console
 int st_console_blit_pixels(st_console_t *console, const struct st_pixel_buffer *source,
     const struct st_pixel_mask *mask, const struct st_pixel_blit *blit);
 
+/* Prepare an inactive popup console with the current view's grid, palette,
+ * cells and graphics. Both consoles are exclusively owned during the copy.
+ * On success the caller owns a clean snapshot of the popup for relayout. */
+int st_console_copy_backdrop(st_console_t *popup, st_console_t *source, st_console_snapshot_t **backdrop);
 int st_console_snapshot_create(st_console_snapshot_t **result, st_console_t *console);
 /* restored, when non-NULL, reports application of saved state even when the
  * subsequent presentation fails. Rejected restores leave it false. */

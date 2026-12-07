@@ -32,6 +32,13 @@ struct owner {
 	bool                          changed, finished;
 };
 
+enum picker_action {
+	PICKER_WAIT,
+	PICKER_CANCEL,
+	PICKER_PREVIOUS,
+	PICKER_NEXT
+};
+
 struct st_connections {
 	/* Owners execute application code one at a time. Input and activity
 	 * waits release the mutex, keeping synchronous VM calls on their own
@@ -41,6 +48,8 @@ struct st_connections {
 	struct st_connections_config  config;
 	struct owner                  directory, list, *first, *active, *origin;
 	st_thread_t                   list_thread;
+	st_wren_host_t               *list_host;
+	enum picker_action            list_action;
 	bool                          list_started, stopping;
 	struct st_console_owner_hooks directory_hooks;
 	struct st_console_shortcut    shortcuts[3];
@@ -101,26 +110,19 @@ select_view(void *context, st_console_t *console)
 	owner->view         = console;
 }
 
-static void wake_list(struct st_connections *);
-
 /* Transport EOF can arrive while the owning VM is parked in a modal
  * that deliberately suspends terminal parsing. The owner keeps this
  * borrowed handle registered until just before closing the transport. */
-static bool
+static void
 observe_disconnects(struct st_connections *m)
 {
-	bool updated = false;
 	for (struct owner *o = m->first; o; o = o->next) {
 		if (!o->transport || o->state >= ST_VIEW_DISCONNECTED || st_connection_is_connected(o->transport)
 		    || st_connection_auxiliary_alive(o->transport))
 			continue;
 		o->state   = ST_VIEW_DISCONNECTED;
 		o->changed = o != m->active;
-		updated    = true;
 	}
-	if (updated && current != &m->list)
-		wake_list(m);
-	return updated;
 }
 
 void
@@ -135,7 +137,7 @@ activate(struct st_connections *m, struct owner *target)
 {
 	if (!target || !target->view || target->finished)
 		return false;
-	(void)observe_disconnects(m);
+	observe_disconnects(m);
 	struct owner *old = m->active;
 	if (old != target && st_console_display_select(m->config.directory.display, target->view) != 0)
 		return false;
@@ -194,12 +196,15 @@ st_connections_show(void)
 	if (!current || !foreground(current) || current->manager->stopping)
 		return;
 	struct st_connections *m = current->manager;
-	if (m->active == &m->list) {
-		(void)activate(m, m->origin);
+	if (m->active == &m->list)
+		return;
+	int status = start_list(m);
+	if (!status)
+		status = st_wren_host_prepare_connection_picker(m->list_host, current->view);
+	if (status) {
+		fprintf(stderr, "SyncTERM: cannot open connection picker (%d)\n", status);
 		return;
 	}
-	if (start_list(m) != 0)
-		return;
 	m->origin = m->active;
 	(void)activate(m, &m->list);
 }
@@ -208,7 +213,7 @@ bool
 st_connections_other_changed(void)
 {
 	if (current) {
-		(void)observe_disconnects(current->manager);
+		observe_disconnects(current->manager);
 		for (struct owner *o = current->manager->first; o; o = o->next)
 			if (o != current && !o->finished && o->changed)
 				return true;
@@ -219,10 +224,8 @@ st_connections_other_changed(void)
 void
 st_connections_notice(void)
 {
-	if (st_connections_background()) {
+	if (st_connections_background())
 		current->changed = true;
-		wake_list(current->manager);
-	}
 }
 
 void
@@ -245,7 +248,6 @@ st_connections_prompt(bool entered)
 	}
 	else if (!entered && current->prompts && --current->prompts == 0 && current->state == ST_VIEW_PROMPT) {
 		current->state = current->before_prompt;
-		wake_list(current->manager);
 	}
 }
 
@@ -278,7 +280,16 @@ filter(void *context, const struct st_console_event *e)
 	if (key != 'j' && key != 'J' && key != ST_CONSOLE_KEY_PAGE_UP && key != ST_CONSOLE_KEY_PAGE_DOWN)
 		return false;
 	if (foreground(owner)) {
-		if (key == 'j' || key == 'J')
+		if (owner == &owner->manager->list) {
+			/* Unwind the widget's input scope before switching views. */
+			owner->manager->list_action        = key == ST_CONSOLE_KEY_PAGE_UP     ? PICKER_PREVIOUS
+			                                     : key == ST_CONSOLE_KEY_PAGE_DOWN ? PICKER_NEXT
+			                                                                       : PICKER_CANCEL;
+			const struct st_console_event wake = {.type = ST_CONSOLE_EVENT_FOCUS,
+			    .data.focus.focused                     = true};
+			(void)st_console_post_event(owner->view, &wake);
+		}
+		else if (key == 'j' || key == 'J')
 			st_connections_show();
 		else
 			cycle(owner->manager, key == ST_CONSOLE_KEY_PAGE_DOWN);
@@ -316,38 +327,21 @@ new_console(struct st_connections *m, st_console_t **result)
 
 static const char *const states[] = {"Connecting", "Online", "Needs input", "Disconnected", "Failed"};
 
-static struct owner *
-row_at(struct st_connections *m, size_t row)
-{
-	if (!row)
-		return NULL;
-	for (struct owner *o = m->first; o; o = o->next)
-		if (!o->finished && --row == 0)
-			return o;
-	return NULL;
-}
-
 static void
-list_line(st_console_t *console, uint32_t row, const char *text, uint32_t width, bool selected)
+list_rows(st_wren_connection_row_fn append, void *context)
 {
-	struct st_console_style style = {
-	    .foreground = ST_CONSOLE_COLOR_RGB_VALUE(255, 255, 255),
-	    .background =
-		selected ? ST_CONSOLE_COLOR_RGB_VALUE(0, 110, 128) : ST_CONSOLE_COLOR_RGB_VALUE(0, 0, 120),
-	};
-	struct st_console_rect line = {0, row, width, 1};
-	if (st_console_set_style(console, &style) || st_console_set_window(console, &line))
-		return;
-	(void)st_console_clear_window(console, ' ');
-	(void)st_console_set_window_position(console, 0, 0);
-	/* Leave a margin so writing the last column never scrolls the line. */
-	size_t n = strlen(text);
-	while (n && n >= width) {
-		do {
-			--n;
-		} while (n && ((unsigned char)text[n] & 0xc0) == 0x80);
+	struct st_connections *m = current->manager;
+	observe_disconnects(m);
+	append(context, 0, "New connection...");
+	for (struct owner *o = m->first; o; o = o->next) {
+		if (o->finished)
+			continue;
+		char label[256];
+		snprintf(label, sizeof(label), "%c %llu  %s  (%s)", o->changed ? '*' : ' ',
+		    (unsigned long long)o->number, o->profile.name[0] ? o->profile.name : o->profile.address,
+		    states[o->state]);
+		append(context, o->number, label);
 	}
-	(void)st_console_write_utf8(console, text, n);
 }
 
 static void
@@ -382,102 +376,44 @@ list_loop(void *argument)
 			(void)st_condition_wait(&m->ready, &m->mutex);
 		if (m->stopping)
 			break;
-		size_t selected = 0, top = 0, index = 0;
-		for (struct owner *o = m->first; o; o = o->next) {
-			if (o->finished)
-				continue;
-			++index;
-			if (o == m->origin)
-				selected = index;
+		uint64_t selected;
+		m->list_action = PICKER_WAIT;
+		int status     = st_wren_host_pick_connection(m->list_host, m->origin->number, &selected);
+		if (m->stopping || st_wren_host_exit_requested(m->list_host)) {
+			request_stop(m);
+			break;
 		}
-		while (!m->stopping && foreground(owner)) {
-			(void)observe_disconnects(m);
-			uint32_t w, h;
-			if (st_console_size(owner->view, &w, &h) || !w || !h)
-				break;
-			size_t count = 1;
-			for (struct owner *o = m->first; o; o = o->next)
-				count += !o->finished;
-			if (selected >= count)
-				selected = count - 1;
-			size_t visible = h > 1 ? h - 1 : 1;
-			if (top > selected)
-				top = selected;
-			if (selected - top >= visible)
-				top = selected - visible + 1;
-			(void)st_console_begin_update(owner->view);
-			if (h > 1)
-				list_line(owner->view, 0, " Connections", w, false);
-			for (uint32_t line = 0; line < visible; ++line) {
-				size_t        row        = top + line;
-				struct owner *o          = row_at(m, row);
-				char          label[256] = "";
-				if (row == 0)
-					strcpy(label, " New connection...");
-				else if (o)
-					(void)snprintf(label, sizeof(label), " %c %llu  %s  (%s)",
-					    o->changed ? '*' : ' ', (unsigned long long)o->number,
-					    o->profile.name[0] ? o->profile.name : o->profile.address,
-					    states[o->state]);
-				list_line(owner->view, line + (h > 1), label, w, row == selected);
-			}
-			(void)st_console_end_update(owner->view);
-			struct st_console_event event;
-			int                     result;
-			do {
-				struct timespec deadline;
-				result = st_time_utc_deadline_after_ms(&deadline, 200);
-				if (!result)
-					result = st_console_event_timedwait(owner->view, &event, &deadline);
-			} while (result == IO_ERROR_TIMED_OUT && !m->stopping && foreground(owner)
-				 && !observe_disconnects(m));
-			if (result || !foreground(owner))
+		if (m->list_action == PICKER_PREVIOUS || m->list_action == PICKER_NEXT) {
+			cycle(m, m->list_action == PICKER_NEXT);
+			if (!foreground(owner))
 				continue;
-			if (event.type == ST_CONSOLE_EVENT_CLOSE) {
-				request_stop(m);
-				break;
-			}
-			if (event.type == ST_CONSOLE_EVENT_RESIZE) {
-				(void)st_console_resize(owner->view, event.data.resize.columns,
-				    event.data.resize.rows);
-				continue;
-			}
-			uint32_t key = 0;
-			if (event.type == ST_CONSOLE_EVENT_KEY_CODE)
-				key = event.data.key.code;
-			else if (event.type == ST_CONSOLE_EVENT_TEXT)
-				key = event.data.text.codepoint;
-			else if (event.type == ST_CONSOLE_EVENT_MOUSE
-				 && event.data.mouse.action == ST_CONSOLE_MOUSE_BUTTON
-				 && (event.data.mouse.buttons & ST_CONSOLE_MOUSE_BUTTON_LEFT)
-				 && event.data.mouse.y >= (int)(h > 1)) {
-				size_t row = top + (size_t)event.data.mouse.y - (h > 1);
-				if (row < count) {
-					selected = row;
-					key      = 13;
-				}
-			}
-			if (key == 27)
-				(void)activate(m, m->origin);
-			else if (key == 13 || key == 10)
-				(void)activate(m, selected ? row_at(m, selected) : &m->directory);
-			else if (key == ST_CONSOLE_KEY_UP && selected)
-				--selected;
-			else if (key == ST_CONSOLE_KEY_DOWN && selected + 1 < count)
-				++selected;
-			else if (key == ST_CONSOLE_KEY_HOME)
-				selected = 0;
-			else if (key == ST_CONSOLE_KEY_END)
-				selected = count - 1;
-			else if (key == ST_CONSOLE_KEY_PAGE_UP)
-				selected = selected > visible ? selected - visible : 0;
-			else if (key == ST_CONSOLE_KEY_PAGE_DOWN)
-				selected = selected + visible < count ? selected + visible : count - 1;
 		}
+		struct owner *target = m->origin;
+		if (!status) {
+			if (selected == 0)
+				target = &m->directory;
+			else {
+				for (struct owner *o = m->first; o; o = o->next)
+					if (!o->finished && o->number == selected) {
+						target = o;
+						break;
+					}
+			}
+		}
+		else if (status != IO_ERROR_CANCELLED)
+			fprintf(stderr, "SyncTERM: connection picker failed (%d)\n", status);
+		if (!activate(m, target))
+			request_stop(m);
 	}
 	st_console_set_owner_hooks(NULL);
 	(void)st_mutex_unlock(&m->mutex);
 	return 0;
+}
+
+static bool
+picker_stopping(void)
+{
+	return st_connections_stopping() || current->manager->list_action != PICKER_WAIT;
 }
 
 static int
@@ -487,6 +423,15 @@ start_list(struct st_connections *m)
 		return 0;
 	int status = new_console(m, &m->list.console);
 	if (!status) {
+		struct st_wren_host_config config = m->config.directory;
+		config.directory_host             = m->config.directory_host;
+		config.console = config.picker_console = m->list.console;
+		config.connection_rows                 = list_rows;
+		config.stopping                        = picker_stopping;
+		config.session_history                 = NULL;
+		status                                 = st_wren_host_create(&m->list_host, &config);
+	}
+	if (!status) {
 		m->list.view = m->list.console;
 		(void)st_console_set_cursor(m->list.view, false, ST_CONSOLE_CURSOR_BLOCK);
 		(void)st_console_set_title(m->list.view, "SyncTERM - Connections");
@@ -494,20 +439,13 @@ start_list(struct st_connections *m)
 			status = IO_ERROR_IO;
 	}
 	if (status) {
+		st_wren_host_destroy(m->list_host);
+		m->list_host = NULL;
 		st_console_destroy(m->list.console);
 		m->list.console = m->list.view = NULL;
 	}
 	m->list_started = !status;
 	return status;
-}
-
-static void
-wake_list(struct st_connections *m)
-{
-	if (m->list_started && m->active == &m->list) {
-		const struct st_console_event wake = {.type = ST_CONSOLE_EVENT_FOCUS, .data.focus.focused = true};
-		(void)st_console_post_event(m->list.console, &wake);
-	}
 }
 
 static int
@@ -531,7 +469,7 @@ session_worker(void *argument)
 		status = st_session_history_create(&config.session_history, (size_t)st_settings.scrollback_lines);
 	config.picker_console = picker;
 	if (!status && !m->stopping)
-		status = m->config.run(m->config.context, &owner->profile, &config, &quit);
+		status = m->config.run(m->config.directory_host, &owner->profile, &config, &quit);
 	if (status && !m->stopping && status != IO_ERROR_CANCELLED)
 		fprintf(stderr, "SyncTERM: session failed (%d)\n", status);
 	owner->finished    = true;
@@ -549,7 +487,6 @@ session_worker(void *argument)
 		request_stop(m);
 		m->result |= status != 0;
 	}
-	wake_list(m);
 	(void)st_condition_broadcast(&m->ready);
 	st_session_history_destroy(config.session_history);
 	st_console_destroy(picker);
@@ -690,6 +627,7 @@ st_connections_destroy(st_connections_t *m)
 	(void)st_mutex_unlock(&m->mutex);
 	if (m->list_started)
 		(void)st_thread_join(m->list_thread, NULL);
+	st_wren_host_destroy(m->list_host);
 	st_console_destroy(m->list.console);
 	st_condition_destroy(&m->ready);
 	st_mutex_destroy(&m->mutex);

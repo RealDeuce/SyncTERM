@@ -287,6 +287,7 @@ struct st_wren_host {
 	WrenHandle                      *menu_status;
 	WrenHandle                      *menu_status_clear;
 	st_console_snapshot_t           *status_snapshot;
+	st_console_snapshot_t           *connection_backdrop;
 	struct st_wren_tls_observation  *tls_observations;
 	WrenHandle                      *picker_bootstrap;
 	WrenHandle                      *picker_class;

@@ -1426,7 +1426,8 @@ run_selected(st_wren_host_t *host, st_console_display_t *display, st_console_t *
 }
 
 static int
-run_connection(void *directory, struct st_profile *profile, struct st_wren_host_config *config, bool *quit)
+run_connection(st_wren_host_t *directory, struct st_profile *profile, struct st_wren_host_config *config,
+    bool *quit)
 {
 	st_wren_host_t *host   = NULL;
 	config->directory_host = directory;
@@ -1679,11 +1680,11 @@ run_application(int argc, char **argv, const struct st_application_host *fronten
 	st_profile_init(&selected);
 	profile_initialized = true;
 	const struct st_connections_config sessions = {
-	    .directory = host_config,
-	    .font      = application_font,
-	    .run       = run_connection,
-	    .context   = host,
-	    .direct    = command.url != NULL && !command.kiosk,
+	    .directory      = host_config,
+	    .font           = application_font,
+	    .run            = run_connection,
+	    .directory_host = host,
+	    .direct         = command.url != NULL && !command.kiosk,
 	};
 	status = st_connections_create(&connections, &sessions);
 	if (status)

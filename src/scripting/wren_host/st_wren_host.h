@@ -52,7 +52,11 @@ struct st_wren_connected_config {
 	void *session_log_context;
 };
 
+typedef void (*st_wren_connection_row_fn)(void *, uint64_t, const char *);
+
 struct st_wren_host_config {
+	/* Configured only on the independent connection picker VM. */
+	void (*connection_rows)(st_wren_connection_row_fn, void *);
 	/* Optional owner-thread application navigation and attention callbacks. */
 	void (*connections)(void);
 	bool (*cancel_directory)(void);
@@ -157,6 +161,9 @@ int st_wren_host_select_url(st_wren_host_t *host, const char *url, int default_c
  * profile into menu-owned storage. Cancellation is success with saved=false. */
 int st_wren_host_offer_save_profile(st_wren_host_t *host, const struct st_profile *profile, bool *saved);
 
+int st_wren_host_prepare_connection_picker(st_wren_host_t *, st_console_t *source);
+/* Returns IO_ERROR_CANCELLED when the user dismisses the popup. */
+int st_wren_host_pick_connection(st_wren_host_t *, uint64_t initial, uint64_t *selected);
 bool st_wren_host_exit_requested(const st_wren_host_t *host);
 int  st_wren_host_set_screen_mode(st_wren_host_t *host, enum st_screen_mode selected);
 bool st_wren_host_mode_has_square_pixels(st_wren_host_t *host, enum st_screen_mode mode,

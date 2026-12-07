@@ -1232,6 +1232,33 @@ test_pixel_raster_cache(void)
 }
 
 static void
+test_graphics_backdrop(void)
+{
+	const struct st_console_display_config display = {.backend = ST_CONSOLE_BACKEND_HEADLESS};
+	const struct st_console_config config = {.columns = 4, .rows = 2, .cell_width = 8, .cell_height = 8,
+	    .aspect_width = 4, .aspect_height = 3};
+	st_console_t *source = NULL, *popup = NULL;
+	CHECK(st_console_create(&source, &display, &config) == 0);
+	CHECK(st_console_create_on_display(&popup, source->display, &config) == 0);
+	/* A pixel-only guest can show graphics before it registers a text font. */
+	CHECK(st_console_set_aspect_correction(source, false) == 0);
+	CHECK(st_console_set_pixel(source, 3, 2, 7) == 0);
+	st_console_snapshot_t *backdrop = NULL;
+	CHECK(st_console_copy_backdrop(popup, source, &backdrop) == 0 && backdrop != NULL);
+	CHECK(st_console_set_pixel(source, 3, 2, 5) == 0);
+	CHECK(st_console_set_pixel(popup, 3, 2, 9) == 0);
+	CHECK(st_console_snapshot_restore(popup, backdrop, NULL) == 0);
+	struct st_pixel_buffer *pixel = NULL;
+	const struct st_console_rect area = {3, 2, 1, 1};
+	CHECK(st_console_get_pixels(&pixel, popup, &area, false) == 0);
+	CHECK(pixel->primary[0] == 7 && popup->no_aspect_correction);
+	st_pixel_buffer_destroy(pixel);
+	st_console_snapshot_destroy(backdrop);
+	st_console_destroy(popup);
+	st_console_destroy(source);
+}
+
+static void
 test_font_definition_snapshot(void)
 {
 	const struct st_console_display_config display = {.backend = ST_CONSOLE_BACKEND_HEADLESS};
@@ -1295,6 +1322,7 @@ int
 main(void)
 {
 	test_background_rectangles();
+	test_graphics_backdrop();
 	test_font_definition_snapshot();
 	struct st_console_display_config config_display = {
 	    .backend = ST_CONSOLE_BACKEND_HEADLESS,

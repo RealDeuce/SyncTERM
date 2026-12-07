@@ -3672,7 +3672,7 @@ st_console_import_history_font(st_console_t *destination, st_console_t *source, 
 {
 	if (!source || !destination || !result)
 		return IO_ERROR_INVALID_ARGUMENT;
-	/* The retiring session owns source exclusively through this call. */
+	/* The caller owns source exclusively through this call. */
 	size_t index;
 	if (!find_font(source, id, &index))
 		return IO_ERROR_NOT_FOUND;
@@ -4142,6 +4142,74 @@ st_console_snapshot_restore(st_console_t *console, const st_console_snapshot_t *
 	result = st_console_finish_change_locked(console);
 	(void)st_rwlock_unlock(st_console_state_lock(console));
 	return result;
+}
+
+int
+st_console_copy_backdrop(st_console_t *popup, st_console_t *source, st_console_snapshot_t **backdrop)
+{
+	if (!popup || !source || !backdrop || popup == source || popup->raster_parent
+	    || popup->display != source->display)
+		return IO_ERROR_INVALID_ARGUMENT;
+	struct st_console_config config;
+	int                      status   = st_console_get_config(source, &config);
+	st_console_snapshot_t   *snapshot = NULL;
+	if (!status)
+		status = st_console_snapshot_create(&snapshot, source);
+	if (status)
+		return status;
+
+	config.preserve_window_size = true;
+	status = st_console_reconfigure(popup, &config);
+	if (!status)
+		status = st_console_set_aspect_correction(popup, !source->no_aspect_correction);
+	/* Registered IDs belong to a console. Keep custom glyphs in the
+	 * background while the widget uses its own UI fonts. */
+	uint32_t *fonts = NULL;
+	if (!status) {
+		fonts = malloc((UINT16_MAX + 1U) * sizeof(*fonts));
+		if (!fonts)
+			status = IO_ERROR_OUT_OF_MEMORY;
+		else
+			memset(fonts, 0xff, (UINT16_MAX + 1U) * sizeof(*fonts));
+	}
+	size_t count = (size_t)snapshot->columns * snapshot->rows;
+	for (size_t i = 0; !status && i < count; ++i) {
+		uint16_t *ids[] = {&snapshot->cells[i].font, &snapshot->cells[i].glyph_font};
+		for (size_t j = 0; j < 2; ++j) {
+			uint16_t id = *ids[j];
+			if (fonts[id] == UINT32_MAX) {
+				uint16_t mapped;
+				status = st_console_import_history_font(popup, source, id, &mapped);
+				if (status == IO_ERROR_NOT_FOUND) {
+					/* Pixel-only consoles can have cells with no registered font. */
+					mapped = popup->style.font;
+					status = 0;
+				}
+				if (status)
+					break;
+				fonts[id] = mapped;
+			}
+			*ids[j] = (uint16_t)fonts[id];
+		}
+	}
+	free(fonts);
+	if (!status) {
+		snapshot->owner    = popup;
+		snapshot->window   = (struct st_console_rect) {0, 0, config.columns, config.rows};
+		snapshot->cursor_x = 0;
+		snapshot->cursor_y = 0;
+		snapshot->cursor_visible = false;
+		snapshot->pixel_cursor.enabled = false;
+		snapshot->style = popup->style;
+		popup->remembered_width = 0;
+		popup->remembered_height = 0;
+		status = st_console_snapshot_restore(popup, snapshot, NULL);
+	}
+	if (status)
+		st_console_snapshot_destroy(snapshot);
+	else
+		*backdrop = snapshot;
+	return status;
 }
 
 void
