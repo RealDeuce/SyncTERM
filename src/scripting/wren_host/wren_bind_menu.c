@@ -5060,6 +5060,7 @@ BBS_NUM_PROPERTY(tls_psk_version, tls_psk_version, int, ST_TLS_VERSION_UNKNOWN, 
 BBS_NUM_PROPERTY(tls_version_floor, tls_version_floor, int, ST_TLS_VERSION_UNKNOWN, ST_TLS_VERSION_1_3)
 BBS_NUM_PROPERTY(sort_order, sort_order, int32_t, INT32_MIN, INT32_MAX)
 
+BBS_NUM_PROPERTY(local_echo, local_echo, enum st_local_echo, ST_LOCAL_ECHO_DEFAULT, ST_LOCAL_ECHO_OFF)
 BBS_BOOL_PROPERTY(no_status, hide_status)
 BBS_BOOL_PROPERTY(hide_popups, hide_popups)
 BBS_BOOL_PROPERTY(yellow_is_yellow, yellow_is_yellow)
@@ -6011,6 +6012,7 @@ static const struct binding bindings[] = {
     BIND_GETSET("Profile", "parity", bbs_parity),
     BIND_GETSET("Profile", "flowControl", bbs_flow_control),
     BIND_GETSET("Profile", "telnetNoBinary", bbs_telnet_no_binary),
+    BIND_GETSET("Profile", "localEcho", bbs_local_echo),
     BIND_GETSET("Profile", "deferTelnetNegotiation", bbs_defer_telnet_negotiation),
     BIND_GETSET("Profile", "tlsTrustWebPki", bbs_tls_trust_web_pki),
     BIND_GETSET("Profile", "tlsTrustedCert", bbs_tls_trusted_cert),

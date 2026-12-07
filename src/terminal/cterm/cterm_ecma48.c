@@ -663,6 +663,7 @@ cterm_handle_ris(struct cterminal *cterm, int *speed) /* ESC c — Reset to Init
 {
 	(void)speed;
 	cterm_render_clear_window(cterm);
+	cterm_reset_echo(cterm);
 	cterm_reset(cterm);
 	cterm_set_position(cterm, CURR_MINX, CURR_MINY);
 }
@@ -759,6 +760,8 @@ cterm_handle_st(struct cterminal *cterm, int *speed) /* ESC \ (String Terminator
 	switch (cterm->string) {
 		case CTERM_STRING_APC:
 		{
+			if (cterm->echo_decoder_active)
+				break;
 			struct cterminal *owner = cterm;
 			int               hold  = cterm_render_hold_update(cterm);
 
@@ -974,7 +977,7 @@ cterm_dispatch_ecma(struct cterminal *cterm, unsigned char byte, int *speed)
 			cterm_uctputs(cterm, cterm->print_buf);
 			cterm->print_buf[0] = 0;
 			cterm->print_pos    = cterm->print_buf;
-			if (cterm->log == CTERM_LOG_ASCII && cterm->logfile != NULL)
+			if (!cterm->echo_decoder_active && cterm->log == CTERM_LOG_ASCII && cterm->logfile != NULL)
 				fputs("\x07", cterm->logfile);
 			if (!cterm->quiet) {
 				cterm_render_beep(cterm);
@@ -985,7 +988,7 @@ cterm_dispatch_ecma(struct cterminal *cterm, unsigned char byte, int *speed)
 			cterm_uctputs(cterm, cterm->print_buf);
 			cterm->print_buf[0] = 0;
 			cterm->print_pos    = cterm->print_buf;
-			if (cterm->log == CTERM_LOG_ASCII && cterm->logfile != NULL)
+			if (!cterm->echo_decoder_active && cterm->log == CTERM_LOG_ASCII && cterm->logfile != NULL)
 				fputs("\x0c", cterm->logfile);
 			cterm_clearscreen(cterm, (char)cterm->attr);
 			cterm_render_set_position(cterm, CURR_MINX, CURR_MINY);
@@ -1113,7 +1116,7 @@ bool
 cterm_accumulate_ecma_seq(struct cterminal *cterm, unsigned char byte, int *speed)
 {
 	struct cterminal *owner = cterm->parent == NULL ? cterm : cterm->parent;
-	if (owner->escape_extension != NULL && cterm->saved_accumulator == NULL
+	if (!cterm->echo_decoder_active && owner->escape_extension != NULL && cterm->saved_accumulator == NULL
 	    && owner->escape_extension(owner->escape_context, cterm, byte))
 		return true;
 	if (byte == 0)

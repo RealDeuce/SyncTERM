@@ -71,6 +71,15 @@ set_ansi_modes(struct cterminal *cterm, bool enabled)
 				else
 					cterm->extattr &= ~CTERM_EXTATTR_INSERT_MODE;
 				break;
+			case 12: /* SRM set disconnects the keyboard from the local display. */
+				cterm->echo->enabled = !enabled;
+				if (enabled) {
+					++cterm->echo->generation;
+					cterm_discard_echo(cterm->parent ? cterm->parent : cterm);
+				}
+				if (cterm->echo->request)
+					cterm->echo->request(cterm->echo->context, !enabled);
+				break;
 			case 14: /* FETM */
 				cterm->fetm = enabled;
 				break;
@@ -114,12 +123,14 @@ cterm_handle_decrqm_public(struct cterminal *cterm, int *speed) /* CSI Ps $ p */
 		case 9:
 		case 10:
 		case 11:
-		case 12:
 		case 13:
 		case 15:
 		case 17:
 		case 18:
 			pm = 4; /* permanently reset */
+			break;
+		case 12:
+			pm = cterm->echo->enabled ? 2 : 1;
 			break;
 		case 4:
 			pm = (cterm->extattr & CTERM_EXTATTR_INSERT_MODE) ? 1 : 2;

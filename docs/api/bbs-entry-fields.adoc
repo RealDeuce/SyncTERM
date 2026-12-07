@@ -1,7 +1,7 @@
 [[bbs-entry-fields]]
 === BBS entry field coverage
 
-The INI codec covers 56 canonical keys and 62 profile members. `bbs_list`
+`bbs_list`
 tests default and non-default encode/decode values for every persisted member,
 including full-width BPS/call counters, optional paths, palettes and fingerprints.
 Six metadata/derived members below are not additional INI keys.
@@ -47,6 +47,7 @@ Six metadata/derived members below are not additional INI keys.
 | terminal_name | TerminalType | termName | Telnet/RLogin/shell terminal identity
 | expand_lf | LFExpand | lfExpand | CTerm LF-as-CR+LF policy
 | telnet_no_binary | TelnetBrokenTextmode | telnetNoBinary | Telnet binary negotiation
+| local_echo | LocalEcho | localEcho | Initial local echo (Default, On, Off)
 | defer_telnet_negotiation | TelnetDeferNegotiate | deferTelnetNegotiation | Telnet initial negotiation policy
 | tls_trust_web_pki | TLSTrustWebPKI | tlsTrustWebPki | TLS peer verification
 | tls_trusted_certificate | TLSTrustedCertificate | tlsTrustedCert | TLS pinned certificate / trust prompt

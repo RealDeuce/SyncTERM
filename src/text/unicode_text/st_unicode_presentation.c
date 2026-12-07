@@ -340,6 +340,14 @@ st_unicode_presentation_feed(st_unicode_presentation_t *presentation, const void
 	return status;
 }
 
+void
+st_unicode_presentation_swap_decoder(st_unicode_presentation_t *presentation, struct st_utf8_decoder *other)
+{
+	struct st_utf8_decoder saved = presentation->decoder;
+	presentation->decoder = *other;
+	*other = saved;
+}
+
 int
 st_unicode_presentation_commit(st_unicode_presentation_t *presentation)
 {

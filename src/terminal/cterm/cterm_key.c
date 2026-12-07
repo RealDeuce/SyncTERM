@@ -29,9 +29,7 @@ cterm_key_replay(struct cterminal *terminal, const struct cterm_key *key)
 				                              : st_unicode_text_normalize(&normalized, &size, utf8,
 								    (size_t)length, NULL);
 				if (status == 0 && terminal->wire_encoding == ST_CTERM_ENCODING_UTF8) {
-					if (terminal->keystroke_cb != NULL)
-						terminal->keystroke_cb(normalized, size,
-						    terminal->keystroke_cbdata);
+					cterm_send_encoded_key(terminal, normalized, size);
 				}
 				else if (status == 0) {
 					uint32_t scalar;
@@ -44,9 +42,7 @@ cterm_key_replay(struct cterminal *terminal, const struct cterm_key *key)
 					    && used == size
 					    && st_codepage_from_unicode(&byte, terminal->screen.codepage,
 						scalar)) {
-						if (terminal->keystroke_cb != NULL)
-							terminal->keystroke_cb((const char *)&byte, 1,
-							    terminal->keystroke_cbdata);
+						cterm_send_encoded_key(terminal, (const char *)&byte, 1);
 					}
 					else
 						cterm_render_beep(terminal);

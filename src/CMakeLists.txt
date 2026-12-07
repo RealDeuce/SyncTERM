@@ -1011,7 +1011,7 @@ if(BUILD_TESTING)
 			foreach(_case draw widget radio input form color menubar spinbox
 					popup help progress menu logview console main_menu_address settings entry_editor
 					list style theme_indicator button checkbox date palette statusbar pixels
-					terminal_cp437 terminal_utf8 cterm_reset_cp437 cterm_reset_utf8 status_cp437 status_utf8
+					terminal_cp437 terminal_utf8 cterm_reset_cp437 cterm_reset_utf8 status_cp437 status_utf8 echo_cp437 echo_utf8 telnet_echo
 					rendering_cp437 rendering_utf8 art_checksums scrollback_cp437 scrollback_utf8
 					profile session_modes petscii_banks picker menu_exit menu_position menu_shortcuts autoload
 					recovery recovery_close menu_error web_list bbs_setters settings_ui

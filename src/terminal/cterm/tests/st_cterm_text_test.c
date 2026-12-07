@@ -1046,6 +1046,29 @@ expect_text(struct rig *rig, uint32_t x, uint32_t y, const char *expected)
 }
 
 static void
+test_echo_decoders(void)
+{
+	struct rig rig;
+	open_rig(&rig, ST_CTERM_ENCODING_UTF8);
+	feed(&rig, "\033[12l", 5);
+	/* A local and a host scalar can both be incomplete at the same time. */
+	feed(&rig, "\xc3", 1);
+	CHECK(st_cterm_echo_input(rig.terminal, (const uint8_t *)"\xe2\x82", 2) == 0);
+	feed(&rig, "\xa9", 1);
+	CHECK(st_cterm_echo_input(rig.terminal, (const uint8_t *)"\xac", 1) == 0);
+	expect_text(&rig, 0, 0, "\xc3\xa9");
+	expect_text(&rig, 1, 0, "\xe2\x82\xac");
+	/* Cancel a partial local sequence while the host's next CSI is split. */
+	CHECK(st_cterm_echo_input(rig.terminal, (const uint8_t *)"\033[", 2) == 0);
+	feed(&rig, "\033[12h\033[12l\033[", 12);
+	CHECK(st_cterm_echo_input(rig.terminal, (const uint8_t *)"J", 1) == 0);
+	expect_text(&rig, 2, 0, "J");
+	feed(&rig, "2;3HA", 5);
+	expect_text(&rig, 2, 1, "A");
+	close_rig(&rig);
+}
+
+static void
 test_macro_retirement(void)
 {
 	for (int encoding = ST_CTERM_ENCODING_UTF8; encoding <= ST_CTERM_ENCODING_CODEPAGE; ++encoding) {
@@ -1582,6 +1605,7 @@ st_cterm_text_test_main(void)
 	test_cursor_and_blink_background();
 	test_mapped_palette_policy();
 	test_emulations();
+	test_echo_decoders();
 	test_macro_retirement();
 	test_graphemes_and_boundaries();
 	test_narrowing_at_bottom_margin();

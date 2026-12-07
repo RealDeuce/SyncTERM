@@ -123,6 +123,7 @@ check_complete_profile_roundtrip(void)
 			source.hide_status = source.hide_popups = source.force_lcf = true;
 			source.yellow_is_yellow = source.sftp_public_key = true;
 			source.ssh_allow_aes128_cbc = source.ssh_accept_early_data = true;
+			source.local_echo = ST_LOCAL_ECHO_ON;
 			source.telnet_no_binary = source.defer_telnet_negotiation = true;
 			source.expand_lf                                          = true;
 			source.append_log = source.tls_trust_web_pki = false;
@@ -167,6 +168,7 @@ check_complete_profile_roundtrip(void)
 		NUMBER(sftp_public_key);
 		NUMBER(ssh_allow_aes128_cbc);
 		NUMBER(ssh_accept_early_data);
+		NUMBER(local_echo);
 		NUMBER(telnet_no_binary);
 		NUMBER(defer_telnet_negotiation);
 		NUMBER(tls_trust_web_pki);

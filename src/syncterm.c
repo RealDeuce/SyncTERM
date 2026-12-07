@@ -1038,6 +1038,12 @@ launch_dos_client(void *context, st_term_session_t *session, const char *path, c
 }
 #endif
 
+static void
+peer_echo(void *context, bool enabled)
+{
+	st_term_session_peer_echo(*(st_term_session_t **)context, enabled);
+}
+
 static int
 run_session(st_wren_host_t *host, st_console_display_t *display, st_console_t *console, struct st_profile *profile,
     const struct st_app_paths *paths, st_audio_runtime_t *audio, st_hyperlink_registry_t *hyperlinks,
@@ -1068,6 +1074,8 @@ run_session(st_wren_host_t *host, st_console_display_t *display, st_console_t *c
 	    .profile = profile,
 	};
 	struct st_connection_hooks connection_hooks = {
+	    .peer_echo             = peer_echo,
+	    .peer_echo_context     = &session,
 	    .setup                 = connection_setup,
 	    .setup_context         = &connection_ui,
 	    .prompt                = connection_prompt,
@@ -1159,6 +1167,7 @@ run_session(st_wren_host_t *host, st_console_display_t *display, st_console_t *c
 	    .audio                            = audio};
 #endif
 	const struct st_term_config config = {
+	    .initial_local_echo = st_term_profile_local_echo(profile),
 #ifdef ST_HAVE_DOSBOX
 	    .dos_client = st_wren_host_safe_mode(host) ? NULL : launch_dos_client,
 	    .allow_ddofx_exec = profile->graphics_mode == ST_GRAPHICS_DDOFX_20,

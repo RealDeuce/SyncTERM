@@ -25,6 +25,7 @@ static const char *screen_modes[] = {"Current", "80x25", "LCD80x25", "80x28", "8
     "C128-80col", "Atari", "Atari-XEP80", "Custom", "EGA80x25", "VGA80x25", "Prestel", "BBCMicro7", "AtariST40x25",
     "AtariST80x25", "AtariST80x25Mono", "Amiga640x200", "Amiga640x400", "CGA80x25", NULL};
 
+static const char *local_echo_modes[] = {"Default", "On", "Off", NULL};
 static const char *flow_controls[] = {"RTSCTS", "XONXOFF", "RTSCTS_XONXOFF", "None", NULL};
 static const char *log_levels[] = {"Emergency", "Alert", "Critical", "Error", "Warning", "Notice", "Info", "Debug",
     NULL};
@@ -175,6 +176,8 @@ st_bbs_decode_profile(struct st_profile *profile, const ini_section_t *section, 
 	profile->ssh_allow_aes128_cbc     = ini_section_get_bool(section, "SSHAllowAES128CBC", false);
 	profile->ssh_accept_early_data    = ini_section_get_bool(section, "SSHAcceptEarlyData", false);
 	profile->telnet_no_binary         = ini_section_get_bool(section, "TelnetBrokenTextmode", false);
+	size_t echo = ini_section_get_enum_names(section, "LocalEcho", ENUM_NAMES(local_echo_modes), ST_LOCAL_ECHO_DEFAULT);
+	profile->local_echo = echo <= ST_LOCAL_ECHO_OFF ? (enum st_local_echo)echo : ST_LOCAL_ECHO_DEFAULT;
 	profile->defer_telnet_negotiation = ini_section_get_bool(section, "TelnetDeferNegotiate", false);
 	copy_fixed(profile->terminal_name, sizeof(profile->terminal_name), section, "TerminalType", "");
 	{
@@ -308,6 +311,8 @@ st_bbs_encode_profile(ini_section_t *section, const struct st_profile *profile, 
 	ENCODE(ini_section_set_uint64(section, "Port", profile->port, &ini_default_style));
 	ENCODE(ini_section_set_enum_names(section, "ConnectionType", ENUM_NAMES(connection_types),
 	    (size_t)profile->connection_type, &ini_default_style));
+	ENCODE(ini_section_set_enum_names(section, "LocalEcho", ENUM_NAMES(local_echo_modes),
+	    (size_t)profile->local_echo, &ini_default_style));
 	ENCODE(ini_section_set_enum_names(section, "FlowControl", ENUM_NAMES(flow_controls),
 	    (size_t)profile->flow_control, &ini_default_style));
 	ENCODE(ini_section_set_enum_names(section, "ScreenMode", ENUM_NAMES(screen_modes),

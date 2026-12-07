@@ -295,6 +295,8 @@ void cterm_coord_get_xy(struct cterminal *cterm, enum cterm_coordinates coord, i
  * Screen / cursor helpers
  * ------------------------------------------------------------------------ */
 
+void cterm_discard_echo(struct cterminal *cterm);
+void cterm_reset_echo(struct cterminal *cterm);
 void cterm_clear_lcf(struct cterminal *cterm);
 void cterm_adjust_currpos(struct cterminal *cterm, int xadj, int yadj, int scroll);
 void cterm_apply_window(struct cterminal *cterm);

@@ -39,6 +39,7 @@ static int present_filtered_scalar(void *context, uint32_t scalar, bool *consume
 static int capture_scalar(st_cterm_t *terminal, uint32_t scalar);
 static void status_display_changed(struct cterminal *terminal, int old_type, int new_type, void *context);
 static void input_cleanup(st_cterm_t *owner);
+static int flush_pending_echo(st_cterm_t *owner);
 
 static void
 emit_response(const char *bytes, size_t size, void *context)
@@ -229,6 +230,7 @@ status_display_changed(struct cterminal *terminal, int old_type, int new_type, v
 	screen.error                         = 0;
 	screen.hyperlink_root_registered     = false;
 	const struct st_cterm_config initial = {
+	    .echo             = terminal->echo,
 	    .yellow_is_yellow = terminal->yellow_is_yellow,
 	    .palette_override = terminal->has_palette_override ? terminal->palette_override : NULL,
 	};
@@ -745,6 +747,8 @@ struct partial_input {
 	void                    (*seq_trailing_handler)(st_cterm_t *, int *);
 	uint8_t                 seq_trailing_remain;
 	int                     doorway_char, music, font_read, font_slot, font_size;
+	enum prestel_prog_states prestel_prog_state;
+	uint8_t                 prestel_mem;
 	char                    musicbuf[sizeof(((st_cterm_t *)0)->musicbuf)];
 	char                    fontbuf[sizeof(((st_cterm_t *)0)->fontbuf)];
 	int                     macro, macro_num, macro_del, macro_encoding;
@@ -795,6 +799,8 @@ swap_partial_input(st_cterm_t *terminal, struct partial_input *saved)
 	SWAP_FIELD(seq_trailing_handler);
 	SWAP_FIELD(seq_trailing_remain);
 	SWAP_FIELD(doorway_char);
+	SWAP_FIELD(prestel_prog_state);
+	SWAP_FIELD(prestel_mem);
 	SWAP_FIELD(music);
 	SWAP_FIELD(musicbuf);
 	SWAP_FIELD(font_read);
@@ -881,6 +887,7 @@ resume_partial_input(st_cterm_t *terminal, struct partial_input *saved)
 		terminal->seq_trailing_remain                       = 0;
 		terminal->font_read = terminal->font_size = terminal->music = terminal->doorway_char = 0;
 		terminal->macro = MACRO_INACTIVE;
+		terminal->prestel_prog_state = PRESTEL_PROG_NONE;
 		if (saved != NULL)
 			swap_partial_input(terminal, saved);
 		if (terminal->sixel == SIXEL_STARTED) {
@@ -963,16 +970,41 @@ write_input(struct cterminal *terminal, const void *bytes, size_t size, size_t *
 	owner   = input_owner(terminal);
 	restore = source == CTERM_INPUT_REPLAY && terminal->input_depth != 0;
 	utf8    = source == CTERM_INPUT_SEMANTIC_UTF8 || owner->wire_encoding == ST_CTERM_ENCODING_UTF8;
-	hooks   = source != CTERM_INPUT_REPLAY;
+	hooks   = source != CTERM_INPUT_REPLAY && source != CTERM_INPUT_LOCAL_ECHO;
 	if (source == CTERM_INPUT_WIRE && owner->log == CTERM_LOG_RAW && owner->logfile != NULL && size != 0)
 		fwrite(bytes, size, 1, owner->logfile);
 	status = cterm_render_take_error(owner);
 	if (status == 0 && owner->status_sub != NULL)
 		status = cterm_render_take_error(owner->status_sub);
 	while (*consumed < size && status == 0) {
+		if (owner->pending_echo_size && source != CTERM_INPUT_LOCAL_ECHO) {
+			status = flush_pending_echo(owner);
+			if (status)
+				break;
+		}
 		st_cterm_t *target = input_display(owner);
-		if (target->deferred_escape != 0)
+		if (target->deferred_escape != 0 && source != CTERM_INPUT_LOCAL_ECHO)
 			break;
+		bool echo = source == CTERM_INPUT_LOCAL_ECHO
+		    || (source == CTERM_INPUT_REPLAY && (owner->echo_decoder_active
+		        || (owner->status_sub && owner->status_sub->echo_decoder_active)));
+		if (echo && !owner->echo->enabled) {
+			*consumed = size;
+			break;
+		}
+		if (echo != target->last_input_echo) {
+			status = cterm_text_commit(target);
+			if (status != 0)
+				break;
+			target->last_input_echo = echo;
+		}
+		if (echo && !target->echo_decoder_active) {
+			status = cterm_text_create(target);
+			if (status != 0)
+				break;
+			st_unicode_presentation_swap_decoder(target->screen.unicode, &target->echo_decoder);
+			target->echo_decoder_active = true;
+		}
 		uint8_t byte      = input[*consumed];
 		bool    text_mode = utf8 || target->emulation == CTERM_EMULATION_ANSI_BBS
 		                    || target->emulation == CTERM_EMULATION_ATARIST_VT52;
@@ -1023,7 +1055,7 @@ write_input(struct cterminal *terminal, const void *bytes, size_t size, size_t *
 			}
 			bool protocol = target->accumulator != NULL;
 			++target->input_depth;
-			bool used = target->device.control != NULL && target->accumulator == NULL
+			bool used = !echo && target->device.control != NULL && target->accumulator == NULL
 			            && target->device.control(target->device.context, byte);
 			if (!used)
 				used = cterm_parse_byte(target, byte, &speed);
@@ -1089,6 +1121,8 @@ write_input(struct cterminal *terminal, const void *bytes, size_t size, size_t *
 			status = cterm_render_take_error(owner);
 	}
 	input_cleanup(owner);
+	if (!status && !restore && source != CTERM_INPUT_LOCAL_ECHO && owner->pending_echo_size)
+		status = flush_pending_echo(owner);
 	if (restore) {
 		/* Nested replay may select another display. Its caller's parser
 		 * still needs its own window and cursor while unwinding. */
@@ -1097,6 +1131,107 @@ write_input(struct cterminal *terminal, const void *bytes, size_t size, size_t *
 		cterm_coord_conv_xy(terminal, CTERM_COORD_ABSTERM, CTERM_COORD_CURR, &x, &y);
 		cterm_render_set_position(terminal, x, y);
 	}
+	return status;
+}
+
+static void
+restore_wire_decoder(st_cterm_t *terminal)
+{
+	if (terminal != NULL && terminal->echo_decoder_active) {
+		st_unicode_presentation_swap_decoder(terminal->screen.unicode, &terminal->echo_decoder);
+		terminal->echo_decoder_active = false;
+	}
+}
+
+void
+cterm_discard_echo(st_cterm_t *terminal)
+{
+	st_cterm_resume_input(NULL, terminal->echo_input);
+	terminal->echo_input = NULL;
+	free(terminal->pending_echo);
+	terminal->pending_echo = NULL;
+	terminal->pending_echo_size = 0;
+	if (!terminal->echo_decoder_active)
+		st_utf8_decoder_reset(&terminal->echo_decoder);
+	if (terminal->status_sub && !terminal->status_sub->echo_decoder_active)
+		st_utf8_decoder_reset(&terminal->status_sub->echo_decoder);
+}
+
+void
+cterm_reset_echo(st_cterm_t *terminal)
+{
+	st_cterm_t *owner = input_owner(terminal);
+	owner->echo->enabled = owner->echo->reset_enabled;
+	++owner->echo->generation;
+	if (terminal->echo_decoder_active) {
+		owner->echo_reset_wire = true;
+		owner->echo_generation = owner->echo->generation;
+		/* During local interpretation the parked decoder belongs to the wire. */
+		st_utf8_decoder_reset(&terminal->echo_decoder);
+	}
+	cterm_discard_echo(owner);
+}
+
+int
+st_cterm_echo_input(st_cterm_t *terminal, const uint8_t *bytes, size_t size)
+{
+	if (!terminal || (!bytes && size))
+		return IO_ERROR_INVALID_ARGUMENT;
+	st_cterm_t *owner = input_owner(terminal);
+	if (!owner->echo->enabled || !size)
+		return 0;
+	if (owner->echo_generation != owner->echo->generation) {
+		cterm_discard_echo(owner);
+		owner->echo_generation = owner->echo->generation;
+	}
+	/* A Wren input hook can forward a key or paste while this terminal is
+	 * decoding a host character. Finish that dispatch before swapping syntax. */
+	if (owner->input_depth || (owner->status_sub && owner->status_sub->input_depth)) {
+		if (SIZE_MAX - owner->pending_echo_size < size)
+			return IO_ERROR_OUT_OF_RANGE;
+		uint8_t *pending = realloc(owner->pending_echo, owner->pending_echo_size + size);
+		if (pending == NULL)
+			return IO_ERROR_OUT_OF_MEMORY;
+		memcpy(pending + owner->pending_echo_size, bytes, size);
+		owner->pending_echo = pending;
+		owner->pending_echo_size += size;
+		return 0;
+	}
+	struct st_cterm_suspended_input *remote = NULL;
+	int status = st_cterm_suspend_input(owner, &remote);
+	if (status)
+		return status;
+	st_cterm_resume_input(owner, owner->echo_input);
+	owner->echo_input = NULL;
+	size_t consumed;
+	status = write_input(owner, bytes, size, &consumed, CTERM_INPUT_LOCAL_ECHO, NULL);
+	restore_wire_decoder(owner);
+	restore_wire_decoder(owner->status_sub);
+	if (!status && consumed != size)
+		status = IO_ERROR_IO;
+	if (!status && owner->echo_generation == owner->echo->generation)
+		status = st_cterm_suspend_input(owner, &owner->echo_input);
+	if (owner->echo_reset_wire) {
+		st_cterm_resume_input(NULL, remote);
+		remote = NULL;
+		owner->echo_reset_wire = false;
+	}
+	st_cterm_resume_input(owner, remote);
+	return status;
+}
+
+static int
+flush_pending_echo(st_cterm_t *owner)
+{
+	if (owner->input_depth || (owner->status_sub && owner->status_sub->input_depth))
+		return 0;
+	uint8_t *bytes = owner->pending_echo;
+	size_t size = owner->pending_echo_size;
+	owner->pending_echo = NULL;
+	owner->pending_echo_size = 0;
+	int status = owner->echo_generation == owner->echo->generation
+	    ? st_cterm_echo_input(owner, bytes, size) : 0;
+	free(bytes);
 	return status;
 }
 
@@ -1410,6 +1545,7 @@ st_cterm_reset_terminal(st_cterm_t *terminal)
 
 	if (status != 0)
 		return status;
+	cterm_reset_echo(terminal);
 	cterm_reset(terminal);
 	cterm_render_set_cursor(terminal, terminal->cursor);
 	return cterm_render_take_error(terminal);

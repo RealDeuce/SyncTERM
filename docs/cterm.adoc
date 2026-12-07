@@ -929,6 +929,11 @@ Each graphic shifts the cells from the cursor through the right margin
 to the right by its displayed width. Cells shifted past the margin are lost.
 After autowrap, insertion continues at the beginning of the next line.
 
+|12
+|SEND/RECEIVE MODE (SRM) = SIMULTANEOUS.
+The keyboard sends to the host with local echo disabled.
+On Telnet this also requests peer ECHO.
+
 |14
 |FORMAT EFFECTOR TRANSFER MODE (FETM) = EXCLUDE.
 When set, transmitted data (via STS) contains only graphic characters.
@@ -1248,7 +1253,8 @@ SOURCE: CTerm only.
 
 === `CSI Ps... l` Reset Mode (`RM`)
 Resets ANSI modes.  Same parameter values as SM above.  Resetting
-mode 4 selects replacement (the default). Resetting mode 14 restores
+mode 4 selects replacement (the default). Resetting mode 12 enables local echo
+and requests that a Telnet peer stop echoing. Resetting mode 14 restores
 FETM=INSERT (attributed transmission). Resetting mode 16 restores
 TTM=CURSOR (cursor-exclusive termination).
 
@@ -2106,7 +2112,7 @@ The following ANSI modes can be queried:
 |9  |DCSM — permanently reset (Pm=4)
 |10 |HEM — permanently reset (Pm=4)
 |11 |PUM — permanently reset (Pm=4)
-|12 |SRM — permanently reset (Pm=4)
+|12 |SRM — local echo off (Pm=1) or on (Pm=2)
 |13 |FEAM — permanently reset (Pm=4)
 |14 |FETM — changeable (Pm=1 when set, Pm=2 when reset)
 |15 |MATM — permanently reset (Pm=4)

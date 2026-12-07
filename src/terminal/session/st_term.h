@@ -56,6 +56,7 @@ struct st_term_event_result {
 };
 
 struct st_term_config {
+	bool initial_local_echo;
 	struct st_controllers *controllers;
 	/* Borrowed for the session lifetime. */
 	st_console_t            *console;
@@ -157,6 +158,11 @@ struct st_term_config {
 
 int st_term_connect_profile(st_connection_t **result, const struct st_profile *profile, st_console_t *console,
     const struct st_connection_hooks *hooks, struct st_connection_error *error);
+bool st_term_profile_local_echo(const struct st_profile *profile);
+/* A settled Telnet agreement changes the live mode and its reset value. */
+void st_term_session_peer_echo(st_term_session_t *session, bool remote_enabled);
+/* Display admitted keyboard/paste payload in the session's wire encoding. */
+int st_term_session_echo_input(st_term_session_t *session, const uint8_t *bytes, size_t size);
 /* The profile's explicit encoding determines the wire boundary. */
 enum st_cterm_encoding      st_term_profile_encoding(const struct st_profile *profile);
 enum st_graphics_mode st_term_profile_graphics_mode(const struct st_profile *profile);

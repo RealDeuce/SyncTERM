@@ -67,6 +67,7 @@ struct graphics_engines {
 };
 
 struct st_term_session {
+	struct st_cterm_echo echo;
 	struct graphics_engines engines;
 	struct st_screen_mode_descriptor requested_mode;
 	unsigned live_aspect, requested_aspect;
@@ -493,6 +494,27 @@ profile_emulation(enum st_screen_mode mode)
 	}
 }
 
+bool
+st_term_profile_local_echo(const struct st_profile *profile)
+{
+	if (profile == NULL)
+		return false;
+	switch (profile->connection_type) {
+		case ST_CONNECTION_TELNET:
+		case ST_CONNECTION_TELNET_TLS:
+		case ST_CONNECTION_TELNET_WS:
+		case ST_CONNECTION_TELNET_WSS:
+			return profile->local_echo != ST_LOCAL_ECHO_OFF;
+		case ST_CONNECTION_RAW:
+		case ST_CONNECTION_MODEM:
+		case ST_CONNECTION_SERIAL:
+		case ST_CONNECTION_SERIAL_3WIRE:
+			return profile->local_echo == ST_LOCAL_ECHO_ON;
+		default:
+			return false;
+	}
+}
+
 enum st_cterm_encoding
 st_term_profile_encoding(const struct st_profile *profile)
 {
@@ -561,25 +583,75 @@ profile_petscii_machine(enum st_screen_mode mode)
 	}
 }
 
+void
+st_term_session_peer_echo(st_term_session_t *session, bool remote_enabled)
+{
+	if (session == NULL)
+		return;
+	if (session->echo.enabled && remote_enabled)
+		++session->echo.generation;
+	session->echo.enabled = session->echo.reset_enabled = !remote_enabled;
+}
+
+static void
+request_echo(void *context, bool local_echo)
+{
+	st_term_session_t *session = context;
+	if (session->output_error || !st_connection_is_connected(session->config.connection))
+		return;
+	int status = st_connection_request_peer_echo(session->config.connection, !local_echo);
+	if (status != IO_ERROR_NOT_CONNECTED || st_connection_is_connected(session->config.connection))
+		session->output_error = status;
+}
+
+int
+st_term_session_echo_input(st_term_session_t *session, const uint8_t *bytes, size_t size)
+{
+	if (session == NULL || (bytes == NULL && size != 0))
+		return IO_ERROR_INVALID_ARGUMENT;
+	if (!session->echo.enabled)
+		return 0;
+	st_cterm_t *terminal = st_term_session_cterm(session);
+	if (terminal == NULL)
+		return 0;
+	if (session->config.encoding == ST_CTERM_ENCODING_CODEPAGE
+	    && st_cterm_encoding(terminal) == ST_CTERM_ENCODING_UTF8) {
+		for (size_t i = 0; i < size; ++i) {
+			char utf8[4];
+			uint32_t scalar = st_codepage_to_unicode(session->config.codepage, bytes[i], false);
+			ptrdiff_t length = st_utf8_encode_one(utf8, sizeof(utf8), scalar);
+			if (length < 0)
+				return (int)length;
+			int status = st_cterm_echo_input(terminal, (const uint8_t *)utf8, (size_t)length);
+			if (status)
+				return status;
+		}
+		return 0;
+	}
+	return st_cterm_echo_input(terminal, bytes, size);
+}
+
 static int
-send_all(st_connection_t *connection, const uint8_t *bytes, size_t size)
+send_payload(st_term_session_t *session, const uint8_t *bytes, size_t size, bool keyboard)
 {
 	while (size != 0) {
-		ssize_t sent = st_connection_send(connection, bytes, size, -1);
-
-		if (sent < 0)
-			return (int)sent;
-		if (sent == 0)
-			return IO_ERROR_NOT_CONNECTED;
-		bytes += (size_t)sent;
+		ssize_t sent = st_connection_send(session->config.connection, bytes, size, -1);
+		if (sent <= 0)
+			return sent < 0 ? (int)sent : IO_ERROR_NOT_CONNECTED;
+		int status = keyboard ? st_term_session_echo_input(session, bytes, (size_t)sent) : 0;
+		if (status)
+			return status;
+		bytes += sent;
 		size -= (size_t)sent;
 	}
 	return 0;
 }
 
+static int send_text(st_term_session_t *, const char *, size_t, bool);
+
 static void
 session_output(st_term_session_t *session, enum st_cterm_output_origin origin, const uint8_t *bytes, size_t size,
-    bool text)
+    bool text, bool keyboard)
 {
 	if (session->wire_owner != NULL || session->ddofx.background_download)
 		return;
@@ -591,13 +663,16 @@ session_output(st_term_session_t *session, enum st_cterm_output_origin origin, c
 		return;
 	if (size != 0)
 		session->did_work = true;
+	int status;
 	if (text
 	    && (session->config.graphics_mode == ST_GRAPHICS_RIP_1
 	        || session->config.graphics_mode == ST_GRAPHICS_RIP_3)
 	    && session->config.encoding == ST_CTERM_ENCODING_CODEPAGE)
-		session->output_error = st_term_session_send_text(session, (const char *)bytes, size);
+		status = send_text(session, (const char *)bytes, size, keyboard);
 	else
-		session->output_error = send_all(session->config.connection, bytes, size);
+		status = send_payload(session, bytes, size, keyboard);
+	if (status)
+		session->output_error = status;
 	if (!st_connection_is_connected(session->config.connection)
 	    || (session->output_error == IO_ERROR_NOT_CONNECTED
 	        && st_connection_auxiliary_alive(session->config.connection)))
@@ -607,13 +682,19 @@ session_output(st_term_session_t *session, enum st_cterm_output_origin origin, c
 static void
 cterm_output(void *context, enum st_cterm_output_origin origin, const uint8_t *bytes, size_t size)
 {
-	session_output(context, origin, bytes, size, true);
+	session_output(context, origin, bytes, size, true, false);
+}
+
+static void
+terminal_key_output(void *context, const uint8_t *bytes, size_t size)
+{
+	session_output(context, ST_CTERM_OUTPUT_USER, bytes, size, true, true);
 }
 
 static void
 protocol_reply(void *context, const uint8_t *bytes, size_t size)
 {
-	session_output(context, ST_CTERM_OUTPUT_RESPONSE, bytes, size, false);
+	session_output(context, ST_CTERM_OUTPUT_RESPONSE, bytes, size, false, false);
 }
 
 static void
@@ -1321,6 +1402,9 @@ st_term_session_create(st_term_session_t **result, const struct st_term_config *
 	if (session == NULL)
 		return IO_ERROR_OUT_OF_MEMORY;
 	session->config = *config;
+	session->echo = (struct st_cterm_echo){.enabled = config->initial_local_echo,
+	    .reset_enabled = config->initial_local_echo, .request = request_echo,
+	    .send_key = terminal_key_output, .context = session};
 	uint32_t caps;
 	session->door_graphics_capable = !config->suppress_responses && !st_console_capabilities(config->console, &caps)
 	    && (caps & ST_CONSOLE_CAP_PIXELS);
@@ -1344,6 +1428,7 @@ st_term_session_create(st_term_session_t **result, const struct st_term_config *
 	session->ddofx.sample_controllers = sample_controllers;
 	session->ddofx.controller_context = session;
 	const struct st_cterm_config cterm_config = {
+	    .echo             = &session->echo,
 	    .pads             = config->controllers ? &session->pads : NULL,
 	    .console          = config->console,
 	    .fonts            = config->fonts,
@@ -1717,8 +1802,8 @@ beep(st_term_session_t *session)
 	(void)audio_beep(engine, 440.0, 100);
 }
 
-int
-st_term_session_send_text(st_term_session_t *session, const char *utf8, size_t size)
+static int
+send_text(st_term_session_t *session, const char *utf8, size_t size, bool keyboard)
 {
 	st_unicode_text_t          *text = NULL;
 	struct st_unicode_text_item item;
@@ -1741,11 +1826,11 @@ st_term_session_send_text(st_term_session_t *session, const char *utf8, size_t s
 			beep(session);
 		}
 		else if (session->config.encoding == ST_CTERM_ENCODING_UTF8)
-			status = send_all(session->config.connection, item.bytes, item.size);
+			status = send_payload(session, item.bytes, item.size, keyboard);
 		else if (item.size == 2 && item.bytes[0] == '\r' && item.bytes[1] == '\n')
 			/* Unicode grapheme rule GB3 groups CRLF; both controls are
 			 * nevertheless distinct bytes in a codepage connection. */
-			status = send_all(session->config.connection, item.bytes, item.size);
+			status = send_payload(session, item.bytes, item.size, keyboard);
 		else {
 			uint32_t scalar;
 			size_t   scalar_size;
@@ -1754,7 +1839,7 @@ st_term_session_send_text(st_term_session_t *session, const char *utf8, size_t s
 			if (st_utf8_decode_one(&scalar, &scalar_size, item.bytes, item.size) == 0
 			    && scalar_size == item.size
 			    && st_codepage_from_unicode(&encoded, session->config.codepage, scalar))
-				status = send_all(session->config.connection, &encoded, 1);
+				status = send_payload(session, &encoded, 1, keyboard);
 			else
 				beep(session);
 		}
@@ -1763,6 +1848,12 @@ st_term_session_send_text(st_term_session_t *session, const char *utf8, size_t s
 	}
 	st_unicode_text_destroy(&text);
 	return status;
+}
+
+int
+st_term_session_send_text(st_term_session_t *session, const char *utf8, size_t size)
+{
+	return send_text(session, utf8, size, false);
 }
 
 int
@@ -2324,7 +2415,7 @@ ooii_reply(void *context, const uint8_t *bytes, size_t size)
 	st_term_session_t *session = context;
 	if (session->config.suppress_responses)
 		return 0;
-	return send_all(session->config.connection, bytes, size);
+	return send_payload(session, bytes, size, false);
 }
 
 static void
@@ -2576,7 +2667,7 @@ deliver_terminal_key(st_term_session_t *session, const struct st_console_event *
 			if (st_graphics_handle_text_key(st_term_session_cterm(session), codepoint))
 				return session->output_error;
 			return size < 0 ? IO_ERROR_INVALID_ENCODING
-			                : st_term_session_send_text(session, utf8, (size_t)size);
+			                : send_text(session, utf8, (size_t)size, true);
 		}
 		case ST_CONSOLE_EVENT_KEY_CODE:
 			*handled = st_graphics_handle_key(st_term_session_cterm(session), event->data.key.code,
@@ -3036,10 +3127,14 @@ st_term_session_service(st_term_session_t *session, enum st_term_disposition *di
 		if (read_size > space)
 			read_size = space;
 	}
-	if ((!session->suspended || protocol_input || session->musicomm != NULL) && read_size != 0
-	    && session->returned_position == session->returned_size
-	    && session->wire_position == session->wire_size) {
-		received = st_connection_receive(session->config.connection, session->wire_pending, read_size, 0);
+	if (session->returned_position == session->returned_size && session->wire_position == session->wire_size) {
+		if (read_size && (!session->suspended || protocol_input || session->musicomm != NULL))
+			received = st_connection_receive(session->config.connection, session->wire_pending, read_size, 0);
+		else {
+			status = st_connection_service_input_controls(session->config.connection);
+			if (status)
+				return status;
+		}
 	}
 	if (received < 0 && received != IO_ERROR_TIMED_OUT && received != IO_ERROR_WOULD_BLOCK) {
 		if (session->transfer != NULL) {

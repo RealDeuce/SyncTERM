@@ -64,6 +64,7 @@ struct telnet_transport {
 		TN_SUB_IAC
 	} parser;
 
+	bool want_peer_echo, defer_echo;
 	bool sub_overflow, incoming_cr, outgoing_cr, deferred, no_binary;
 	int  error;
 };
@@ -142,8 +143,8 @@ initial_state(struct telnet_transport *t)
 		status = request(t, true, TN_BINARY, true);
 	if (status == 0 && !t->no_binary)
 		status = request(t, false, TN_BINARY, true);
-	if (status == 0)
-		status = request(t, false, TN_ECHO, true);
+	if (status == 0 && !t->defer_echo)
+		status = request(t, false, TN_ECHO, t->want_peer_echo);
 	t->deferred = false;
 	return status;
 }
@@ -264,6 +265,53 @@ finish_sub(struct telnet_transport *t)
 	return status;
 }
 
+/* A zero command marks the end of deferred startup. The owner runs ECHO's
+ * Q machine in payload order, including SRM parsed between peer commands. */
+static int
+telnet_control(void *state, uint8_t cmd)
+{
+	struct telnet_transport *t = state;
+	(void)st_mutex_lock(&t->mutex);
+	enum q_state before = t->remote[TN_ECHO].state;
+	int status;
+	if (cmd == 0) {
+		t->defer_echo = false;
+		status = request(t, false, TN_ECHO, t->want_peer_echo);
+	}
+	else
+		status = negotiate(t, cmd, TN_ECHO);
+	enum q_state after = t->remote[TN_ECHO].state;
+	(void)st_mutex_unlock(&t->mutex);
+	/* EOF can reach the worker before the owner drains the final payload.
+	 * A closed reply channel must still let the terminal read that tail. */
+	if (status == IO_ERROR_NOT_CONNECTED && !st_connection_is_connected(t->connection))
+		status = 0;
+	if (!status && cmd && before != after && (after == Q_YES || after == Q_NO))
+		t->connection->hooks.peer_echo(t->connection->hooks.peer_echo_context, after == Q_YES);
+	return status;
+}
+
+static int
+queue_control(struct telnet_transport *t, uint8_t *prefix, size_t *length, uint8_t command_byte)
+{
+	(void)st_mutex_unlock(&t->mutex);
+	int status = st_connection_queue_control(t->connection, prefix, *length, command_byte);
+	*length = 0;
+	(void)st_mutex_lock(&t->mutex);
+	return status;
+}
+
+static int
+telnet_request_echo(void *state, bool enable)
+{
+	struct telnet_transport *t = state;
+	(void)st_mutex_lock(&t->mutex);
+	t->want_peer_echo = enable;
+	int status = t->deferred || t->defer_echo ? 0 : request(t, false, TN_ECHO, enable);
+	(void)st_mutex_unlock(&t->mutex);
+	return status;
+}
+
 static ssize_t
 telnet_read(void *state, void *data, size_t size, int64_t timeout_ms)
 {
@@ -294,8 +342,11 @@ telnet_read(void *state, void *data, size_t size, int64_t timeout_ms)
 				}
 				break;
 			case TN_COMMAND:
-				if (t->deferred && byte != TN_IAC)
+				if (t->deferred && byte != TN_IAC) {
 					status = initial_state(t);
+					if (!status && t->defer_echo)
+						status = queue_control(t, output, &used, 0);
+				}
 				if (byte == TN_IAC) {
 					output[used++] = byte;
 					t->incoming_cr = false;
@@ -314,7 +365,11 @@ telnet_read(void *state, void *data, size_t size, int64_t timeout_ms)
 					t->parser = TN_DATA;
 				break;
 			case TN_OPTION:
-				status    = negotiate(t, t->command, byte);
+				if (byte == TN_ECHO && (t->command == TN_WILL || t->command == TN_WONT)
+				    && t->connection->hooks.peer_echo)
+					status = queue_control(t, output, &used, t->command);
+				else
+					status = negotiate(t, t->command, byte);
 				t->parser = TN_DATA;
 				break;
 			case TN_SUB:
@@ -464,6 +519,8 @@ static const struct st_connection_transport_ops operations = {
     .destroy              = telnet_destroy,
     .update_terminal_size = telnet_resize,
     .set_binary_mode      = telnet_binary,
+    .request_peer_echo    = telnet_request_echo,
+    .consume_control      = telnet_control,
     .process_requests     = telnet_process_requests,
 };
 
@@ -498,6 +555,8 @@ st_connection_connect_telnet(st_connection_t **result, const struct st_profile *
 	}
 	t->deferred  = profile->defer_telnet_negotiation;
 	t->no_binary = profile->telnet_no_binary;
+	t->want_peer_echo = profile->local_echo != ST_LOCAL_ECHO_ON;
+	t->defer_echo = t->deferred && hooks && hooks->peer_echo;
 	strcpy(t->terminal, st_connection_terminal_name(profile));
 	status = st_connection_profile_geometry(profile, current, &t->geometry);
 	if (status == 0)

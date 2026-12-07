@@ -4262,7 +4262,9 @@ Connection-level send and receive.
 | `Conn.paste()`
 | Paste from the system clipboard onto the wire — codepage-aware,
   bracketed-paste-aware.  No-op when the clipboard is empty.  This is
-  the operation bound to Shift+Insert by the default key hooks.
+  the operation bound to Shift+Insert by the default key hooks. With local
+  echo enabled, SyncTERM displays the accepted clipboard payload. The bracketed
+  paste delimiters, ordinary script sends and protocol replies stay on the wire.
 
 | `Conn.scrollback()`
 | Invoke `ScrollbackView.run()` in the connected VM.  The Wren view
@@ -4863,7 +4865,7 @@ updating another entry's statistics.
 
 | Serial and protocol
 | `bpsRate`, `stopBits`, `dataBits`, `parity`, `flowControl`,
-  `telnetNoBinary`, `deferTelnetNegotiation`
+  `localEcho` (0 = default, 1 = on, 2 = off), `telnetNoBinary`, `deferTelnetNegotiation`
 
 | Scripts
 | `wrenScripts`, the ordered List of entry-selected connection modules.

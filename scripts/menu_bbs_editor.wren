@@ -478,6 +478,7 @@ class BbsEditor {
       "parity": p.parity,
       "flowControl": p.flowControl,
       "telnetNoBinary": p.telnetNoBinary,
+      "localEcho": p.localEcho,
       "deferTelnetNegotiation": p.deferTelnetNegotiation,
       "tlsTrustWebPki": p.tlsTrustWebPki,
       "tlsTrustedCert": p.tlsTrustedCert,
@@ -761,6 +762,10 @@ class BbsEditor {
   }
 
   static fieldHelp_(key, d) {
+    if (key == "localEcho") {
+      if (telnet_(d["connType"])) return "Default displays typed keys until the peer agrees to echo. On starts with local echo and skips the initial peer echo request. Off starts silently and requests peer echo."
+      return "On displays typed keys locally as they are sent. Default and Off start with local echo disabled."
+    }
     if (key == "noAspectCorrection") return "# Use Square Pixels\n\nDisable aspect ratio correction for this BBS, including when a door changes the screen mode."
     if (key == "name") return nameHelp_()
     if (key == "addr") return addressHelp_()
@@ -1653,6 +1658,9 @@ class BbsEditor {
       rows.add(boolRow_(d, "sshAllowAes128Cbc", "Allow AES128-CBC"))
       rows.add(boolRow_(d, "sshAcceptEarlyData", "Accept Early Data"))
     }
+    if (telnet_(d["connType"]) || serial_(d["connType"]) || d["connType"] == ConnType.raw) {
+      rows.add(choiceRow_(app, d, "localEcho", "Initial local echo", [[0, "Default"], [1, "On"], [2, "Off"]]))
+    }
     if (telnet_(d["connType"])) {
       rows.add(boolRow_(d, "telnetNoBinary", "Binmode Broken"))
       rows.add(boolRow_(d, "deferTelnetNegotiation", "Defer Negotiate"))
@@ -1887,6 +1895,7 @@ class BbsEditor {
     p.parity = d["parity"]
     p.flowControl = d["flowControl"]
     p.telnetNoBinary = d["telnetNoBinary"]
+    p.localEcho = d["localEcho"]
     p.deferTelnetNegotiation = d["deferTelnetNegotiation"]
     p.tlsTrustWebPki = d["tlsTrustWebPki"]
     p.tlsTrustedCert = d["tlsTrustedCert"]

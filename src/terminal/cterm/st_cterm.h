@@ -104,7 +104,17 @@ void st_cterm_pad_event(st_cterm_t *, const struct st_controller_event *, bool c
 void st_cterm_pad_pause(st_cterm_t *, bool paused);
 void st_cterm_pads_clear(struct st_cterm_pads *);
 
+/* Shared by the text windows of one session; changed on the session owner. */
+struct st_cterm_echo {
+	bool enabled, reset_enabled;
+	uint64_t generation;
+	void (*request)(void *context, bool local_echo);
+	void (*send_key)(void *context, const uint8_t *bytes, size_t size);
+	void *context;
+};
+
 struct st_cterm_config {
+	struct st_cterm_echo *echo;
 	struct st_cterm_pads *pads;
 	/* Pointers are borrowed through destruction, except palette arrays which
 	 * are copied during creation. */
@@ -220,6 +230,8 @@ int st_cterm_poll(st_cterm_t *terminal);
  * and status layout remain unchanged; capture completed history beforehand. */
 int st_cterm_prepare_disconnect(st_cterm_t *terminal);
 int st_cterm_reset_terminal(st_cterm_t *terminal);
+/* Interpret keyboard payload in independent incremental syntax on this screen. */
+int st_cterm_echo_input(st_cterm_t *terminal, const uint8_t *bytes, size_t size);
 /* Client-side text-window policy, without injecting received ANSI bytes.
  * Turning wrapping off also clears a deferred right-margin wrap. */
 int st_cterm_set_text_wrap(st_cterm_t *terminal, bool enabled);

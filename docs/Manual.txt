@@ -831,6 +831,21 @@ System Password::
 An additional password that can be sent after the
 first kbd:[Alt+L] using successive kbd:[Alt+L]s.
 
+Initial local echo (Raw, modem, serial, and all Telnet connections)::
+Controls whether SyncTERM displays keyboard input as it sends it. Local echo interprets
+the encoded keys, including cursor and control sequences, and the contents of a paste.
+Keys are sent immediately. Script sends, protocol reports and bracketed paste delimiters
+go only to the peer.
++
+Raw, modem and serial entries default to Off. For Telnet, Default starts with local echo
+on and requests peer echo. On skips the initial peer echo request. Off starts with local
+echo off and requests peer echo.
++
+SSH and RLogin start with local echo off. During any ANSI session, CSI 12 l enables
+local echo and CSI 12 h disables it. On Telnet these controls also request the
+corresponding peer echo mode. A full terminal reset restores the initial setting or the
+last settled Telnet agreement.
+
 Binmode Broken (Telnet, TelnetS, and WebSocket Telnet)::
 Telnet binary mode is broken on the remote system, do not enable it when
 connecting.  This option is to work around a bug in CTRL-C checking in

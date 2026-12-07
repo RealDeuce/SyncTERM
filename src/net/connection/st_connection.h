@@ -78,6 +78,9 @@ typedef void (*st_connection_log_fn)(void *context, enum st_connection_log_level
     const char *message);
 
 struct st_connection_hooks {
+	/* Receive-owner callback at a settled peer ECHO transition, in stream order. */
+	void (*peer_echo)(void *context, bool enabled);
+	void *peer_echo_context;
 	st_connection_setup_fn setup;
 	void                  *setup_context;
 	st_connection_log_fn   log;
@@ -184,8 +187,11 @@ ssize_t st_connection_receive(st_connection_t *connection, void *data, size_t si
 /* Transport-decoded input, bypassing local terminal delivery pause. */
 ssize_t st_connection_receive_raw(st_connection_t *connection, void *data, size_t size, int64_t timeout_ms);
 ssize_t st_connection_peek_raw(st_connection_t *connection, void *data, size_t size);
-/* True when an ordinary receive can deliver queued bytes immediately. */
+/* True when ordinary receive can process input (payload or Telnet negotiation). */
 bool   st_connection_input_ready(st_connection_t *connection);
+/* Service leading Telnet commands while payload delivery is suspended. The
+ * receive owner must finish any previously read payload before calling. */
+int st_connection_service_input_controls(st_connection_t *connection);
 size_t st_connection_pending_raw(st_connection_t *connection);
 size_t st_connection_queued(st_connection_t *connection);
 bool   st_connection_is_connected(st_connection_t *connection);
@@ -193,6 +199,7 @@ bool   st_connection_is_connected(st_connection_t *connection);
  * Terminal loops call this even when no input bytes are available. */
 int      st_connection_process_requests(st_connection_t *connection);
 uint64_t st_connection_elapsed_ms(st_connection_t *connection);
+int      st_connection_request_peer_echo(st_connection_t *connection, bool enable);
 int      st_connection_set_binary_mode(st_connection_t *connection, bool enabled);
 bool     st_connection_binary_mode(st_connection_t *connection);
 /* Geometry here is the usable terminal area after any status-row change. */

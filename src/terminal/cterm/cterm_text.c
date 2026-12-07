@@ -274,7 +274,7 @@ present(void *context, const struct st_unicode_presentation_event *event)
 	int               status;
 
 	if (event->kind == ST_UNICODE_PRESENTATION_COMMIT) {
-		if (cterm->log == CTERM_LOG_ASCII && cterm->logfile != NULL)
+		if (!cterm->last_input_echo && cterm->log == CTERM_LOG_ASCII && cterm->logfile != NULL)
 			fwrite(event->bytes, event->size, 1, cterm->logfile);
 		/* Report the final cluster once, never a temporary incomplete glyph. */
 		if (cterm->screen.provisional_columns != 0 && cterm->screen.missing_glyph)
@@ -395,7 +395,7 @@ place_literal(struct cterminal *cterm, uint32_t scalar, uint32_t glyph_flags, bo
 	cterm_coord_get_xy(cterm, CTERM_COORD_ABSTERM, &cterm->xpos, &cterm->ypos);
 	if (status == 0)
 		status = place(cterm, &event, false, glyph_flags, insert);
-	if (status == 0 && received && cterm->log == CTERM_LOG_ASCII && cterm->logfile != NULL)
+	if (status == 0 && received && !cterm->echo_decoder_active && cterm->log == CTERM_LOG_ASCII && cterm->logfile != NULL)
 		fwrite(text, event.size, 1, cterm->logfile);
 	cterm_render_record_error(cterm, status);
 }

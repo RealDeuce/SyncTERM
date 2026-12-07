@@ -253,7 +253,7 @@ class SettingsMenuTest {
       "ulDir": "/uploads", "logFile": "audit.log", "appendLogFile": false,
       "xferLogLevel": 6, "protocolLogLevel": 7, "ctermLogLevel": 5, "dataBits": 7,
       "stopBits": 2, "parity": 2, "flowControl": 2,
-      "telnetNoBinary": true, "deferTelnetNegotiation": true,
+      "localEcho": 2, "telnetNoBinary": true, "deferTelnetNegotiation": true,
       "tlsTrustWebPki": false, "tlsTrustedCert": "server.pem",
       "tlsClientCert": "client.pem", "tlsClientKey": "client.key",
       "tlsPskIdentity": "identity", "tlsPsk": "secret", "tlsPskVersion": 1,

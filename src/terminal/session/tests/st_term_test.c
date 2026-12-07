@@ -1414,7 +1414,20 @@ st_term_test_main(void)
 	}
 	profile.graphics_mode = ST_GRAPHICS_NONE;
 	CHECK(st_term_profile_screen_mode(&profile) == ST_SCREEN_MODE_CUSTOM);
-	profile.screen_mode     = ST_SCREEN_MODE_CURRENT;
+	profile.screen_mode = ST_SCREEN_MODE_CURRENT;
+	for (int type = ST_CONNECTION_UNKNOWN; type <= ST_CONNECTION_TELNET_WSS; ++type) {
+		bool telnet = type == ST_CONNECTION_TELNET || type == ST_CONNECTION_TELNET_TLS
+		    || type == ST_CONNECTION_TELNET_WS || type == ST_CONNECTION_TELNET_WSS;
+		bool configurable = telnet || type == ST_CONNECTION_RAW || type == ST_CONNECTION_SERIAL
+		    || type == ST_CONNECTION_SERIAL_3WIRE || type == ST_CONNECTION_MODEM;
+		profile.connection_type = type;
+		profile.local_echo = ST_LOCAL_ECHO_DEFAULT;
+		CHECK(st_term_profile_local_echo(&profile) == telnet);
+		profile.local_echo = ST_LOCAL_ECHO_ON;
+		CHECK(st_term_profile_local_echo(&profile) == configurable);
+		profile.local_echo = ST_LOCAL_ECHO_OFF;
+		CHECK(!st_term_profile_local_echo(&profile));
+	}
 	profile.connection_type = ST_CONNECTION_TELNET;
 	CHECK(st_term_profile_encoding(&profile) == ST_CTERM_ENCODING_CODEPAGE);
 	profile.connection_type = ST_CONNECTION_SHELL;

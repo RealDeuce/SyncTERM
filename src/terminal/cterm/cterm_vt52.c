@@ -623,7 +623,7 @@ cterm_dispatch_vt52(struct cterminal *cterm, unsigned char byte, int *speed)
 			cterm_uctputs(cterm, cterm->print_buf);
 			cterm->print_buf[0] = 0;
 			cterm->print_pos    = cterm->print_buf;
-			if (cterm->log == CTERM_LOG_ASCII && cterm->logfile != NULL)
+			if (!cterm->echo_decoder_active && cterm->log == CTERM_LOG_ASCII && cterm->logfile != NULL)
 				fputs("\x07", cterm->logfile);
 			if (!cterm->quiet) {
 				cterm_render_beep(cterm);

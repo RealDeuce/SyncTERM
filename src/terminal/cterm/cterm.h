@@ -22,6 +22,7 @@
 #include "cterm_render.h"
 #include "st_cterm.h"
 #include "st_music.h"
+#include "st_utf8.h"
 
 /* Maximum CSI parameter count that the unified dispatch parser will
  * record.  Beyond this, the sequence is flagged broken and discarded. */
@@ -133,6 +134,13 @@ struct cterm_apc_state;
 #define CTERM_COLOUR_REVERSED   8U
 
 struct cterminal {
+	struct st_cterm_echo own_echo, *echo;
+	struct st_cterm_suspended_input *echo_input;
+	struct st_utf8_decoder echo_decoder;
+	uint64_t echo_generation;
+	bool echo_decoder_active, last_input_echo, echo_reset_wire;
+	uint8_t *pending_echo;
+	size_t pending_echo_size;
 	/* Rendering state */
 	struct cterm_render_state screen;
 
@@ -519,6 +527,7 @@ void                  cterm_clearscreen(struct cterminal *cterm, char attr);
 void                  cterm_start(struct cterminal *cterm);
 int                   cterm_crpos(struct cterminal *cterm);
 int                   cterm_encode_key(struct cterminal *cterm, int key);
+void cterm_send_encoded_key(struct cterminal *cterm, const char *data, size_t len);
 enum cterm_key_result cterm_handle_key(struct cterminal *cterm, int key);
 bool cterm_pk_events(struct cterminal *cterm, const struct st_console_event *events, size_t count);
 bool cterm_pk_synthesize(struct cterminal *cterm, uint16_t evdev, bool pressed);

@@ -80,7 +80,7 @@
 void
 cterm_respond(struct cterminal *cterm, const char *data, size_t len)
 {
-	if (cterm->response_cb) {
+	if (cterm->response_cb && !cterm->echo_decoder_active) {
 		/* Transport backpressure must not hold a rendering transaction. */
 		int hold = cterm_render_hold_update(cterm);
 		(void)cterm_render_set_hold_update(cterm, 0);
@@ -420,6 +420,15 @@ toggle_prestel_reveal(struct cterminal *cterm)
 	cterm_render_set_prestel_reveal(cterm, !cterm->screen.prestel_reveal);
 }
 
+void
+cterm_send_encoded_key(struct cterminal *cterm, const char *data, size_t len)
+{
+	if (cterm->echo && cterm->echo->send_key)
+		cterm->echo->send_key(cterm->echo->context, (const uint8_t *)data, len);
+	else
+		cterm_send_keystroke(cterm, data, len);
+}
+
 static int
 cterm_encode_key_ex(struct cterminal *cterm, int key, bool emit)
 {
@@ -437,7 +446,7 @@ cterm_encode_key_ex(struct cterminal *cterm, int key, bool emit)
 		ch[0] = 0;
 		ch[1] = key >> 8;
 		if (emit)
-			cterm_send_keystroke(cterm, (const char *)ch, 2);
+			cterm_send_encoded_key(cterm, (const char *)ch, 2);
 		return 2;
 	}
 
@@ -490,17 +499,17 @@ cterm_encode_key_ex(struct cterminal *cterm, int key, bool emit)
 			if (key == CTERM_KEY_DOS_DC) {
 				if (cterm->extattr & CTERM_EXTATTR_DECBKM) {
 					if (emit)
-						cterm_send_keystroke(cterm, "\x7f", 1);
+						cterm_send_encoded_key(cterm, "\x7f", 1);
 					return 1;
 				}
 				if (emit)
-					cterm_send_keystroke(cterm, "\x1b[3~", 4);
+					cterm_send_encoded_key(cterm, "\x1b[3~", 4);
 				return 4;
 			}
 			if (key == '\b') {
 				ch[0] = (cterm->extattr & CTERM_EXTATTR_DECBKM) ? '\b' : '\x7f';
 				if (emit)
-					cterm_send_keystroke(cterm, (const char *)ch, 1);
+					cterm_send_encoded_key(cterm, (const char *)ch, 1);
 				return 1;
 			}
 			switch (cterm->emulation) {
@@ -519,13 +528,13 @@ cterm_encode_key_ex(struct cterminal *cterm, int key, bool emit)
 	seq = lookup_key(table, table_count, key, &slen);
 	if (seq) {
 		if (emit)
-			cterm_send_keystroke(cterm, seq, slen);
+			cterm_send_encoded_key(cterm, seq, slen);
 		return slen;
 	}
 	if (key >= raw_lo && key < raw_hi) {
 		ch[0] = key;
 		if (emit)
-			cterm_send_keystroke(cterm, (const char *)ch, 1);
+			cterm_send_encoded_key(cterm, (const char *)ch, 1);
 		return 1;
 	}
 	return 0;
@@ -2077,6 +2086,7 @@ cterm_init(int height, int width, int xpos, int ypos, int backlines, int emulati
 	cterm->saved_accumulator = NULL;
 	cterm->lf_expand         = false;
 	cterm_reset(cterm);
+	cterm->echo = initial && initial->echo ? initial->echo : &cterm->own_echo;
 	cterm->pads = initial ? initial->pads : NULL;
 	strcpy(cterm->DA, "\x1b[=67;84;101;114;109;");
 	out = strchr(cterm->DA, 0);
@@ -2207,7 +2217,7 @@ cterm_ctputs(struct cterminal *cterm, char *buf)
 			continue;
 		}
 		cterm_render_record_error(cterm, cterm_text_boundary(cterm));
-		if (cterm->log == CTERM_LOG_ASCII && cterm->logfile != NULL)
+		if (!cterm->echo_decoder_active && cterm->log == CTERM_LOG_ASCII && cterm->logfile != NULL)
 			fputc(*p, cterm->logfile);
 		cterm_clear_lcf(cterm);
 		switch (*p) {
@@ -2399,6 +2409,7 @@ cterm_end(struct cterminal *cterm, int free_fonts)
 	(void)free_fonts;
 
 	if (cterm) {
+		cterm_discard_echo(cterm);
 		if (cterm->requested_synchronized_output)
 			cterm_set_synchronized_output(cterm, false);
 		cterm_dec_sixel_cancel(cterm);

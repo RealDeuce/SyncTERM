@@ -81,6 +81,7 @@ queue_init(struct st_connection_queue *queue)
 static void
 queue_destroy(struct st_connection_queue *queue)
 {
+	free(queue->controls);
 	st_event_destroy(queue->activity);
 	st_condition_destroy(&queue->changed);
 	st_mutex_destroy(&queue->mutex);
@@ -107,7 +108,7 @@ queue_stop(struct st_connection_queue *queue, bool eof)
 }
 
 static ssize_t
-queue_write(struct st_connection_queue *queue, const void *data, size_t size, int64_t timeout_ms)
+queue_write_tagged(struct st_connection_queue *queue, const void *data, size_t size, int64_t timeout_ms, bool control)
 {
 	const uint8_t  *source = data;
 	struct timespec deadline;
@@ -150,6 +151,10 @@ queue_write(struct st_connection_queue *queue, const void *data, size_t size, in
 		if (chunk > size - written)
 			chunk = size - written;
 		memcpy(queue->data + tail, source + written, chunk);
+		if (queue->controls != NULL)
+			memset(queue->controls + tail, control, chunk);
+		if (control)
+			queue->control_count += chunk;
 		queue->count += chunk;
 		written += chunk;
 		st_connection_queue_changed(queue);
@@ -162,6 +167,28 @@ queue_write(struct st_connection_queue *queue, const void *data, size_t size, in
 	if (written != 0)
 		return (ssize_t)written;
 	return timeout_ms == 0 ? IO_ERROR_WOULD_BLOCK : IO_ERROR_TIMED_OUT;
+}
+
+static ssize_t
+queue_write(struct st_connection_queue *queue, const void *data, size_t size, int64_t timeout_ms)
+{
+	return queue_write_tagged(queue, data, size, timeout_ms, false);
+}
+
+/* Called by the sole input producer, outside the transport mutex. Backpressure
+ * and shutdown use the same bounded ring as data, including for an IAC-only read. */
+int
+st_connection_queue_control(st_connection_t *connection, const uint8_t *prefix, size_t size, uint8_t command)
+{
+	while (size != 0) {
+		ssize_t wrote = queue_write(&connection->input, prefix, size, -1);
+		if (wrote <= 0)
+			return wrote < 0 ? (int)wrote : IO_ERROR_IO;
+		prefix += wrote;
+		size -= (size_t)wrote;
+	}
+	ssize_t wrote = queue_write_tagged(&connection->input, &command, 1, -1, true);
+	return wrote == 1 ? 0 : (int)wrote;
 }
 
 static ssize_t
@@ -214,9 +241,42 @@ queue_write_atomic(struct st_connection_queue *queue, const void *data, size_t s
 	return (ssize_t)size;
 }
 
+/* The input owner holds the queue mutex on entry and return. ECHO may
+ * enqueue a reply, so release the input lock while running the Q machine. */
+static int
+consume_controls(st_connection_t *connection, struct st_connection_queue *queue)
+{
+	while (queue->control_count && queue->controls[queue->head]) {
+		uint8_t command = queue->data[queue->head];
+		queue->head = (queue->head + 1) % ST_CONNECTION_BUFFER_SIZE;
+		--queue->control_count;
+		--queue->count;
+		(void)st_condition_broadcast(&queue->changed);
+		(void)st_mutex_unlock(&queue->mutex);
+		int status = connection->operations->consume_control(connection->transport, command);
+		(void)st_mutex_lock(&queue->mutex);
+		if (status != 0)
+			return status;
+	}
+	return 0;
+}
+
+int
+st_connection_service_input_controls(st_connection_t *connection)
+{
+	if (connection == NULL)
+		return IO_ERROR_INVALID_ARGUMENT;
+	if (!connection->input.controls)
+		return 0;
+	(void)st_mutex_lock(&connection->input.mutex);
+	int status = consume_controls(connection, &connection->input);
+	(void)st_mutex_unlock(&connection->input.mutex);
+	return status;
+}
+
 static ssize_t
 queue_read(struct st_connection_queue *queue, void *data, size_t size, int64_t timeout_ms, bool peek,
-    bool honor_pause)
+    bool honor_pause, st_connection_t *connection)
 {
 	uint8_t        *destination = data;
 	struct timespec deadline;
@@ -231,7 +291,18 @@ queue_read(struct st_connection_queue *queue, void *data, size_t size, int64_t t
 	if (timeout_ms > 0)
 		deadline = deadline_after(timeout_ms);
 	(void)st_mutex_lock(&queue->mutex);
-	while ((queue->count == 0 || (honor_pause && queue->paused)) && !queue->eof && !queue->stopped) {
+	for (;;) {
+		if (!peek && queue->control_count && !(honor_pause && queue->paused)) {
+			int status = consume_controls(connection, queue);
+			if (status != 0) {
+				(void)st_mutex_unlock(&queue->mutex);
+				return status;
+			}
+		}
+		if (queue->count > (peek ? queue->control_count : 0) && !(honor_pause && queue->paused))
+			break;
+		if (queue->eof || queue->stopped)
+			break;
 		if (timeout_ms == 0) {
 			(void)st_mutex_unlock(&queue->mutex);
 			return IO_ERROR_WOULD_BLOCK;
@@ -248,13 +319,27 @@ queue_read(struct st_connection_queue *queue, void *data, size_t size, int64_t t
 		}
 	}
 	position = queue->head;
-	while (copied < size && copied < queue->count) {
+	size_t visited = 0;
+	while (copied < size && visited < queue->count) {
+		if (queue->control_count && queue->controls[position]) {
+			if (!peek)
+				break;
+			position = (position + 1) % ST_CONNECTION_BUFFER_SIZE;
+			++visited;
+			continue;
+		}
 		size_t chunk = ST_CONNECTION_BUFFER_SIZE - position;
 
 		if (chunk > size - copied)
 			chunk = size - copied;
-		if (chunk > queue->count - copied)
-			chunk = queue->count - copied;
+		if (chunk > queue->count - visited)
+			chunk = queue->count - visited;
+		if (queue->control_count) {
+			const uint8_t *next = memchr(queue->controls + position, 1, chunk);
+			if (next)
+				chunk = (size_t)(next - (queue->controls + position));
+		}
+		visited += chunk;
 		memcpy(destination + copied, queue->data + position, chunk);
 		copied += chunk;
 		position = (position + chunk) % ST_CONNECTION_BUFFER_SIZE;
@@ -274,7 +359,7 @@ queue_count(struct st_connection_queue *queue)
 	size_t result;
 
 	(void)st_mutex_lock(&queue->mutex);
-	result = queue->count;
+	result = queue->count - queue->control_count;
 	(void)st_mutex_unlock(&queue->mutex);
 	return result;
 }
@@ -382,7 +467,7 @@ output_worker(void *argument)
 	uint8_t          buffer[4096];
 
 	while (!atomic_load(&connection->stopping)) {
-		ssize_t count = queue_read(&connection->output, buffer, sizeof(buffer), -1, false, false);
+		ssize_t count = queue_read(&connection->output, buffer, sizeof(buffer), -1, false, false, NULL);
 		size_t  sent  = 0;
 
 		if (count <= 0)
@@ -460,6 +545,17 @@ st_connection_start(st_connection_t **result, void *transport,
 		free(connection);
 		return st_connection_fail(error, IO_ERROR_OUT_OF_MEMORY, ST_CONNECTION_SETUP_NONE,
 		    "unable to initialize session wake event");
+	}
+	if (operations->consume_control && connection->hooks.peer_echo) {
+		connection->input.controls = calloc(ST_CONNECTION_BUFFER_SIZE, 1);
+		if (!connection->input.controls) {
+			operations->destroy(transport);
+			queue_destroy(&connection->output);
+			queue_destroy(&connection->input);
+			free(connection);
+			return st_connection_fail(error, IO_ERROR_OUT_OF_MEMORY, ST_CONNECTION_SETUP_NONE,
+			    "unable to allocate Telnet input tags");
+		}
 	}
 	atomic_init(&connection->connected, true);
 	atomic_init(&connection->stopping, false);
@@ -553,7 +649,7 @@ st_connection_receive(st_connection_t *connection, void *data, size_t size, int6
 {
 	if (connection == NULL)
 		return IO_ERROR_INVALID_ARGUMENT;
-	return queue_read(&connection->input, data, size, timeout_ms, false, true);
+	return queue_read(&connection->input, data, size, timeout_ms, false, true, connection);
 }
 
 ssize_t
@@ -561,7 +657,7 @@ st_connection_receive_raw(st_connection_t *connection, void *data, size_t size, 
 {
 	if (connection == NULL)
 		return IO_ERROR_INVALID_ARGUMENT;
-	return queue_read(&connection->input, data, size, timeout_ms, false, false);
+	return queue_read(&connection->input, data, size, timeout_ms, false, false, connection);
 }
 
 ssize_t
@@ -569,7 +665,7 @@ st_connection_peek_raw(st_connection_t *connection, void *data, size_t size)
 {
 	if (connection == NULL)
 		return IO_ERROR_INVALID_ARGUMENT;
-	return queue_read(&connection->input, data, size, 0, true, false);
+	return queue_read(&connection->input, data, size, 0, true, false, connection);
 }
 
 bool
@@ -606,6 +702,15 @@ bool
 st_connection_is_connected(st_connection_t *connection)
 {
 	return connection != NULL && atomic_load(&connection->connected);
+}
+
+int
+st_connection_request_peer_echo(st_connection_t *connection, bool enable)
+{
+	if (connection == NULL)
+		return IO_ERROR_INVALID_ARGUMENT;
+	return connection->operations->request_peer_echo
+	    ? connection->operations->request_peer_echo(connection->transport, enable) : 0;
 }
 
 int
@@ -696,6 +801,7 @@ st_connection_clear_input(st_connection_t *connection)
 	(void)st_mutex_lock(&connection->input.mutex);
 	connection->input.head  = 0;
 	connection->input.count = 0;
+	connection->input.control_count = 0;
 	st_connection_queue_changed(&connection->input);
 	(void)st_mutex_unlock(&connection->input.mutex);
 }

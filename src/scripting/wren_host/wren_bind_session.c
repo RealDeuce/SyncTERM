@@ -285,11 +285,13 @@ fn_cterm_error_string(WrenVM *vm)
 #define SEND_COUNT_MAX   64U
 #define SEND_STORAGE_MAX (1024U * 1024U)
 
+enum paste_mode { NO_PASTE, PLAIN_PASTE, BRACKETED_PASTE };
+
 struct st_wren_send {
 	struct st_wren_send         *next;
 	struct st_wren_operation    *operation;
 	struct st_term_encoded_text  text;
-	size_t                       position;
+	size_t                       position, echo_start, echo_end;
 	enum st_connection_send_kind kind;
 	struct st_wren_wire         *wire;
 	WrenHandle                  *owner;
@@ -405,8 +407,15 @@ st_wren_send_pump(struct st_wren_context *context)
 			if (written == IO_ERROR_WOULD_BLOCK)
 				return 0;
 			if (written == (ssize_t)amount) {
+				size_t start = send->position > send->echo_start ? send->position : send->echo_start;
 				send->position += amount;
-				if (send->position < send->text.size)
+				size_t end = send->position < send->echo_end ? send->position : send->echo_end;
+				if (end > start && st_term_session_echo_input(context->session,
+				    send->text.bytes + start, end - start) != 0) {
+					code = CONN_IO;
+					message = "could not display pasted text";
+				}
+				if (!code && send->position < send->text.size)
 					continue;
 			}
 			else {
@@ -451,7 +460,7 @@ send_reject(WrenVM *vm, struct st_wren_wire *wire, int code, const char *message
 }
 
 static void
-conn_send(WrenVM *vm, enum st_connection_send_kind kind, struct st_wren_wire *wire)
+conn_send(WrenVM *vm, enum st_connection_send_kind kind, struct st_wren_wire *wire, enum paste_mode paste)
 {
 	struct st_wren_context     *context = st_wren_context_from_vm(vm);
 	struct st_term_encoded_text text    = {0};
@@ -514,6 +523,11 @@ conn_send(WrenVM *vm, enum st_connection_send_kind kind, struct st_wren_wire *wi
 	/* Copy/encode before creating the Operation: slot one holds the caller's
 	 * String and operation allocation reuses it and can collect that String. */
 	send->text = text;
+	if (paste != NO_PASTE) {
+		/* The encoded CSI 200~/201~ delimiters frame the paste on the wire. */
+		send->echo_start = paste == BRACKETED_PASTE ? 6 : 0;
+		send->echo_end = text.size - send->echo_start;
+	}
 	send->kind = kind;
 	send->wire = wire;
 	if (wire != NULL)
@@ -534,13 +548,13 @@ conn_send(WrenVM *vm, enum st_connection_send_kind kind, struct st_wren_wire *wi
 static void
 fn_conn_send(WrenVM *vm)
 {
-	conn_send(vm, ST_CONNECTION_SEND_TEXT, NULL);
+	conn_send(vm, ST_CONNECTION_SEND_TEXT, NULL, NO_PASTE);
 }
 
 static void
 fn_conn_send_bytes(WrenVM *vm)
 {
-	conn_send(vm, ST_CONNECTION_SEND_BYTES, NULL);
+	conn_send(vm, ST_CONNECTION_SEND_BYTES, NULL, NO_PASTE);
 }
 
 static void
@@ -595,7 +609,7 @@ fn_wire_send_bytes(WrenVM *vm)
 {
 	struct st_wren_wire *wire = wire_value(vm);
 	if (wire != NULL)
-		conn_send(vm, ST_CONNECTION_SEND_BYTES, wire);
+		conn_send(vm, ST_CONNECTION_SEND_BYTES, wire, NO_PASTE);
 }
 
 static void
@@ -603,7 +617,7 @@ fn_wire_send(WrenVM *vm)
 {
 	struct st_wren_wire *wire = wire_value(vm);
 	if (wire != NULL)
-		conn_send(vm, ST_CONNECTION_SEND_WIRE, wire);
+		conn_send(vm, ST_CONNECTION_SEND_WIRE, wire, NO_PASTE);
 }
 
 static void
@@ -767,13 +781,17 @@ fn_conn_paste(WrenVM *vm)
 		free(clipboard);
 		return;
 	}
-	status = st_term_prepare_paste(&prepared, &prepared_size, clipboard, strlen(clipboard),
-	    st_cterm_bracketed_paste(context->cterm));
+	bool bracketed = st_cterm_bracketed_paste(context->cterm);
+	if (st_term_session_keyboard_locked(context->session)) {
+		free(clipboard);
+		return;
+	}
+	status = st_term_prepare_paste(&prepared, &prepared_size, clipboard, strlen(clipboard), bracketed);
 	free(clipboard);
 	if (status == 0) {
 		wrenEnsureSlots(vm, 2);
 		wrenSetSlotBytes(vm, 1, prepared, prepared_size);
-		conn_send(vm, ST_CONNECTION_SEND_TEXT, NULL);
+		conn_send(vm, ST_CONNECTION_SEND_TEXT, NULL, bracketed ? BRACKETED_PASTE : PLAIN_PASTE);
 	}
 	free(prepared);
 	if (status != 0)

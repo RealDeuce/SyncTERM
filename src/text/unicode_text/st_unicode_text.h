@@ -92,6 +92,9 @@ int  st_unicode_presentation_feed(st_unicode_presentation_t *presentation, const
 int st_unicode_presentation_boundary(st_unicode_presentation_t *presentation);
 /* Commit the provisional grapheme for a layout change, retaining incomplete
  * UTF-8 input for the next feed. This does not end the encoded stream. */
+struct st_utf8_decoder;
+/* Exchange only incomplete UTF-8 syntax when two producers share a display. */
+void st_unicode_presentation_swap_decoder(st_unicode_presentation_t *presentation, struct st_utf8_decoder *other);
 int st_unicode_presentation_commit(st_unicode_presentation_t *presentation);
 
 int  st_unicode_text_create(st_unicode_text_t **result, enum st_unicode_text_mode mode);

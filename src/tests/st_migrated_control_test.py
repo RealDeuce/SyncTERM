@@ -102,9 +102,9 @@ def square_canvas(width, height):
 
 @contextlib.contextmanager
 def connection(executable, reports, *, encoding="CP437", options="", settings="", script=None,
-               menu_grid=None, prepare=None, hide_popups=True, extra=()):
+               menu_grid=None, prepare=None, hide_popups=True, extra=(), transport="Raw"):
     with listener() as server:
-        entries = ("[Capture]\nConnectionType=Raw\nAddress=127.0.0.1\n"
+        entries = (f"[Capture]\nConnectionType={transport}\nAddress=127.0.0.1\n"
                    f"Port={server.getsockname()[1]}\nScreenMode=80x25\n"
                    f"NoStatus=true\nHidePopups={str(hide_popups).lower()}\nForceLCF=true\nRIP=Off\n"
                    + (f"Encoding={encoding}\n" if encoding is not None else "") + options)
@@ -234,6 +234,157 @@ Conn.sendText("RESET-READY")
                 receive(peer, b"RESET-DONE-3", root / "wire.bin")
                 send(b"\x1b[6n")
                 receive(peer, b"\x1b[1;1R", root / "wire.bin")
+
+
+def local_echo(executable, encoding, reports):
+    script = """
+import "syncterm" for Conn, Hook
+Hook.onInput(64) {|scalar|
+  Conn.sendText("SCRIPT-OUTPUT")
+  return true
+}
+Hook.onInput(126) {|scalar|
+  Conn.paste()
+  return true
+}
+"""
+    with connection(executable, reports, encoding=encoding, options="LocalEcho=On\n", script=script) as (client, root, peer, send):
+        def query(command, expected):
+            send(command + b"\x1b[12$p")
+            receive(peer, b"\x1b[12;" + expected + b"$y", root / "wire.bin")
+
+        query(b"@", b"2")
+        # The hook saw the host's @. An echoed @ bypasses the hook, and
+        # script output and terminal replies never enter the local display.
+        client.text("@")
+        receive(peer, b"@")
+        frame = client.wait_text("@")
+        assert "SCRIPT-OUTPUT" not in frame.text
+        client.text("caf\u00e9")
+        receive(peer, "caf\u00e9".encode("cp437" if encoding == "CP437" else "utf-8"))
+        client.wait_text("caf\u00e9")
+        send(b"\x1b[6;3HM\x1b[")
+        client.wait_for(lambda s: s.lines[5][2] == "M")
+        client.key("escape")
+        client.text("[A")
+        receive(peer, b"\x1b[A")
+        client.text("K")
+        receive(peer, b"K")
+        client.wait_for(lambda s: s.lines[4][3] == "K")
+        send(b"2JHOST")
+        client.wait_for(lambda s: "HOST" in s.text and "caf\u00e9" not in s.text)
+        client.key("escape")
+        client.text("]0;unfinished")
+        receive(peer, b"\x1b]0;unfinished")
+        query(b"\x1b[12h", b"1")
+        client.text("invisible")
+        receive(peer, b"invisible")
+        query(b"\x1bc", b"2")
+        client.text("visible")
+        receive(peer, b"visible")
+        frame = client.wait_text("visible")
+        assert "invisible" not in frame.text
+        send(b"\x1b[?2004h")
+        query(b"", b"2")
+        client.clipboard("PASTE")
+        client.key("insert", 1)
+        receive(peer, b"\x1b[200~PASTE\x1b[201~")
+        frame = client.wait_text("visiblePASTE")
+        assert frame.text.count("PASTE") == 1
+        client.clipboard("N")
+        send(b"~\x1b[6n")
+        receive(peer, b"\x1b[200~N\x1b[201~\x1b[1;14R")
+        client.wait_text("visiblePASTEN")
+
+
+def telnet_echo(executable, reports):
+    will, wont, do, dont = (bytes([255, cmd, 1]) for cmd in (251, 252, 253, 254))
+    query = b"\x1b[12$p"
+    on, off = b"\x1b[12l", b"\x1b[12h"
+    half, full = b"\x1b[12;2$y", b"\x1b[12;1$y"
+    startup = bytes.fromhex("ff fb 03 ff fd 03 ff fb 00 ff fd 00")
+
+    lease_script = """
+import "syncterm" for Conn, Hook, Key, Session
+var lease
+Hook.onKey(Key.f10) {|event|
+  lease = Session.current.claimWire()
+  lease.sendBytes("LEASE")
+  return true
+}
+Hook.onKey(Key.f9) {|event|
+  lease.release()
+  Conn.sendText("RELEASED")
+  return true
+}
+"""
+    for preference, deferred in (("Default", False), ("Off", False), ("On", False), ("Default", True)):
+        options = f"LocalEcho={preference}\nTelnetDeferNegotiate={str(deferred).lower()}\n"
+        with connection(executable, reports, options=options, transport="Telnet", script=lease_script) as (client, root, peer, send):
+            def expect(expected):
+                wire = b""
+                while len(wire) < len(expected):
+                    part = peer.recv(len(expected) - len(wire))
+                    assert part, wire
+                    wire += part
+                assert wire == expected, (wire, expected)
+
+            if deferred:
+                send(query)
+                expect(half)
+                send(on + bytes([255, 241]) + query)  # IAC NOP triggers deferred startup.
+                expect(startup + half)
+                send(will + query)
+                expect(do + full)
+            elif preference == "On":
+                send(query)
+                expect(startup + half)
+                send(will + query)
+                expect(do + full)
+            else:
+                expect(startup + do)
+                send(query)
+                expect(full if preference == "Off" else half)
+                send(wont + query)
+                expect(half)
+                send(will + query)
+                expect(do + full)
+
+            # Reversal while DONT is outstanding. Only the newest mode is
+            # displayed, even when the earlier WONT and a query arrive together.
+            send(on + off + query)
+            expect(dont + full)
+            send(wont + query)
+            expect(do + full)
+            send(will + will + query)
+            expect(full)
+            send(on + off + on + query)
+            expect(dont + half)
+            send(wont + query)
+            expect(half)
+            # Reverse a DO before acknowledgment, then return to the settled
+            # baseline with RIS. IAC parser state can span socket reads.
+            send(off + on + query)
+            expect(do + half)
+            for byte in will:
+                send(bytes([byte]))
+            send(query)
+            expect(dont + half)
+            send(wont + query)
+            expect(half)
+            client.text("local")
+            expect(b"local")
+            client.wait_text("local")
+            send(will + off + b"\x1bc" + query)
+            expect(do + full)
+            client.key("f10")
+            expect(b"LEASE")
+            send(wont)
+            expect(dont)
+            client.key("f9")
+            expect(b"RELEASED")
+            send(query)
+            expect(half)
 
 
 def status(executable, encoding, reports):
@@ -1240,7 +1391,10 @@ def emoji(executable, reports):
                     assert pixels <= {cell.foreground, cell.background}, "monochrome setting retained colour pixels"
 
 
-CASES = {"cterm_reset_cp437": lambda e, r: cterm_reset(e, "CP437", r),
+CASES = {"telnet_echo": telnet_echo,
+         "echo_cp437": lambda e, r: local_echo(e, "CP437", r),
+         "echo_utf8": lambda e, r: local_echo(e, "UTF-8", r),
+         "cterm_reset_cp437": lambda e, r: cterm_reset(e, "CP437", r),
          "cterm_reset_utf8": lambda e, r: cterm_reset(e, "UTF-8", r),
          "terminal_cp437": lambda e, r: terminal(e, "CP437", r),
          "terminal_utf8": lambda e, r: terminal(e, "UTF-8", r),
