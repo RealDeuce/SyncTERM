@@ -1516,7 +1516,8 @@ session. After the last session closes, SyncTERM returns to the Dialing
 Directory or exits if launched with a URL.
 
 kbd:[Alt+J]::
-Opens the *Connections* popup over the current screen. To switch, click a
+Opens the *Connections* popup over the current screen. Clicking the BBS name
+in the status bar also opens this popup. To switch, click a
 session or highlight it and press kbd:[Enter]. Choose *New connection...*
 to dial another entry. When sessions share a name, the popup appends each
 session’s number to that name. Press kbd:[Esc] to return without dialing.

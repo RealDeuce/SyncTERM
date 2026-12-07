@@ -76,7 +76,10 @@ fn_status_other_changed(WrenVM *vm)
 static void
 fn_status_enabled(WrenVM *vm)
 {
-	wrenSetSlotBool(vm, 0, st_wren_context_from_vm(vm)->status_enabled);
+	struct st_wren_context *context = st_wren_context_from_vm(vm);
+	/* The terminal can give the row to the remote between local repaints. */
+	wrenSetSlotBool(vm, 0, context->status_enabled
+	    && (context->session == NULL || st_term_session_status_visible(context->session)));
 }
 
 static void

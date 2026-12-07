@@ -17,7 +17,7 @@ import threading
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "tools" / "testing"))
 from syncterm_control import ALT, COMMAND, SHIFT, Cell, Client, CommandError, ProtocolError, Snapshot
-from syncterm_fixture import application, environment, fixture, click_text, listener, receive, check_pixel_planes
+from syncterm_fixture import application, environment, fixture, click_cell, click_text, listener, receive, check_pixel_planes
 
 
 def basic(executable):
@@ -583,7 +583,26 @@ Conn.sendText(SftpQueue.FILENAME)
             client.wait_for(lambda f: "Directory: Name" in f.text and "New connection..." not in f.text)
             with connect(0, b"FIRST") as a:
                 client.resize(901, 619)
-                popup = connections()
+                frame = client.wait_for(lambda f: f.lines[-1].startswith(" Alpha "))
+                row = len(frame.lines) - 1
+                click_cell(client, frame, 6, row)  # Padding immediately after Alpha.
+                client.text("P")
+                receive(a, b"P")
+                a.sendall(b"\x1b[2$~\x1b[1$} Alpha \x1b[0$}")
+                frame = client.wait_for(lambda f: f.application.get("cterm.status_display") == 2
+                                        and f.lines[-1].strip() == "Alpha")
+                click_cell(client, frame, 1, row)  # Same name on a remote-owned status row.
+                client.text("R")
+                receive(a, b"R")
+                a.sendall(b"\x1b[0$~")
+                frame = client.wait_for(lambda f: f.application.get("cterm.status_display") == 0)
+                click_cell(client, frame, 5, row)
+                client.text("H")
+                receive(a, b"H")
+                a.sendall(b"\x1b[1$~")
+                frame = client.wait_for(lambda f: f.lines[-1].startswith(" Alpha ") and "menu" in f.lines[-1])
+                click_cell(client, frame, 5, row)  # Last character of the local BBS name.
+                popup = client.wait_text("New connection...")
                 new_row = next(line for line in popup.lines if "New connection..." in line)
                 alpha_row = next(line for line in popup.lines if "Alpha (Online)" in line)
                 assert alpha_row.index("Alpha") == new_row.index("New connection..."), popup.lines
@@ -662,8 +681,9 @@ Conn.sendText(SftpQueue.FILENAME)
                         client.command_key(109)
                         client.wait_text("THIRD")
                         a.shutdown(socket.SHUT_RDWR)
-                        client.wait_for(lambda f: f.lines[-1].startswith("*"))
-                        connections()
+                        frame = client.wait_for(lambda f: f.lines[-1].startswith("*Alpha"))
+                        click_cell(client, frame, frame.lines[-1].index("Alpha"), len(frame.lines) - 1)
+                        client.wait_text("New connection...")
                         b.shutdown(socket.SHUT_RDWR)
                         frame = client.wait_for(lambda f: f.text.count("Disconnected") == 2)
                         assert "* Alpha #1 (Disconnected)" in frame.text, frame.lines

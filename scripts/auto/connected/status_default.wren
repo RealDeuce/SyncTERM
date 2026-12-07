@@ -20,7 +20,7 @@
 // To override: drop a same-named file in your auto-load dir, or set
 // `Status.callable = ...` from any later script.
 
-import "syncterm" for Transfer
+import "syncterm" for Transfer, Hook, Mouse
 import "syncterm" for Status, Surface, Screen, Session, Capture, CTerm, Host, Conn, ConnType
 
 class StatusDefault {
@@ -199,26 +199,31 @@ class StatusDefault {
     paintMouse_(surf,  nameEnd - 1)
   }
 
+  static indicatorCell_(surf, col) {
+    __indicatorCols.add(col)
+    return surf[col]
+  }
+
   static paintLog_(surf, col) {
     if (col < 0 || col >= surf.width) return
     if (Host.logUnreadError) {
-      var c = surf[col]
+      var c = indicatorCell_(surf, col)
       c.ch = StatusDefault.LOG_CHAR
       c.fgRgb = StatusDefault.FG_RED
       c.legacyAttr = 0x1c
     } else if (Host.logUnread) {
-      surf[col].ch = StatusDefault.LOG_CHAR
+      indicatorCell_(surf, col).ch = StatusDefault.LOG_CHAR
     }
   }
 
   static paintArrow_(surf, col, ch, lit) {
-    if (lit) putChar_(surf, col, ch)
+    if (lit) indicatorCell_(surf, col).ch = ch
   }
 
   static paintMouse_(surf, col) {
     if (col < 0 || col >= surf.width) return
     if (CTerm.mouseMode == 0) return
-    var c = surf[col]
+    var c = indicatorCell_(surf, col)
     c.ch = StatusDefault.M_CHAR
     if (CTerm.mouseDisabled) {
       c.fgRgb = StatusDefault.FG_DIM
@@ -269,6 +274,7 @@ class StatusDefault {
   // Render entry point: called by the host with a width×1 Surface
   // pre-filled to yellow-on-blue spaces.  Mutate in place.
   static render(surf) {
+    __renderer = null
     if (!Status.enabled) return
     var w = surf.width
     var changed = Status.otherSessionChanged
@@ -286,7 +292,8 @@ class StatusDefault {
     // (< 80) drop elapsed-time and menu-hint slots.  Conn type is
     // padded to 6 chars so its column doesn't drift when "SSH" gives
     // way to "Telnet".
-    var name = (Transfer.active && Transfer.inlineProgress) ? Transfer.snapshot()[1] : nameWithFlags_()
+    var progress = Transfer.active && Transfer.inlineProgress
+    var name = progress ? Transfer.snapshot()[1] : nameWithFlags_()
     var conn = padTo_(Session.current.profile.connTypeName, 6)
     var time = w >= 80 ? "Connected: %(elapsedString_())" : ""
     var menu = w >= 80 ? "%(Host.altKeyShort)-Z menu" : ""
@@ -312,6 +319,7 @@ class StatusDefault {
     // Paint name and pad to nameWidth with spaces.
     var col = 1
     col = col + writeStr_(surf, col, name)
+    var written = col - 1
     while (col < 1 + nameWidth) {
       putChar_(surf, col, " ")
       col = col + 1
@@ -326,9 +334,26 @@ class StatusDefault {
     // Indicator overlay last so the glyphs land on top of the name
     // area's right edge (padding when name is shorter than the
     // available room; the name's tail characters when not).
+    __indicatorCols = []
     paintIndicators_(surf, nameWidth)
+    if (!progress) {
+      __nameWidth = written.min(Screen.checked_(Screen.textWidth(Session.current.name, font)))
+      __renderer = Status.callable
+    }
+  }
+
+  static clickName(event) {
+    if (__renderer == null || __renderer != Status.callable || !Status.enabled || CTerm.suspended) return false
+    var row = Screen.checked_(Screen.size)[1]
+    if (event.startY != row || event.endY != row) return false
+    for (col in [event.startX - 1, event.endX - 1]) {
+      if (col < 1 || col > __nameWidth || __indicatorCols.contains(col)) return false
+    }
+    Host.showConnections()
+    return true
   }
 }
 
 Status.callable = Fn.new { |surf| StatusDefault.render(surf) }
 Status.details = Fn.new { StatusDefault.details() }
+Hook.onMouse(Mouse.button1Click) { |event| StatusDefault.clickName(event) }
