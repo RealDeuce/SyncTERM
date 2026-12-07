@@ -514,6 +514,10 @@ test_rwlock_basic(void)
 	CHECK(st_rwlock_unlock(&lock) == ST_THREAD_SUCCESS);
 
 	CHECK(st_rwlock_write_lock(&lock) == ST_THREAD_SUCCESS);
+	attempt.write = true;
+	CHECK(st_thread_create(&thread, rwlock_attempt_worker, &attempt) == ST_THREAD_SUCCESS);
+	CHECK(st_thread_join(thread, &result) == ST_THREAD_SUCCESS);
+	CHECK(result == ST_THREAD_BUSY);
 	attempt.write = false;
 	CHECK(st_thread_create(&thread, rwlock_attempt_worker, &attempt) == ST_THREAD_SUCCESS);
 	CHECK(st_thread_join(thread, &result) == ST_THREAD_SUCCESS);
@@ -541,12 +545,12 @@ rwlock_writer(void *argument)
 {
 	struct rwlock_stress *state = argument;
 
-	for (unsigned iteration = 1; iteration <= RWLOCK_WRITES; ++iteration) {
+	for (unsigned iteration = 0; iteration < RWLOCK_WRITES; ++iteration) {
 		if (st_rwlock_write_lock(&state->lock) != ST_THREAD_SUCCESS)
 			return 1;
-		state->generation = iteration;
+		++state->generation;
 		for (size_t index = 0; index < RWLOCK_VALUES; ++index)
-			state->values[index] = iteration;
+			state->values[index] = state->generation;
 		if (st_rwlock_unlock(&state->lock) != ST_THREAD_SUCCESS)
 			return 2;
 	}
@@ -580,22 +584,25 @@ static bool
 test_rwlock_stress(void)
 {
 	struct rwlock_stress state = {0};
-	st_thread_t          writer;
+	st_thread_t          writers[2];
 	st_thread_t          readers[RWLOCK_READERS];
 	int                  result;
 
 	CHECK(st_rwlock_init(&state.lock) == ST_THREAD_SUCCESS);
-	CHECK(st_thread_create(&writer, rwlock_writer, &state) == ST_THREAD_SUCCESS);
+	for (size_t index = 0; index < 2; ++index)
+		CHECK(st_thread_create(&writers[index], rwlock_writer, &state) == ST_THREAD_SUCCESS);
 	for (size_t index = 0; index < RWLOCK_READERS; ++index) {
 		CHECK(st_thread_create(&readers[index], rwlock_reader, &state) == ST_THREAD_SUCCESS);
 	}
-	CHECK(st_thread_join(writer, &result) == ST_THREAD_SUCCESS);
-	CHECK(result == 0);
+	for (size_t index = 0; index < 2; ++index) {
+		CHECK(st_thread_join(writers[index], &result) == ST_THREAD_SUCCESS);
+		CHECK(result == 0);
+	}
 	for (size_t index = 0; index < RWLOCK_READERS; ++index) {
 		CHECK(st_thread_join(readers[index], &result) == ST_THREAD_SUCCESS);
 		CHECK(result == 0);
 	}
-	CHECK(state.generation == RWLOCK_WRITES);
+	CHECK(state.generation == 2 * RWLOCK_WRITES);
 	CHECK(st_rwlock_destroy(&state.lock) == ST_THREAD_SUCCESS);
 	return true;
 }

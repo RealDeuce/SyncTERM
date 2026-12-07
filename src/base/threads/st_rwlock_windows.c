@@ -17,13 +17,13 @@ struct st_rwlock_reader {
 	unsigned                 count;
 };
 
+/* state_lock guards ownership and waiters. A zero writer_thread means no
+ * writer owns the lock. Blocked readers stay in reader_threads with count 0. */
 struct st_rwlock_impl {
 	CRITICAL_SECTION         state_lock;
-	CRITICAL_SECTION         writer_lock;
-	HANDLE                   zero_readers;
-	HANDLE                   zero_writers;
+	CONDITION_VARIABLE       readers_ready;
+	CONDITION_VARIABLE       writers_ready;
 	unsigned                 readers;
-	unsigned                 writers;
 	unsigned                 writers_waiting;
 	DWORD                    writer_thread;
 	struct st_rwlock_reader *reader_threads;
@@ -79,32 +79,14 @@ st_rwlock_init(st_rwlock_t *handle)
 	lock    = calloc(1, sizeof(*lock));
 	if (lock == NULL)
 		return ST_THREAD_NO_MEMORY;
-	if (!InitializeCriticalSectionAndSpinCount(&lock->state_lock, 0))
-		goto fail_lock;
-	if (!InitializeCriticalSectionAndSpinCount(&lock->writer_lock, 0)) {
-		DeleteCriticalSection(&lock->state_lock);
-		goto fail_lock;
+	if (!InitializeCriticalSectionAndSpinCount(&lock->state_lock, 0)) {
+		free(lock);
+		return ST_THREAD_ERROR;
 	}
-	lock->zero_readers = CreateEventW(NULL, TRUE, TRUE, NULL);
-	if (lock->zero_readers == NULL) {
-		DeleteCriticalSection(&lock->writer_lock);
-		DeleteCriticalSection(&lock->state_lock);
-		goto fail_lock;
-	}
-	lock->zero_writers = CreateEventW(NULL, TRUE, TRUE, NULL);
-	if (lock->zero_writers == NULL) {
-		(void)CloseHandle(lock->zero_readers);
-		DeleteCriticalSection(&lock->writer_lock);
-		DeleteCriticalSection(&lock->state_lock);
-		goto fail_lock;
-	}
-	lock->writer_thread = UINT32_MAX;
-	*handle             = lock;
+	InitializeConditionVariable(&lock->readers_ready);
+	InitializeConditionVariable(&lock->writers_ready);
+	*handle = lock;
 	return ST_THREAD_SUCCESS;
-
-fail_lock:
-	free(lock);
-	return ST_THREAD_NO_MEMORY;
 }
 
 int
@@ -122,35 +104,13 @@ st_rwlock_read_lock(st_rwlock_t *handle)
 		LeaveCriticalSection(&lock->state_lock);
 		return ST_THREAD_NO_MEMORY;
 	}
-	while (reader->count == 0 && (lock->writers != 0 || lock->writers_waiting != 0)) {
-		LeaveCriticalSection(&lock->state_lock);
-		if (WaitForSingleObject(lock->zero_writers, INFINITE) != WAIT_OBJECT_0) {
-			EnterCriticalSection(&lock->state_lock);
+	/* A reader that already holds the lock can recurse past a waiting writer. */
+	while (reader->count == 0 && (lock->writer_thread != 0 || lock->writers_waiting != 0)) {
+		if (!SleepConditionVariableCS(&lock->readers_ready, &lock->state_lock, INFINITE)) {
 			remove_reader(lock, reader);
 			LeaveCriticalSection(&lock->state_lock);
 			return ST_THREAD_ERROR;
 		}
-		EnterCriticalSection(&lock->writer_lock);
-		EnterCriticalSection(&lock->state_lock);
-		if (lock->writers != 0 || lock->writers_waiting != 0) {
-			LeaveCriticalSection(&lock->state_lock);
-			LeaveCriticalSection(&lock->writer_lock);
-			Sleep(1);
-			EnterCriticalSection(&lock->state_lock);
-			continue;
-		}
-		if (lock->readers == UINT_MAX || reader->count == UINT_MAX) {
-			remove_reader(lock, reader);
-			LeaveCriticalSection(&lock->state_lock);
-			LeaveCriticalSection(&lock->writer_lock);
-			return ST_THREAD_ERROR;
-		}
-		++lock->readers;
-		++reader->count;
-		(void)ResetEvent(lock->zero_readers);
-		LeaveCriticalSection(&lock->state_lock);
-		LeaveCriticalSection(&lock->writer_lock);
-		return ST_THREAD_SUCCESS;
 	}
 	if (lock->readers == UINT_MAX || reader->count == UINT_MAX) {
 		if (reader->count == 0)
@@ -160,7 +120,6 @@ st_rwlock_read_lock(st_rwlock_t *handle)
 	}
 	++lock->readers;
 	++reader->count;
-	(void)ResetEvent(lock->zero_readers);
 	LeaveCriticalSection(&lock->state_lock);
 	return ST_THREAD_SUCCESS;
 }
@@ -179,14 +138,13 @@ st_rwlock_try_read_lock(st_rwlock_t *handle)
 	reader = find_reader(lock, NULL, true);
 	if (reader == NULL)
 		status = ST_THREAD_NO_MEMORY;
-	else if (reader->count == 0 && (lock->writers != 0 || lock->writers_waiting != 0))
+	else if (reader->count == 0 && (lock->writer_thread != 0 || lock->writers_waiting != 0))
 		status = ST_THREAD_BUSY;
 	else if (lock->readers == UINT_MAX || reader->count == UINT_MAX)
 		status = ST_THREAD_ERROR;
 	else {
 		++lock->readers;
 		++reader->count;
-		(void)ResetEvent(lock->zero_readers);
 		status = ST_THREAD_SUCCESS;
 	}
 	if (status != ST_THREAD_SUCCESS && reader != NULL && reader->count == 0)
@@ -204,38 +162,24 @@ st_rwlock_write_lock(st_rwlock_t *handle)
 		return ST_THREAD_ERROR;
 	lock = *handle;
 	EnterCriticalSection(&lock->state_lock);
-	if (lock->writers_waiting == UINT_MAX) {
+	if (lock->writer_thread == GetCurrentThreadId() || lock->writers_waiting == UINT_MAX) {
 		LeaveCriticalSection(&lock->state_lock);
 		return ST_THREAD_ERROR;
 	}
 	++lock->writers_waiting;
-	(void)ResetEvent(lock->zero_writers);
-	LeaveCriticalSection(&lock->state_lock);
-	EnterCriticalSection(&lock->writer_lock);
-	EnterCriticalSection(&lock->state_lock);
-	while (lock->readers != 0) {
-		LeaveCriticalSection(&lock->state_lock);
-		LeaveCriticalSection(&lock->writer_lock);
-		if (WaitForSingleObject(lock->zero_readers, INFINITE) != WAIT_OBJECT_0) {
-			EnterCriticalSection(&lock->state_lock);
+	while (lock->writer_thread != 0 || lock->readers != 0) {
+		if (!SleepConditionVariableCS(&lock->writers_ready, &lock->state_lock, INFINITE)) {
 			--lock->writers_waiting;
-			if (lock->writers_waiting == 0 && lock->writers == 0)
-				(void)SetEvent(lock->zero_writers);
+			if (lock->writers_waiting != 0)
+				WakeConditionVariable(&lock->writers_ready);
+			else if (lock->writer_thread == 0)
+				WakeAllConditionVariable(&lock->readers_ready);
 			LeaveCriticalSection(&lock->state_lock);
 			return ST_THREAD_ERROR;
 		}
-		EnterCriticalSection(&lock->writer_lock);
-		EnterCriticalSection(&lock->state_lock);
 	}
 	--lock->writers_waiting;
-	if (lock->writers != 0) {
-		LeaveCriticalSection(&lock->state_lock);
-		LeaveCriticalSection(&lock->writer_lock);
-		return ST_THREAD_ERROR;
-	}
-	++lock->writers;
 	lock->writer_thread = GetCurrentThreadId();
-	(void)ResetEvent(lock->zero_writers);
 	LeaveCriticalSection(&lock->state_lock);
 	return ST_THREAD_SUCCESS;
 }
@@ -249,18 +193,13 @@ st_rwlock_try_write_lock(st_rwlock_t *handle)
 	if (handle == NULL || *handle == NULL)
 		return ST_THREAD_ERROR;
 	lock = *handle;
-	if (!TryEnterCriticalSection(&lock->writer_lock))
+	if (!TryEnterCriticalSection(&lock->state_lock))
 		return ST_THREAD_BUSY;
-	EnterCriticalSection(&lock->state_lock);
-	if (lock->readers == 0 && lock->writers == 0) {
-		++lock->writers;
+	if (lock->readers == 0 && lock->writer_thread == 0 && lock->writers_waiting == 0) {
 		lock->writer_thread = GetCurrentThreadId();
-		(void)ResetEvent(lock->zero_writers);
 		status = ST_THREAD_SUCCESS;
 	}
 	LeaveCriticalSection(&lock->state_lock);
-	if (status != ST_THREAD_SUCCESS)
-		LeaveCriticalSection(&lock->writer_lock);
 	return status;
 }
 
@@ -275,17 +214,17 @@ st_rwlock_unlock(st_rwlock_t *handle)
 		return ST_THREAD_ERROR;
 	lock = *handle;
 	EnterCriticalSection(&lock->state_lock);
-	if (lock->writers != 0) {
+	if (lock->writer_thread != 0) {
 		if (lock->writer_thread != GetCurrentThreadId()) {
 			LeaveCriticalSection(&lock->state_lock);
 			return ST_THREAD_ERROR;
 		}
-		--lock->writers;
-		lock->writer_thread = UINT32_MAX;
-		if (lock->writers_waiting == 0)
-			(void)SetEvent(lock->zero_writers);
+		lock->writer_thread = 0;
+		if (lock->writers_waiting != 0)
+			WakeConditionVariable(&lock->writers_ready);
+		else if (lock->reader_threads != NULL)
+			WakeAllConditionVariable(&lock->readers_ready);
 		LeaveCriticalSection(&lock->state_lock);
-		LeaveCriticalSection(&lock->writer_lock);
 		return ST_THREAD_SUCCESS;
 	}
 	reader = find_reader(lock, &previous, false);
@@ -299,8 +238,8 @@ st_rwlock_unlock(st_rwlock_t *handle)
 		*previous = reader->next;
 		free(reader);
 	}
-	if (lock->readers == 0)
-		(void)SetEvent(lock->zero_readers);
+	if (lock->readers == 0 && lock->writers_waiting != 0)
+		WakeConditionVariable(&lock->writers_ready);
 	LeaveCriticalSection(&lock->state_lock);
 	return ST_THREAD_SUCCESS;
 }
@@ -309,25 +248,19 @@ int
 st_rwlock_destroy(st_rwlock_t *handle)
 {
 	struct st_rwlock_impl *lock;
-	int                    status = ST_THREAD_SUCCESS;
 
 	if (handle == NULL || *handle == NULL)
 		return ST_THREAD_ERROR;
 	lock = *handle;
 	EnterCriticalSection(&lock->state_lock);
-	if (lock->readers != 0 || lock->writers != 0 || lock->writers_waiting != 0
+	if (lock->readers != 0 || lock->writer_thread != 0 || lock->writers_waiting != 0
 	    || lock->reader_threads != NULL) {
 		LeaveCriticalSection(&lock->state_lock);
 		return ST_THREAD_BUSY;
 	}
 	LeaveCriticalSection(&lock->state_lock);
-	if (!CloseHandle(lock->zero_readers))
-		status = ST_THREAD_ERROR;
-	if (!CloseHandle(lock->zero_writers))
-		status = ST_THREAD_ERROR;
 	DeleteCriticalSection(&lock->state_lock);
-	DeleteCriticalSection(&lock->writer_lock);
 	free(lock);
 	*handle = NULL;
-	return status;
+	return ST_THREAD_SUCCESS;
 }
