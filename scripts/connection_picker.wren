@@ -40,11 +40,20 @@ class ConnectionPicker is App {
 
   refresh_(selected) {
     var rows = ConnectionPicker.rows
+    rows.insert(0, ["0", "New connection...", null, false])
     if (_rows != null && _rows.count == rows.count &&
-        (0...rows.count).all {|i| rows[i][1] == _rows[i][1] }) return false
+        (0...rows.count).all {|i| (0...4).all {|j| rows[i][j] == _rows[i][j] } }) return false
     if (_rows != null) selected = _rows[_list.selected][0]
     _rows = rows
-    _list.items = rows.map {|r| r[1] }.toList
+    var counts = {}
+    for (row in rows.skip(1)) counts[row[1]] = (counts[row[1]] || 0) + 1
+    _list.items = rows.map {|row|
+      if (row[0] == "0") return row[1]
+      var name = row[1]
+      if (counts[name] > 1) name = "%(name) #%(row[0])"
+      var mark = row[3] ? "* " : ""
+      return "%(mark)%(name) (%(row[2]))"
+    }.toList
     for (i in 0...rows.count) {
       if (rows[i][0] == selected) _list.selected = i
     }

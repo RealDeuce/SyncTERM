@@ -332,15 +332,11 @@ list_rows(st_wren_connection_row_fn append, void *context)
 {
 	struct st_connections *m = current->manager;
 	observe_disconnects(m);
-	append(context, 0, "New connection...");
 	for (struct owner *o = m->first; o; o = o->next) {
 		if (o->finished)
 			continue;
-		char label[256];
-		snprintf(label, sizeof(label), "%c %llu  %s  (%s)", o->changed ? '*' : ' ',
-		    (unsigned long long)o->number, o->profile.name[0] ? o->profile.name : o->profile.address,
-		    states[o->state]);
-		append(context, o->number, label);
+		append(context, o->number, o->profile.name[0] ? o->profile.name : o->profile.address,
+		    states[o->state], o->changed);
 	}
 }
 

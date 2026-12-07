@@ -1518,7 +1518,8 @@ Directory or exits if launched with a URL.
 kbd:[Alt+J]::
 Opens the *Connections* popup over the current screen. To switch, click a
 session or highlight it and press kbd:[Enter]. Choose *New connection...*
-to dial another entry. You can open the same entry more than once. Press kbd:[Esc] to return without dialing.
+to dial another entry. When sessions share a name, the popup appends each
+session’s number to that name. Press kbd:[Esc] to return without dialing.
 
 kbd:[Alt+PgUp], kbd:[Alt+PgDn]::
 Switch to the previous or next session in creation order, wrapping at either

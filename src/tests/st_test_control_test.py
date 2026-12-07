@@ -584,6 +584,9 @@ Conn.sendText(SftpQueue.FILENAME)
             with connect(0, b"FIRST") as a:
                 client.resize(901, 619)
                 popup = connections()
+                new_row = next(line for line in popup.lines if "New connection..." in line)
+                alpha_row = next(line for line in popup.lines if "Alpha (Online)" in line)
+                assert alpha_row.index("Alpha") == new_row.index("New connection..."), popup.lines
                 assert popup.lines[0].startswith("FIRST"), popup.lines
                 title = next(i for i, line in enumerate(popup.lines) if "Connections" in line)
                 assert 0 < title < len(popup.lines) - 2 and popup.lines[title].index("Connections") > 1
@@ -644,6 +647,12 @@ Conn.sendText(SftpQueue.FILENAME)
                     click_text(client, overlay, "New connection...")
                     client.wait_text("Directory: Name")
                     with connect(0, b"THIRD", b"sftp_queue2.won") as c:
+                        click_text(client, connections(), "Alpha #1 (Online)")
+                        client.wait_text("BACKGROUND")
+                        client.text("FIRST-INPUT")
+                        receive(a, b"FIRST-INPUT")
+                        click_text(client, connections(), "Alpha #3 (Online)")
+                        client.wait_text("THIRD")
                         client.text("THIRD-INPUT")
                         receive(c, b"THIRD-INPUT")
                         client.command_key(104)
@@ -657,7 +666,9 @@ Conn.sendText(SftpQueue.FILENAME)
                         connections()
                         b.shutdown(socket.SHUT_RDWR)
                         frame = client.wait_for(lambda f: f.text.count("Disconnected") == 2)
-                        assert "* 1  Alpha" in frame.text and "* 2  Beta" in frame.text, frame.lines
+                        assert "* Alpha #1 (Disconnected)" in frame.text, frame.lines
+                        assert "* Beta (Disconnected)" in frame.text, frame.lines
+                        assert "Alpha #3 (Online)" in frame.text, frame.lines
                         client.key("escape")
                         client.wait_for(lambda f: "THIRD" in f.text and f.lines[-1].startswith("*"))
                         connections()

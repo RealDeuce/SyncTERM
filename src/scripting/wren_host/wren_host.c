@@ -871,7 +871,7 @@ st_wren_load_module(WrenVM *vm, const char *name)
 }
 
 static void
-push_connection_row(void *context, uint64_t id, const char *label)
+push_connection_row(void *context, uint64_t id, const char *name, const char *state, bool changed)
 {
 	WrenVM *vm = context;
 	char    key[32];
@@ -879,7 +879,11 @@ push_connection_row(void *context, uint64_t id, const char *label)
 	wrenSetSlotNewList(vm, 1);
 	wrenSetSlotString(vm, 2, key);
 	wrenInsertInList(vm, 1, -1, 2);
-	wrenSetSlotString(vm, 2, label);
+	wrenSetSlotString(vm, 2, name);
+	wrenInsertInList(vm, 1, -1, 2);
+	wrenSetSlotString(vm, 2, state);
+	wrenInsertInList(vm, 1, -1, 2);
+	wrenSetSlotBool(vm, 2, changed);
 	wrenInsertInList(vm, 1, -1, 2);
 	wrenInsertInList(vm, 0, -1, 1);
 }
