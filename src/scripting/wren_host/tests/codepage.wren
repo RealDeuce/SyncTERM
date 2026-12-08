@@ -60,7 +60,7 @@ class CodepageChecks {
     for (graphic in [null, 0, 1, "true", [], {}]) {
       rejects(Fn.new { Codepage.decodeByte(Codepage.cp437, 65, graphic) })
     }
-    for (selector in [-1, 46, 255, 256, 0.5, null, false, "0", [], {}, 0/0, 1/0]) {
+    for (selector in [-1, 48, 255, 256, 0.5, null, false, "0", [], {}, 0/0, 1/0]) {
       rejects(Fn.new { Font.builtinBrokenVertical(selector) })
     }
     vectors()

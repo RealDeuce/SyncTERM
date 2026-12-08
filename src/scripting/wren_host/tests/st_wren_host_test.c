@@ -4762,7 +4762,7 @@ exercise_font_api(st_wren_host_t *public_host, st_console_t *shared_console, con
 		CHECK(stream != NULL && fwrite(bitmap, 1, sizeof(bitmap), stream) == sizeof(bitmap));
 		CHECK(fclose(stream) == 0);
 		CHECK(st_font_catalog_create(&catalog, console) == 0);
-		CHECK(st_font_catalog_load_custom_codepage(catalog, 46, path, ST_CODEPAGE_CP1251) == 0);
+		CHECK(st_font_catalog_load_custom_codepage(catalog, 48, path, ST_CODEPAGE_CP1251) == 0);
 		const struct st_cterm_config config = {
 		    .console       = console,
 		    .fonts         = catalog,
@@ -4800,8 +4800,8 @@ exercise_font_api(st_wren_host_t *public_host, st_console_t *shared_console, con
 			"}\n"
 			"var file = Download.list[\"font-api.f16\"]\n"
 			"FontProbe.check(file != null)\n"
-			"FontProbe.check(Font.codepageFor(46) == Codepage.cp1251)\n"
-			"Screen.font[0] = 46\n"
+			"FontProbe.check(Font.codepageFor(48) == Codepage.cp1251)\n"
+			"Screen.font[0] = 48\n"
 			"FontProbe.check(Font.codepage == Codepage.cp1251 && Codepage.encodes_(\"А\"))\n"
 			"var old = (0...10).map {|i| CTerm.font[i] }.toList\n"
 			"FontProbe.check(file.open() == null)\n"
@@ -5958,6 +5958,7 @@ exercise_menu_contract(st_wren_host_t *public_host)
 	    "  var bbs = defaults ? Menu.defaults : Menu.entries[0]\n"
 	    "  for (encoding in [0, 12, 255]) {\n"
 	    "    var choices = Menu.fontsForEncoding(encoding)\n"
+	    "    if (encoding == 255) choices = choices.where {|row| row[0] != 46 && row[0] != 47 }.toList\n"
 	    "    var matching = choices.map {|row| row[0] }.toList\n"
 	    "    choices.addAll(Menu.fontsCatalog.where {|row| !matching.contains(row[0]) })\n"
 	    "    var last = choices[-1][1]\n"
@@ -5979,7 +5980,7 @@ exercise_menu_contract(st_wren_host_t *public_host)
 	    "      }\n"
 	    "      if (app.initial != initial) Fiber.abort(\"current font selection\")\n"
 	    "      var taggedEncoding = Menu.fontEncoding(last)\n"
-	    "      var expectedEncoding = cancel || encoding == 255 || taggedEncoding == null ? encoding : taggedEncoding\n"
+	    "      var expectedEncoding = cancel || taggedEncoding == null ? encoding : taggedEncoding\n"
 	    "      var expectedFont = cancel ? choices[initial][1] : last\n"
 	    "      if (draft[\"font\"] != expectedFont || draft[\"encoding\"] != expectedEncoding) Fiber.abort(\"font picker result\")\n"
 	    "      if (app.modalStack.count != 0) Fiber.abort(\"font picker dismissal\")\n"
@@ -5996,7 +5997,7 @@ exercise_menu_contract(st_wren_host_t *public_host)
 		"import \"syncterm_menu\" for Menu\n"
 		"import \"syncterm\" for ScreenMode\n"
 		"if (ScreenMode.amiga640x200 != 30 || ScreenMode.amiga640x400 != 31) Fiber.abort(\"Amiga mode constants\")\n"
-		"if (Menu.screenModes[31] != \"Amiga 640x400\" || Menu.canvasModes[32][0] != 31 || Menu.canvasModes[32][1] != \"640x400 (Amiga 640x400)\") Fiber.abort(\"Amiga mode catalogs\")\n"
+		"if (Menu.screenModes[31] != \"Amiga 640x400\" || Menu.canvasModes[34][0] != 31 || Menu.canvasModes[34][1] != \"640x400 (Amiga 640x400)\") Fiber.abort(\"Amiga mode catalogs\")\n"
 		"if (Menu.setScreenMode(ScreenMode.amiga640x400) != null || Menu.currentScreenMode != 31 || Menu.paletteDefaults(31)[0] != 16 || Menu.setScreenMode(1) != null) Fiber.abort(\"Amiga mode selection\")\n"
 		"var s = Menu.settings\n"
 		"s.startupMode = ScreenMode.amiga640x400\n"
@@ -6014,14 +6015,14 @@ exercise_menu_contract(st_wren_host_t *public_host)
 		"var names = Menu.screenModes\n"
 		"var choices = Menu.screenModeChoices\n"
 		"var canvases = Menu.canvasModes\n"
-		"var order = [0,1,4,8,17,20,25,26,28,30,22,3,5,6,7,10,11,12,13,14,15,9,16,32,23,24,2,18,19,21,27,29,31]\n"
-		"if (names.count != 33 || names[32] != \"CGA 80x25\" || choices.count != 33 || canvases.count != 33) Fiber.abort(\"CGA catalogs\")\n"
+		"var order = [0,1,4,8,17,20,25,26,28,30,33,34,22,3,5,6,7,10,11,12,13,14,15,9,16,32,23,24,2,18,19,21,27,29,31]\n"
+		"if (names.count != 35 || names[32] != \"CGA 80x25\" || choices.count != 35 || canvases.count != 35) Fiber.abort(\"CGA catalogs\")\n"
 		"for (i in 0...order.count) {\n"
 		"  if (choices[i][0] != order[i] || choices[i][1] != names[order[i]] || canvases[i][0] != order[i]) Fiber.abort(\"Screen mode choice order\")\n"
 		"}\n"
-		"if (canvases[23][1] != \"640x200 (CGA 80x25)\") Fiber.abort(\"CGA canvas\")\n"
+		"if (canvases[25][1] != \"640x200 (CGA 80x25)\") Fiber.abort(\"CGA canvas\")\n"
 		"choices.clear()\n"
-		"if (Menu.screenModeChoices.count != 33) Fiber.abort(\"mutable choice catalog\")\n"
+		"if (Menu.screenModeChoices.count != 35) Fiber.abort(\"mutable choice catalog\")\n"
 		"if (Menu.setScreenMode(32) != null || Menu.currentScreenMode != 32 || Menu.paletteDefaults(32)[0] != 16) Fiber.abort(\"CGA selection\")\n"
 		"var settings = Menu.settings\n"
 		"var priorStartup = settings.startupMode\n"
@@ -6985,14 +6986,14 @@ exercise_unicode_fallback_contract(st_wren_host_t *public_host)
 	static const char    source[] =
 	    "import \"syncterm\" for Cell, Surface\n"
 	    "var cell = Cell.new()\n"
-	    "cell.font = 46\n"
+	    "cell.font = 48\n"
 	    "cell.ch = \"\\u4e00\"\n"
 	    "if (cell.columns != 2) Fiber.abort(\"Unicode fallback width\")\n"
 	    "var surface = Surface.new(2, 1)\n"
 	    "cell = surface[0]\n"
 	    "var emoji = \"👩🏽‍❤️‍💋‍👩🏻\"\n"
 	    "cell.ch = emoji\n"
-	    "cell.font = 46\n"
+	    "cell.font = 48\n"
 	    "if (cell.ch != emoji || cell.columns != 2 || surface[1].columns != 0) Fiber.abort(\"cluster font change\")\n"
 	    "cell.font = 1\n"
 	    "if (cell.ch != emoji || cell.columns != 2 || surface[1].columns != 0) Fiber.abort(\"cluster font round trip\")\n";
@@ -8268,13 +8269,13 @@ exercise_codepage_contract(st_wren_host_t *public_host)
 	    "  if (invalid.error == null) Fiber.abort(\"invalid codepage or byte accepted\")\n"
 	    "}\n"
 	    "if (Font.name(0) != \"Codepage 437 English\" || Font.name(43) != \"Prestel\" || Font.name(200) != \"\") Fiber.abort(\"font names\")\n"
-	    "if (Font.count != 47 || !Font.available(0) || Font.available(45)) Fiber.abort(\"font catalog\")\n"
+	    "if (Font.count != 49 || !Font.available(0) || Font.available(45)) Fiber.abort(\"font catalog\")\n"
 	    "Screen.font[0] = 1\n"
 	    "if (!Codepage.encodes_(\"\\u0410\") || Codepage.encodes_(\"\\u2514\")) Fiber.abort(\"selected codepage encoding\")\n"
 	    "if (Codepage.decodeByte(Codepage.cp437, 0xb3) != \"│\") Fiber.abort(\"decoder depends on selected font\")\n"
 	    "Screen.font[0] = Font.commodore64Upper\n"
 	    "Screen.font[1] = Font.prestel\n"
-	    "Screen.font[2] = 46\n"
+	    "Screen.font[2] = 48\n"
 	    "if (Font.codepage != Codepage.petsciiUpper || Font.codepageOf(1) != Codepage.prestel || Font.codepageOf(2) != Codepage.cp437) Fiber.abort(\"font codepages\")\n"
 	    "Screen.font[0] = 0\n"
 	    "Screen.font[1] = 0\n"
@@ -8300,11 +8301,11 @@ exercise_configuration_collections(st_wren_host_t *public_host)
 	    "if (!(Menu.updateSortProfile(2, \"Call Count\", [29, -4, 1]) == null)) Fiber.abort(\"sort update\")\n"
 	    "if (!(Menu.deleteSortProfile(2) == null) || !(Menu.saveSortProfiles() == null)) Fiber.abort(\"sort delete\")\n"
 	    "if (Menu.fonts.count != 1 || Menu.fonts[0].name != \"Configured\" "
-	    "|| Menu.fonts[0].path(2) == null || Menu.fontsCatalog.count != 47 "
+	    "|| Menu.fonts[0].path(2) == null || Menu.fontsCatalog.count != 49 "
 	    "|| Menu.fontsCatalog[0][1] != \"Codepage 437 English\" "
 	    "|| Menu.fontsCatalog[43][1] != \"Prestel\" "
 	    "|| Menu.fontsCatalog[45][1] != \"RIPterm\" "
-	    "|| Menu.fontsCatalog[46][0] != 46) Fiber.abort(\"font load\")\n"
+	    "|| Menu.fontsCatalog[48][0] != 48) Fiber.abort(\"font load\")\n"
 	    "var customFont = Menu.createFont(\"Temporary\", 1)\n"
 	    "if (customFont == null) Fiber.abort(\"font create\")\n"
 	    "var duplicate = Fiber.new { customFont.name = \"configured\" }\n"
@@ -10278,7 +10279,7 @@ main(int argc, char **argv)
 	CHECK(exercise_video_colour_contract(host) == 0);
 	CHECK(exercise_font_slot_contract(host) == 0);
 	CHECK(exercise_codepage_contract(host) == 0);
-	CHECK(st_wren_font_identifier(&((struct st_wren_host *)host)->menu, 46, &configured_identifier));
+	CHECK(st_wren_font_identifier(&((struct st_wren_host *)host)->menu, 48, &configured_identifier));
 	CHECK(st_console_font_registered(console, configured_identifier, &font_registered) == 0);
 	CHECK(font_registered);
 	wrenEnsureSlots(((struct st_wren_host *)host)->vm, 1);
@@ -10305,7 +10306,7 @@ main(int argc, char **argv)
 #endif
 	CHECK(exercise_configuration_collections(host) == 0);
 	CHECK(exercise_default_port_contract(host) == 0);
-	CHECK(st_wren_font_identifier(&((struct st_wren_host *)host)->menu, 46, &configured_identifier));
+	CHECK(st_wren_font_identifier(&((struct st_wren_host *)host)->menu, 48, &configured_identifier));
 	CHECK(st_console_font_registered(console, configured_identifier, &font_registered) == 0);
 	CHECK(font_registered);
 	CHECK(st_theme_generation(((struct st_wren_host *)host)->themes) > theme_generation);

@@ -1114,6 +1114,8 @@ run_session(st_wren_host_t *host, st_console_display_t *display, st_console_t *c
 		selector = 0;
 		status   = st_font_catalog_create(&fonts, console);
 	}
+	else if (session_mode == ST_SCREEN_MODE_PROTERM_IIC || session_mode == ST_SCREEN_MODE_PROTERM_IIGS)
+		status = st_font_catalog_create(&fonts, console);
 	else
 		status = prepare_session_fonts(&fonts, console, profile, selector, &selector);
 	if (status != 0)
@@ -1212,6 +1214,7 @@ run_session(st_wren_host_t *host, st_console_display_t *display, st_console_t *c
 	    .font_selector            = selector,
 	    .hide_status              = profile->hide_status,
 	    .expand_lf                = profile->expand_lf,
+	    .proterm_destructive_backspace = profile->proterm_destructive_backspace,
 	    .force_lcf                = profile->force_lcf,
 	    .yellow_is_yellow         = profile->yellow_is_yellow,
 	    .palette                  = profile->palette,

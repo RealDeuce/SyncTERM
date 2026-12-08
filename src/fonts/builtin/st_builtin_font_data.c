@@ -34027,6 +34027,8 @@ static const struct st_console_font_mapping codepage_28_mapping[] = {
 	{UINT32_C(0x0ffcff), UINT32_C(0x1f)},
 };
 
+#include "st_apple_fonts.inc"
+
 const struct st_builtin_font_record
 	st_builtin_font_records[ST_BUILTIN_FONT_COUNT] = {
 	[0] = {
@@ -34542,5 +34544,19 @@ const struct st_builtin_font_record
 		.mapping_count = sizeof(codepage_0_mapping)
 		    / sizeof(codepage_0_mapping[0]),
 		.broken_vertical = false,
+	},
+	[ST_BUILTIN_FONT_APPLE_IIC] = {
+		.name = "Apple IIc",
+		.bitmap = {[ST_BUILTIN_FONT_7X8] = {apple_iic_bitmap, sizeof(apple_iic_bitmap)}},
+		.mapping = apple_iic_mapping,
+		.mapping_count = sizeof(apple_iic_mapping) / sizeof(apple_iic_mapping[0]),
+		.remapped = true,
+	},
+	[ST_BUILTIN_FONT_APPLE_IIGS] = {
+		.name = "Apple IIgs",
+		.bitmap = {[ST_BUILTIN_FONT_7X8] = {apple_iigs_bitmap, sizeof(apple_iigs_bitmap)}},
+		.mapping = apple_iigs_mapping,
+		.mapping_count = sizeof(apple_iigs_mapping) / sizeof(apple_iigs_mapping[0]),
+		.remapped = true,
 	},
 };

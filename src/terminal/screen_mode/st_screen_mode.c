@@ -42,6 +42,16 @@
 	    aspect_width_, aspect_height_, ST_CONSOLE_BLINK_PC, 0)
 
 static const uint32_t palette_values[][16] = {
+    /* RCA P31 chromaticity x=.245, y=.523 converted to sRGB at peak green. */
+    [ST_SCREEN_PALETTE_P31] = {
+	0x000000, 0x00ff7c, 0x00ff7c, 0x00ff7c, 0x00ff7c, 0x00ff7c, 0x00ff7c, 0x00ff7c,
+	0x00ff7c, 0x00ff7c, 0x00ff7c, 0x00ff7c, 0x00ff7c, 0x00ff7c, 0x00ff7c, 0x00ff7c,
+    },
+    /* IIgs Control Panel standard colors, master values $22F and $FFF. */
+    [ST_SCREEN_PALETTE_APPLE_IIGS] = {
+	0x2222ff, 0xffffff, 0xffffff, 0xffffff, 0xffffff, 0xffffff, 0xffffff, 0xffffff,
+	0xffffff, 0xffffff, 0xffffff, 0xffffff, 0xffffff, 0xffffff, 0xffffff, 0xffffff,
+    },
     [ST_SCREEN_PALETTE_MONO] =
 	{
 				  0x000000, 0xa8a8a8,
@@ -210,6 +220,12 @@ static const struct st_screen_mode_descriptor modes[] = {
     MODE(ST_SCREEN_MODE_ATARI, "Atari", "Atari",
 	MODE_CONFIG(40, 24, 0, 7, 8, 8, 320, 192, 4, 3, ST_CONSOLE_BLINK_ATARI, 0), ST_SCREEN_PALETTE_ATARI, 2, 7,
 	36),
+    MODE(ST_SCREEN_MODE_PROTERM_IIC, "ProTERM (Apple IIc)", "ProTERM-IIc",
+	MODE_CONFIG(80, 24, 7, 7, 7, 8, 560, 192, 4, 3, ST_CONSOLE_BLINK_PC, 0),
+	ST_SCREEN_PALETTE_P31, 2, 7, 46),
+    MODE(ST_SCREEN_MODE_PROTERM_IIGS, "ProTERM (Apple IIgs)", "ProTERM-IIgs",
+	MODE_CONFIG(80, 24, 7, 7, 7, 8, 560, 192, 4, 3, ST_CONSOLE_BLINK_PC, 0),
+	ST_SCREEN_PALETTE_APPLE_IIGS, 2, 7, 47),
     MODE(ST_SCREEN_MODE_ATARI_XEP80, "Atari XEP80", "Atari-XEP80",
 	MODE_CONFIG(80, 25, 0, 15, 8, 16, 640, 400, 4, 3, ST_CONSOLE_BLINK_ATARI, 0), ST_SCREEN_PALETTE_GREYSCALE,
 	4, 7, 0),
@@ -262,6 +278,8 @@ st_screen_mode_profile_palette(const struct st_screen_mode_descriptor *mode, con
 	for (size_t i = 0; i < 16; ++i) {
 		size_t index = i;
 		switch (mode == NULL ? ST_SCREEN_PALETTE_COLOUR : mode->palette) {
+			case ST_SCREEN_PALETTE_APPLE_IIGS:
+			case ST_SCREEN_PALETTE_P31:
 			case ST_SCREEN_PALETTE_MONO:
 			case ST_SCREEN_PALETTE_ATARI:
 				index = i != 0;
@@ -306,6 +324,8 @@ st_screen_mode_choice_at(size_t index)
 	    ST_SCREEN_MODE_BEEB,
 	    ST_SCREEN_MODE_ATARIST_80X25,
 	    ST_SCREEN_MODE_AMIGA_640X200,
+	    ST_SCREEN_MODE_PROTERM_IIC,
+	    ST_SCREEN_MODE_PROTERM_IIGS,
 	    ST_SCREEN_MODE_CUSTOM,
 
 	    ST_SCREEN_MODE_80X28,
@@ -511,7 +531,12 @@ st_screen_mode_palette_mapping(const struct st_screen_mode_descriptor *mode, uin
 					  },
 	};
 
-	if (mode == NULL || result == NULL || (unsigned)mode->palette >= sizeof(mappings) / sizeof(mappings[0]))
+	if (mode == NULL || result == NULL)
 		return;
-	memcpy(result, mappings[mode->palette], sizeof(mappings[0]));
+	enum st_screen_palette palette = mode->palette;
+	if (palette == ST_SCREEN_PALETTE_P31 || palette == ST_SCREEN_PALETTE_APPLE_IIGS)
+		palette = ST_SCREEN_PALETTE_MONO;
+	if ((unsigned)palette >= sizeof(mappings) / sizeof(mappings[0]))
+		return;
+	memcpy(result, mappings[palette], sizeof(mappings[0]));
 }

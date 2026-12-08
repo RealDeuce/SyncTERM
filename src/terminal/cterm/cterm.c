@@ -45,6 +45,7 @@
 #include "cterm_internal.h"
 #include "cterm_petscii.h"
 #include "cterm_prestel.h"
+#include "cterm_proterm.h"
 #include "cterm_render.h"
 #include "cterm_vt52.h"
 #include "st_session_history.h"
@@ -127,6 +128,16 @@ struct key_mapping {
 
 #define KEY_MAP_SIZE(table)         (int)(sizeof(table) / sizeof((table)[0]))
 #define LOOKUP_KEY(table, key, len) lookup_key((table), KEY_MAP_SIZE(table), (key), (len))
+
+static const struct key_mapping proterm_keys[] = {
+    {CTERM_KEY_DOS_HOME,  "\x18", 1}, /* Virtual keypad Clear */
+    {CTERM_KEY_DOS_UP,    "\x0b", 1},
+    {CTERM_KEY_DOS_LEFT,  "\x08", 1},
+    {CTERM_KEY_DOS_RIGHT, "\x15", 1},
+    {CTERM_KEY_DOS_DOWN,  "\x0a", 1},
+    {CTERM_KEY_DOS_DC,    "\x7f", 1},
+    {0xa300,              "\x08", 1}, /* Option-Delete */
+};
 
 static const struct key_mapping atascii_keys[] = {
     {253,                 "\x07", 1}, /* Undo Unicode: Atascii beep -> ^G */
@@ -404,6 +415,7 @@ verify_key_tables(void)
 			assert((table)[i_ - 1].key < (table)[i_].key); \
 	} while (0)
 
+	CHECK_SORTED(proterm_keys);
 	CHECK_SORTED(atascii_keys);
 	CHECK_SORTED(petscii_keys);
 	CHECK_SORTED(prestel_keys);
@@ -451,6 +463,11 @@ cterm_encode_key_ex(struct cterminal *cterm, int key, bool emit)
 	}
 
 	switch (cterm->emulation) {
+		case CTERM_EMULATION_PROTERM:
+			table = proterm_keys;
+			table_count = KEY_MAP_SIZE(proterm_keys);
+			raw_hi = 128;
+			break;
 		case CTERM_EMULATION_ATASCII:
 			if (key == 96) {
 				cterm->atascii_inverse = !cterm->atascii_inverse;
@@ -1826,6 +1843,8 @@ cterm_set_cursor_visible(struct cterminal *cterm, bool visible)
 void
 cterm_reset(struct cterminal *cterm)
 {
+	cterm->proterm_mode = 0;
+	cterm->proterm_sound_until = 0;
 	cterm_pad_mode(cterm, false);
 	cterm_dec_sixel_cancel(cterm);
 	(void)st_music_flush(cterm->music_player, 0);
@@ -2055,6 +2074,9 @@ cterm_init(int height, int width, int xpos, int ypos, int backlines, int emulati
 			cterm->dispatch           = cterm_dispatch_vt52;
 			cterm->dispatch_table     = cterm_st_vt52_dispatch;
 			cterm->dispatch_table_len = cterm_st_vt52_dispatch_len;
+			break;
+		case CTERM_EMULATION_PROTERM:
+			cterm->dispatch = cterm_dispatch_proterm;
 			break;
 		case CTERM_EMULATION_ATASCII:
 			cterm->dispatch      = cterm_dispatch_byte;

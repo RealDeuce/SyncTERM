@@ -190,6 +190,8 @@ st_fonts_test_main(void)
 	    0x09,
 	    0x05,
 	    0x06,
+	    0x10,
+	    0x10,
 	};
 
 	static const struct {
@@ -201,6 +203,7 @@ st_fonts_test_main(void)
 	    {8,  14, 0x02},
 	    {8,  8,  0x04},
 	    {12, 20, 0x08},
+	    {7,   8, 0x10},
 	};
 	const struct st_console_display_config config_display = {
 	    .backend = ST_CONSOLE_BACKEND_HEADLESS,

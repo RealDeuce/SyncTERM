@@ -454,22 +454,22 @@ check_fonts(struct fixture *fixture)
 	uint8_t        columns;
 	const size_t   sizes[]  = {2048, 3584, 4096, 10240};
 	const uint32_t widths[] = {8, 8, 8, 12}, heights[] = {8, 14, 16, 20};
-	const char     font_start[] = "\x1b[=46;0{";
+	const char     font_start[] = "\x1b[=48;0{";
 
 	memset(font, 0xf0, sizeof(font));
 	feed(fixture, font_start, sizeof(font_start) - 1);
 	feed(fixture, font, 4096);
-	CHECK(fixture->terminal->font_slot == 46 && fixture->terminal->screen.font_valid[46]);
+	CHECK(fixture->terminal->font_slot == 48 && fixture->terminal->screen.font_valid[48]);
 	for (unsigned i = 0; i < 4; ++i) {
 		char store[80], load[80];
 		memset(font, (int)(0x80U >> i), sizes[i]);
 		(void)snprintf(store, sizeof(store), "SyncTERM:C;S;font%u.bin", i);
-		(void)snprintf(load, sizeof(load), "SyncTERM:C;SetFont;47;font%u.bin", i);
+		(void)snprintf(load, sizeof(load), "SyncTERM:C;SetFont;49;font%u.bin", i);
 		blob(fixture, store, font, sizes[i]);
 		apc(fixture, load);
-		active[i] = fixture->terminal->screen.remote_fonts[46].identifiers[i];
-		CHECK((fixture->terminal->screen.remote_fonts[46].present & (1U << i)) != 0);
-		CHECK(!fixture->terminal->screen.font_valid[47]);
+		active[i] = fixture->terminal->screen.remote_fonts[48].identifiers[i];
+		CHECK((fixture->terminal->screen.remote_fonts[48].present & (1U << i)) != 0);
+		CHECK(!fixture->terminal->screen.font_valid[49]);
 	}
 	for (unsigned i = 0; i < 4; ++i) {
 		const struct st_console_config geometry = {
@@ -480,12 +480,12 @@ check_fonts(struct fixture *fixture)
 		};
 		CHECK(st_console_reconfigure(fixture->console, &geometry) == 0);
 		CHECK(st_cterm_resize(fixture->terminal, 80, 25) == 0);
-		CHECK(fixture->terminal->screen.font_identifiers[46] == active[i]);
+		CHECK(fixture->terminal->screen.font_identifiers[48] == active[i]);
 		CHECK(
 		    st_console_font_lookup(fixture->console, active[i], 'A', &glyph_font, &glyph, &columns) == 0);
 		CHECK(glyph_font == active[i] && glyph == 'A' && columns == 1);
 	}
-	CHECK(fixture->terminal->screen.remote_fonts[46].present == 15);
+	CHECK(fixture->terminal->screen.remote_fonts[48].present == 15);
 }
 
 static void

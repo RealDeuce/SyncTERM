@@ -601,6 +601,12 @@ Unicode meaning when the font changes.
 
 |45
 |RIPterm
+
+|46
+|Apple IIc (7×8)
+
+|47
+|Apple IIgs (7×8)
 |===
 
 Not all fonts are supported in all modes.  If a font is not supported
@@ -2917,7 +2923,7 @@ matching file, a line in the form
 (ie: "coolfont.fnt\t595f44fec1e92a71d3e9e77456ba80d1\n")
 
 === `APC SyncTERM:C;SetFont; Pn ; Ps ST` Set Font (`CTSF`)
-`Pn` must be a font slot number from 46 through 255; `Ps` is a filename
+`Pn` must be a font slot number from 48 through 255; `Ps` is a filename
 in the cache. As in v1.10a, this replaces the active font-download slot,
 which may differ from the validated `Pn` argument.
 Files must contain exactly 2048, 3584, 4096, or 10240

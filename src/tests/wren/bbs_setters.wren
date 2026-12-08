@@ -241,3 +241,28 @@ if (true) {
       Menu.quickConnect("telnet://example.invalid").customScreenMode.toString != copy.customScreenMode.toString ||
       Menu.entries[0].profile.customScreenMode != null) Fiber.abort("custom mode defaults")
 }
+
+if (true) {
+  import "syncterm" for ScreenMode
+  import "syncterm_menu" for Menu
+  import "menu_bbs_editor" for BbsEditor
+  var draft = {"screenMode": 1, "graphics": 0, "encoding": 255,
+               "font": "Codepage 437 English", "noStatus": false}
+  BbsEditor.changeScreen_(draft, ScreenMode.protermIIc)
+  if (draft["encoding"] != 0 || draft["font"] != "Apple IIc" || !draft["noStatus"]) Fiber.abort("IIc preset")
+  draft["noStatus"] = false
+  BbsEditor.changeFont_(draft, "Apple IIgs")
+  if (draft["screenMode"] != ScreenMode.protermIIgs || draft["noStatus"]) Fiber.abort("IIgs preset")
+  BbsEditor.changeFont_(draft, "Codepage 437 English")
+  if (draft["screenMode"] != 1 || draft["font"] != "Codepage 437 English") Fiber.abort("Leave ProTERM")
+  var entry = Menu.entries[0]
+  entry.profile.screenMode = ScreenMode.protermIIgs
+  entry.profile.noStatus = false
+  entry.profile.protermDestructiveBackspace = true
+  if (entry.save() != null || Menu.load(null) != null) Fiber.abort("Save ProTERM profile")
+  var profile = Menu.entries[0].profile
+  if (profile.screenMode != ScreenMode.protermIIgs || profile.noStatus || !profile.protermDestructiveBackspace) Fiber.abort("Load ProTERM profile")
+  entry = Menu.entries[0]
+  entry.profile.protermDestructiveBackspace = false
+  if (entry.save() != null || Menu.load(null) != null || Menu.entries[0].profile.protermDestructiveBackspace) Fiber.abort("Reset ProTERM backspace")
+}

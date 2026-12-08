@@ -15,7 +15,9 @@
 #include "st_codepage.h"
 #include "st_console.h"
 
-#define ST_BUILTIN_FONT_COUNT 46U
+#define ST_BUILTIN_FONT_APPLE_IIC  46U
+#define ST_BUILTIN_FONT_APPLE_IIGS 47U
+#define ST_BUILTIN_FONT_COUNT      48U
 
 size_t           st_builtin_font_count(void);
 const char      *st_builtin_font_name(size_t selector);

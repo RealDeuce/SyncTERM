@@ -45,15 +45,15 @@ check_bitmap_registration(void)
 	    .glyph_stride                      = 8,
 	    .mapping                           = mapping,
 	    .mapping_count                     = 1};
-	CHECK(st_font_catalog_load_bitmap(catalog, 46, &font, ST_CODEPAGE_CP437) == 0);
+	CHECK(st_font_catalog_load_bitmap(catalog, ST_FONT_CATALOG_FIRST_CUSTOM, &font, ST_CODEPAGE_CP437) == 0);
 	uint16_t identifier, retained;
 	uint8_t  selector;
-	CHECK(st_font_catalog_identifier(catalog, 46, &identifier));
+	CHECK(st_font_catalog_identifier(catalog, ST_FONT_CATALOG_FIRST_CUSTOM, &identifier));
 	retained = identifier;
-	CHECK(st_font_catalog_selector(catalog, identifier, &selector) && selector == 46);
+	CHECK(st_font_catalog_selector(catalog, identifier, &selector) && selector == ST_FONT_CATALOG_FIRST_CUSTOM);
 	font.glyph_count = 255;
-	CHECK(st_font_catalog_load_bitmap(catalog, 46, &font, ST_CODEPAGE_CP437) == IO_ERROR_INVALID_ARGUMENT);
-	CHECK(st_font_catalog_identifier(catalog, 46, &identifier) && identifier == retained);
+	CHECK(st_font_catalog_load_bitmap(catalog, ST_FONT_CATALOG_FIRST_CUSTOM, &font, ST_CODEPAGE_CP437) == IO_ERROR_INVALID_ARGUMENT);
+	CHECK(st_font_catalog_identifier(catalog, ST_FONT_CATALOG_FIRST_CUSTOM, &identifier) && identifier == retained);
 	font.glyph_count = 256;
 	CHECK(st_font_catalog_load_bitmap(catalog, 45, &font, ST_CODEPAGE_CP437) == IO_ERROR_INVALID_ARGUMENT);
 	bitmap['A' * 8] = bitmap['A' * 8 + 7] = 0; /* Registration owns an independent raster. */

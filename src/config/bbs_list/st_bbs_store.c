@@ -25,7 +25,7 @@ static const char *profile_keys[] = {"Address", "Port", "Added", "LastConnected"
     "ANSIMusic", "AddressFamily", "Font", "Encoding", "HidePopups", "Graphics", "Comment", "AmigaFont",
     "DetectOOII", "DetectPIT", "DetectMK", "DetectLoD",
     "AmigaFontSize", "WrenScripts", "NoAspectCorrection", "ForceLCF", "YellowIsYellow", "TerminalType", "LFExpand",
-    "LocalEcho", "TelnetBrokenTextmode", "TelnetDeferNegotiate", "TLSTrustWebPKI", "TLSTrustedCertificate",
+    "ProTERMDestructiveBackspace", "LocalEcho", "TelnetBrokenTextmode", "TelnetDeferNegotiate", "TLSTrustWebPKI", "TLSTrustedCertificate",
     "TLSClientCertificate", "TLSClientKey", "TLSPSKIdentity", "TLSPSK", "TLSPSKVersion", "TLSVersionFloor",
     "SSHFingerprint", "SFTPPublicKey", "SSHAllowAES128CBC", "SSHAcceptEarlyData", "StopBits", "DataBits", "Parity",
     "Palette", "SortOrder", "WebSocketTarget"};
@@ -153,6 +153,17 @@ merge_profile_sections(ini_section_t *remote, const ini_section_t *remote_compar
 
 		if (encoding != NULL) {
 			status = ini_section_set_string(remote, "Encoding", encoding, &ini_default_style);
+			if (status < 0)
+				return status;
+		}
+	}
+	/* ProTERM hides the status row by default. Preserve an existing profile's
+	 * effective setting across a mode change, including an explicit opt-in. */
+	if (base && !same_value(ini_section_find(base, "ScreenMode"), ini_section_find(local, "ScreenMode"))
+	    && ini_section_find(remote, "NoStatus") == NULL) {
+		const char *value = ini_section_find(remote_compare, "NoStatus");
+		if (value) {
+			int status = ini_section_set_string(remote, "NoStatus", value, &ini_default_style);
 			if (status < 0)
 				return status;
 		}

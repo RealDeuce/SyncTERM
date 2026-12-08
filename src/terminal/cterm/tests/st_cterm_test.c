@@ -1628,8 +1628,8 @@ st_cterm_test_main(void)
 	output.responses = 0;
 	/* Font selector zero is a successful selection, not a false failure. */
 	feed(terminal, "\x1b[0;0 D\x1b[=1n", strlen("\x1b[0;0 D\x1b[=1n"));
-	CHECK(output.responses == 1 && output.size > strlen("\x1b[=1;46;0"));
-	CHECK(memcmp(output.bytes, "\x1b[=1;46;0", strlen("\x1b[=1;46;0")) == 0);
+	CHECK(output.responses == 1 && output.size > strlen("\x1b[=1;48;0"));
+	CHECK(memcmp(output.bytes, "\x1b[=1;48;0", strlen("\x1b[=1;48;0")) == 0);
 	output.size      = 0;
 	output.responses = 0;
 	feed(terminal, "\x1b[<c", strlen("\x1b[<c"));

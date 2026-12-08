@@ -38,7 +38,7 @@ allocates selector state; zero succeeds, negative `IO_ERROR_*` fails with
 | Frees selector state; NULL is accepted.  Registered console fonts remain.
 
 | st_font_catalog_load_custom(catalog, selector, path)
-| Requires selector 46 or greater and a non-NULL path.  The file must contain
+| Requires selector 48 or greater and a non-NULL path.  The file must contain
 exactly 256 glyphs at the console cell dimensions.  On success replaces that
 selector and returns zero; on failure its old mapping is unchanged.
 

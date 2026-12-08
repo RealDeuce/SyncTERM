@@ -140,6 +140,7 @@ class Screen {
 	foreign static textWidth(text, font)
   foreign static save()
   foreign static restore(handle)
+  foreign static protermMenuGrid_(enter)
   foreign static readRect(sx, sy, ex, ey)         // returns a Surface
   // Blit a Surface to the screen.  The 4-arg form takes a sub-rect of
   // the source; it unpacks the Rect into the 7-arg foreign primitive
@@ -169,14 +170,19 @@ class Screen {
     var saved = Screen.save()
     if (saved is Error) return saved
     var wasSuspended = CTerm.suspended
+    var menuGrid = false
     return scope_(Fn.new {
       CTerm.suspended = true
+      menuGrid = checked_(protermMenuGrid_(true))
       for (i in 0..4) Screen.font[i] = 0
       return fn.call()
     }, Fn.new {
       cleanup_([
-        Fn.new { CTerm.suspended = wasSuspended },
-        Fn.new { checked_(Screen.restore(saved)) }
+        Fn.new {
+          if (menuGrid) checked_(protermMenuGrid_(false))
+        },
+        Fn.new { checked_(Screen.restore(saved)) },
+        Fn.new { CTerm.suspended = wasSuspended }
       ])
     })
   }
@@ -1107,6 +1113,8 @@ class Font {
   static prestel           { 43 }
   static atariSt           { 44 }
   static ripterm           { 45 }
+  static appleIIc          { 46 }
+  static appleIIgs         { 47 }
   foreign static name(i)
   foreign static count
   foreign static available(i)
@@ -1539,6 +1547,8 @@ foreign class Profile {
   foreign wrenScripts=(value)
   foreign lfExpand
   foreign lfExpand=(value)
+  foreign protermDestructiveBackspace
+  foreign protermDestructiveBackspace=(value)
 }
 
 class TLSVersion {
@@ -1571,6 +1581,7 @@ class Emulation {
   static prestel   { 3 }
   static beeb      { 4 }
   static atariVt52 { 5 }
+  static proterm   { 6 }
 }
 class BBSListType {
   static user   { 0 }
@@ -1610,6 +1621,8 @@ class ScreenMode {
   static amiga640x200    { 30 }
   static amiga640x400    { 31 }
   static cga80x25        { 32 }
+  static protermIIc      { 33 }
+  static protermIIgs     { 34 }
 }
 class AddressFamily {
   static unspec { 0 }

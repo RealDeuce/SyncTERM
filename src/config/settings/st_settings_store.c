@@ -90,7 +90,7 @@ static bool               baseline_initialized;
 static const char *screen_modes[] = {"Current", "80x25", "LCD80x25", "80x28", "80x30", "80x43", "80x50", "80x60",
     "132x37", "132x52", "132x25", "132x28", "132x30", "132x34", "132x43", "132x50", "132x60", "C64", "C128-40col",
     "C128-80col", "Atari", "Atari-XEP80", "Custom", "EGA80x25", "VGA80x25", "Prestel", "BBCMicro7", "AtariST40x25",
-    "AtariST80x25", "AtariST80x25Mono", "Amiga640x200", "Amiga640x400", "CGA80x25", NULL};
+    "AtariST80x25", "AtariST80x25Mono", "Amiga640x200", "Amiga640x400", "CGA80x25", "ProTERM-IIc", "ProTERM-IIgs", NULL};
 
 static const char *output_modes[] = {"Autodetect", "Curses", "Curses437", "CursesAscii", "ANSI", "X11",
     "X11Fullscreen", "WinConsole", "WinConsoleFullscreen", "SDL", "SDLFullscreen", "GDI", "GDIFullscreen", "Retro",

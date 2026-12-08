@@ -484,7 +484,7 @@ st_cterm_create(st_cterm_t **result, const struct st_cterm_config *config)
 
 	if (result == NULL || config == NULL || config->console == NULL || config->fonts == NULL
 	    || st_font_catalog_console(config->fonts) != config->console || config->emulation < ST_CTERM_ANSI_BBS
-	    || config->emulation > ST_CTERM_ATARI_ST_VT52 || config->encoding < ST_CTERM_ENCODING_UTF8
+	    || config->emulation > ST_CTERM_PROTERM || config->encoding < ST_CTERM_ENCODING_UTF8
 	    || config->encoding > ST_CTERM_ENCODING_CODEPAGE
 	    || (config->graphics_mode != ST_CTERM_GRAPHICS_OFF && config->graphics_mode != ST_CTERM_GRAPHICS_RIP_3)
 	    || (config->graphics_mode != ST_CTERM_GRAPHICS_OFF && config->emulation != ST_CTERM_ANSI_BBS)
@@ -547,6 +547,7 @@ st_cterm_create(st_cterm_t **result, const struct st_cterm_config *config)
 
 	terminal->quiet                   = config->quiet;
 	terminal->atari_st_key_clicks     = true;
+	terminal->proterm_destructive_backspace = config->proterm_destructive_backspace;
 	terminal->lf_expand               = config->expand_lf;
 	terminal->status_display_type      = config->status_line ? 1 : 0;
 	terminal->api_reserved_rows        = rows - terminal_rows - status_rows;
@@ -961,6 +962,7 @@ write_input(struct cterminal *terminal, const void *bytes, size_t size, size_t *
 	bool           restore;
 	int            status;
 	int            speed = 0;
+	size_t         proterm_run_end = 0;
 
 	if (consumed == NULL)
 		return IO_ERROR_INVALID_ARGUMENT;
@@ -1005,7 +1007,20 @@ write_input(struct cterminal *terminal, const void *bytes, size_t size, size_t *
 			st_unicode_presentation_swap_decoder(target->screen.unicode, &target->echo_decoder);
 			target->echo_decoder_active = true;
 		}
-		uint8_t byte      = input[*consumed];
+		uint8_t byte = input[*consumed];
+		if (target->emulation == CTERM_EMULATION_PROTERM && !utf8) {
+			byte &= 0x7f;
+			target->proterm_operand_index = (uint8_t)*consumed;
+			if (target->accumulator || byte < 0x20)
+				proterm_run_end = *consumed;
+			else if (*consumed >= proterm_run_end && byte < 0x7f && size - *consumed >= 4
+			    && target->xpos < target->width) {
+				size_t available = (size_t)(target->width - target->xpos);
+				proterm_run_end = *consumed + (size - *consumed < available ? size - *consumed : available);
+			}
+			if (*consumed < proterm_run_end && byte == 0x7f)
+				byte = ' ';
+		}
 		bool    text_mode = utf8 || target->emulation == CTERM_EMULATION_ANSI_BBS
 		                    || target->emulation == CTERM_EMULATION_ATARIST_VT52;
 		bool    parser    = !text_mode || target->accumulator != NULL || byte < 0x20 || byte == 0x7f;
@@ -2264,6 +2279,12 @@ st_cterm_handle_key(st_cterm_t *terminal, uint16_t key_code, uint32_t modifiers)
 
 	if (terminal == NULL)
 		return false;
+	if (terminal->emulation == CTERM_EMULATION_PROTERM) {
+		int key = cterm_mapped_key(key_code, modifiers);
+		if (key_code == '\b')
+			key = modifiers & (ST_CONSOLE_MODIFIER_ALT | ST_CONSOLE_MODIFIER_CONTROL) ? 8 : 127;
+		return cterm_handle_key(terminal, key) == CTERM_KEY_HANDLED;
+	}
 	doorway_key = cterm_mapped_key(key_code, modifiers);
 	if (doorway_key >= 0 && doorway_key < 32
 	    && (modifiers & (ST_CONSOLE_MODIFIER_CONTROL | ST_CONSOLE_MODIFIER_ALT | ST_CONSOLE_MODIFIER_GUI)) == 0
@@ -2295,6 +2316,11 @@ st_cterm_handle_text_key(st_cterm_t *terminal, uint32_t codepoint)
 
 	if (terminal == NULL)
 		return false;
+	if (terminal->emulation == CTERM_EMULATION_PROTERM) {
+		if (codepoint < 128)
+			(void)cterm_handle_key(terminal, (int)codepoint);
+		return true;
+	}
 	if (terminal->wire_encoding == ST_CTERM_ENCODING_UTF8) {
 		if (codepoint >= 0x80)
 			return false;

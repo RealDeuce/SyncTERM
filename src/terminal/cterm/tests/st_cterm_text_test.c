@@ -1533,9 +1533,9 @@ test_diagnostics(void)
 	font.mapping_count  = 1;
 	font.fallback_glyph = 0;
 	CHECK(st_console_register_static_font(rig.console, &font, &identifier) == 0);
-	rig.terminal->screen.font_identifiers[46] = identifier;
-	rig.terminal->screen.font_valid[46]       = true;
-	feed(&rig, "\033[0;46 DAB", sizeof("\033[0;46 DAB") - 1);
+	rig.terminal->screen.font_identifiers[48] = identifier;
+	rig.terminal->screen.font_valid[48]       = true;
+	feed(&rig, "\033[0;48 DAB", sizeof("\033[0;48 DAB") - 1);
 	CHECK(st_cterm_finish(rig.terminal) == 0 && log.count == 0);
 	const char missing[] = "\xf4\x8f\xbf\xbf\xcc\x81"; /* U+10FFFF + U+0301 */
 	for (size_t i = 0; i < sizeof(missing) - 1; ++i)

@@ -55,6 +55,8 @@ static const enum st_codepage codepages[ST_BUILTIN_FONT_COUNT] = {
     ST_CODEPAGE_PRESTEL,
     ST_CODEPAGE_ATARI_ST,
     ST_CODEPAGE_CP437,
+    [ST_BUILTIN_FONT_APPLE_IIC] = ST_CODEPAGE_CP437,
+    [ST_BUILTIN_FONT_APPLE_IIGS] = ST_CODEPAGE_CP437,
 };
 
 size_t
@@ -116,6 +118,8 @@ st_builtin_font_get(size_t selector, uint32_t width, uint32_t height, struct st_
 		size = ST_BUILTIN_FONT_8X14;
 	else if (width == 8 && height == 8)
 		size = ST_BUILTIN_FONT_8X8;
+	else if (width == 7 && height == 8)
+		size = ST_BUILTIN_FONT_7X8;
 	else if (width == 12 && height == 20)
 		size = ST_BUILTIN_FONT_12X20;
 	else

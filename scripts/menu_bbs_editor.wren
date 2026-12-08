@@ -1,5 +1,5 @@
 import "syncterm" for ConnType, GraphicsMode, FilePickerOptions, Host, Key, KeyEvent, Mod,
-    MouseEvent, TLSVersion, Profile, Error, Text, Screen, ScreenMode, Codepage, DoorDetection
+    MouseEvent, TLSVersion, Profile, Error, Text, Screen, ScreenMode, Font, Codepage, DoorDetection
 import "syncterm_menu" for Menu, DirectoryEntry
 import "menu_ui" for ChoiceViewState, MenuUi, MenuPanel
 import "ui_app" for App
@@ -466,6 +466,7 @@ class BbsEditor {
       "yellowIsYellow": p.yellowIsYellow,
       "forceLcf": p.forceLcf,
       "lfExpand": p.lfExpand,
+      "protermDestructiveBackspace": p.protermDestructiveBackspace,
       "dlDir": p.dlDir,
       "ulDir": p.ulDir,
       "logFile": p.logFile,
@@ -615,9 +616,7 @@ class BbsEditor {
   static telnet_(type) { type == ConnType.telnet || tlsTelnet_(type) || websocket_(type) }
 
   static ansi_(mode) {
-    return !(mode == 17 || mode == 18 || mode == 19 || mode == 20 ||
-        mode == 21 || mode == 25 || mode == 26 || mode == 27 ||
-        mode == 28 || mode == 29)
+    return family_(mode) == 0
   }
 
   static helpItem_(term, description) {
@@ -721,9 +720,12 @@ class BbsEditor {
       text = text + helpItem_("Terminal Type",
           "The terminal type advertised to the remote")
     }
-    text = text + helpItem_("LF Expand",
-        "Treat each LF as though CR and LF were received") +
-        helpItem_("Encoding", "The remote wire character set") +
+    if (proterm_(d["screenMode"])) {
+      text = text + helpItem_("Destructive Backspace", "Erase the destination cell on a received backspace")
+    } else {
+      text = text + helpItem_("LF Expand", "Treat each LF as though CR and LF were received")
+    }
+    text = text + helpItem_("Encoding", "The remote wire character set") +
         helpItem_("Font", "The font used for this entry") +
         helpItem_("Door Detection", "Choose which door terminals start automatically")
     if (ansi_(d["screenMode"])) {
@@ -1066,6 +1068,7 @@ class BbsEditor {
     if (mode == 20 || mode == 21) return 2
     if (mode == 25 || mode == 26) return 3
     if (mode >= 27 && mode <= 29) return 4
+    if (proterm_(mode)) return 5
     return 0
   }
 
@@ -1104,6 +1107,8 @@ class BbsEditor {
     var fonts = Menu.fontsCatalog
     if (index < fonts.count) d["font"] = fonts[index][1]
   }
+
+  static proterm_(mode) { mode == ScreenMode.protermIIc || mode == ScreenMode.protermIIgs }
 
   static skyPix_(mode) { mode == 3 || mode == 4 }
 
@@ -1212,6 +1217,13 @@ class BbsEditor {
     var old = d["screenMode"]
     var family = family_(mode)
     d["screenMode"] = mode
+    if (proterm_(mode)) {
+      if (!proterm_(old)) d["noStatus"] = true
+      selectFont_(d, mode == ScreenMode.protermIIc ? Font.appleIIc : Font.appleIIgs)
+      d["encoding"] = Codepage.cp437
+      d["graphics"] = 0
+      return
+    }
     if (family == 0) {
       if (family_(old) != 0) {
         d["encoding"] = 0
@@ -1238,6 +1250,12 @@ class BbsEditor {
   static changeFont_(d, name) {
     if (name == d["font"]) return
     var index = fontIndex_(name)
+    if (index == Font.appleIIc || index == Font.appleIIgs) {
+      changeScreen_(d, index == Font.appleIIc ? ScreenMode.protermIIc : ScreenMode.protermIIgs)
+      d["font"] = name
+      return
+    }
+    if (proterm_(d["screenMode"])) changeScreen_(d, ScreenMode.c80x25)
     var encoding = Menu.fontEncoding(name)
     if (encoding != null && d["encoding"] != 255) {
       if (encoding != d["encoding"]) changeEncoding_(d, encoding)
@@ -1724,7 +1742,11 @@ class BbsEditor {
         if (value != null) d["termName"] = value
       }))
     }
-    rows.add(boolRow_(d, "lfExpand", "LF Expand"))
+    if (proterm_(d["screenMode"])) {
+      rows.add(boolRow_(d, "protermDestructiveBackspace", "Destructive Backspace"))
+    } else {
+      rows.add(boolRow_(d, "lfExpand", "LF Expand"))
+    }
     var graphicsChoices = Menu.graphicsModes
     rows.add(row_("Graphics", MenuUi.rowName(graphicsChoices, d["graphics"]), graphicsChoices,
         Fn.new {
@@ -1883,6 +1905,7 @@ class BbsEditor {
     p.yellowIsYellow = d["yellowIsYellow"]
     p.forceLcf = d["forceLcf"]
     p.lfExpand = d["lfExpand"]
+    p.protermDestructiveBackspace = d["protermDestructiveBackspace"]
     p.dlDir = d["dlDir"]
     p.ulDir = d["ulDir"]
     p.logFile = d["logFile"]

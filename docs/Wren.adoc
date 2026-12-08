@@ -3827,16 +3827,17 @@ with blank cell metadata rather than stale text at the wrong position.
 
 A "font" in SyncTERM is one of 257 indexed slots, each a complete
 glyph table for a particular character set or display style.  Slots
-0–45 ship with built-in fonts, covering the codepages enumerated by
+0–47 ship with built-in fonts, covering the codepages enumerated by
 <<codepage,`Codepage`>> plus several Amiga and 8-bit display styles.
-Slots 46+ hold configured or remotely supplied fonts.  `Font.count`
+Slots 48 through 255 hold configured or remotely supplied fonts.  `Font.count`
 reports the current catalog extent; use `Font.available(i)` to determine
 whether a catalog slot has a bitmap for the active cell dimensions.
 
 Application UI uses system CP437, independently of the connection's font.
 `Font.cp437English` remains the system font for Wren drawing even when SkyPix
-or a remote command replaces terminal slot zero. The status bar, online menu,
-file picker and transfer dialogs use it; built-in/loaded theme snapshots resolve
+or a remote command replaces terminal slot zero. The online menu, file picker,
+transfer dialogs and most status bars use it. ProTERM uses its Apple font for
+the status bar. For other local drawing, built-in/loaded theme snapshots resolve
 explicit font choices to system CP437. SkyPix keeps the screen mode's system
 cell grid independent of the Amiga strike: at 640x200 UI uses 8x8 CP437 even
 with Diamond 20. The console scales a system strike only when the chosen
@@ -3897,6 +3898,8 @@ useful slots; every slot is reachable numerically through
 | `Font.prestel`            | 43 | Prestel — UK Viewdata mosaic.
 | `Font.atariSt`            | 44 | Atari ST GEM.
 | `Font.ripterm`            | 45 | RIPterm — RIP graphics terminal font.
+| `Font.appleIIc`           | 46 | Apple IIc, including the two MouseText running-man halves.
+| `Font.appleIIgs`          | 47 | Apple IIgs, including the MouseText inverse return arrow and striped block.
 |===
 
 The "thin" variants are the same character set rendered with thinner
@@ -3918,7 +3921,7 @@ distinguishes bundled font variants that use the same codepage encoding.
                        (the user can configure SyncTERM to omit some
                        built-ins).
 | `Font.builtinBrokenVertical(selector)` | Native static broken-vertical
-  compatibility flag of a built-in selector (0 through 45). Available in all
+  compatibility flag of a built-in selector (0 through 47). Available in all
   three VMs, even if its bitmap is unavailable. This describes the bundled
   catalog entry independently of configured, downloaded or session raster
   replacements; it does not inspect a live font. Custom selectors, wrong types
@@ -3935,7 +3938,7 @@ distinguishes bundled font variants that use the same codepage encoding.
 | `Font.load(file, codepage)` | Register with an explicit `Codepage` value.
 |===
 
-Both load forms return the allocated selector (46 through 255), a `FileError`
+Both load forms return the allocated selector (48 through 255), a `FileError`
 for a file access/read failure, or a <<font-error,`FontError`>>. Loading requires
 an active terminal and `ScreenSupports.loadableFonts`. It reads an actual
 readable `File` grant belonging to the calling VM; path Strings are rejected.
@@ -4856,7 +4859,7 @@ updating another entry's statistics.
 
 | Presentation
 | `music`, `graphics`, `termName`, `screenMode`, `customScreenMode`, `font`, `amigaFont`, `amigaFontSize`, `encoding`,
-  `palette`, `noAspectCorrection`, `noStatus`, `hidePopups`, `yellowIsYellow`, `forceLcf`, `lfExpand`,
+  `palette`, `noAspectCorrection`, `noStatus`, `hidePopups`, `yellowIsYellow`, `forceLcf`, `lfExpand`, `protermDestructiveBackspace`,
   `disabledDoorDetection`
 
 | Files and logging
@@ -6139,6 +6142,7 @@ user-facing choice list.
 | `prestel`    | 3    | UK Prestel / Viewdata teletext — block
                         mosaic graphics, double-height, conceal.
 | `beeb`       | 4    | BBC Micro Mode 7 teletext.
+| `proterm`    | 6    | Apple II ProTERM Special Emulation (PSE).
 | `atariVt52`  | 5    | Atari ST GEM VT-52 emulation.
 |===
 
@@ -6196,6 +6200,8 @@ Standard modes encode their dimensions in the name (e.g. `c80x25` =
                                 expansion box.
 | `custom`            | 22   | Custom dimensions configured per-BBS.
 | `cga80x25`          | 32   | CGA 80x25, 640x200 with an 8x8 cell and 4:3 display aspect.
+| `protermIIc`        | 33   | ProTERM Special on the Apple IIc (80×24).
+| `protermIIgs`       | 34   | ProTERM Special on the Apple IIgs (80×24).
 | `ega80x25`          | 23   | EGA 80×25 with hardware-accurate pixel
                                 aspect (8×14 cell).
 | `vga80x25`          | 24   | VGA 80×25 with hardware-accurate pixel
@@ -7363,7 +7369,8 @@ callable mutates cells in place and returns; its return value is
 ignored.
 
 In RIPv3, the supplied cells use the active RIP text-window font after a
-text-window font change. Other emulations retain the local status font.
+text-window font change. The ProTERM modes use their Apple ROM font for the
+status row and open local modal menus in a 70×24 CP437 grid.
 
 [source,wren]
 ----

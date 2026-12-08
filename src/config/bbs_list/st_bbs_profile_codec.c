@@ -23,7 +23,7 @@ static const char *connection_types[] = {"Unknown", "RLogin", "RLoginReversed", 
 static const char *screen_modes[] = {"Current", "80x25", "LCD80x25", "80x28", "80x30", "80x43", "80x50", "80x60",
     "132x37", "132x52", "132x25", "132x28", "132x30", "132x34", "132x43", "132x50", "132x60", "C64", "C128-40col",
     "C128-80col", "Atari", "Atari-XEP80", "Custom", "EGA80x25", "VGA80x25", "Prestel", "BBCMicro7", "AtariST40x25",
-    "AtariST80x25", "AtariST80x25Mono", "Amiga640x200", "Amiga640x400", "CGA80x25", NULL};
+    "AtariST80x25", "AtariST80x25Mono", "Amiga640x200", "Amiga640x400", "CGA80x25", "ProTERM-IIc", "ProTERM-IIgs", NULL};
 
 static const char *local_echo_modes[] = {"Default", "On", "Off", NULL};
 static const char *flow_controls[] = {"RTSCTS", "XONXOFF", "RTSCTS_XONXOFF", "None", NULL};
@@ -157,7 +157,8 @@ st_bbs_decode_profile(struct st_profile *profile, const ini_section_t *section, 
 	status = decode_custom_screen_mode(&profile->custom_screen_mode, section);
 	if (status < 0)
 		return status;
-	profile->hide_status = ini_section_get_bool(section, "NoStatus", false);
+	bool proterm = profile->screen_mode == ST_SCREEN_MODE_PROTERM_IIC || profile->screen_mode == ST_SCREEN_MODE_PROTERM_IIGS;
+	profile->hide_status = ini_section_get_bool(section, "NoStatus", proterm);
 	profile->hide_popups  = ini_section_get_bool(section, "HidePopups", false);
 	profile->graphics_mode =
 	    (int)ini_section_get_enum_names(section, ini_section_has_key(section, "Graphics") ? "Graphics" : "RIP",
@@ -171,6 +172,7 @@ st_bbs_decode_profile(struct st_profile *profile, const ini_section_t *section, 
 	profile->no_aspect_correction = ini_section_get_bool(section, "NoAspectCorrection", false);
 	profile->force_lcf        = ini_section_get_bool(section, "ForceLCF", false);
 	profile->yellow_is_yellow = ini_section_get_bool(section, "YellowIsYellow", false);
+	profile->proterm_destructive_backspace = ini_section_get_bool(section, "ProTERMDestructiveBackspace", false);
 	profile->expand_lf        = ini_section_get_bool(section, "LFExpand", false);
 	profile->sftp_public_key          = ini_section_get_bool(section, "SFTPPublicKey", false);
 	profile->ssh_allow_aes128_cbc     = ini_section_get_bool(section, "SSHAllowAES128CBC", false);
@@ -190,6 +192,9 @@ st_bbs_decode_profile(struct st_profile *profile, const ini_section_t *section, 
 			else if (profile->encoding == ST_CODEPAGE_PETSCII_LOWER)
 				default_font = st_builtin_font_name(33);
 		}
+		else if (proterm)
+			default_font = st_builtin_font_name(profile->screen_mode == ST_SCREEN_MODE_PROTERM_IIC
+			    ? ST_BUILTIN_FONT_APPLE_IIC : ST_BUILTIN_FONT_APPLE_IIGS);
 		copy_fixed(profile->font, sizeof(profile->font), section, "Font", default_font);
 		if (!explicit_encoding)
 			profile->encoding = legacy_encoding(profile);
@@ -346,6 +351,8 @@ st_bbs_encode_profile(ini_section_t *section, const struct st_profile *profile, 
 	ENCODE(ini_section_set_bool(section, "ForceLCF", profile->force_lcf, &ini_default_style));
 	ENCODE(ini_section_set_bool(section, "YellowIsYellow", profile->yellow_is_yellow, &ini_default_style));
 	ENCODE(ini_section_set_string(section, "TerminalType", profile->terminal_name, &ini_default_style));
+	if (profile->proterm_destructive_backspace || ini_section_has_key(section, "ProTERMDestructiveBackspace"))
+		ENCODE(ini_section_set_bool(section, "ProTERMDestructiveBackspace", profile->proterm_destructive_backspace, &ini_default_style));
 	ENCODE(ini_section_set_bool(section, "LFExpand", profile->expand_lf, &ini_default_style));
 	ENCODE(
 	    ini_section_set_bool(section, "TelnetBrokenTextmode", profile->telnet_no_binary, &ini_default_style));

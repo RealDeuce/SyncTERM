@@ -17,7 +17,7 @@
 #include "st_console.h"
 
 #define ST_FONT_CATALOG_SELECTOR_COUNT (UINT8_MAX + 1U)
-#define ST_FONT_CATALOG_FIRST_CUSTOM   46U
+#define ST_FONT_CATALOG_FIRST_CUSTOM   48U
 
 typedef struct st_font_catalog st_font_catalog_t;
 

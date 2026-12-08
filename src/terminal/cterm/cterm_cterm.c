@@ -1254,7 +1254,7 @@ cterm_accumulate_font(struct cterminal *cterm, unsigned char byte, int *speed)
 		char *buf2 = malloc(cterm->font_size);
 		if (buf2 != NULL) {
 			memcpy(buf2, cterm->fontbuf, cterm->font_size);
-			if (cterm->font_slot >= CTERM_FIRST_DYNAMIC_FONT && cterm->font_slot < 256)
+			if (cterm->font_slot >= (int)CTERM_FIRST_DYNAMIC_FONT && cterm->font_slot < 256)
 				cterm_render_replace_font(cterm, (uint8_t)cterm->font_slot,
 				    strdup("Remote Defined Font"), buf2, cterm->font_size);
 			else

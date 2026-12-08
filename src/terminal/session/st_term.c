@@ -15,6 +15,7 @@
 #include "cterm_big.h"
 #include "cterm_igs.h"
 #include "cterm_internal.h"
+#include "cterm_proterm.h"
 #include "cterm_rip_asset.h"
 #include "cterm_rip_asset_lookup.h"
 #include "cterm_skypix.h"
@@ -75,7 +76,7 @@ struct st_term_session {
 	enum st_cterm_encoding ansi_encoding;
 	enum st_codepage ansi_codepage;
 	uint8_t ansi_font;
-	st_font_catalog_t *initial_fonts, *mode_fonts[2][65];
+	st_font_catalog_t *initial_fonts, *mode_fonts[3][65];
 	struct st_term_config  config;
 	struct st_ddofx        ddofx;
 	int                           ddofx_saved_status;
@@ -159,7 +160,8 @@ bool
 st_term_session_device_paused(st_term_session_t *session)
 {
 	return session != NULL
-	       && (st_tg_waiting(session->guild) || st_ddofx_busy(&session->ddofx) || cterm_big_paused(session->engines.big)
+	       && (cterm_proterm_wait_ms(session->cterm) || st_tg_waiting(session->guild) || st_ddofx_busy(&session->ddofx)
+	           || cterm_big_paused(session->engines.big)
 	           || (session->engines.skypix != NULL && cterm_skypix_paused(session->engines.skypix))
 	           || cterm_igs_paused(session->engines.igs));
 }
@@ -478,6 +480,9 @@ profile_emulation(enum st_screen_mode mode)
 		case ST_SCREEN_MODE_C128_40:
 		case ST_SCREEN_MODE_C128_80:
 			return ST_CTERM_PETSCII;
+		case ST_SCREEN_MODE_PROTERM_IIC:
+		case ST_SCREEN_MODE_PROTERM_IIGS:
+			return ST_CTERM_PROTERM;
 		case ST_SCREEN_MODE_ATARI:
 		case ST_SCREEN_MODE_ATARI_XEP80:
 			return ST_CTERM_ATASCII;
@@ -518,8 +523,10 @@ st_term_profile_local_echo(const struct st_profile *profile)
 enum st_cterm_encoding
 st_term_profile_encoding(const struct st_profile *profile)
 {
-	return profile != NULL && profile->encoding == ST_PROFILE_ENCODING_UTF8 ? ST_CTERM_ENCODING_UTF8
-	                                                                        : ST_CTERM_ENCODING_CODEPAGE;
+	if (profile && profile_emulation(profile->screen_mode) != ST_CTERM_PROTERM
+	    && profile->encoding == ST_PROFILE_ENCODING_UTF8)
+		return ST_CTERM_ENCODING_UTF8;
+	return ST_CTERM_ENCODING_CODEPAGE;
 }
 
 enum st_graphics_mode
@@ -1102,6 +1109,8 @@ static enum st_codepage
 mode_codepage(const st_term_session_t *s, enum st_cterm_emulation emulation)
 {
 	switch (emulation) {
+		case ST_CTERM_PROTERM:
+			return ST_CODEPAGE_CP437;
 		case ST_CTERM_ATARI_ST_VT52:
 			return ST_CODEPAGE_ATARI_ST;
 		case ST_CTERM_ATASCII:
@@ -1134,6 +1143,15 @@ same_mode(const st_term_session_t *s, const struct st_console_config *live, cons
 	       && dst->aspect_height == live->aspect_height
 	       && ((dst->video_flags ^ live->video_flags)
 	               & (ST_CONSOLE_VIDEO_EXPAND | ST_CONSOLE_VIDEO_LINE_GRAPHICS_EXPAND)) == 0;
+}
+
+/* VGA's expanded ninth column uses the same font bank as an eight-pixel cell. */
+static size_t
+font_width_bank(unsigned width)
+{
+	if (width == 7)
+		return 2;
+	return width == 12 ? 1 : 0;
 }
 
 static int
@@ -1205,7 +1223,7 @@ switch_screen(st_term_session_t *s)
 		status = st_console_snapshot_create(&before, console);
 	if (!status)
 		status = st_console_replace_page(console, &dst, &replaced);
-	st_font_catalog_t **fonts = &s->mode_fonts[dst.cell_width == 12][dst.cell_height];
+	st_font_catalog_t **fonts = &s->mode_fonts[font_width_bank(dst.cell_width)][dst.cell_height];
 	if (!status)
 		status = st_console_set_full_surface_scroll(console, false);
 	if (!status && !*fonts)
@@ -1222,7 +1240,7 @@ switch_screen(st_term_session_t *s)
 	if (!status) {
 		st_screen_mode_palette_mapping(mode, mapping);
 		text.palette_mapping    = mapping;
-		text.palette_override   = NULL;
+		text.palette_override   = text.emulation == ST_CTERM_PROTERM ? mode->palette_rgb : NULL;
 		text.fonts              = *fonts;
 		s->text_config          = text;
 		s->config.screen_mode   = mode->mode;
@@ -1427,6 +1445,14 @@ st_term_session_create(st_term_session_t **result, const struct st_term_config *
 	session->controller_refresh = true;
 	session->ddofx.sample_controllers = sample_controllers;
 	session->ddofx.controller_context = session;
+	enum st_cterm_emulation emulation = profile_emulation(config->screen_mode);
+	if (config->graphics_mode == ST_GRAPHICS_SKYPIX_13 || config->graphics_mode == ST_GRAPHICS_SKYPIX_31
+	    || config->graphics_mode == ST_GRAPHICS_BIG_103)
+		emulation = ST_CTERM_ANSI_BBS;
+	if (emulation == ST_CTERM_PROTERM) {
+		session->config.encoding = ST_CTERM_ENCODING_CODEPAGE;
+		session->config.codepage = ST_CODEPAGE_CP437;
+	}
 	const struct st_cterm_config cterm_config = {
 	    .echo             = &session->echo,
 	    .pads             = config->controllers ? &session->pads : NULL,
@@ -1434,27 +1460,25 @@ st_term_session_create(st_term_session_t **result, const struct st_term_config *
 	    .fonts            = config->fonts,
 	    .audio            = config->audio,
 	    .hyperlinks       = config->hyperlinks,
-	    .emulation        = (config->graphics_mode == ST_GRAPHICS_SKYPIX_13
-	                            || config->graphics_mode == ST_GRAPHICS_SKYPIX_31
-	                            || config->graphics_mode == ST_GRAPHICS_BIG_103)
-	                            ? ST_CTERM_ANSI_BBS
-	                            : profile_emulation(config->screen_mode),
-	    .encoding         = config->encoding,
+	    .emulation        = emulation,
+	    .encoding         = session->config.encoding,
 	    .apc              = session_apc,
 	    .apc_context      = session,
 	    .escape_context   = session,
 
 	    .apc_directory        = config->apc_directory,
 	    .application_version  = config->application_version,
-	    .codepage             = config->codepage,
+	    .codepage             = session->config.codepage,
 	    .palette_mapping      = mode == NULL ? NULL : session->palette_mapping,
 	    .petscii_machine      = profile_petscii_machine(config->screen_mode),
 	    .font_selector        = config->font_selector,
 	    .status_line          = !config->hide_status,
 	    .expand_lf            = config->expand_lf,
+	    .proterm_destructive_backspace = config->proterm_destructive_backspace,
 	    .force_lcf            = config->force_lcf,
 	    .yellow_is_yellow     = config->yellow_is_yellow,
-	    .palette_override     = config->palette_size == 0 ? NULL : session->palette_override,
+	    .palette_override     = config->palette_size ? session->palette_override
+	                             : mode && emulation == ST_CTERM_PROTERM ? mode->palette_rgb : NULL,
 	    .scrollback_lines     = config->history == NULL ? 0 : st_session_history_capacity(config->history),
 	    .output               = cterm_output,
 	    .output_context       = session,
@@ -1491,8 +1515,8 @@ st_term_session_create(st_term_session_t **result, const struct st_term_config *
 	}
 	session->initial_fonts = config->fonts;
 	bool vga_font = live.cell_width == 9 && (live.video_flags & ST_CONSOLE_VIDEO_EXPAND);
-	if ((live.cell_width == 8 || vga_font || live.cell_width == 12) && live.cell_height <= 64)
-		session->mode_fonts[live.cell_width == 12][live.cell_height] = config->fonts;
+	if ((live.cell_width == 7 || live.cell_width == 8 || vga_font || live.cell_width == 12) && live.cell_height <= 64)
+		session->mode_fonts[font_width_bank(live.cell_width)][live.cell_height] = config->fonts;
 	status = open_engine(session, config->graphics_mode, &session->engines, &session->cterm);
 	if (status != 0) {
 		free(session);
@@ -1586,7 +1610,7 @@ st_term_session_destroy(st_term_session_t **session)
 	st_cterm_destroy(&(*session)->cterm);
 	st_cterm_pads_clear(&(*session)->pads);
 	st_controllers_forget_listener((*session)->config.controllers);
-	for (size_t w = 0; w < 2; ++w)
+	for (size_t w = 0; w < 3; ++w)
 		for (size_t h = 0; h < 65; ++h)
 			if ((*session)->mode_fonts[w][h] != (*session)->initial_fonts)
 				st_font_catalog_destroy((*session)->mode_fonts[w][h]);
@@ -1670,7 +1694,7 @@ st_term_session_font_selector(const st_term_session_t *session, uint16_t identif
 	if (st_font_catalog_selector(session->initial_fonts, identifier, selector))
 		return true;
 	/* Archived rows keep the font identifiers of the outgoing cell size. */
-	for (size_t w = 0; w < 2; ++w)
+	for (size_t w = 0; w < 3; ++w)
 		for (size_t h = 0; h < 65; ++h)
 			if (session->mode_fonts[w][h] && st_font_catalog_selector(session->mode_fonts[w][h], identifier, selector))
 				return true;
@@ -1824,6 +1848,13 @@ send_text(st_term_session_t *session, const char *utf8, size_t size, bool keyboa
 	while (status == 0 && st_unicode_text_peek(text, &item) == 0) {
 		if (item.kind == ST_UNICODE_TEXT_ITEM_DECODE_ERROR) {
 			beep(session);
+		}
+		else if (session->text_config.emulation == ST_CTERM_PROTERM) {
+			if ((item.size == 1 && (uint8_t)item.bytes[0] < 128)
+			    || (item.size == 2 && !memcmp(item.bytes, "\r\n", 2)))
+				status = send_payload(session, item.bytes, item.size, keyboard);
+			else
+				beep(session);
 		}
 		else if (session->config.encoding == ST_CTERM_ENCODING_UTF8)
 			status = send_payload(session, item.bytes, item.size, keyboard);
@@ -2344,6 +2375,8 @@ find_st(const uint8_t *bytes, size_t size, bool previous_escape)
 static int
 write_terminal_wire(st_term_session_t *session, const uint8_t *bytes, size_t size)
 {
+	if (session->text_config.emulation == ST_CTERM_PROTERM && session->config.graphics_mode == ST_GRAPHICS_NONE)
+		return write_terminal_chunk(session, bytes, size);
 	/* A parser may request its own destruction. Finish its call and commit
 	 * at ST before decoding the rest of the same transport/filter batch. */
 	while (size) {
@@ -3236,7 +3269,10 @@ st_term_session_service(st_term_session_t *session, enum st_term_disposition *di
 		bool   filtering = session->config.wire_filter != NULL
 		                   && (session->config.wire_filter_active == NULL
 		                       || session->config.wire_filter_active(session->config.wire_filter_context));
-		if (!session->guild && !filtering && !session->config.throttle_supported && session->throttle_bps == 0
+		if (session->text_config.emulation == ST_CTERM_PROTERM && session->config.graphics_mode == ST_GRAPHICS_NONE
+		    && !filtering && !session->throttle_bps && !st_ooii_mode(session->ooii))
+			count = cterm_proterm_receive_span(session->cterm, bytes + *position, size - *position);
+		else if (!session->guild && !filtering && !session->config.throttle_supported && session->throttle_bps == 0
 		    && session->config.graphics_mode == ST_GRAPHICS_NONE
 		    && session->config.screen_mode != ST_SCREEN_MODE_PRESTEL && st_ooii_mode(session->ooii) == 0) {
 			/* An APC can hand the suffix to a paced or interactive engine. */
@@ -3408,6 +3444,9 @@ st_term_session_wait(st_term_session_t *session, uint32_t timeout_ms)
 	/* Some emulators and transfer workers expose progress only by polling.
 	 * A ready console or connection interrupts even this short wait. */
 	bool paused = input_paused(session);
+	uint32_t tone_wait = cterm_proterm_wait_ms(session->cterm);
+	if (tone_wait && tone_wait < timeout_ms)
+		timeout_ms = tone_wait;
 	if (!paused && !session->suspended && session->wire_owner == NULL && session->transfer == NULL
 	    && !session->transfer_reserved) {
 		bool pending = session->wire_position < session->wire_size
@@ -3432,7 +3471,7 @@ st_term_session_wait(st_term_session_t *session, uint32_t timeout_ms)
 	}
 	if (timeout_ms > 1
 	    && (session->transfer != NULL || session->transfer_reserved
-	        || (paused && !st_tg_waiting(session->guild) && !session->ddofx.sleeper.warning && !session->ddofx.slide.due)
+	        || (paused && !tone_wait && !st_tg_waiting(session->guild) && !session->ddofx.sleeper.warning && !session->ddofx.slide.due)
 	        || cterm_big_needs_poll(session->engines.big) || cterm_igs_needs_poll(session->engines.igs)
 	        || session->musicomm != NULL || st_cterm_needs_poll(st_term_session_cterm(session))))
 		timeout_ms = 1;

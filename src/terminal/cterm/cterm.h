@@ -59,7 +59,8 @@ typedef enum {
 	CTERM_EMULATION_ATASCII,
 	CTERM_EMULATION_PRESTEL,
 	CTERM_EMULATION_BEEB,
-	CTERM_EMULATION_ATARIST_VT52
+	CTERM_EMULATION_ATARIST_VT52,
+	CTERM_EMULATION_PROTERM
 } cterm_emulation_t;
 
 typedef enum {
@@ -383,6 +384,12 @@ struct cterminal {
 	/* Alternate font renderer */
 
 	uint8_t prestel_last_mosaic;
+
+	uint8_t proterm_mode; /* 0 normal, 1 inverse, 2 MouseText */
+	bool proterm_speaker_high;
+	bool proterm_destructive_backspace;
+	uint8_t proterm_operand_index;
+	uint64_t proterm_sound_until; /* Monotonic milliseconds. */
 
 	/* ATASCII inverse-video input mode, toggled by the backtick key.
 	 * Read by the status bar via cterm_atascii_inverse(). */

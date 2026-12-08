@@ -17,7 +17,7 @@
 
 #define ST_SETTINGS_VALUE_MAX       1023
 #define ST_SETTINGS_KDF_MAX         31
-#define ST_SETTINGS_CUSTOM_FONT_MAX 210
+#define ST_SETTINGS_CUSTOM_FONT_MAX 208
 #define ST_SETTINGS_FONT_PATH_COUNT 4
 
 enum st_settings_font_path {

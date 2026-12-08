@@ -104,6 +104,7 @@ struct st_term_config {
 	bool                                hide_status;
 	/* Pass the entry's LF Expand setting through to CTerm. */
 	bool            expand_lf;
+	bool proterm_destructive_backspace;
 	bool            force_lcf;
 	bool            yellow_is_yellow;
 	const uint32_t *palette;

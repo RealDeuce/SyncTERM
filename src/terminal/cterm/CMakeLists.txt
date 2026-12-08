@@ -64,6 +64,7 @@ add_library(st_cterm STATIC
 	cterm_render.c
 	cterm_text.c
 	cterm_petscii.c
+	cterm_proterm.c
 	cterm_prestel.c
 	st_cterm.c
 	cterm_vt52.c)
@@ -88,6 +89,15 @@ else()
 endif()
 
 if(BUILD_TESTING)
+	find_package(Python3 QUIET COMPONENTS Interpreter)
+	if(Python3_Interpreter_FOUND)
+		syncterm_add_test_case(st_terminal_tests st_cterm_proterm_test ARGS tests/proterm/replay.c)
+		target_link_libraries(st_cterm_proterm_test PRIVATE st_cterm st_fonts)
+		set_target_properties(st_cterm_proterm_test PROPERTIES C_STANDARD 17 C_STANDARD_REQUIRED YES C_EXTENSIONS NO)
+		add_test(NAME cterm_proterm COMMAND Python3::Interpreter -B
+			"${CMAKE_CURRENT_SOURCE_DIR}/tests/proterm/check_vectors.py" $<TARGET_FILE:st_terminal_tests>)
+		set_tests_properties(cterm_proterm PROPERTIES TIMEOUT 90 LABELS "terminal;conformance")
+	endif()
 	# These replay/inventory tools are built explicitly for external comparisons.
 	add_executable(st_cterm_apc_replay EXCLUDE_FROM_ALL tests/st_cterm_apc_replay.c)
 	target_link_libraries(st_cterm_apc_replay PRIVATE st_cterm)

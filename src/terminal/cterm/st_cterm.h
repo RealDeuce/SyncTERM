@@ -28,6 +28,7 @@ enum st_cterm_emulation {
 	ST_CTERM_PRESTEL,
 	ST_CTERM_BBC,
 	ST_CTERM_ATARI_ST_VT52,
+	ST_CTERM_PROTERM,
 };
 
 /* The terminal owns the channel-0 player and its PCM stream. Explicit local
@@ -147,6 +148,7 @@ struct st_cterm_config {
 	uint32_t terminal_rows;
 	/* Initially reserve one available row for the DEC indicator status line. */
 	bool   status_line;
+	bool proterm_destructive_backspace;
 	size_t scrollback_lines;
 	/* Borrow the display terminal's pixel history for a raster view at the display origin. */
 	st_cterm_t *history_display;

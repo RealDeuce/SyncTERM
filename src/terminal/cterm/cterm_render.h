@@ -96,7 +96,7 @@ cterm_sgr_font_position(uint32_t cell_flags)
 #define CTERM_KEY_DOS_SHIFT_END   0x95e0
 #define CTERM_KEY_DOS_CTRL_END    (0x75 << 8)
 
-#define CTERM_FIRST_DYNAMIC_FONT 46
+#define CTERM_FIRST_DYNAMIC_FONT ST_FONT_CATALOG_FIRST_CUSTOM
 #define CTERM_FAINT_BASE         282
 #define CTERM_PALETTE_SIZE       (CTERM_FAINT_BASE + 8)
 

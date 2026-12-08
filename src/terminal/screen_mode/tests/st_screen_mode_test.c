@@ -31,8 +31,8 @@ main(void)
 	CHECK(ST_SCREEN_MODE_AMIGA_640X400 == 31);
 	CHECK(ST_SCREEN_MODE_EGA_80X25 == 23 && ST_SCREEN_MODE_VGA_80X25 == 24);
 	CHECK(ST_SCREEN_MODE_CGA_80X25 == 32);
-	CHECK(st_screen_mode_count() == 33);
-	static const unsigned choices[] = {0, 1, 4, 8, 17, 20, 25, 26, 28, 30, 22,
+	CHECK(st_screen_mode_count() == 35);
+	static const unsigned choices[] = {0, 1, 4, 8, 17, 20, 25, 26, 28, 30, 33, 34, 22,
 	    3, 5, 6, 7, 10, 11, 12, 13, 14, 15, 9, 16, 32, 23, 24, 2, 18, 19, 21, 27, 29, 31};
 	CHECK(sizeof(choices) / sizeof(*choices) == st_screen_mode_count());
 	for (size_t i = 0; i < sizeof(choices) / sizeof(*choices); ++i) {
@@ -52,6 +52,8 @@ main(void)
 			size_t index = colour;
 			switch (mode->palette) {
 				case ST_SCREEN_PALETTE_ATARI:
+				case ST_SCREEN_PALETTE_P31:
+				case ST_SCREEN_PALETTE_APPLE_IIGS:
 				case ST_SCREEN_PALETTE_MONO:
 					index = colour != 0;
 					break;
@@ -75,7 +77,17 @@ main(void)
 	}
 	CHECK(st_screen_mode_at(st_screen_mode_count()) == NULL);
 	CHECK(st_screen_mode_get((enum st_screen_mode) - 1) == NULL);
-	/* New CGA ID is appended; its presentation order is independent. */
+	mode = st_screen_mode_get(ST_SCREEN_MODE_PROTERM_IIC);
+	CHECK(strcmp(mode->name, "ProTERM (Apple IIc)") == 0 && mode->font_selector == 46);
+	CHECK(mode->palette_count == 2 && mode->palette_rgb[0] == 0 && mode->palette_rgb[1] == 0x00ff7c);
+	mode = st_screen_mode_get(ST_SCREEN_MODE_PROTERM_IIGS);
+	CHECK(strcmp(mode->name, "ProTERM (Apple IIgs)") == 0 && mode->font_selector == 47);
+	CHECK(mode->palette_count == 2 && mode->palette_rgb[0] == 0x2222ff && mode->palette_rgb[1] == 0xffffff);
+	CHECK(mode->console.columns == 80 && mode->console.rows == 24);
+	CHECK(mode->console.cell_width == 7 && mode->console.cell_height == 8);
+	CHECK(mode->console.pixel_width == 560 && mode->console.pixel_height == 192);
+	CHECK(mode->console.aspect_width == 4 && mode->console.aspect_height == 3);
+
 	mode = st_screen_mode_get(ST_SCREEN_MODE_CGA_80X25);
 	CHECK(mode != NULL);
 	CHECK(strcmp(mode->name, "CGA 80x25") == 0);

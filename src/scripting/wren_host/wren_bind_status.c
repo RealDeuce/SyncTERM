@@ -123,11 +123,11 @@ blank_status_cell(struct st_wren_context *context, struct st_console_cell *blank
 	struct st_cterm_state state;
 	enum st_codepage      codepage;
 
-	/* RIPv3's status row follows the current text font and grid. Other emulations
-	 * retain the local UI font, independent of remote font assignments. */
+	/* The Apple modes use their native seven-pixel status font. */
 	if (context->cterm != NULL && st_cterm_state(context->cterm, &state) == 0
-	    && state.graphics_mode == ST_CTERM_GRAPHICS_RIP_3) {
-		if (!st_cterm_font_info(context->cterm, 0, &font, &codepage))
+	    && (state.graphics_mode == ST_CTERM_GRAPHICS_RIP_3 || state.emulation == ST_CTERM_PROTERM)) {
+		uint8_t selector = state.emulation == ST_CTERM_PROTERM ? (uint8_t)state.alt_fonts[0] : 0;
+		if (!st_cterm_font_info(context->cterm, selector, &font, &codepage))
 			return IO_ERROR_NOT_FOUND;
 	}
 	else if (!st_wren_font_identifier(context, 0, &font))

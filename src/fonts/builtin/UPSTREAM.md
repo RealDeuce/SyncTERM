@@ -273,3 +273,32 @@ catalog reloads.
 BBS fonts retain native Unicode mappings and all original byte glyph indexes.
 Mode changes keep emoji and tofu available through a fallback with matching
 dimensions, even when font zero retains the startup mode's dimensions.
+
+
+## Apple II character ROMs
+
+The Apple IIc and Apple IIgs strikes use the US alternate character bank.
+Regenerate them with `python3 src/fonts/builtin/import_apple_fonts.py BIOS_DIRECTORY`.
+The importer verifies the character ROMs in `apple2c.zip` (`a2eealt.chr`)
+and `apple2gs.zip` (`344s0047.bin`) by SHA-256 and reads the first 2 KiB
+from each. The two chips use opposite pixel polarity. After decoding the
+seven serial pixels in each row, only screen codes $46 and $47 differ.
+
+The **ProTERM (Apple IIc)** and **ProTERM (Apple IIgs)** modes use their
+respective fonts on a 560×192 raster displayed at 4:3. The PSE wire control
+$10 selects MouseText for the printable bytes $40–$5F.
+Both fonts use U+F812 for open Apple and U+F813 for solid Apple. The IIc maps
+U+1FBB2/U+1FBB3 to the running man. The IIgs maps U+1FBB4/U+1FB81 to the
+two replacement glyphs. The mappings follow the
+[IIe](https://github.com/kreativekorp/charsets/blob/main/tables/x-apple2e-us-linux.txt)
+and [IIgs](https://github.com/kreativekorp/charsets/blob/main/tables/x-apple2gs-us-linux.txt)
+character tables.
+
+Apple specifies P31 phosphor for the Monitor IIc. The display color approximates
+RCA's nominal P31 chromaticity (x = 0.245, y = 0.523) in sRGB, normalized to peak green.
+[Monitor IIc specifications](https://savagetaylor.com/TIL/TIL06985.pdf) and
+[RCA HB-3 P31 data](https://www.worldradiohistory.com/BOOKSHELF-ARH/Technology/RCA-Books/RCA-Electron-Tube-Handbook-HB-3-Cathode-Ray-Storage-Monoscope.pdf#page=79).
+
+The IIgs uses the standard RGB Control Panel text and background settings.
+[Apple Control Panel specification, p. 18](https://mirrors.apple2.org.za/Apple%20II%20Documentation%20Project/Computers/Apple%20II/Apple%20IIGS/Manuals/Cortland%20Documentation/Volume%202/v2_04_ControlPanelERS.pdf#page=18)
+and [Apple IIgs Technical Note 63](https://mirrors.apple2.org.za/Apple%20II%20Documentation%20Project/Computers/Apple%20II/Apple%20IIGS/Documentation/Apple%20IIGS%20Technical%20Notes%2050-64.pdf#page=49).

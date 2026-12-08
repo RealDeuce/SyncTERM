@@ -236,14 +236,14 @@ window_copy(void)
 	    .glyph_stride                            = 8,
 	    .mapping                                 = mapping,
 	    .mapping_count                           = 1};
-	CHECK(st_font_catalog_load_bitmap(source.fonts, 46, &font, ST_CODEPAGE_CP437) == 0);
+	CHECK(st_font_catalog_load_bitmap(source.fonts, ST_FONT_CATALOG_FIRST_CUSTOM, &font, ST_CODEPAGE_CP437) == 0);
 	const struct st_cterm_config config = {.console = source.console,
 	    .fonts                                      = source.fonts,
 	    .emulation                                  = ST_CTERM_ANSI_BBS,
 	    .encoding                                   = ST_CTERM_ENCODING_CODEPAGE,
 	    .codepage                                   = ST_CODEPAGE_CP437,
 	    .quiet                                      = true,
-	    .font_selector                              = 46,
+	    .font_selector                              = ST_FONT_CATALOG_FIRST_CUSTOM,
 	    .graphics_mode                              = ST_CTERM_GRAPHICS_RIP_3};
 	CHECK(st_cterm_create(&source.text, &config) == 0 && st_cterm_start_text(source.text) == 0);
 	const char setup[] =

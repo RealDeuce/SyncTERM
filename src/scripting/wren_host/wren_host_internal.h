@@ -51,7 +51,7 @@ struct st_emoji_locale;
 #define ST_WREN_PICKER_CONFIRM_OVERWRITE (1 << 9)
 #define ST_WREN_PICKER_CONFIRM_CREATE    (1 << 10)
 #define ST_WREN_PICKER_ALLOW_APPEND      (1 << 11)
-#define ST_WREN_CUSTOM_FONT_MAX          210
+#define ST_WREN_CUSTOM_FONT_MAX          208
 
 enum st_wren_picker_mode {
 	ST_WREN_PICKER_FILE,

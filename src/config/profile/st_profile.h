@@ -88,6 +88,8 @@ enum st_screen_mode {
 	ST_SCREEN_MODE_AMIGA_640X200,
 	ST_SCREEN_MODE_AMIGA_640X400,
 	ST_SCREEN_MODE_CGA_80X25,
+	ST_SCREEN_MODE_PROTERM_IIC,
+	ST_SCREEN_MODE_PROTERM_IIGS,
 	ST_SCREEN_MODE_COUNT,
 };
 
@@ -243,6 +245,7 @@ struct st_profile {
 	enum st_local_echo local_echo;
 	bool     tls_trust_web_pki;
 	bool     expand_lf;
+	bool proterm_destructive_backspace;
 };
 
 /* Returns zero for connection types without an inherent network port. */

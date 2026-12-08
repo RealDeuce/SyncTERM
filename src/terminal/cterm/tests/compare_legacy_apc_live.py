@@ -98,12 +98,12 @@ def cases():
                             + apc("SyncTERM:A;Copy;S=10;D=11"))
     downloaded_font = bytes([0x80]) * 3584
     cached_font = bytes([0x40]) * 3584
-    yield "downloaded-font", (b"\x1bPCTerm:Font:46:" + base64.b64encode(downloaded_font) + b"\x1b\\"
-                               + b"\x1b[0;46 D\x1b[20;5HABC xyz")
+    yield "downloaded-font", (b"\x1bPCTerm:Font:48:" + base64.b64encode(downloaded_font) + b"\x1b\\"
+                               + b"\x1b[0;48 D\x1b[20;5HABC xyz")
     yield "cached-font", (blob("SyncTERM:C;S;reference.fnt", cached_font)
-                          + apc("SyncTERM:C;SetFont;47;reference.fnt")
+                          + apc("SyncTERM:C;SetFont;49;reference.fnt")
                           + b"\x1b[0;0 D")
-    yield "cached-font-use", b"\x1b[0;46 D\x1b[21;5HNEW\x1b[0;0 D"
+    yield "cached-font-use", b"\x1b[0;48 D\x1b[21;5HNEW\x1b[0;0 D"
 
 
 def read_barrier(connection):

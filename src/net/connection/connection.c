@@ -733,6 +733,9 @@ st_connection_terminal_name(const struct st_profile *profile)
 		case ST_SCREEN_MODE_C128_40:
 		case ST_SCREEN_MODE_C128_80:
 			return "PETSCII";
+		case ST_SCREEN_MODE_PROTERM_IIC:
+		case ST_SCREEN_MODE_PROTERM_IIGS:
+			return "PROTERM";
 		case ST_SCREEN_MODE_ATARI:
 		case ST_SCREEN_MODE_ATARI_XEP80:
 			return "ATASCII";
@@ -920,6 +923,8 @@ st_connection_profile_geometry(const struct st_profile *profile, const struct st
 	    [ST_SCREEN_MODE_AMIGA_640X200]      = {80,  25},
 	    [ST_SCREEN_MODE_AMIGA_640X400]      = {80,  50},
 	    [ST_SCREEN_MODE_CGA_80X25]          = {80,  25},
+	    [ST_SCREEN_MODE_PROTERM_IIC]           = {80,  24},
+	    [ST_SCREEN_MODE_PROTERM_IIGS]           = {80,  24},
 	};
 
 	int mode;

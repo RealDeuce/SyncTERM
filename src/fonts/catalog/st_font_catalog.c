@@ -17,6 +17,8 @@
 #include "st_presentation_font.h"
 #include "st_unicode_fonts.h"
 
+_Static_assert(ST_FONT_CATALOG_FIRST_CUSTOM == ST_BUILTIN_FONT_COUNT, "built-in font selector range");
+
 struct st_font_catalog {
 	st_console_t    *console;
 	uint16_t         identifiers[ST_FONT_CATALOG_SELECTOR_COUNT];
@@ -59,7 +61,7 @@ st_font_catalog_create(st_font_catalog_t **result, st_console_t *console)
 
 		if (!st_builtin_font_get(selector, width, height, &font))
 			continue;
-		if (width == 8 && (height == 8 || height == 14)) {
+		if ((width == 8 && (height == 8 || height == 14)) || (width == 7 && height == 8)) {
 			struct st_presentation_font presentation = {0};
 			/* Keep these fonts usable without a separately installed fallback. */
 			status = st_presentation_font_create(&presentation, &font);

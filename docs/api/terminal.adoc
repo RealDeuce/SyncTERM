@@ -11,8 +11,8 @@ the minimal connected loop.
 
 Header: link:../src/fonts/catalog/st_font_catalog.h[st_font_catalog.h].  A catalog
 borrows exactly one console.  It registers all built-in fonts compatible with
-that console's cell dimensions and maps the legacy selectors 0 through 45 to
-console font identifiers.  Custom selectors begin at 46, contain exactly 256
+that console's cell dimensions and maps the built-in selectors 0 through 47 to
+console font identifiers.  Custom selectors begin at 48, contain exactly 256
 glyphs, must match the console cell dimensions, and use CP437 semantic
 mapping.  Loading a custom font is transactional with respect to its selector:
 a missing, incorrectly sized, unreadable, or unregistrable file leaves the old

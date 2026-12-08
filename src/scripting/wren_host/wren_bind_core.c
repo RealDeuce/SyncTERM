@@ -2268,6 +2268,37 @@ fn_screen_size(WrenVM *vm)
 	wrenInsertInList(vm, 0, -1, 1);
 }
 
+/* The terminal and CP437 menu grids share one 560x192 raster. A nested
+ * modal already has the menu grid and leaves restoration to its caller. */
+static void
+fn_proterm_menu_grid(WrenVM *vm)
+{
+	struct st_wren_context *context = st_wren_context_from_vm(vm);
+	struct st_cterm_state state;
+	struct st_console_config screen;
+	bool enter;
+	if (!slot_boolean(vm, 1, &enter))
+		return;
+	if (context->cterm == NULL || st_cterm_state(context->cterm, &state) != 0
+	    || state.emulation != ST_CTERM_PROTERM) {
+		wrenSetSlotBool(vm, 0, false);
+		return;
+	}
+	if (!st_wren_screen_status(vm, st_console_get_config(context->console, &screen), "ProTERM menu grid"))
+		return;
+	uint32_t capabilities;
+	if (!st_wren_screen_status(vm, st_console_capabilities(context->console, &capabilities), "ProTERM menu grid"))
+		return;
+	if (!(capabilities & ST_CONSOLE_CAP_PIXELS) || screen.cell_width != (enter ? 7u : 8u) || screen.cell_height != 8
+	    || screen.columns != (enter ? 80u : 70u) || screen.rows != 24) {
+		wrenSetSlotBool(vm, 0, false);
+		return;
+	}
+	if (st_wren_screen_status(vm, st_console_regrid_preserve_pixels(context->console,
+		enter ? 70 : 80, 24, enter ? 8 : 7, 8), "ProTERM menu grid"))
+		wrenSetSlotBool(vm, 0, true);
+}
+
 static void
 fn_screen_save(WrenVM *vm)
 {
@@ -5665,6 +5696,7 @@ static const struct binding bindings[] = {
     {"ClaimHandle",      false, "pop()",                                         fn_claim_pop                            },
     {"Wake",             true,  "post_(_,_)",                                    fn_wake_post                            },
     {"Screen",           true,  "size",                                          fn_screen_size                          },
+    {"Screen",           true,  "protermMenuGrid_(_)",                           fn_proterm_menu_grid                    },
     {"Screen",           true,  "save()",                                        fn_screen_save                          },
     {"Screen",           true,  "restore(_)",                                    fn_screen_restore                       },
     {"Screen",           true,  "readRect(_,_,_,_)",                             fn_screen_read_rect                     },

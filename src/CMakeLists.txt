@@ -608,6 +608,11 @@ if(BUILD_TESTING)
 					$<TARGET_FILE:syncterm_app> --reports ${CMAKE_BINARY_DIR}/reports/test-control)
 			set_tests_properties(syncterm_cga_mode PROPERTIES
 				TIMEOUT 60 LABELS "terminal;conformance")
+			add_test(NAME syncterm_apple_fonts
+				COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/st_apple_font_test.py
+					$<TARGET_FILE:syncterm_app> --reports ${CMAKE_BINARY_DIR}/reports/test-control)
+			set_tests_properties(syncterm_apple_fonts PROPERTIES
+				TIMEOUT 60 LABELS "terminal;conformance")
 			add_test(NAME syncterm_atascii_glyphs
 				COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/st_atascii_glyphs_test.py
 					$<TARGET_FILE:syncterm_app> --reports ${CMAKE_BINARY_DIR}/reports/test-control)

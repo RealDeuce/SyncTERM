@@ -36,7 +36,7 @@
 #define ST_WREN_FIRST_CUSTOM_FONT ST_BUILTIN_FONT_COUNT
 
 _Static_assert(ST_WREN_CUSTOM_FONT_MAX == ST_SETTINGS_CUSTOM_FONT_MAX, "custom font limits must agree");
-_Static_assert(ST_BUILTIN_FONT_COUNT == 46U, "Wren font selectors reserve 0 through 45 for built-ins");
+_Static_assert(ST_BUILTIN_FONT_COUNT + ST_WREN_CUSTOM_FONT_MAX == UINT8_MAX + 1U, "font selectors fit one byte");
 
 static int reload_custom_fonts_current(struct st_wren_context *context);
 
