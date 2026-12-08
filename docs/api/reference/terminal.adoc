@@ -269,7 +269,8 @@ and caller-reserved rows. Both output pointers are required. Returns zero or
 
 | st_cterm_set_encoding(terminal, encoding, codepage)
 | Finishes pending Unicode before changing policy.  Rejects an invalid enum,
-codepage, or UTF-8 with a fixed byte-table emulation.
+codepage, UTF-8 with a fixed byte-table emulation, or a change to the active
+ProTERM machine’s codepage.
 
 | st_cterm_copy_history(terminal, cells, columns, rows)
 | Allocates a row-major chronological snapshot: staged ring lines then visible

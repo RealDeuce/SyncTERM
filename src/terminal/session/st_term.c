@@ -22,6 +22,7 @@
 #include "filesystem.h"
 #include "io_error.h"
 #include "path.h"
+#include "st_builtin_fonts.h"
 #include "st_controller.h"
 #include "st_ddofx_client.h"
 #include "st_ddofx_graphics.h"
@@ -523,8 +524,7 @@ st_term_profile_local_echo(const struct st_profile *profile)
 enum st_cterm_encoding
 st_term_profile_encoding(const struct st_profile *profile)
 {
-	if (profile && profile_emulation(profile->screen_mode) != ST_CTERM_PROTERM
-	    && profile->encoding == ST_PROFILE_ENCODING_UTF8)
+	if (profile && st_profile_effective_encoding(profile) == ST_PROFILE_ENCODING_UTF8)
 		return ST_CTERM_ENCODING_UTF8;
 	return ST_CTERM_ENCODING_CODEPAGE;
 }
@@ -836,15 +836,15 @@ st_term_connect_profile(st_connection_t **result, const struct st_profile *profi
 
 	if (result == NULL || profile == NULL || console == NULL || !st_profile_encoding_valid(profile->encoding))
 		return IO_ERROR_INVALID_ARGUMENT;
-	struct st_profile effective;
+	struct st_profile effective = *profile;
+	effective.encoding = st_profile_effective_encoding(profile);
 	if (profile->graphics_mode == ST_GRAPHICS_SKYPIX_13 || profile->graphics_mode == ST_GRAPHICS_SKYPIX_31
 	    || profile->graphics_mode == ST_GRAPHICS_BIG_103) {
 		/* Advertise the active mode's system grid. Native graphics text
 		 * metrics are independent of that grid and the wire encoding. */
-		effective             = *profile;
 		effective.screen_mode = ST_SCREEN_MODE_CURRENT;
-		profile               = &effective;
 	}
+	profile = &effective;
 	if (st_console_size(console, &geometry.columns, &geometry.rows) != 0)
 		return IO_ERROR_IO;
 	if (st_console_pixel_size(console, &geometry.pixel_width, &geometry.pixel_height) != 0) {
@@ -1110,7 +1110,7 @@ mode_codepage(const st_term_session_t *s, enum st_cterm_emulation emulation)
 {
 	switch (emulation) {
 		case ST_CTERM_PROTERM:
-			return ST_CODEPAGE_CP437;
+			return st_builtin_font_codepage(s->requested_mode.font_selector);
 		case ST_CTERM_ATARI_ST_VT52:
 			return ST_CODEPAGE_ATARI_ST;
 		case ST_CTERM_ATASCII:
@@ -1451,7 +1451,7 @@ st_term_session_create(st_term_session_t **result, const struct st_term_config *
 		emulation = ST_CTERM_ANSI_BBS;
 	if (emulation == ST_CTERM_PROTERM) {
 		session->config.encoding = ST_CTERM_ENCODING_CODEPAGE;
-		session->config.codepage = ST_CODEPAGE_CP437;
+		session->config.codepage = st_builtin_font_codepage(mode->font_selector);
 	}
 	const struct st_cterm_config cterm_config = {
 	    .echo             = &session->echo,

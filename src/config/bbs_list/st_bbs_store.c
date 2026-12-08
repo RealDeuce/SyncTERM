@@ -144,18 +144,15 @@ merge_profile_sections(ini_section_t *remote, const ini_section_t *remote_compar
 				return status;
 		}
 	}
-	/* Preserve the remote's decoded legacy encoding before changing the
-	 * font or transport used to infer it. Explicit local encoding edits
-	 * still go through the normal three-way merge below. */
-	if (ini_section_find(remote, "Encoding") == NULL) {
-		const char *encoding = ini_section_find(remote_compare, "Encoding");
-		int         status;
-
-		if (encoding != NULL) {
-			status = ini_section_set_string(remote, "Encoding", encoding, &ini_default_style);
-			if (status < 0)
-				return status;
-		}
+	/* Materialize inferred encodings and migrate legacy ProTERM profiles
+	 * before merging concurrent edits to the font, mode, or encoding. */
+	const char *encoding = ini_section_find(remote_compare, "Encoding");
+	if (encoding && (!ini_section_has_key(remote, "Encoding")
+	    || same_value(encoding, st_codepage_name(ST_CODEPAGE_APPLE_IIC))
+	    || same_value(encoding, st_codepage_name(ST_CODEPAGE_APPLE_IIGS)))) {
+		int status = ini_section_set_string(remote, "Encoding", encoding, &ini_default_style);
+		if (status < 0)
+			return status;
 	}
 	/* ProTERM hides the status row by default. Preserve an existing profile's
 	 * effective setting across a mode change, including an explicit opt-in. */

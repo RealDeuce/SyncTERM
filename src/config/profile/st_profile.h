@@ -248,6 +248,9 @@ struct st_profile {
 	bool proterm_destructive_backspace;
 };
 
+/* ProTERM fixes the character set to the selected machine. */
+int st_profile_effective_encoding(const struct st_profile *profile);
+
 /* Returns zero for connection types without an inherent network port. */
 uint16_t st_connection_default_port(enum st_connection_type type);
 void     st_profile_init(struct st_profile *profile);

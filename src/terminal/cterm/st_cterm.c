@@ -509,6 +509,11 @@ st_cterm_create(st_cterm_t **result, const struct st_cterm_config *config)
 	screen.audio      = config->audio;
 	screen.hyperlinks = config->hyperlinks;
 	screen.codepage   = config->codepage;
+	if (config->emulation == ST_CTERM_PROTERM) {
+		enum st_codepage model = st_font_catalog_codepage(config->fonts, config->font_selector);
+		if (model == ST_CODEPAGE_APPLE_IIC || model == ST_CODEPAGE_APPLE_IIGS)
+			screen.codepage = model;
+	}
 	screen.fonts      = (struct st_console_font_selection) {
 	    .normal       = normal,
 	    .bright       = normal,
@@ -2045,6 +2050,7 @@ st_cterm_set_encoding(st_cterm_t *terminal, enum st_cterm_encoding encoding, enu
 
 	if (terminal == NULL || encoding < ST_CTERM_ENCODING_UTF8 || encoding > ST_CTERM_ENCODING_CODEPAGE
 	    || codepage >= ST_CODEPAGE_COUNT
+	    || (terminal->emulation == CTERM_EMULATION_PROTERM && codepage != terminal->screen.codepage)
 	    || (encoding == ST_CTERM_ENCODING_UTF8
 	        && !utf8_supported((enum st_cterm_emulation)terminal->emulation)))
 		return IO_ERROR_INVALID_ARGUMENT;

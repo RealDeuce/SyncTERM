@@ -243,25 +243,33 @@ if (true) {
 }
 
 if (true) {
-  import "syncterm" for ScreenMode
+  import "syncterm" for ScreenMode, Codepage
   import "syncterm_menu" for Menu
   import "menu_bbs_editor" for BbsEditor
   var draft = {"screenMode": 1, "graphics": 0, "encoding": 255,
                "font": "Codepage 437 English", "noStatus": false}
   BbsEditor.changeScreen_(draft, ScreenMode.protermIIc)
-  if (draft["encoding"] != 0 || draft["font"] != "Apple IIc" || !draft["noStatus"]) Fiber.abort("IIc preset")
+  if (draft["encoding"] != Codepage.appleIIc || draft["font"] != "Apple IIc" || !draft["noStatus"]) Fiber.abort("IIc preset")
   draft["noStatus"] = false
   BbsEditor.changeFont_(draft, "Apple IIgs")
-  if (draft["screenMode"] != ScreenMode.protermIIgs || draft["noStatus"]) Fiber.abort("IIgs preset")
+  if (draft["screenMode"] != ScreenMode.protermIIgs || draft["encoding"] != Codepage.appleIIgs || draft["noStatus"]) Fiber.abort("IIgs preset")
   BbsEditor.changeFont_(draft, "Codepage 437 English")
   if (draft["screenMode"] != 1 || draft["font"] != "Codepage 437 English") Fiber.abort("Leave ProTERM")
+  for (pair in [[Codepage.appleIIc, ScreenMode.protermIIc], [Codepage.appleIIgs, ScreenMode.protermIIgs]]) {
+    BbsEditor.changeEncoding_(draft, pair[0])
+    if (draft["screenMode"] != pair[1] || Menu.fontEncoding(draft["font"]) != pair[0]) Fiber.abort("Apple encoding preset")
+    if (!Menu.fontsForEncoding(pair[0]).any {|row| row[1] == draft["font"] }) Fiber.abort("Apple font choices")
+  }
+  BbsEditor.changeEncoding_(draft, Codepage.cp437)
+  if (draft["screenMode"] != 1 || draft["font"] != "Codepage 437 English") Fiber.abort("CP437 after Apple preset")
   var entry = Menu.entries[0]
+  entry.profile.graphics = 0
   entry.profile.screenMode = ScreenMode.protermIIgs
   entry.profile.noStatus = false
   entry.profile.protermDestructiveBackspace = true
   if (entry.save() != null || Menu.load(null) != null) Fiber.abort("Save ProTERM profile")
   var profile = Menu.entries[0].profile
-  if (profile.screenMode != ScreenMode.protermIIgs || profile.noStatus || !profile.protermDestructiveBackspace) Fiber.abort("Load ProTERM profile")
+  if (profile.screenMode != ScreenMode.protermIIgs || profile.encoding != Codepage.appleIIgs || profile.noStatus || !profile.protermDestructiveBackspace) Fiber.abort("Load ProTERM profile")
   entry = Menu.entries[0]
   entry.profile.protermDestructiveBackspace = false
   if (entry.save() != null || Menu.load(null) != null || Menu.entries[0].profile.protermDestructiveBackspace) Fiber.abort("Reset ProTERM backspace")

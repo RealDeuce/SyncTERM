@@ -448,6 +448,9 @@ check_profile_encodings(void)
 	    {"[Entry]\nConnectionType=Shell\nScreenMode=AtariST80x25\n",            ST_CODEPAGE_CP437,         "CP437"   },
 	    {"[Entry]\nEncoding=CP850B\n",                                          ST_CODEPAGE_CP850,         "CP850"   },
 	    {"[Entry]\nEncoding=PRESTEL-SEP\n",                                     ST_CODEPAGE_PRESTEL,       "PRESTEL" },
+	    {"[Entry]\nScreenMode=ProTERM-IIc\nFont=Apple IIc\n", ST_CODEPAGE_APPLE_IIC, "APPLE-IIC"},
+	    {"[Entry]\nScreenMode=ProTERM-IIgs\nFont=Apple IIgs\nEncoding=CP437\n", ST_CODEPAGE_APPLE_IIGS, "APPLE-IIGS"},
+	    {"[Entry]\nScreenMode=ProTERM-IIc\nFont=Apple IIc\nGraphics=SkyPix (Kick 3.1)\nEncoding=UTF-8\n", ST_PROFILE_ENCODING_UTF8, "UTF-8"},
 	    {"[Entry]\nEncoding=invalid\n",                                         ST_CODEPAGE_CP437,         "CP437"   },
 	};
 
@@ -580,7 +583,8 @@ check_encoding_persistence(const struct st_app_paths *base_paths)
 	CHECK(write_text(personal,
 		  "Encoding=CP437\n[EncodingEntry]\nConnectionType=SSH\nPort=22\n"
 		  "Font=Codepage 437 English\nScreenMode=80x50\nNoStatus=true\n"
-		  "[LegacyShell]\nConnectionType=Shell\nFont=Codepage 437 English\n")
+		  "[LegacyShell]\nConnectionType=Shell\nFont=Codepage 437 English\n"
+		  "[LegacyApple]\nScreenMode=ProTERM-IIc\nEncoding=CP437\n")
 	      == 0);
 	CHECK(st_bbs_list_open(&first, &paths, NULL, 0) == 0);
 	st_profile_init(&profile);
@@ -674,6 +678,12 @@ check_encoding_persistence(const struct st_app_paths *base_paths)
 	CHECK(st_bbs_list_defaults(second)->encoding == ST_CODEPAGE_CP1251);
 	CHECK(st_bbs_list_find(second, "EncodingEntry")->profile->encoding == ST_CODEPAGE_CP1251);
 
+	CHECK(copy_named(&profile, first, "LegacyApple") == 0);
+	CHECK(profile.encoding == ST_CODEPAGE_APPLE_IIC);
+	profile.hide_status = false;
+	CHECK(st_bbs_list_update(first, "LegacyApple", &profile, NULL) == 0);
+	CHECK(strcmp(ini_section_find(ini_document_find_section(first->personal_document, "LegacyApple"), "Encoding"),
+	    "APPLE-IIC") == 0);
 	/* A transport edit preserves the font-derived encoding and makes it
 	 * explicit on disk even when encoding itself was not edited. */
 	CHECK(copy_named(&profile, first, "LegacyShell") == 0);

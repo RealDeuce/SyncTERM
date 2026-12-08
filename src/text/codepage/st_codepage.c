@@ -4545,6 +4545,14 @@ static const uint32_t atarist_unicode_table[128] = {
     0x00AF,
 };
 
+#include "st_apple_codepages.inc"
+
+/* The low 32 ROM positions repeat the glyphs at $40..$5F. */
+static const uint32_t apple_controls[32] = {
+	'@', 'A', 'B', 'C', 'D', 'E', 'F', 'G', 'H', 'I', 'J', 'K', 'L', 'M', 'N', 'O',
+	'P', 'Q', 'R', 'S', 'T', 'U', 'V', 'W', 'X', 'Y', 'Z', '[', '\\', ']', '^', '_',
+};
+
 enum encode_mode {
 	ENCODE_ASCII_FIRST,
 	ENCODE_MAP_FIRST,
@@ -4561,18 +4569,19 @@ struct codepage_record {
 	bool                            full_normal;
 	bool                            full_controls;
 	bool                            broken_vertical;
+	uint32_t                        graphic_delete;
 };
 
 #define COUNT(array) (sizeof(array) / sizeof((array)[0]))
-#define HIGH(name_value, map_value, normal_value, control_value, broken_value)                                   \
-	{name_value, map_value, COUNT(map_value), normal_value, control_value, ENCODE_ASCII_FIRST, false, false, \
-	    broken_value}
+#define HIGH_DEL(name, map, normal, controls, broken, del) \
+	{name, map, COUNT(map), normal, controls, ENCODE_ASCII_FIRST, false, false, broken, del}
+#define HIGH(name, map, normal, controls, broken) HIGH_DEL(name, map, normal, controls, broken, 0)
 #define FULL(name_value, map_value, normal_value, control_value, mode_value, control_full_value) \
 	{name_value, map_value, COUNT(map_value), normal_value, control_value, mode_value, true, \
-	    control_full_value, false}
+	    control_full_value, false, 0}
 
 static const struct codepage_record codepages[ST_CODEPAGE_COUNT] = {
-    [ST_CODEPAGE_CP437]      = HIGH("CP437", cp437_table, cp437_unicode_table, cp437_ext_table, true),
+    [ST_CODEPAGE_CP437]      = HIGH_DEL("CP437", cp437_table, cp437_unicode_table, cp437_ext_table, true, 0x2302),
     [ST_CODEPAGE_CP1251]     = HIGH("CP1251", cp1251_table, cp1251_unicode_table, cp437_ext_table, false),
     [ST_CODEPAGE_CP1251_B]   = HIGH("CP1251B", cp1251_table, cp1251_unicode_table, cp437_ext_table, true),
     [ST_CODEPAGE_KOI8_R]     = HIGH("KOI8-R", koi8_r_table, koi8_r_unicode_table, empty_ext_table, true),
@@ -4611,6 +4620,8 @@ static const struct codepage_record codepages[ST_CODEPAGE_COUNT] = {
 	FULL("PRESTEL", prestel_table, prestel_unicode_table, empty_ext_table, ENCODE_ASCII_FIRST, false),
     [ST_CODEPAGE_PRESTEL_SEPARATED] = FULL("PRESTEL-SEP", prestel_table_sep, prestel_unicode_table_sep,
 	empty_ext_table, ENCODE_ASCII_FIRST, false),
+    [ST_CODEPAGE_APPLE_IIC] = HIGH_DEL("APPLE-IIC", apple_iic_reverse, apple_iic_high, apple_controls, false, 0x2427),
+    [ST_CODEPAGE_APPLE_IIGS] = HIGH_DEL("APPLE-IIGS", apple_iigs_reverse, apple_iigs_high, apple_controls, false, 0x2427),
     [ST_CODEPAGE_ATARI_ST] = HIGH("ATARI-ST", atarist_table, atarist_unicode_table, atarist_ext_table, false),
 };
 
@@ -4671,8 +4682,8 @@ st_codepage_to_unicode(enum st_codepage codepage, uint8_t value, bool graphic_co
 	record = &codepages[codepage];
 	if (graphic_controls && (record->full_controls || value < 0x20))
 		return record->controls[value];
-	if (graphic_controls && codepage == ST_CODEPAGE_CP437 && value == 0x7f)
-		return UINT32_C(0x2302);
+	if (graphic_controls && value == 0x7f && record->graphic_delete)
+		return record->graphic_delete;
 	if (record->full_normal)
 		return record->normal[value];
 	if (value >= 0x80)

@@ -205,15 +205,12 @@ draw(struct cterminal *cterm, uint8_t ch)
 	struct st_console_cell cell;
 	int                    x, y;
 	SCR_XY(&x, &y);
+	/* The Apple codepages place MouseText in the ROM font's $C0..$DF slots. */
+	if (cterm->proterm_mode == 2 && ch >= '@' && ch <= '_')
+		ch |= 0x80;
 	if (cterm_render_make_current_cell(cterm, &cell, ch, 0) == 0) {
-		/* The ROM importer preserves the native slots with bit 7 flipped.
-		 * Normal text keeps its Unicode identity even when displayed inverse. */
-		cell.glyph      = ch;
-		cell.glyph_font = cell.font;
 		if (cterm->proterm_mode == 1)
 			cell.flags |= ST_CONSOLE_CELL_REVERSE;
-		else if (cterm->proterm_mode == 2 && ch >= '@' && ch <= '_')
-			cell.glyph |= 0x80;
 		cterm_render_write_cells(cterm, x, y, x, y, &cell);
 	}
 	move_horizontal(cterm, 1);

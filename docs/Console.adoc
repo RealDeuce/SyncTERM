@@ -330,7 +330,11 @@ subsequent lookups and Unicode cell writes.
 
 The *ProTERM (Apple IIc)* and *ProTERM (Apple IIgs)* modes display 80×24
 characters in their respective 7×8 ROM fonts on a 560×192 raster at 4:3.
-Use `ScreenMode=ProTERM-IIc` or `ScreenMode=ProTERM-IIgs` in a profile.
+Selecting either mode, its ROM font, or its encoding in the BBS editor selects
+the matching pair as well. The IIc profile uses `ScreenMode=ProTERM-IIc` and
+`Encoding=APPLE-IIC`. The IIgs uses `ScreenMode=ProTERM-IIgs` and
+`Encoding=APPLE-IIGS`. Older ProTERM profiles saved with `Encoding=CP437`
+use their machine’s encoding automatically.
 The IIc approximates the matched monitor's green P31 phosphor on black.
 The IIgs uses the Control Panel's standard white text on medium blue.
 Both accept a profile palette override. MouseText includes open Apple

@@ -66,6 +66,11 @@ class DosTests {
       p.graphics = i
       check(DosTable.terminal(p) == ["ANSI", "ANSI/RIP1", "ANSI/RIP3", "ANSI/Sky1.3", "ANSI/Sky3.1", "ANSI/IGS", "ANSI/BIG"][i], "graphics label %(i)")
     }
+    p.graphics = 0
+    for (mode in [33, 34]) {
+      p.screenMode = mode
+      check(DosTable.terminal(p) == "ProTERM", "ProTERM directory label")
+    }
     check(DosTable.fit("一Z", 2) == "一", "wide clipping")
     var widestName = "ABCDEFGHIJKLMNO界界界界界界界界界界界界界界界"
     check(Screen.checked_(Screen.textWidth(widestName, 0)) == 45, "maximum-width legal name")

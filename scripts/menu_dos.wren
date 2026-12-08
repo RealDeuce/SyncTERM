@@ -1,6 +1,6 @@
 // DOS directory presentation; connection policy remains in main_menu.
 // Copyright (c) 2026 Stephen Hurd; SPDX-License-Identifier: BSD-2-Clause
-import "syncterm" for Screen, Text, Key, KeyEvent, Mouse, MouseEvent
+import "syncterm" for Screen, Text, Key, KeyEvent, Mouse, MouseEvent, Codepage, ScreenMode
 import "syncterm_menu" for Menu
 import "ui_widget" for Widget, Rect
 import "ui_draw" for Painter
@@ -37,6 +37,8 @@ class DosTable {
     if (mode == 25 || mode == 26 || encoding == 26) terminal = "Viewdata"
     if ((mode >= 27 && mode <= 29) || encoding == 28) terminal = "VT52"
     var graphics = profile.graphics
+    if (graphics == 0 && (mode == ScreenMode.protermIIc || mode == ScreenMode.protermIIgs ||
+        encoding == Codepage.appleIIc || encoding == Codepage.appleIIgs)) terminal = "ProTERM"
     if (graphics > 0 && graphics < 8) terminal = terminal + "/" + ["", "RIP1", "RIP3", "Sky1.3", "Sky3.1", "IGS", "BIG", "DDO"][graphics]
     return terminal
   }

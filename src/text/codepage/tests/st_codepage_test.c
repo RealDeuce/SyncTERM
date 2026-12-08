@@ -107,6 +107,8 @@ main(void)
 	    "PRESTEL",
 	    "PRESTEL-SEP",
 	    "ATARI-ST",
+	    "APPLE-IIC",
+	    "APPLE-IIGS",
 	};
 	static const bool broken_vertical[ST_CODEPAGE_COUNT] = {
 	    true,
@@ -171,6 +173,8 @@ main(void)
 	    {UINT64_C(0xc0ee67560132b72b), UINT64_C(0x0e859d93412a2dab), UINT64_C(0xad00611e73237925)},
 	    {UINT64_C(0xc12865594b83b8b3), UINT64_C(0x73357758c34f9533), UINT64_C(0xad00611e73237925)},
 	    {UINT64_C(0x87feb2e1d2f00818), UINT64_C(0xa7f6fe23a8b44f91), UINT64_C(0x2715bd5691424125)},
+	    {UINT64_C(0xaecdfb8d6591865b), UINT64_C(0xb6fff7590d7950bf), UINT64_C(0x39c8461b534d32a5)},
+	    {UINT64_C(0x6791a57364a8561b), UINT64_C(0xd5f0d37094561ad7), UINT64_C(0x39c8461b534d32a5)},
 	};
 	uint8_t byte = 0xa5;
 

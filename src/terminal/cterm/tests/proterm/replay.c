@@ -61,12 +61,15 @@ st_cterm_proterm_test_main(int argc, char **argv)
 	    .audio                                      = audio,
 	    .emulation                                  = ST_CTERM_PROTERM,
 	    .encoding                                   = ST_CTERM_ENCODING_CODEPAGE,
-	    .codepage                                   = ST_CODEPAGE_CP437,
+	    .codepage                                   = ST_CODEPAGE_CP437, /* Legacy caller */
 	    .font_selector                              = ST_BUILTIN_FONT_APPLE_IIC,
 	    .output                                     = reply,
 	    .status_line                                = bar,
 	    .proterm_destructive_backspace              = atoi(argv[2]) != 0};
 	CHECK(st_cterm_create(&terminal, &config) == 0);
+	CHECK(st_cterm_codepage(terminal) == ST_CODEPAGE_APPLE_IIC);
+	CHECK(st_cterm_set_encoding(terminal, ST_CTERM_ENCODING_CODEPAGE, ST_CODEPAGE_APPLE_IIGS) != 0);
+	CHECK(st_cterm_codepage(terminal) == ST_CODEPAGE_APPLE_IIC);
 	size_t used;
 	/* Reset midway through an inverse repeat. Its operands must be discarded. */
 	CHECK(st_cterm_write(terminal, "\x0f\x12", 2, &used) == 0 && used == 2);

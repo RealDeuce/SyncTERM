@@ -34550,13 +34550,11 @@ const struct st_builtin_font_record
 		.bitmap = {[ST_BUILTIN_FONT_7X8] = {apple_iic_bitmap, sizeof(apple_iic_bitmap)}},
 		.mapping = apple_iic_mapping,
 		.mapping_count = sizeof(apple_iic_mapping) / sizeof(apple_iic_mapping[0]),
-		.remapped = true,
 	},
 	[ST_BUILTIN_FONT_APPLE_IIGS] = {
 		.name = "Apple IIgs",
 		.bitmap = {[ST_BUILTIN_FONT_7X8] = {apple_iigs_bitmap, sizeof(apple_iigs_bitmap)}},
 		.mapping = apple_iigs_mapping,
 		.mapping_count = sizeof(apple_iigs_mapping) / sizeof(apple_iigs_mapping[0]),
-		.remapped = true,
 	},
 };

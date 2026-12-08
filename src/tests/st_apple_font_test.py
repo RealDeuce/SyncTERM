@@ -67,7 +67,7 @@ def run(executable, reports, model, sample, foreground, background, status=False
         entry = ("[Apple test]\nConnectionType=Raw\nAddress=127.0.0.1\n"
                  f"Port={listener.getsockname()[1]}\nScreenMode=ProTERM-{model}\n")
         if status:
-            entry += "NoStatus=false\n"
+            entry += "NoStatus=false\nEncoding=CP437\n"  # Saved by earlier ProTERM builds.
         with fixture(executable, entries=entry, reports=reports) as (client, _):
             client.wait_text("Apple test")
             client.key("enter")
@@ -79,6 +79,7 @@ def run(executable, reports, model, sample, foreground, background, status=False
                 peer.settimeout(8)
                 assert peer.recv(1) == b"\x1d"
                 frame = client.wait_text("DONE")
+                assert frame.application["cterm.codepage"] == (29 if model == "IIc" else 30)
                 m = frame.metadata
                 assert (m["columns"], m["rows"], m["cell_width"], m["cell_height"]) == (80, 24, 7, 8)
                 assert (m["plane_width"], m["plane_height"]) == (560, 192)

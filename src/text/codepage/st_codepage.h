@@ -43,7 +43,9 @@ enum st_codepage {
 	ST_CODEPAGE_PRESTEL           = 26,
 	ST_CODEPAGE_PRESTEL_SEPARATED = 27,
 	ST_CODEPAGE_ATARI_ST          = 28,
-	ST_CODEPAGE_COUNT             = 29,
+	ST_CODEPAGE_APPLE_IIC         = 29,
+	ST_CODEPAGE_APPLE_IIGS        = 30,
+	ST_CODEPAGE_COUNT             = 31,
 };
 
 size_t st_codepage_count(void);

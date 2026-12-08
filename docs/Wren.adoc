@@ -3458,6 +3458,12 @@ broken-vertical variant; some other codepages, including CP437, also have the
 flag. A false flag does not imply that an arbitrary loaded raster has an
 unbroken bar. Invalid arguments abort the calling Fiber.
 
+The Apple codepages use SyncTERM’s ROM font slots. Printable ASCII occupies
+`0x20–0x7E` and MouseText occupies `0xC0–0xDF`. For example,
+`Codepage.encodeByte(Codepage.appleIIc, 0xF812)` returns display slot `0xC1`.
+The corresponding ProTERM wire sequence is `10 41` (select MouseText, draw
+open Apple). Inverse slots decode to the underlying character.
+
 These conversion and metadata methods are synchronous and available in all
 three VMs. They retain no inputs and grant no file or terminal authority.
 
@@ -3508,6 +3514,8 @@ three VMs. They retain no inputs and grant no file or terminal authority.
 | `prestelSep`   | 27 | Prestel separated mosaics — block mosaics
                        with gaps between cells.
 | `atariSt`      | 28 | Atari ST GEM character set.
+| `appleIIc`     | 29 | Apple IIc text and original MouseText.
+| `appleIIgs`    | 30 | Apple IIgs text and revised MouseText.
 |===
 
 === Cell [[cell]]

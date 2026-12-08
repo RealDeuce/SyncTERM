@@ -141,6 +141,8 @@ st_fonts_test_main(void)
 	    ST_CODEPAGE_PRESTEL,
 	    ST_CODEPAGE_ATARI_ST,
 	    ST_CODEPAGE_CP437,
+	    ST_CODEPAGE_APPLE_IIC,
+	    ST_CODEPAGE_APPLE_IIGS,
 	};
 
 	static const unsigned availability[ST_BUILTIN_FONT_COUNT] = {
@@ -284,6 +286,12 @@ st_fonts_test_main(void)
 				}
 			}
 		}
+	}
+	for (size_t selector = ST_BUILTIN_FONT_APPLE_IIC; selector <= ST_BUILTIN_FONT_APPLE_IIGS; ++selector) {
+		struct st_console_font mapped = {0};
+		CHECK(st_builtin_font_map_codepage(codepages[selector], &mapped));
+		CHECK(st_builtin_font_get(selector, 7, 8, &builtin));
+		CHECK(mapped.mapping == builtin.mapping && mapped.mapping_count == builtin.mapping_count);
 	}
 	CHECK(st_builtin_font_codepage(ST_BUILTIN_FONT_COUNT) == ST_CODEPAGE_COUNT);
 	CHECK(!st_builtin_font_get(0, 9, 16, &builtin));

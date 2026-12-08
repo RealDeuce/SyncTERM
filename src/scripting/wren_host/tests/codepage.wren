@@ -42,9 +42,19 @@ class CodepageChecks {
     check(Font.builtinBrokenVertical(0))
     check(!Font.builtinBrokenVertical(1))
     check(!Font.builtinBrokenVertical(Font.ripterm))
+    for (cp in [Codepage.appleIIc, Codepage.appleIIgs]) {
+      check(Codepage.decodeByte(cp, 0x41) == "A")
+      check(Codepage.decodeByte(cp, 0xc0) == "\uf813" && Codepage.encodeByte(cp, 0xf812) == 0xc1)
+      check(Codepage.decodeByte(cp, 0x01) == "A" && Codepage.decodeByte(cp, 0x01, false) == "\u0001")
+      check(Codepage.decodeByte(cp, 0x7f) == "\u2427" && Codepage.decodeByte(cp, 0x7f, false) == "\u007f")
+    }
+    check(Codepage.encodeByte(Codepage.appleIIc, 0x1fbb2) == 0xc6)
+    check(Codepage.encodeByte(Codepage.appleIIgs, 0x1fbb2) == null)
+    check(Codepage.encodeByte(Codepage.appleIIgs, 0x1fbb4) == 0xc6)
+    check(Codepage.encodeByte(Codepage.appleIIc, 0x1fbb4) == null)
   }
   static invalid() {
-    for (cp in [-1, 29, 0.5, null, true, "0", [], {}, 0/0, 1/0, -1/0, 9007199254740992]) {
+    for (cp in [-1, 31, 0.5, null, true, "0", [], {}, 0/0, 1/0, -1/0, 9007199254740992]) {
       rejects(Fn.new { Codepage.encodeByte(cp, 65) })
       rejects(Fn.new { Codepage.brokenVertical(cp) })
       rejects(Fn.new { Codepage.decodeByte(cp, 65, true) })

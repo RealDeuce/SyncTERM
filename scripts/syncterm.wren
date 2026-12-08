@@ -814,6 +814,8 @@ class Codepage {
   static prestel      { 26 }
   static prestelSep   { 27 }
   static atariSt      { 28 }
+  static appleIIc     { 29 }
+  static appleIIgs    { 30 }
 
   foreign static encodes_(text)
   foreign static encodeByte(codepage, scalar)

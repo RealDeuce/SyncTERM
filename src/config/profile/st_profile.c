@@ -27,6 +27,20 @@ st_profile_custom_screen_mode(struct st_custom_screen_mode *result, const int64_
 }
 
 int
+st_profile_effective_encoding(const struct st_profile *profile)
+{
+	/* These graphics modes use the selected screen as a canvas. */
+	if (profile->graphics_mode != ST_GRAPHICS_SKYPIX_13 && profile->graphics_mode != ST_GRAPHICS_SKYPIX_31
+	    && profile->graphics_mode != ST_GRAPHICS_BIG_103) {
+		if (profile->screen_mode == ST_SCREEN_MODE_PROTERM_IIC)
+			return ST_CODEPAGE_APPLE_IIC;
+		if (profile->screen_mode == ST_SCREEN_MODE_PROTERM_IIGS)
+			return ST_CODEPAGE_APPLE_IIGS;
+	}
+	return profile->encoding;
+}
+
+int
 st_profile_encoding_canonical(int encoding)
 {
 	switch (encoding) {

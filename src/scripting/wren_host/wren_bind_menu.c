@@ -4990,7 +4990,7 @@ fn_bbs_encoding(WrenVM *vm)
 	struct foreign_bbs *bbs = bbs_value(vm, 0);
 
 	if (bbs != NULL)
-		wrenSetSlotDouble(vm, 0, bbs->record->profile.encoding);
+		wrenSetSlotDouble(vm, 0, st_profile_effective_encoding(&bbs->record->profile));
 }
 
 static void

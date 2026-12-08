@@ -1118,6 +1118,10 @@ class BbsEditor {
       d["encoding"] = encoding
       return
     }
+    if (encoding == Codepage.appleIIc || encoding == Codepage.appleIIgs) {
+      changeScreen_(d, encoding == Codepage.appleIIc ? ScreenMode.protermIIc : ScreenMode.protermIIgs)
+      return
+    }
     if (d["graphics"] == 6 && (encoding == 0 || encoding == 255)) {
       d["encoding"] = encoding
       selectFont_(d, 0)
@@ -1220,7 +1224,7 @@ class BbsEditor {
     if (proterm_(mode)) {
       if (!proterm_(old)) d["noStatus"] = true
       selectFont_(d, mode == ScreenMode.protermIIc ? Font.appleIIc : Font.appleIIgs)
-      d["encoding"] = Codepage.cp437
+      d["encoding"] = mode == ScreenMode.protermIIc ? Codepage.appleIIc : Codepage.appleIIgs
       d["graphics"] = 0
       return
     }

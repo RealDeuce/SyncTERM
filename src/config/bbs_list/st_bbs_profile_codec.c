@@ -198,6 +198,7 @@ st_bbs_decode_profile(struct st_profile *profile, const ini_section_t *section, 
 		copy_fixed(profile->font, sizeof(profile->font), section, "Font", default_font);
 		if (!explicit_encoding)
 			profile->encoding = legacy_encoding(profile);
+		profile->encoding = st_profile_effective_encoding(profile);
 	}
 	copy_fixed(profile->comment, sizeof(profile->comment), section, "Comment", "");
 	profile->data_bits = (uint16_t)bounded_int(section, "DataBits", 8, 7, 8);
@@ -367,7 +368,7 @@ st_bbs_encode_profile(ini_section_t *section, const struct st_profile *profile, 
 	ENCODE(ini_section_set_enum_names(section, "AddressFamily", ENUM_NAMES(address_families),
 	    (size_t)profile->address_family, &ini_default_style));
 	ENCODE(ini_section_set_string(section, "Font", profile->font, &ini_default_style));
-	ENCODE(ini_section_set_string(section, "Encoding", st_profile_encoding_name(profile->encoding),
+	ENCODE(ini_section_set_string(section, "Encoding", st_profile_encoding_name(st_profile_effective_encoding(profile)),
 	    &ini_default_style));
 	for (i = 0; i < profile->palette_size && i < 16; ++i)
 		palette[i] = profile->palette[i];
