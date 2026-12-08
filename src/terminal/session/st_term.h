@@ -137,6 +137,8 @@ struct st_term_config {
 	/* Exact received bytes, before RIP/CTerm parsing. Replacement bytes are
 	 * reclassified by CTerm in order, without revisiting this filter. */
 	st_term_wire_filter_t wire_filter;
+	/* Observe a complete PETSCII batch intro after the 16th TAB reaches CTerm. */
+	int (*punter_batch_intro)(void *context); /* Uses wire_filter_context. */
 	/* Optional fast path when no wire hooks are registered. */
 	bool  (*wire_filter_active)(void *context);
 	void *wire_filter_context;

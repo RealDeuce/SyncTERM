@@ -65,6 +65,7 @@ int st_transfer_received(st_transfer_t *t, enum st_transfer_receive_kind kind, c
     bool success);
 int st_transfer_run_zmodem(st_transfer_t *t);
 int st_transfer_run_xymodem(st_transfer_t *t);
+int st_transfer_run_punter(st_transfer_t *t);
 int st_transfer_run_cet(st_transfer_t *t);
 int st_transfer_run_upload(st_transfer_t *t);
 #endif

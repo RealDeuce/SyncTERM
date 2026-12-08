@@ -1977,6 +1977,13 @@ st_wren_connected_rip_transfer(st_wren_connected_t *connected, const struct st_c
 	                         : st_wren_transfer_rip_request(&connected->context, request);
 }
 
+int
+st_wren_connected_punter_intro(void *context)
+{
+	st_wren_connected_t *connected = *(st_wren_connected_t **)context;
+	return connected ? st_wren_transfer_punter_intro(&connected->context) : 0;
+}
+
 bool
 st_wren_connected_has_wire_hooks(const st_wren_connected_t *connected)
 {

@@ -5082,6 +5082,7 @@ fn_bbs_local_echo_set(WrenVM *vm)
 }
 
 BBS_BOOL_PROPERTY(no_status, hide_status)
+BBS_BOOL_PROPERTY(auto_detect_multi_punter, auto_detect_multi_punter)
 BBS_BOOL_PROPERTY(hide_popups, hide_popups)
 BBS_BOOL_PROPERTY(yellow_is_yellow, yellow_is_yellow)
 BBS_BOOL_PROPERTY(no_aspect_correction, no_aspect_correction)
@@ -6017,6 +6018,7 @@ static const struct binding bindings[] = {
     BIND_GETSET("Profile", "amigaFontSize", bbs_amigaFontSize),
     BIND_GETSET("Profile", "encoding", bbs_encoding),
     BIND_GETSET("Profile", "noStatus", bbs_no_status),
+    BIND_GETSET("Profile", "autoDetectMultiPunter", bbs_auto_detect_multi_punter),
     BIND_GETSET("Profile", "hidePopups", bbs_hide_popups),
     BIND_GETSET("Profile", "yellowIsYellow", bbs_yellow_is_yellow),
     BIND_GETSET("Profile", "noAspectCorrection", bbs_no_aspect_correction),

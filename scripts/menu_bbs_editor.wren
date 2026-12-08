@@ -461,6 +461,7 @@ class BbsEditor {
       "bpsRate": p.bpsRate,
       "noAspectCorrection": p.noAspectCorrection,
       "noStatus": p.noStatus,
+      "autoDetectMultiPunter": p.autoDetectMultiPunter,
       "hidePopups": p.hidePopups,
       "disabledDoorDetection": p.disabledDoorDetection,
       "yellowIsYellow": p.yellowIsYellow,
@@ -738,6 +739,9 @@ class BbsEditor {
     } else if (d["screenMode"] == 19) {
       text = text + helpItem_("Yellow is Yellow",
           "Use yellow instead of IBM CGA brown")
+    }
+    if (defaults || family_(d["screenMode"]) == 1) {
+      text = text + helpItem_("Auto-detect Multi-Punter", "Start a Commodore batch download after 16 incoming TABs")
     }
     text = text + helpItem_("Hide Status Line",
         "Use the status row as an additional display row") +
@@ -1785,6 +1789,7 @@ class BbsEditor {
       rows.add(boolRow_(d, "yellowIsYellow", "Yellow is Yellow"))
     }
     rows.add(boolRow_(d, "noStatus", "Hide Status Line"))
+    if (defaults || family_(d["screenMode"]) == 1) rows.add(boolRow_(d, "autoDetectMultiPunter", "Auto-detect Multi-Punter"))
     rows.add(textRow_(app, d, "dlDir", "Download Path",
         Menu.maxPathLength, false))
     rows.add(textRow_(app, d, "ulDir", "Upload Path",
@@ -1921,6 +1926,7 @@ class BbsEditor {
     p.bpsRate = d["bpsRate"]
     p.noAspectCorrection = d["noAspectCorrection"]
     p.noStatus = d["noStatus"]
+    p.autoDetectMultiPunter = d["autoDetectMultiPunter"]
     p.hidePopups = d["hidePopups"]
     p.disabledDoorDetection = d["disabledDoorDetection"]
     p.yellowIsYellow = d["yellowIsYellow"]

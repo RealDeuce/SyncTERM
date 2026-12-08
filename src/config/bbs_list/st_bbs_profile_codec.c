@@ -172,6 +172,7 @@ st_bbs_decode_profile(struct st_profile *profile, const ini_section_t *section, 
 	profile->no_aspect_correction = ini_section_get_bool(section, "NoAspectCorrection", false);
 	profile->force_lcf        = ini_section_get_bool(section, "ForceLCF", false);
 	profile->yellow_is_yellow = ini_section_get_bool(section, "YellowIsYellow", false);
+	profile->auto_detect_multi_punter = ini_section_get_bool(section, "AutoDetectMultiPunter", true);
 	profile->proterm_destructive_backspace = ini_section_get_bool(section, "ProTERMDestructiveBackspace", false);
 	profile->expand_lf        = ini_section_get_bool(section, "LFExpand", false);
 	profile->sftp_public_key          = ini_section_get_bool(section, "SFTPPublicKey", false);
@@ -352,6 +353,8 @@ st_bbs_encode_profile(ini_section_t *section, const struct st_profile *profile, 
 	ENCODE(ini_section_set_bool(section, "ForceLCF", profile->force_lcf, &ini_default_style));
 	ENCODE(ini_section_set_bool(section, "YellowIsYellow", profile->yellow_is_yellow, &ini_default_style));
 	ENCODE(ini_section_set_string(section, "TerminalType", profile->terminal_name, &ini_default_style));
+	ENCODE(ini_section_set_bool(section, "AutoDetectMultiPunter", profile->auto_detect_multi_punter,
+	    &ini_default_style));
 	if (profile->proterm_destructive_backspace || ini_section_has_key(section, "ProTERMDestructiveBackspace"))
 		ENCODE(ini_section_set_bool(section, "ProTERMDestructiveBackspace", profile->proterm_destructive_backspace, &ini_default_style));
 	ENCODE(ini_section_set_bool(section, "LFExpand", profile->expand_lf, &ini_default_style));

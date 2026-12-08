@@ -125,6 +125,7 @@ struct st_term_session {
 	struct st_musicomm    *musicomm;
 	bool                   musicomm_was_binary;
 	st_transfer_t         *transfer;
+	unsigned               punter_tabs;
 	bool                   transfer_reserved, transfer_was_binary, wire_replaying;
 	bool                   transfer_skip_lf;
 	uint64_t               download_started_ms, download_row_due;
@@ -3271,15 +3272,17 @@ st_term_session_service(st_term_session_t *session, enum st_term_disposition *di
 				break;
 			session->throttle_credit -= UINT64_C(10000);
 		}
-		size_t count     = 1;
+		size_t count = 1;
+		bool watch_punter = session->config.punter_batch_intro != NULL
+		                   && session->text_config.emulation == ST_CTERM_PETSCII && session->transfer == NULL;
 		bool   filtering = session->config.wire_filter != NULL
 		                   && (session->config.wire_filter_active == NULL
 		                       || session->config.wire_filter_active(session->config.wire_filter_context));
 		if (session->text_config.emulation == ST_CTERM_PROTERM && session->config.graphics_mode == ST_GRAPHICS_NONE
 		    && !filtering && !session->throttle_bps && !st_ooii_mode(session->ooii))
 			count = cterm_proterm_receive_span(session->cterm, bytes + *position, size - *position);
-		else if (!session->guild && !filtering && !session->config.throttle_supported && session->throttle_bps == 0
-		    && session->config.graphics_mode == ST_GRAPHICS_NONE
+		else if (!watch_punter && !session->guild && !filtering && !session->config.throttle_supported
+		    && session->throttle_bps == 0 && session->config.graphics_mode == ST_GRAPHICS_NONE
 		    && session->config.screen_mode != ST_SCREEN_MODE_PRESTEL && st_ooii_mode(session->ooii) == 0) {
 			/* An APC can hand the suffix to a paced or interactive engine. */
 			const uint8_t *start = bytes + *position;
@@ -3335,6 +3338,16 @@ st_term_session_service(st_term_session_t *session, enum st_term_disposition *di
 		session->wire_replaying    = false;
 		if (status != 0)
 			return status;
+		/* The triggering TAB has reached CTerm. Only the unread suffix belongs to Punter. */
+		if (watch_punter) {
+			session->punter_tabs = bytes[*position] == 9 ? session->punter_tabs + 1 : 0;
+			if (session->punter_tabs == 16) {
+				session->punter_tabs = 0;
+				status = session->config.punter_batch_intro(session->config.wire_filter_context);
+				if (status != 0)
+					return status;
+			}
+		}
 		if (banner)
 			st_ooii_finish_banner(session->ooii);
 		*position += count;
@@ -3561,6 +3574,7 @@ st_term_session_begin_transfer(st_term_session_t *session, st_transfer_t *transf
 	if (status != 0)
 		return status;
 	st_ddofx_sleep_close(&session->ddofx);
+	session->punter_tabs       = 0;
 	session->transfer          = transfer;
 	session->transfer_reserved = false;
 	if (session->ddofx.graphics && session->ddofx.enable_background_download) {
@@ -3640,6 +3654,8 @@ st_term_session_reserve_transfer(st_term_session_t *session, bool reserved)
 	if (session != NULL) {
 		if (reserved && st_term_session_wire_owned(session))
 			return IO_ERROR_BUSY;
+		if (reserved)
+			session->punter_tabs = 0;
 		session->transfer_reserved = reserved;
 		if (!reserved)
 			session->transfer_skip_lf = false;
@@ -3653,6 +3669,7 @@ st_term_session_reserve_rip_transfer(st_term_session_t *session)
 	if (session != NULL) {
 		if (st_term_session_wire_owned(session))
 			return IO_ERROR_BUSY;
+		session->punter_tabs       = 0;
 		session->transfer_reserved = true;
 		session->transfer_skip_lf  = true;
 	}
@@ -3804,7 +3821,8 @@ st_term_session_claim_wire(st_term_session_t *session, const void *owner)
 	if (st_term_session_wire_owned(session) || session->transfer != NULL || session->transfer_reserved
 	    || session->input_dispatching)
 		return IO_ERROR_BUSY;
-	session->wire_owner = owner;
+	session->punter_tabs = 0;
+	session->wire_owner  = owner;
 	return 0;
 }
 

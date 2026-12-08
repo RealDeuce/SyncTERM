@@ -212,6 +212,7 @@ int  st_wren_connected_handle_event(st_wren_connected_t *connected, const struct
     bool *consumed);
 int  st_wren_connected_filter_wire_byte(st_wren_connected_t *connected, uint8_t byte, bool *consumed,
     uint8_t *replacement, size_t capacity, size_t *replacement_size);
+int  st_wren_connected_punter_intro(void *connected_context);
 bool st_wren_connected_has_wire_hooks(const st_wren_connected_t *connected);
 int  st_wren_connected_filter_input_scalar(st_wren_connected_t *connected, uint32_t scalar, bool *consumed,
     char *replacement, size_t capacity, size_t *replacement_size);

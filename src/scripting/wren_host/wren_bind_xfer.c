@@ -149,7 +149,7 @@ struct st_wren_transfer {
 	struct st_transfer_detector detector;
 	uint8_t                     zmodem_type_digit;
 	int                         automatic;
-	bool                        download_notice_pending;
+	int                         download_notice_pending; /* Automatic download event needing a path. */
 	uint64_t                    download_notice_after_ms;
 	bool                        upload, inline_upload;
 	char                       *rip_directory, *rip_filename, *rip_cache_root;
@@ -912,6 +912,66 @@ st_wren_transfer_detect_enabled(const struct st_wren_context *context)
 	       && in_band_transfer_allowed(context->host, context->profile);
 }
 
+enum { AUTO_MULTI_PUNTER = 6 };
+
+static int
+auto_download(struct st_wren_context *context, struct st_wren_transfer *s, int event, uint8_t digit)
+{
+	if (download_root(context) == NULL) {
+		uint64_t now;
+		if (st_time_monotonic_ms(&now) == 0) {
+			if (now >= s->download_notice_after_ms)
+				s->download_notice_pending = event;
+			s->download_notice_after_ms = now + 30000;
+		}
+		else
+			s->download_notice_pending = event;
+		return 0;
+	}
+	s->download_notice_pending = 0;
+	s->download_notice_after_ms = 0;
+	s->zmodem_type_digit = digit;
+	bool batch = event == AUTO_MULTI_PUNTER;
+	struct st_transfer_config config = {.protocol = batch ? ST_TRANSFER_MULTI_PUNTER : ST_TRANSFER_ZMODEM,
+	    .punter_intro_seen = batch};
+	int status = start(context, &config, false, false);
+	if (status == 0)
+		s->automatic = event;
+	else
+		s->zmodem_type_digit = 0;
+	return status;
+}
+
+static bool
+punter_available(const struct st_wren_context *context)
+{
+	if (context == NULL || context->profile == NULL)
+		return false;
+	int mode = context->profile->screen_mode;
+	return mode == ST_SCREEN_MODE_C64 || mode == ST_SCREEN_MODE_C128_40 || mode == ST_SCREEN_MODE_C128_80;
+}
+
+int
+st_wren_transfer_punter_intro(struct st_wren_context *context)
+{
+	if (!st_wren_transfer_detect_enabled(context) || !punter_available(context)
+	    || !context->profile->auto_detect_multi_punter
+	    || st_term_session_wire_owned(context->session) || st_term_session_transfer_active(context->session))
+		return 0;
+	struct st_wren_transfer *s = state(context);
+	if (s == NULL)
+		return IO_ERROR_OUT_OF_MEMORY;
+	if (s->worker || s->automatic || s->rip_directory || s->skypix_directory || s->cancel_remaining)
+		return 0;
+	return auto_download(context, s, AUTO_MULTI_PUNTER, 0);
+}
+
+static void
+punter_available_wren(WrenVM *vm)
+{
+	wrenSetSlotBool(vm, 0, punter_available(st_wren_context_from_vm(vm)));
+}
+
 int
 st_wren_transfer_observe(struct st_wren_context *context, uint8_t byte)
 {
@@ -926,36 +986,11 @@ st_wren_transfer_observe(struct st_wren_context *context, uint8_t byte)
 	int event = st_transfer_detect(&s->detector, byte);
 	if (event == 0)
 		return 0;
-	if (event == 1) {
-		if (download_root(context) == NULL) {
-			/* Senders retry ZRQINIT while waiting for a receiver. Notify once
-			 * per series of requests, but recheck the directory on every retry. */
-			uint64_t now;
-			if (st_time_monotonic_ms(&now) == 0) {
-				if (now >= s->download_notice_after_ms)
-					s->download_notice_pending = true;
-				s->download_notice_after_ms = now + 30000;
-			}
-			else
-				s->download_notice_pending = true;
-			return 0;
-		}
-		s->download_notice_pending = false;
-		s->download_notice_after_ms = 0;
-	}
-	s->automatic         = event;
+	if (event == 1)
+		return auto_download(context, s, event, byte);
+	s->automatic = event;
 	s->zmodem_type_digit = byte;
-	if (event == 1) {
-		struct st_transfer_config config = {.protocol = ST_TRANSFER_ZMODEM};
-		int                       status = start(context, &config, false, false);
-		if (status != 0) {
-			s->automatic         = 0;
-			s->zmodem_type_digit = 0;
-			return status;
-		}
-	}
-	else
-		st_term_session_reserve_transfer(context->session, true);
+	st_term_session_reserve_transfer(context->session, true);
 	return 0;
 }
 
@@ -1157,6 +1192,8 @@ parse_protocol(const char *name, bool upload, enum st_transfer_protocol *protoco
 	    {"ascii",         ST_TRANSFER_ASCII          },
             {"raw",           ST_TRANSFER_RAW            },
             {"cet",           ST_TRANSFER_CET            },
+	    {"punter",        ST_TRANSFER_PUNTER         },
+	    {"multi-punter",  ST_TRANSFER_MULTI_PUNTER   },
 	    {"xmodem-g",      ST_TRANSFER_XMODEM_G       }
         };
 
@@ -1182,8 +1219,14 @@ dispatch(WrenVM *vm, bool upload, bool batch)
 	if (!transfer_text(vm, 1, &kind))
 		return;
 	if (!parse_protocol(kind, upload, &config.protocol)
-	    || (batch && config.protocol != ST_TRANSFER_ZMODEM && config.protocol != ST_TRANSFER_YMODEM)) {
+	    || (batch && config.protocol != ST_TRANSFER_ZMODEM && config.protocol != ST_TRANSFER_YMODEM
+	        && config.protocol != ST_TRANSFER_MULTI_PUNTER)) {
 		st_wren_abort(vm, "Unsupported transfer protocol");
+		return;
+	}
+	if ((config.protocol == ST_TRANSFER_PUNTER || config.protocol == ST_TRANSFER_MULTI_PUNTER)
+	    && !punter_available(context)) {
+		st_wren_abort(vm, "Punter requires a Commodore 64 or 128 connection");
 		return;
 	}
 	struct st_cterm_state terminal_state = {0};
@@ -1233,7 +1276,7 @@ dispatch(WrenVM *vm, bool upload, bool batch)
 		}
 	}
 	else if (config.protocol == ST_TRANSFER_XMODEM_CRC || config.protocol == ST_TRANSFER_XMODEM_CHECKSUM
-	         || config.protocol == ST_TRANSFER_XMODEM_G) {
+	         || config.protocol == ST_TRANSFER_XMODEM_G || config.protocol == ST_TRANSFER_PUNTER) {
 		if (!transfer_text(vm, 2, &config.filename))
 			return;
 	}
@@ -1270,10 +1313,11 @@ automatic(WrenVM *vm)
 	if (s != NULL)
 		s->automatic = 0;
 	static const char *const names[] = {"", "download", "upload", "rip-download", "rip-upload",
-	    "skypix-download"};
+	    "skypix-download", "multi-punter-download"};
 	if (event == 0 && s != NULL && s->download_notice_pending) {
-		s->download_notice_pending = false;
-		wrenSetSlotString(vm, 0, "download-unavailable");
+		wrenSetSlotString(vm, 0, s->download_notice_pending == AUTO_MULTI_PUNTER
+		    ? "multi-punter-unavailable" : "download-unavailable");
+		s->download_notice_pending = 0;
 	}
 	else if (event == 0)
 		wrenSetSlotNull(vm, 0);
@@ -1347,6 +1391,7 @@ st_wren_transfer_bind_method(const char *class_name, bool is_static, const char 
 	    {"active",             active           },
             {"uploading",          uploading        },
             {"inlineUpload",       inline_upload    },
+	    {"punterAvailable_", punter_available_wren},
 	    {"backgroundDownload_", background_download},
 	    {"inlineProgress",     inline_progress  },
             {"beginSession(_)",    begin            },

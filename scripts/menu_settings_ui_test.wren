@@ -261,7 +261,7 @@ class SettingsMenuTest {
       "connType": 12, "port": 992, "user": "guest", "password": "pass",
       "syspass": "system", "addressFamily": 3, "screenMode": 3,
       "encoding": 255, "termName": "ansi", "music": 0, "bpsRate": 9600,
-      "noStatus": true, "hidePopups": true, "yellowIsYellow": true,
+      "autoDetectMultiPunter": false, "noStatus": true, "hidePopups": true, "yellowIsYellow": true,
       "noAspectCorrection": true, "forceLcf": true, "lfExpand": true, "dlDir": "/downloads",
       "ulDir": "/uploads", "logFile": "audit.log", "appendLogFile": false,
       "xferLogLevel": 6, "protocolLogLevel": 7, "ctermLogLevel": 5, "dataBits": 7,

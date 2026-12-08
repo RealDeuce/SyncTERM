@@ -22,7 +22,9 @@ enum st_transfer_protocol {
 	ST_TRANSFER_RAW,
 	ST_TRANSFER_CET,
 	ST_TRANSFER_FAKE,
-	ST_TRANSFER_XMODEM_G
+	ST_TRANSFER_XMODEM_G,
+	ST_TRANSFER_PUNTER,
+	ST_TRANSFER_MULTI_PUNTER
 };
 
 struct st_transfer_config {
@@ -33,6 +35,7 @@ struct st_transfer_config {
 	const char               *directory;
 	const char               *filename;
 	int                       last_ch;
+	bool                      punter_intro_seen; /* Owner already observed the first 16 batch TABs. */
 	/* Optional receive policy. The callback runs on the worker and returns
 	 * an allocated destination or an IO_ERROR. Borrowed until join. */
 	int   (*destination)(void *context, const char *directory, const char *name, char **path);

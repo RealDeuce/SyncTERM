@@ -25,7 +25,7 @@ static const char *profile_keys[] = {"Address", "Port", "Added", "LastConnected"
     "ANSIMusic", "AddressFamily", "Font", "Encoding", "HidePopups", "Graphics", "Comment", "AmigaFont",
     "DetectOOII", "DetectPIT", "DetectMK", "DetectLoD",
     "AmigaFontSize", "WrenScripts", "NoAspectCorrection", "ForceLCF", "YellowIsYellow", "TerminalType", "LFExpand",
-    "ProTERMDestructiveBackspace", "LocalEcho", "TelnetBrokenTextmode", "TelnetDeferNegotiate", "TLSTrustWebPKI", "TLSTrustedCertificate",
+    "AutoDetectMultiPunter", "ProTERMDestructiveBackspace", "LocalEcho", "TelnetBrokenTextmode", "TelnetDeferNegotiate", "TLSTrustWebPKI", "TLSTrustedCertificate",
     "TLSClientCertificate", "TLSClientKey", "TLSPSKIdentity", "TLSPSK", "TLSPSKVersion", "TLSVersionFloor",
     "SSHFingerprint", "SFTPPublicKey", "SSHAllowAES128CBC", "SSHAcceptEarlyData", "StopBits", "DataBits", "Parity",
     "Palette", "SortOrder", "WebSocketTarget"};

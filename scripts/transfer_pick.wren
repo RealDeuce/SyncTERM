@@ -10,15 +10,24 @@ import "transfer_app" for TransferApp
 class TransferFlow {
   static busy { __busy ? true : false }
   static uploadRows {
-    return [["zmodem", "ZMODEM", false], ["zmodem", "ZMODEM Batch", true],
+    var rows = [["zmodem", "ZMODEM", false], ["zmodem", "ZMODEM Batch", true],
       ["ymodem", "YMODEM", false], ["ymodem", "YMODEM Batch", true],
       ["xmodem-1k", "XMODEM-1K", false], ["xmodem-128", "XMODEM-128", false],
       ["ascii", "ASCII", false], ["raw", "Raw", false]]
+    if (Transfer.punterAvailable_) {
+      rows.add(["punter", "Punter C1", false])
+      rows.add(["multi-punter", "Multi-Punter", true])
+    }
+    return rows
   }
   static downloadRows {
     var rows = [["zmodem", "ZMODEM"], ["ymodem-g", "YMODEM-g"],
       ["ymodem", "YMODEM"], ["xmodem-g", "XMODEM-G"], ["xmodem-crc", "XMODEM-CRC"],
       ["xmodem-chksum", "XMODEM-CHKSUM"]]
+    if (Transfer.punterAvailable_) {
+      rows.add(["punter", "Punter C1"])
+      rows.add(["multi-punter", "Multi-Punter"])
+    }
     if (CTerm.emulation == Emulation.prestel) rows.add(["cet", "CET Telesoftware"])
     return rows
   }
@@ -83,7 +92,7 @@ class TransferFlow {
       if (selected < 0) return
       var row = rows[selected]
       var filename = null
-      if (row[0] == "xmodem-crc" || row[0] == "xmodem-chksum" || row[0] == "xmodem-g") {
+      if (row[0] == "punter" || row[0] == "xmodem-crc" || row[0] == "xmodem-chksum" || row[0] == "xmodem-g") {
         Screen.checked_(Screen.modalRun(Fn.new {
           filename = LinePrompt.runStandalone(App.new(), "Download Filename", "")
         }))
@@ -104,14 +113,17 @@ class TransferFlow {
         var door = CTerm.graphicsMode == GraphicsMode.ddofx20
         showDownload_("ZMODEM Download", door)
       })
-    } else if (pending == "download-unavailable") {
+    } else if (pending == "multi-punter-download") {
+      launch_(Fn.new { showDownload_("Multi-Punter Download", false) })
+    } else if (pending == "download-unavailable" || pending == "multi-punter-unavailable") {
       launch_(Fn.new {
         var path = Session.current.profile.dlDir
         var message = "The BBS requested a download, but SyncTERM cannot use the download directory."
         if (path != null && path != "") message = message + "\n\n%(path)"
         message = message + "\n\nSet Download Path in this BBS entry to an existing directory other than your home directory."
         Screen.checked_(Screen.modalRun(Fn.new {
-          Alert.runStandalone(App.new(), "ZMODEM Download", message)
+          var title = pending == "multi-punter-unavailable" ? "Multi-Punter Download" : "ZMODEM Download"
+          Alert.runStandalone(App.new(), title, message)
         }))
       })
     } else if (pending == "skypix-download") {
@@ -179,6 +191,7 @@ class TransferFlow {
   static uploadHelp {
     return "# Upload Protocol\n\nZMODEM and YMODEM carry filenames and support batches. " +
       "XMODEM sends 128-byte or 1K blocks; the receiver selects CRC or checksum. " +
+      "On Commodore connections, Punter C1 sends one file and Multi-Punter sends a named batch. " +
       "ASCII normalizes LF to CRLF. Raw sends exact bytes. Esc cancels an upload."
   }
   static downloadHelp {
@@ -186,6 +199,7 @@ class TransferFlow {
       "YMODEM carries filenames and lengths; YMODEM-g streams without retries. " +
       "XMODEM requires a filename and retains final-block padding. " +
       "XMODEM-G streams without retries. " +
+      "On Commodore connections, Punter C1 requires a filename and Multi-Punter receives a named batch. " +
       "CET telesoftware is available in Prestel mode. Esc cancels a transfer."
   }
 }

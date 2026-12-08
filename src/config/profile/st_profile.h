@@ -244,6 +244,7 @@ struct st_profile {
 	bool     tls_trust_web_pki;
 	bool     expand_lf;
 	bool proterm_destructive_backspace;
+	bool auto_detect_multi_punter;
 };
 
 /* ProTERM fixes the character set to the selected machine. */

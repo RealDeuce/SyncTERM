@@ -1483,6 +1483,8 @@ foreign class Profile {
   foreign font=(value)
   foreign noStatus
   foreign noStatus=(value)
+  foreign autoDetectMultiPunter
+  foreign autoDetectMultiPunter=(value)
   foreign hidePopups
   foreign hidePopups=(value)
   foreign yellowIsYellow
@@ -2178,6 +2180,7 @@ class Transfer {
   foreign static active
   foreign static uploading
   foreign static inlineUpload
+  foreign static punterAvailable_
   foreign static backgroundDownload_
   foreign static inlineProgress
   foreign static autoPending_
@@ -2215,19 +2218,19 @@ class Transfer {
   // Upload sources are readable File grants. Path Strings are also accepted
   // inside the current BBS cache or configured upload directory; descendant
   // symlinks/reparse points are rejected. Other paths require picker consent.
-  // `kind`: "zmodem", "ymodem", "xmodem-1k", "xmodem-128", "ascii", "raw".
+  // `kind`: "zmodem", "ymodem", "xmodem-1k", "xmodem-128", "ascii", "raw",
+  // "punter" or "multi-punter" (Commodore profiles).
   // `lastCh` seeds an already-consumed X/YMODEM handshake byte (normally 0).
   foreign static upload(kind, source, lastCh)
 
-  // Batch "zmodem" / "ymodem" uploads. Every source must pass the same grant
+  // Batch "zmodem" / "ymodem" / "multi-punter" uploads. Every source must pass the same grant
   // check before any worker starts; a List may contain Files and exempt paths.
   foreign static uploadBatch(kind, sources, lastCh)
 
   // Download dispatch.  `kind` is one of:
   //   "zmodem", "ymodem-g", "ymodem", "xmodem-crc",
-  //   "xmodem-chksum", "xmodem-g", "cet"
-  // `path` must be a non-null filename for the three XMODEM receive modes
-  // (plain XMODEM has no header so the user pre-names the file);
+  //   "xmodem-chksum", "xmodem-g", "cet", "punter", "multi-punter"
+  // `path` must be a non-null filename for C1 and the three XMODEM receive modes;
   // ignored otherwise.  CET writes its captured frame buffer back
   // into cterm internally on completion.
   foreign static download(kind, path)

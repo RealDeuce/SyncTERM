@@ -1236,6 +1236,8 @@ run_session(st_wren_host_t *host, st_console_display_t *display, st_console_t *c
 	    .wire_filter              = run_wren_wire_filter,
 	    .wire_filter_active       = wren_wire_filter_active,
 	    .wire_filter_context      = &connected,
+	    .punter_batch_intro = profile->auto_detect_multi_punter && !st_wren_host_safe_mode(host)
+	            && profile->connection_type != ST_CONNECTION_MQTT ? st_wren_connected_punter_intro : NULL,
 	    .input_filter             = run_wren_input_filter,
 	    .input_filter_active      = wren_input_filter_active,
 	    .input_filter_context     = &connected,

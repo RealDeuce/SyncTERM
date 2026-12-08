@@ -325,6 +325,10 @@ worker(void *context)
 		case ST_TRANSFER_ZMODEM:
 			result = st_transfer_run_zmodem(t);
 			break;
+		case ST_TRANSFER_PUNTER:
+		case ST_TRANSFER_MULTI_PUNTER:
+			result = st_transfer_run_punter(t);
+			break;
 		case ST_TRANSFER_CET:
 			result = st_transfer_run_cet(t);
 			break;
@@ -352,7 +356,8 @@ worker(void *context)
 		result = t->io_error;
 	if (st_transfer_cancelled(t))
 		result = IO_ERROR_CANCELLED;
-	if (result != 0 && st_transfer_needs_input(t) && t->config.send != NULL) {
+	if (result != 0 && st_transfer_needs_input(t) && t->config.send != NULL
+	    && t->config.protocol != ST_TRANSFER_PUNTER && t->config.protocol != ST_TRANSFER_MULTI_PUNTER) {
 		static const uint8_t cancel[] = {24, 24, 24, 24, 24, 24, 24, 24, 8, 8, 8, 8, 8, 8, 8, 8};
 		(void)t->config.send(t->config.send_context, cancel, sizeof(cancel), 100);
 	}
@@ -374,7 +379,7 @@ int
 st_transfer_create(st_transfer_t **result, const struct st_transfer_config *config)
 {
 	if (result == NULL || config == NULL || config->protocol < ST_TRANSFER_ZMODEM
-	    || config->protocol > ST_TRANSFER_XMODEM_G
+	    || config->protocol > ST_TRANSFER_MULTI_PUNTER
 	    || (config->protocol != ST_TRANSFER_FAKE && config->send == NULL)
 	    || (config->upload && (config->path_count == 0 || config->paths == NULL))
 	    || (!config->upload && config->protocol != ST_TRANSFER_FAKE
@@ -386,7 +391,11 @@ st_transfer_create(st_transfer_t **result, const struct st_transfer_config *conf
 	        && (!config->overwrite || config->resume_on_overwrite))
 	    || config->last_ch < 0 || config->last_ch > 255
 	    || (config->upload && config->path_count != 1 && config->protocol != ST_TRANSFER_ZMODEM
-	        && config->protocol != ST_TRANSFER_YMODEM && config->protocol != ST_TRANSFER_YMODEM_G)
+	        && config->protocol != ST_TRANSFER_YMODEM && config->protocol != ST_TRANSFER_YMODEM_G
+	        && config->protocol != ST_TRANSFER_MULTI_PUNTER)
+	    || (!config->upload && config->protocol == ST_TRANSFER_PUNTER
+	        && !path_untrusted_component_valid(config->filename))
+	    || (config->punter_intro_seen && (config->upload || config->protocol != ST_TRANSFER_MULTI_PUNTER))
 	    || (config->upload && config->protocol == ST_TRANSFER_CET)
 	    || (!config->upload
 	        && (config->protocol == ST_TRANSFER_ASCII || config->protocol == ST_TRANSFER_RAW
@@ -429,7 +438,8 @@ st_transfer_create(st_transfer_t **result, const struct st_transfer_config *conf
 	t->config.filename  = t->filename;
 	t->file_count       = config->path_count;
 	t->file_number      = 1;
-	if (config->upload && config->protocol != ST_TRANSFER_ZMODEM
+	if (config->upload && config->protocol != ST_TRANSFER_ZMODEM && config->protocol != ST_TRANSFER_PUNTER
+	    && config->protocol != ST_TRANSFER_MULTI_PUNTER
 	    && (config->last_ch == 'G' || config->last_ch == 'C' || config->last_ch == NAK)) {
 		t->input[0]   = (uint8_t)config->last_ch;
 		t->input_size = 1;

@@ -160,6 +160,7 @@ st_profile_init(struct st_profile *profile)
 		profile->tls_trust_web_pki = true;
 		profile->tls_psk_version   = ST_TLS_VERSION_1_3;
 		profile->append_log        = true;
+		profile->auto_detect_multi_punter = true;
 		profile->sort_order        = INT32_MAX;
 		(void)strlcpy(profile->font, "Codepage 437 English", sizeof(profile->font));
 	}

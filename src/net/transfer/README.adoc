@@ -1,6 +1,6 @@
 = In-band file transfers
 
-This component owns the X/YMODEM, ZMODEM, CET telesoftware and ASCII/raw
+This component owns the X/YMODEM, ZMODEM, Punter C1/Multi-Punter, CET telesoftware and ASCII/raw
 protocol workers. The terminal session remains the only connection reader.
 It feeds a bounded input queue, preserves a pending suffix on backpressure,
 and returns trailing terminal bytes after successful completion. Raw capture
@@ -27,6 +27,24 @@ length and trims padding. YMODEM-g cancels on corruption rather than retrying.
 ASCII normalizes LF to CRLF across chunk boundaries; raw uploads preserve bytes.
 CET accepts the current Prestel frame as its header seed, handles locking
 shifts and multiple blocks per frame, and returns its last frame for replay.
+
+== Commodore Punter transfers
+
+Punter C1 streams one binary file using the file-type exchange, block zero,
+and variable-size data blocks. Each block announces the next block's length
+and carries the additive and rotating-XOR checksums. Multi-Punter wraps each
+C1 transfer in the CCGMS 16-TAB filename/type header and ends with 16 TABs,
+16 EOT bytes, and CR. Repeated end-of-file handshakes from Commodore senders
+are accepted. The terminal owner delivers all 16 intro TABs before passing
+the following byte to an automatically started worker.
+
+The wire references are the
+https://github.com/mist64/ccgmsterm/blob/main/src/punter.s[CCGMS C1 engine],
+https://github.com/mist64/ccgmsterm/blob/main/src/xfer.s[type mapping], and
+https://github.com/mist64/ccgmsterm/blob/main/src/multixfer.s[batch implementation].
+The native `transfer_punter` test uses an independent scripted peer.
+`syncterm_control_punter` covers the connected menus, setting, raw capture,
+passive TAB delivery, file collisions, cancellation, and stream handoff.
 
 == RIP block transfers
 

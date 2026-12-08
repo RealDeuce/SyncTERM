@@ -4869,7 +4869,7 @@ updating another entry's statistics.
 
 | Presentation
 | `music`, `graphics`, `termName`, `screenMode`, `customScreenMode`, `font`, `amigaFont`, `amigaFontSize`, `encoding`,
-  `palette`, `noAspectCorrection`, `noStatus`, `hidePopups`, `yellowIsYellow`, `forceLcf`, `lfExpand`, `protermDestructiveBackspace`,
+  `palette`, `noAspectCorrection`, `noStatus`, `hidePopups`, `autoDetectMultiPunter`, `yellowIsYellow`, `forceLcf`, `lfExpand`, `protermDestructiveBackspace`,
   `disabledDoorDetection`
 
 | Files and logging
@@ -7502,6 +7502,20 @@ retries less than 30 seconds apart into one notice. Existing files
 can be overwritten, skipped, or renamed. ZMODEM resumes a partial file only
 after checking its prefix CRC against the sender.
 
+C64 and C128 entries also offer Punter C1 (one file) and Multi-Punter
+(named batch) in both directions. The default-on `Profile.autoDetectMultiPunter`
+setting (`AutoDetectMultiPunter` in the BBS entry) starts a Multi-Punter download
+on the sixteenth consecutive incoming TAB.
+Each TAB reaches the terminal immediately, including the one that starts the
+transfer. The next byte belongs to the batch header. Turning detection off
+leaves both protocols available in the transfer menus.
+
+Uploads recognize `.prg` and `.seq` case-insensitively and use PRG for other
+extensions. For a batch, SyncTERM removes the type extension, folds ASCII
+letters to uppercase, and encodes the basename in up to 16 PETSCII bytes.
+Batch downloads append `.prg` or `.seq` to the offered name. Single-file
+downloads use the exact filename entered. File contents are binary in both modes.
+
 For a DDO F/X entry, a completed ZMODEM download batch installs recognized
 `$LI$` command packages in that BBS's DDOFX cache before the session resumes.
 Installation errors go to the transfer log. Ordinary downloads retain their
@@ -7582,7 +7596,7 @@ transfers use the same cancellation, completion and log APIs as manual transfers
 
 | `Transfer.upload(kind, source, lastCh)`
 | Start one file using `"zmodem"`, `"ymodem"`, `"xmodem-1k"`,
-  `"xmodem-128"`, `"ascii"`, or `"raw"`. `source` is a readable `File`
+  `"xmodem-128"`, `"ascii"`, `"raw"`, `"punter"`, or `"multi-punter"`. `source` is a readable `File`
   belonging to the calling VM, normally returned by the picker. A write-only
   save grant is rejected. A path String is also accepted for an existing
   regular file inside the current BBS's cache or configured upload directory,
@@ -7595,12 +7609,13 @@ transfers use the same cancellation, completion and log APIs as manual transfers
 
 | `Transfer.uploadBatch(kind, sources, lastCh)`
 | Start a List of readable `File` grants or exempt path Strings using
-  `"zmodem"` or `"ymodem"`. Every element is validated before any worker starts;
+  `"zmodem"`, `"ymodem"`, or `"multi-punter"`. Every element is validated before any worker starts;
   a rejected element rejects the entire batch.
 
 | `Transfer.download(kind, filename)`
 | Start `"zmodem"`, `"ymodem-g"`, `"ymodem"`, `"xmodem-g"`, `"xmodem-crc"`,
-  `"xmodem-chksum"`, or `"cet"`. XMODEM requires a filename and keeps
+  `"xmodem-chksum"`, `"cet"`, `"punter"`, or `"multi-punter"`. Punter C1 requires
+  a filename. XMODEM requires a filename and keeps
   final-block padding because its wire format carries no length. Other
   kinds accept `null`. CET requires Prestel mode and starts from the
   captured current frame; its final frame is replayed on the terminal owner.
