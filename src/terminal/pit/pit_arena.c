@@ -25,6 +25,7 @@ struct battle {
 	unsigned     count, displayed_actor;
 	struct tile  player, wall;
 	int          initiative, attacks, hp, max_hp, best_health, best_level;
+	int          pending_turn;
 	unsigned     pose, step, confusion, paralysis;
 	bool         fear, mercy;
 
@@ -1196,8 +1197,50 @@ spell(struct game *g, struct battle *b, const uint8_t *item)
 		defeat(g, b);
 }
 
+static unsigned
+battle_turn(struct game *g, struct battle *b)
+{
+	if (b->pending_turn < 0)
+		return pit_number(g, 1);
+	unsigned turn = (unsigned)b->pending_turn;
+	b->pending_turn = -1;
+	return turn;
+}
+
+static bool
+arena_item_names(struct game *g, struct battle *b, unsigned category, unsigned owned)
+{
+	bool first = true;
+	for (unsigned slot = 0; slot < 16; ++slot) {
+		unsigned bit = 1u << slot;
+		if (!(owned & bit))
+			continue;
+		const uint8_t *p = pit_read(g, 0);
+		/* An empty category sends no names. PIT 4.15 can remove an item
+		 * between visits, so the first reply may already be the next turn.
+		 * Zero also encodes an unnamed item. Only interpret it as a turn
+		 * when every expected slot previously had a nonempty name. */
+		if (first && g->record.size == 1
+		    && (p[0] == 1 || (p[0] == 0 && (owned & g->named_magic[category]) == owned))) {
+			pit_set_word(g->player + 0x5b + 2 * category, 0);
+			b->pending_turn = p[0];
+			return false;
+		}
+		const uint8_t *end = memchr(p, 0, g->record.size);
+		if (!end)
+			pit_leave(g, IO_ERROR_PROTOCOL);
+		if (end != p)
+			g->named_magic[category] |= bit;
+		else
+			g->named_magic[category] &= ~bit;
+		pit_option_caption(&g->screen, 1, slot, p, (size_t)(end - p));
+		first = false;
+	}
+	return true;
+}
+
 static int
-select_arena_item(struct game *g)
+select_arena_item(struct game *g, struct battle *b)
 {
 	struct pit_screen *s = &g->screen;
 	unsigned           arena_page = s->visible;
@@ -1219,13 +1262,8 @@ select_arena_item(struct game *g)
 			pit_copy_page(s, 3, 1);
 			pit_draw_scene(g, 56);
 			pit_magic_title(s, 51, 65, 587, "SELECT ", index, " MENU");
-			for (unsigned slot = 0; slot < 16; ++slot) {
-				if (owned & (1u << slot)) {
-					char name[48];
-					pit_string(g, name, sizeof(name));
-					pit_option_caption(s, 1, slot, (const uint8_t *)name, strlen(name));
-				}
-			}
+			if (!arena_item_names(g, b, index, owned))
+				goto restore;
 			pit_present_dialog(g);
 			for (;;) {
 				int choice = pit_input(g, "abcdefghijklmnopq\xfe", true);
@@ -1239,6 +1277,7 @@ select_arena_item(struct game *g)
 			}
 		}
 	}
+restore:
 	pit_copy_page(s, 3, 0);
 	pit_copy_page(s, 3, 1);
 	s->visible = arena_page;
@@ -1252,7 +1291,7 @@ use_item(struct game *g, struct battle *b)
 	if (b->attacks <= 0)
 		return false;
 	b->mercy = false;
-	int selected = select_arena_item(g);
+	int selected = select_arena_item(g, b);
 	if (selected < 0)
 		return false;
 	if (!g->duel) {
@@ -1355,13 +1394,13 @@ pit_arena_closing(struct game *g)
 bool
 pit_arena(struct game *g, bool resume)
 {
-	struct battle b = {0};
+	struct battle b = {.pending_turn = -1};
 	g->in_arena     = true;
 	g->battle       = &b;
 	enter_combat(g, &b, resume);
 	bool retry = false;
 	while (b.count) {
-		if (pit_number(g, 1))
+		if (battle_turn(g, &b))
 			pit_immortal_promotion(g);
 		bool exhausted = false;
 		if (!retry) {
@@ -1628,7 +1667,7 @@ peer_turn(struct game *g, struct battle *b)
 void
 pit_duel(struct game *g, bool incoming)
 {
-	struct battle b = {0};
+	struct battle b = {.pending_turn = -1};
 	g->duel         = true;
 	g->in_arena     = true;
 	receive_combatants(g, &b, false);
@@ -1652,7 +1691,7 @@ pit_duel(struct game *g, bool incoming)
 	while (active) {
 		b.attacks = 1;
 		draw_combat(g, &b);
-		unsigned turn = fire_unavailable ? pit_duel_turn_after_fire(g) : pit_number(g, 1);
+		unsigned turn = fire_unavailable ? pit_duel_turn_after_fire(g) : battle_turn(g, &b);
 		fire_unavailable = false;
 		if (!turn) {
 			active = peer_turn(g, &b);

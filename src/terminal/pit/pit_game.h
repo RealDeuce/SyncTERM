@@ -23,6 +23,7 @@ struct game {
 	int                log_count;
 	bool               mouse, multiline, suspended, in_arena;
 	uint8_t            player[293], header[27], equipment[3][48], item_map[24], options[4];
+	uint16_t           named_magic[6];
 	struct pit_class_names class_names;
 	char               currency[64], abbreviation[32];
 	uint32_t           cash, bank, seconds, starting_cash;
