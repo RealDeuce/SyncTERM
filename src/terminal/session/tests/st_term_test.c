@@ -1421,11 +1421,9 @@ st_term_test_main(void)
 		bool configurable = telnet || type == ST_CONNECTION_RAW || type == ST_CONNECTION_SERIAL
 		    || type == ST_CONNECTION_SERIAL_3WIRE || type == ST_CONNECTION_MODEM;
 		profile.connection_type = type;
-		profile.local_echo = ST_LOCAL_ECHO_DEFAULT;
-		CHECK(st_term_profile_local_echo(&profile) == telnet);
-		profile.local_echo = ST_LOCAL_ECHO_ON;
+		profile.local_echo = true;
 		CHECK(st_term_profile_local_echo(&profile) == configurable);
-		profile.local_echo = ST_LOCAL_ECHO_OFF;
+		profile.local_echo = false;
 		CHECK(!st_term_profile_local_echo(&profile));
 	}
 	profile.connection_type = ST_CONNECTION_TELNET;

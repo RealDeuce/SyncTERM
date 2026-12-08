@@ -318,8 +318,10 @@ Hook.onKey(Key.f9) {|event|
   return true
 }
 """
-    for preference, deferred in (("Default", False), ("Off", False), ("On", False), ("Default", True)):
-        options = f"LocalEcho={preference}\nTelnetDeferNegotiate={str(deferred).lower()}\n"
+    for preference, deferred in ((None, False), ("Default", False), ("Off", False), ("On", False), (None, True)):
+        options = f"TelnetDeferNegotiate={str(deferred).lower()}\n"
+        if preference is not None:
+            options += f"LocalEcho={preference}\n"
         with connection(executable, reports, options=options, transport="Telnet", script=lease_script) as (client, root, peer, send):
             def expect(expected):
                 wire = b""
@@ -331,7 +333,7 @@ Hook.onKey(Key.f9) {|event|
 
             if deferred:
                 send(query)
-                expect(half)
+                expect(full)
                 send(on + bytes([255, 241]) + query)  # IAC NOP triggers deferred startup.
                 expect(startup + half)
                 send(will + query)
@@ -344,7 +346,7 @@ Hook.onKey(Key.f9) {|event|
             else:
                 expect(startup + do)
                 send(query)
-                expect(full if preference == "Off" else half)
+                expect(full)
                 send(wont + query)
                 expect(half)
                 send(will + query)

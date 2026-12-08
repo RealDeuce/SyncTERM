@@ -765,8 +765,8 @@ class BbsEditor {
 
   static fieldHelp_(key, d) {
     if (key == "localEcho") {
-      if (telnet_(d["connType"])) return "Default displays typed keys until the peer agrees to echo. On starts with local echo and skips the initial peer echo request. Off starts silently and requests peer echo."
-      return "On displays typed keys locally as they are sent. Default and Off start with local echo disabled."
+      if (telnet_(d["connType"])) return "Off (the default) asks the server to echo typed keys and starts with local echo disabled. On displays typed keys locally and skips the initial echo request."
+      return "Off (the default) starts with local echo disabled. On displays typed keys locally as they are sent."
     }
     if (key == "noAspectCorrection") return "# Use Square Pixels\n\nDisable aspect ratio correction for this BBS, including when a door changes the screen mode."
     if (key == "name") return nameHelp_()
@@ -1734,7 +1734,7 @@ class BbsEditor {
       rows.add(boolRow_(d, "sshAcceptEarlyData", "Accept Early Data"))
     }
     if (telnet_(d["connType"]) || serial_(d["connType"]) || d["connType"] == ConnType.raw) {
-      rows.add(choiceRow_(app, d, "localEcho", "Initial local echo", [[0, "Default"], [1, "On"], [2, "Off"]]))
+      rows.add(choiceRow_(app, d, "localEcho", "Initial local echo", [[2, "Off"], [1, "On"]]))
     }
     if (telnet_(d["connType"])) {
       rows.add(boolRow_(d, "telnetNoBinary", "Binmode Broken"))

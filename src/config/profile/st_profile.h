@@ -119,8 +119,6 @@ enum st_door_detection {
 	ST_DOOR_DETECT_ALL  = ST_DOOR_DETECT_OOII | ST_DOOR_DETECT_PIT | ST_DOOR_DETECT_MK | ST_DOOR_DETECT_LOD,
 };
 
-enum st_local_echo { ST_LOCAL_ECHO_DEFAULT, ST_LOCAL_ECHO_ON, ST_LOCAL_ECHO_OFF };
-
 enum st_profile_parity {
 	ST_PROFILE_PARITY_NONE,
 	ST_PROFILE_PARITY_EVEN,
@@ -242,7 +240,7 @@ struct st_profile {
 	bool     ssh_accept_early_data;
 	bool     telnet_no_binary;
 	bool     defer_telnet_negotiation;
-	enum st_local_echo local_echo;
+	bool     local_echo;
 	bool     tls_trust_web_pki;
 	bool     expand_lf;
 	bool proterm_destructive_backspace;

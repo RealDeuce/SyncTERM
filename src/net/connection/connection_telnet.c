@@ -555,7 +555,7 @@ st_connection_connect_telnet(st_connection_t **result, const struct st_profile *
 	}
 	t->deferred  = profile->defer_telnet_negotiation;
 	t->no_binary = profile->telnet_no_binary;
-	t->want_peer_echo = profile->local_echo != ST_LOCAL_ECHO_ON;
+	t->want_peer_echo = !profile->local_echo;
 	t->defer_echo = t->deferred && hooks && hooks->peer_echo;
 	strcpy(t->terminal, st_connection_terminal_name(profile));
 	status = st_connection_profile_geometry(profile, current, &t->geometry);

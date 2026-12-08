@@ -25,7 +25,7 @@ static const char *screen_modes[] = {"Current", "80x25", "LCD80x25", "80x28", "8
     "C128-80col", "Atari", "Atari-XEP80", "Custom", "EGA80x25", "VGA80x25", "Prestel", "BBCMicro7", "AtariST40x25",
     "AtariST80x25", "AtariST80x25Mono", "Amiga640x200", "Amiga640x400", "CGA80x25", "ProTERM-IIc", "ProTERM-IIgs", NULL};
 
-static const char *local_echo_modes[] = {"Default", "On", "Off", NULL};
+static const char *local_echo_modes[] = {"Off", "On", NULL};
 static const char *flow_controls[] = {"RTSCTS", "XONXOFF", "RTSCTS_XONXOFF", "None", NULL};
 static const char *log_levels[] = {"Emergency", "Alert", "Critical", "Error", "Warning", "Notice", "Info", "Debug",
     NULL};
@@ -178,8 +178,8 @@ st_bbs_decode_profile(struct st_profile *profile, const ini_section_t *section, 
 	profile->ssh_allow_aes128_cbc     = ini_section_get_bool(section, "SSHAllowAES128CBC", false);
 	profile->ssh_accept_early_data    = ini_section_get_bool(section, "SSHAcceptEarlyData", false);
 	profile->telnet_no_binary         = ini_section_get_bool(section, "TelnetBrokenTextmode", false);
-	size_t echo = ini_section_get_enum_names(section, "LocalEcho", ENUM_NAMES(local_echo_modes), ST_LOCAL_ECHO_DEFAULT);
-	profile->local_echo = echo <= ST_LOCAL_ECHO_OFF ? (enum st_local_echo)echo : ST_LOCAL_ECHO_DEFAULT;
+	/* Legacy Default (0) and Off (2) both disable local echo. */
+	profile->local_echo = ini_section_get_enum_names(section, "LocalEcho", ENUM_NAMES(local_echo_modes), 0) == 1;
 	profile->defer_telnet_negotiation = ini_section_get_bool(section, "TelnetDeferNegotiate", false);
 	copy_fixed(profile->terminal_name, sizeof(profile->terminal_name), section, "TerminalType", "");
 	{

@@ -244,6 +244,19 @@ class SettingsMenuTest {
   static testDefaults_() {
     var b = Menu.defaults
     var d = BbsEditor.draft_(b)
+    check_(d["localEcho"] == 2, "local echo defaults to Off")
+    b.localEcho = 1
+    b.localEcho = 0
+    check_(b.localEcho == 2, "legacy default selects Off")
+    d["connType"] = 3
+    var picker = SettingsTestApp.new([Fn.new {|pane|
+      var list = list_(pane)
+      check_(list.items.join("/") == "Off/On" && list.selected == 0, "local echo offers Off and On")
+      select_(pane, "On")
+    }])
+    var row = BbsEditor.rows_(picker, b, d, true).where {|r| r[3][0] == "Initial local echo" }.toList[0]
+    row[1].call()
+    check_(d["localEcho"] == 1, "local echo picker enables echo")
     var changes = {
       "connType": 12, "port": 992, "user": "guest", "password": "pass",
       "syspass": "system", "addressFamily": 3, "screenMode": 3,
@@ -253,7 +266,7 @@ class SettingsMenuTest {
       "ulDir": "/uploads", "logFile": "audit.log", "appendLogFile": false,
       "xferLogLevel": 6, "protocolLogLevel": 7, "ctermLogLevel": 5, "dataBits": 7,
       "stopBits": 2, "parity": 2, "flowControl": 2,
-      "localEcho": 2, "telnetNoBinary": true, "deferTelnetNegotiation": true,
+      "localEcho": 1, "telnetNoBinary": true, "deferTelnetNegotiation": true,
       "tlsTrustWebPki": false, "tlsTrustedCert": "server.pem",
       "tlsClientCert": "client.pem", "tlsClientKey": "client.key",
       "tlsPskIdentity": "identity", "tlsPsk": "secret", "tlsPskVersion": 1,

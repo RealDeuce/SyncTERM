@@ -5060,7 +5060,27 @@ BBS_NUM_PROPERTY(tls_psk_version, tls_psk_version, int, ST_TLS_VERSION_UNKNOWN, 
 BBS_NUM_PROPERTY(tls_version_floor, tls_version_floor, int, ST_TLS_VERSION_UNKNOWN, ST_TLS_VERSION_1_3)
 BBS_NUM_PROPERTY(sort_order, sort_order, int32_t, INT32_MIN, INT32_MAX)
 
-BBS_NUM_PROPERTY(local_echo, local_echo, enum st_local_echo, ST_LOCAL_ECHO_DEFAULT, ST_LOCAL_ECHO_OFF)
+/* Profile.localEcho uses the published Wren values 1 (On) and 2 (Off). */
+static void
+fn_bbs_local_echo(WrenVM *vm)
+{
+	struct foreign_bbs *bbs = bbs_value(vm, 0);
+	if (bbs != NULL)
+		st_wren_return_i64(vm, bbs->record->profile.local_echo ? 1 : 2);
+}
+
+static void
+fn_bbs_local_echo_set(WrenVM *vm)
+{
+	struct foreign_bbs *bbs     = bbs_value(vm, 0);
+	struct st_profile  *profile = bbs_mutable_profile(vm, bbs);
+	int64_t             value;
+	if (profile != NULL && slot_integer(vm, 1, 0, 2, &value)) {
+		profile->local_echo = value == 1;
+		bbs_changed(bbs);
+	}
+}
+
 BBS_BOOL_PROPERTY(no_status, hide_status)
 BBS_BOOL_PROPERTY(hide_popups, hide_popups)
 BBS_BOOL_PROPERTY(yellow_is_yellow, yellow_is_yellow)

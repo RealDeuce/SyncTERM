@@ -837,9 +837,9 @@ the encoded keys, including cursor and control sequences, and the contents of a 
 Keys are sent immediately. Script sends, protocol reports and bracketed paste delimiters
 go only to the peer.
 +
-Raw, modem and serial entries default to Off. For Telnet, Default starts with local echo
-on and requests peer echo. On skips the initial peer echo request. Off starts with local
-echo off and requests peer echo.
+Initial local echo defaults to Off for every connection type. On Telnet, Off requests
+that the server echo typed keys during startup negotiation. On displays typed keys
+locally and skips the initial peer echo request.
 +
 SSH and RLogin start with local echo off. During any ANSI session, CSI 12 l enables
 local echo and CSI 12 h disables it. On Telnet these controls also request the

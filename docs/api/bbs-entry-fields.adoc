@@ -47,7 +47,7 @@ Six metadata/derived members below are not additional INI keys.
 | terminal_name | TerminalType | termName | Telnet/RLogin/shell terminal identity
 | expand_lf | LFExpand | lfExpand | CTerm LF-as-CR+LF policy
 | telnet_no_binary | TelnetBrokenTextmode | telnetNoBinary | Telnet binary negotiation
-| local_echo | LocalEcho | localEcho | Initial local echo (Default, On, Off)
+| local_echo | LocalEcho | localEcho | Initial local echo (Off by default, or On)
 | defer_telnet_negotiation | TelnetDeferNegotiate | deferTelnetNegotiation | Telnet initial negotiation policy
 | tls_trust_web_pki | TLSTrustWebPKI | tlsTrustWebPki | TLS peer verification
 | tls_trusted_certificate | TLSTrustedCertificate | tlsTrustedCert | TLS pinned certificate / trust prompt

@@ -510,12 +510,11 @@ st_term_profile_local_echo(const struct st_profile *profile)
 		case ST_CONNECTION_TELNET_TLS:
 		case ST_CONNECTION_TELNET_WS:
 		case ST_CONNECTION_TELNET_WSS:
-			return profile->local_echo != ST_LOCAL_ECHO_OFF;
 		case ST_CONNECTION_RAW:
 		case ST_CONNECTION_MODEM:
 		case ST_CONNECTION_SERIAL:
 		case ST_CONNECTION_SERIAL_3WIRE:
-			return profile->local_echo == ST_LOCAL_ECHO_ON;
+			return profile->local_echo;
 		default:
 			return false;
 	}

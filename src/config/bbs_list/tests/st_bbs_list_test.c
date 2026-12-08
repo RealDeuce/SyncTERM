@@ -123,13 +123,14 @@ check_complete_profile_roundtrip(void)
 			source.hide_status = source.hide_popups = source.force_lcf = true;
 			source.yellow_is_yellow = source.sftp_public_key = true;
 			source.ssh_allow_aes128_cbc = source.ssh_accept_early_data = true;
-			source.local_echo = ST_LOCAL_ECHO_ON;
+			source.local_echo = true;
 			source.telnet_no_binary = source.defer_telnet_negotiation = true;
 			source.expand_lf                                          = true;
 			source.append_log = source.tls_trust_web_pki = false;
 		}
 		CHECK(ini_document_create(&document) == 0);
 		CHECK(st_bbs_encode_profile(ini_document_root(document), &source, false) == 0);
+		CHECK(strcmp(ini_section_find(ini_document_root(document), "LocalEcho"), source.local_echo ? "On" : "Off") == 0);
 		CHECK(st_bbs_decode_profile(&result, ini_document_root(document), source.name, false, NULL) == 0);
 #define NUMBER(member) CHECK(result.member == source.member)
 		NUMBER(added);

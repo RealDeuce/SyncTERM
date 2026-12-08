@@ -4876,7 +4876,7 @@ updating another entry's statistics.
 
 | Serial and protocol
 | `bpsRate`, `stopBits`, `dataBits`, `parity`, `flowControl`,
-  `localEcho` (0 = default, 1 = on, 2 = off), `telnetNoBinary`, `deferTelnetNegotiation`
+  `localEcho` (1 = on, 2 = off), `telnetNoBinary`, `deferTelnetNegotiation`
 
 | Scripts
 | `wrenScripts`, the ordered List of entry-selected connection modules.
@@ -4885,6 +4885,7 @@ updating another entry's statistics.
 
 Connection strings, credentials, paths, and comments use the normal strict
 UTF-8/NFC text boundary without NUL, with field-specific size limits.
+`localEcho` defaults to 2 (off). Assigning the legacy value 0 also selects off.
 `disabledDoorDetection` is a bitmask from `DoorDetection` in the `syncterm`
 module. Combine `ooii` (1), `pit` (2), `mk` (4), and `lod` (8) to suppress
 the corresponding automatic detections for a connection. The default is 0
