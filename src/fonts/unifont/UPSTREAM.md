@@ -1,7 +1,8 @@
 # SyncTERM Unicode font data
 
-`generated/st_unifont_data.c` is built from GNU Unifont 18.0.01 with UNSCII
-8x16 glyphs overlaid on matching codepoints. UNSCII wins on duplicates.
+`generated/st_unifont_data.c` uses every codepoint in GNU Unifont’s combined
+`unifont_all-18.0.01.hex.gz` distribution, including its supplementary-plane
+and private-use glyphs. UNSCII 8x16 glyphs take precedence on duplicates.
 Before the overlay, SyncTERM applies the CP437-compatible box drawing
 overrides described in `../builtin/UPSTREAM.md`. These retain their
 BSD-2-Clause copyright notice; the original CP437 font remains unchanged.

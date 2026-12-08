@@ -18,9 +18,9 @@ UNIFONT_VERSION = "18.0.01"
 SOURCES = {
     "unifont": (
         f"https://www.unifoundry.com/pub/unifont/unifont-{UNIFONT_VERSION}/"
-        f"font-builds/unifont-{UNIFONT_VERSION}.hex.gz",
-        "e66385c79a0b8b24a466f3129930e08a966a935b4bf3b28c6bb17a9df9bf791d",
-        f"unifont-{UNIFONT_VERSION}.hex.gz",
+        f"font-builds/unifont_all-{UNIFONT_VERSION}.hex.gz",
+        "14c96e497466a82e46cf20032ce510e186bdc8658c9158e2290f452cda9bc498",
+        f"unifont_all-{UNIFONT_VERSION}.hex.gz",
     ),
     "unscii16": (
         "https://raw.githubusercontent.com/viznut/unscii/"
@@ -161,7 +161,7 @@ def main():
     unscii16 = parse_hex(source_bytes("unscii16", args.source_dir), 16,
                          "unscii-16.hex")
     unifont = parse_hex(source_bytes("unifont", args.source_dir), 16,
-                        f"unifont-{UNIFONT_VERSION}.hex")
+                        f"unifont_all-{UNIFONT_VERSION}.hex")
     match_cp437(unscii8, args.root, 8)
     match_cp437(unscii16, args.root, 16)
     composite = dict(unifont)

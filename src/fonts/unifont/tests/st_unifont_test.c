@@ -105,6 +105,26 @@ st_unifont_test_main(void)
 	      && glyph_font == composite && columns == 1);
 	CHECK(memcmp(glyph_bitmap(&st_unifont_font, composite_glyph), armenian_small_et, sizeof(armenian_small_et))
 	      == 0);
+	/* BLOCK OCTANT-56 fills the third quarter of one 8x16 cell. */
+	CHECK(st_console_font_lookup(console, composite, UINT32_C(0x1cd27), &glyph_font, &composite_glyph,
+		  &columns) == 0);
+	CHECK(glyph_font == composite && columns == 1);
+	const uint8_t *octant = glyph_bitmap(&st_unifont_font, composite_glyph);
+	for (size_t y = 0; y < 16; ++y)
+		CHECK(octant[y] == (y >= 8 && y < 12 ? 0xff : 0x00));
+
+	/* Cover each remaining plane in the combined upstream HEX file. */
+	static const struct {
+		uint32_t codepoint;
+		uint8_t  columns;
+	} supplementary[] = {{0x20000, 2}, {0x30000, 2}, {0xe0100, 2}, {0xf0000, 1}};
+	for (size_t i = 0; i < sizeof(supplementary) / sizeof(supplementary[0]); ++i) {
+		CHECK(st_console_font_lookup(console, composite, supplementary[i].codepoint, &glyph_font,
+			  &composite_glyph, &columns) == 0);
+		CHECK(glyph_font == composite && columns == supplementary[i].columns);
+		CHECK(composite_glyph != st_unifont_font.fallback_glyph
+		      && composite_glyph != st_unifont_font.wide_fallback_glyph);
+	}
 	st_console_destroy(console);
 
 	{
