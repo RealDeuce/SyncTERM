@@ -80,13 +80,13 @@ Reverse video is a printing flag independent of the selected foreground.
 
 == Outgoing keyboard bytes
 
-The letter keys send `41`–`5A` unshifted and `C1`–`DA` shifted, as on a
-Commodore keyboard. In the upper/graphics bank, A displays `A` and Shift+A
-displays `♠`. In the lower/upper bank, the same keys display `a` and `A`.
-Pasted and scripted text uses the selected bank's Unicode mapping.
+Typed characters use the locally selected font's character mapping. A typed ASCII
+character with no mapping sends its original byte. For example, typing `aA`
+sends `61 41` with the upper/graphics font and `41 61` with the lower/upper
+font. Both a typed `a` and an explicit `♠` send `61` with the upper font.
 
-Selecting an upper or lower PETSCII font with Alt+F switches the session's
-text encoding and sets the bank restored by a local reset. The BBS can still
+Selecting a font with Alt+F switches the session's text encoding and sets the
+font and encoding restored by a local reset. The BBS can still
 shift the display with `0E` or `8E`.
 
 Return/LF send `0D`; Backspace and Delete send `14`; Insert sends `94`.

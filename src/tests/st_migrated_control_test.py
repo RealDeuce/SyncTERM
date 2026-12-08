@@ -572,14 +572,17 @@ Hook.onKey(Key.f10) {|event|
             frame = client.wait_text("1")
             assert frame.lines[0].startswith(initial + "1"), (options, frame.lines[0])
             assert frame.application["cterm.codepage"] == (25 if lower else 24)
-            client.text("azAZ")
-            assert receive(peer, b"\xc1\xda") == b"AZ\xc1\xda"
-            client.key(ord("A"))
-            client.key(ord("A"), 1)  # Same letter key with Shift held.
-            assert receive(peer, b"\xc1") == b"A\xc1"
+            # v1.9 tries the font's mapping, then passes unmapped typed ASCII verbatim.
+            letters = b"AZaz" if lower else b"azAZ"
+            client.text("azAZ£~1")
+            assert receive(peer, b"1") == letters + bytes.fromhex("5c 7e 31")
+            client.key(ord("a"))
+            client.text("A", modifiers=1)
+            client.text("1")
+            assert receive(peer, b"1") == (b"Aa1" if lower else b"aA1")
             if not lower:
-                client.text("♠")
-                assert receive(peer, b"\x61") == b"\x61"
+                client.text("♠1")
+                assert receive(peer, b"1") == bytes.fromhex("61 31")
 
             send(b"\r\x8e\x15\x93BULLETIN BOARD SYSTEM\r\x05" + logo +
                  b"\x0eAZ" + logo + b"\x8eAZ2")
@@ -603,8 +606,8 @@ Hook.onKey(Key.f10) {|event|
             send((b"\x8e" if lower else b"\x0e") + b"3")
             frame = client.wait_text("3")
             assert frame.application["cterm.codepage"] == (24 if lower else 25)
-            client.text("aA")
-            assert receive(peer, b"\xc1") == b"A\xc1"
+            client.text("A1")
+            assert receive(peer, b"1") == (b"a1" if lower else b"A1")
             client.key("f10")
             receive(peer, b"1")
             send(b"A\xcf4")
@@ -622,6 +625,8 @@ Hook.onKey(Key.f10) {|event|
             send(b"\x93A\xc15")
             glyphs = "A♠" if lower else "aA"
             assert client.wait_text(glyphs + "5").lines[0].startswith(glyphs + "5")
+            client.text("aA1")
+            assert receive(peer, b"1") == (b"aA1" if lower else b"Aa1")
             client.key("f9")
             encoded_a = b"A" if lower else b"a"
             assert receive(peer, encoded_a) == encoded_a
@@ -629,6 +634,15 @@ Hook.onKey(Key.f10) {|event|
             receive(peer, b"1")
             send(b"A\xc16")
             assert client.wait_text(glyphs + "6").lines[0].startswith(glyphs + "6")
+
+            if mode == "C64" and not bank_options:
+                client.command_key(33)
+                client.wait_text("Font Setup")
+                client.key("home")  # Codepage 437 English
+                client.key("enter")
+                client.wait_for(lambda s: "Font Setup" not in s.text and s.application.get("cterm.codepage") == 0)
+                client.text("aA£1")
+                assert receive(peer, b"1") == bytes.fromhex("61 41 9c 31")
 
 
 def session_modes(executable, reports):
