@@ -46,6 +46,7 @@ struct jxl_api {
 	JxlDecoderStatus (*decoder_basic_info)(const JxlDecoder *, JxlBasicInfo *);
 	JxlDecoderStatus (*decoder_buffer_size)(const JxlDecoder *, const JxlPixelFormat *, size_t *);
 	JxlDecoderStatus (*decoder_set_buffer)(JxlDecoder *, const JxlPixelFormat *, void *, size_t);
+	JxlDecoderStatus (*decoder_unpremultiply)(JxlDecoder *, JXL_BOOL);
 	JxlDecoderStatus (*decoder_set_cms)(JxlDecoder *, JxlCmsInterface);
 	JxlDecoderStatus (*decoder_set_profile)(JxlDecoder *, const JxlColorEncoding *, const uint8_t *, size_t);
 	void             (*colour_srgb)(JxlColorEncoding *, JXL_BOOL);
@@ -91,6 +92,7 @@ load_jxl(void)
 	jxl.decoder_basic_info  = JxlDecoderGetBasicInfo;
 	jxl.decoder_buffer_size = JxlDecoderImageOutBufferSize;
 	jxl.decoder_set_buffer  = JxlDecoderSetImageOutBuffer;
+	jxl.decoder_unpremultiply = JxlDecoderSetUnpremultiplyAlpha;
 	jxl.decoder_set_cms     = JxlDecoderSetCms;
 	jxl.decoder_set_profile = JxlDecoderSetOutputColorProfile;
 	jxl.colour_srgb         = JxlColorEncodingSetToSRGB;
@@ -126,6 +128,8 @@ load_jxl(void)
 	LOAD_REQUIRED(jxl_library, decoder_set_buffer,
 	    JxlDecoderStatus (*)(JxlDecoder *, const JxlPixelFormat *, void *, size_t),
 	    JxlDecoderSetImageOutBuffer);
+	LOAD_REQUIRED(jxl_library, decoder_unpremultiply, JxlDecoderStatus (*)(JxlDecoder *, JXL_BOOL),
+	    JxlDecoderSetUnpremultiplyAlpha);
 	LOAD_REQUIRED(jxl_library, decoder_set_cms, JxlDecoderStatus (*)(JxlDecoder *, JxlCmsInterface),
 	    JxlDecoderSetCms);
 	LOAD_REQUIRED(jxl_library, decoder_set_profile,
@@ -191,7 +195,7 @@ st_pixel_image_jxl_supported(void)
 }
 
 int
-st_pixel_image_decode_jxl(struct st_pixel_buffer **result, const void *data, size_t length)
+st_pixel_image_decode_jxl_alpha(struct st_pixel_buffer **result, uint8_t **alpha, const void *data, size_t length)
 {
 	struct st_pixel_buffer *pixels = NULL;
 	JxlPixelFormat          format = {3, JXL_TYPE_UINT8, JXL_NATIVE_ENDIAN, 1};
@@ -227,7 +231,8 @@ st_pixel_image_decode_jxl(struct st_pixel_buffer **result, const void *data, siz
 		}
 	}
  #endif
-	if (jxl.decoder_subscribe(decoder, JXL_DEC_BASIC_INFO | JXL_DEC_COLOR_ENCODING | JXL_DEC_FULL_IMAGE)
+	if ((alpha != NULL && jxl.decoder_unpremultiply(decoder, JXL_TRUE) != JXL_DEC_SUCCESS)
+	    || jxl.decoder_subscribe(decoder, JXL_DEC_BASIC_INFO | JXL_DEC_COLOR_ENCODING | JXL_DEC_FULL_IMAGE)
 	        != JXL_DEC_SUCCESS
 	    || jxl.decoder_set_input(decoder, data, length) != JXL_DEC_SUCCESS)
 		goto done;
@@ -240,7 +245,9 @@ st_pixel_image_decode_jxl(struct st_pixel_buffer **result, const void *data, siz
 			    || info.ysize == 0 || (size_t)info.ysize > SIZE_MAX / (size_t)info.xsize)
 				goto done;
 			pixel_count = (size_t)info.xsize * (size_t)info.ysize;
-			if (pixel_count > SIZE_MAX / 3)
+			if (alpha != NULL && info.alpha_bits != 0)
+				format.num_channels = 4;
+			if (pixel_count > SIZE_MAX / format.num_channels)
 				goto done;
  #if defined(ST_PIXEL_IMAGE_HAVE_JXL_THREADS)
 			if (runner != NULL)
@@ -255,7 +262,7 @@ st_pixel_image_decode_jxl(struct st_pixel_buffer **result, const void *data, siz
 		else if (status == JXL_DEC_NEED_IMAGE_OUT_BUFFER) {
 			if (info.xsize == 0 || info.ysize == 0
 			    || jxl.decoder_buffer_size(decoder, &format, &byte_count) != JXL_DEC_SUCCESS
-			    || byte_count != pixel_count * 3)
+			    || byte_count != pixel_count * format.num_channels)
 				goto done;
 			bytes = malloc(byte_count);
 			if (bytes == NULL) {
@@ -272,9 +279,25 @@ st_pixel_image_decode_jxl(struct st_pixel_buffer **result, const void *data, siz
 		else if (status == JXL_DEC_FULL_IMAGE) {
 			if (pixels == NULL || bytes == NULL)
 				goto done;
-			for (size_t i = 0; i < pixel_count; ++i)
-				pixels->primary[i] =
-				    ST_PIXEL_COLOR_RGB_VALUE(bytes[i * 3], bytes[i * 3 + 1], bytes[i * 3 + 2]);
+			uint8_t *opacity = NULL;
+			bool has_transparency = false;
+			for (size_t i = 0; i < pixel_count; ++i) {
+				const uint8_t *sample = bytes + i * format.num_channels;
+				pixels->primary[i] = ST_PIXEL_COLOR_RGB_VALUE(sample[0], sample[1], sample[2]);
+				if (format.num_channels == 4 && sample[3] != 255)
+					has_transparency = true;
+			}
+			if (has_transparency) {
+				opacity = malloc(pixel_count);
+				if (opacity == NULL) {
+					error = IO_ERROR_OUT_OF_MEMORY;
+					goto done;
+				}
+				for (size_t i = 0; i < pixel_count; ++i)
+					opacity[i] = bytes[i * 4 + 3];
+			}
+			if (alpha != NULL)
+				*alpha = opacity;
 			*result = pixels;
 			pixels  = NULL;
 			error   = 0;
@@ -304,12 +327,19 @@ st_pixel_image_jxl_supported(void)
 }
 
 int
-st_pixel_image_decode_jxl(struct st_pixel_buffer **result, const void *data, size_t length)
+st_pixel_image_decode_jxl_alpha(struct st_pixel_buffer **result, uint8_t **alpha, const void *data, size_t length)
 {
 	if (result == NULL || data == NULL)
 		return IO_ERROR_INVALID_ARGUMENT;
+	(void)alpha;
 	(void)length;
 	return IO_ERROR_NOT_SUPPORTED;
 }
 
 #endif
+
+int
+st_pixel_image_decode_jxl(struct st_pixel_buffer **result, const void *data, size_t length)
+{
+	return st_pixel_image_decode_jxl_alpha(result, NULL, data, length);
+}

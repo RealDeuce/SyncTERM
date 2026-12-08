@@ -373,6 +373,8 @@ int st_pixel_image_decode_cterm_ppm(struct st_pixel_buffer **result,
 int st_pixel_image_decode_cterm_pbm(struct st_pixel_mask **result,
     const void *data, size_t length);
 bool st_pixel_image_jxl_supported(void);
+int st_pixel_image_decode_jxl_alpha(struct st_pixel_buffer **result,
+    uint8_t **alpha, const void *data, size_t length);
 int st_pixel_image_decode_jxl(struct st_pixel_buffer **result,
     const void *data, size_t length);
 ----
@@ -406,6 +408,11 @@ MSB-first. The general PNM functions retain their broader grammar.
 | st_pixel_image_decode_jxl(result, data, length)
 | Decodes to an owned pixel buffer or returns `IO_ERROR_NOT_SUPPORTED` when
 unavailable.  Every decoder preserves `result` on failure.
+
+| st_pixel_image_decode_jxl_alpha(result, alpha, data, length)
+| With an alpha output pointer, decodes straight sRGB and returns one byte of
+opacity per pixel or NULL for a fully opaque image. Release the opacity plane
+with `free()`. Both outputs retain their previous values on failure.
 |===
 
 ==== Font catalogs
@@ -680,6 +687,10 @@ int st_console_get_pixels(struct st_pixel_buffer **result,
 int st_console_blit_pixels(st_console_t *console,
 	const struct st_pixel_buffer *source, const struct st_pixel_mask *mask,
 	const struct st_pixel_blit *blit);
+
+int st_console_blit_pixels_alpha(st_console_t *console,
+	const struct st_pixel_buffer *source, const uint8_t *alpha,
+	const struct st_pixel_mask *mask, const struct st_pixel_blit *blit);
 
 int st_console_snapshot_create(st_console_snapshot_t **result,
 	st_console_t *console);
@@ -960,6 +971,11 @@ pixel-based.
 
 | st_console_blit_pixels(console, source, mask, blit)
 | Applies the shared clipped/scaled/masked blit to console raster planes.
+
+| st_console_blit_pixels_alpha(console, source, alpha, mask, blit)
+| With a row-major byte of straight alpha per tagged sRGB source pixel, blends
+into both blink phases. A clear mask bit or zero opacity skips the write.
+A NULL alpha plane selects the ordinary blit.
 
 | st_console_snapshot_create(result, console)
 | Drains and copies restorable logical state; snapshot remains bound to its

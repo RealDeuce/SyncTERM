@@ -19,9 +19,14 @@ struct cterm_apc_patch {
 	size_t   count;
 };
 
+struct cterm_apc_image {
+	struct st_pixel_buffer *pixels;
+	uint8_t                *alpha;
+};
+
 struct cterm_apc_state {
 	const char             *directory;
-	struct st_pixel_buffer *images[2];
+	struct cterm_apc_image  images[2];
 	struct st_pixel_mask   *mask;
 	struct cterm_apc_patch  patches[256];
 	audio_stream_t         *channels[14];

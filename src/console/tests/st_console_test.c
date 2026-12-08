@@ -3626,6 +3626,40 @@ test_default_palette_contract(void)
 }
 
 static void
+test_alpha_blit_in_clipped_view(void)
+{
+	const struct st_console_display_config display = {.backend = ST_CONSOLE_BACKEND_HEADLESS};
+	const struct st_console_config mode = {.columns = 4, .rows = 2, .cell_width = 2, .cell_height = 2};
+	st_console_t *parent = NULL, *view = NULL;
+	CHECK(st_console_create(&parent, &display, &mode) == 0);
+	CHECK(st_console_create_clipped_raster_view(&view, parent, 4, 2, 2, 2, 2, 1, 2, 1) == 0);
+	const uint32_t blue = 0x0000ff;
+	CHECK(st_console_set_palette(parent, 7, &blue, 1) == 0);
+	for (uint32_t x = 0; x < 8; ++x)
+		CHECK(st_console_set_pixel(parent, x, 1, 7) == 0);
+	CHECK(st_console_raster_view_adopt(view) == 0);
+
+	uint32_t red = ST_PIXEL_COLOR_RGB_VALUE(255, 0, 0);
+	uint32_t samples[] = {red, red, red, red, red};
+	const struct st_pixel_buffer image = {.width = 5, .height = 1, .primary = samples};
+	const uint8_t alpha[] = {0, 128, 255, 64, 128};
+	const struct st_pixel_blit blit = {.width = 5, .height = 1, .scale_x = 1, .scale_y = 1};
+	CHECK(st_console_blit_pixels_alpha(view, &image, alpha, NULL, &blit) == 0);
+	const struct st_console_rect row = {0, 1, 8, 1};
+	struct st_pixel_buffer *pixels = NULL;
+	CHECK(st_console_get_pixels(&pixels, parent, &row, false) == 0);
+	uint32_t tag = ST_CONSOLE_COLOR_VIEW_RGB | ST_CONSOLE_COLOR_RGB_TAG;
+	const uint32_t expected[] = {7, 7, 7, tag | 0x80007f, tag | 0xff0000, tag | 0x4000bf, 7, 7};
+	for (size_t i = 0; i < 8; ++i) {
+		CHECK(pixels->primary[i] == expected[i]);
+		CHECK(pixels->alternate[i] == expected[i]);
+	}
+	st_pixel_buffer_destroy(pixels);
+	st_console_destroy(view);
+	st_console_destroy(parent);
+}
+
+static void
 test_raster_view_origin(void)
 {
 	const struct st_console_display_config display = {.backend = ST_CONSOLE_BACKEND_HEADLESS};
@@ -3707,6 +3741,7 @@ main(void)
 	test_circular_row_moves();
 	test_pixel_row_rotation_preserves_outside();
 	test_raster_view_origin();
+	test_alpha_blit_in_clipped_view();
 	test_zero_width_text();
 	test_font_registration_preserves_cells();
 	test_font_registry_lru_replacement();

@@ -59,7 +59,7 @@ class Terminal:
             stream.write(name + "\n")
         self.completed.add(name)
 
-    def exchange(self, data=b"", expected=b"", *, reset=False):
+    def reply(self, data, expected, *, reset=False):
         self.send((RESET if reset else b"") + data + ESC + b"[5n")
         # The terminator is a complete response. Compare *all* bytes, retaining
         # unexpected/duplicate replies rather than searching for a substring.
@@ -82,6 +82,10 @@ class Terminal:
             assert expected.fullmatch(actual), (self.current, actual, expected.pattern)
         else:
             assert actual == expected, (self.current, actual, expected)
+        return actual
+
+    def exchange(self, data=b"", expected=b"", *, reset=False):
+        self.reply(data, expected, reset=reset)
         return self.client.capture()
 
     def check(self, name, data, xy=None, lines=(), *, reset=True, expected=b""):
@@ -992,6 +996,47 @@ def sixel_bounds(t):
     t.check("SixelEmptyCursor", ESC + b"[?80l" + ESC + b"P2q" + ST, (1, 2))
 
 
+def jxl_alpha(t):
+    # Lossless cjxl 0.13 (-d 0 -e 3) from a 3x1 sRGB PNG. Each pixel
+    # is red, with straight alpha values 0, 128 and 255, left to right.
+    image = b"/woAAASABcWFCAAQAHAASxLFgoUk1oCNCwDAAH7zBUQAuM/73mAGTDTzkg=="
+
+    def apc(command):
+        return ESC + b"_SyncTERM:" + command + ST
+
+    capability = t.reply(apc(b"Q;JXL"), re.compile(rb"\x1b\[=1;[01]-n"), reset=True)
+    supported = capability == b"\x1b[=1;1-n"
+    block = "█".encode(t.encoding)
+    # Enlarge each sample to a cell width. Row two draws the same buffered
+    # image over black, flipped, clipped on the left and with red masked out.
+    data = (ESC + b"[?33l" + ESC + b"[6;32;44m" + block * 3 + ESC + b"[0m"
+            + apc(b"C;DrawJXLBlob;ZX=8;" + image)
+            + apc(b"C;S;alpha.jxl;" + image)
+            + apc(b"C;LoadJXL;B=1;alpha.jxl")
+            + apc(b"P;Paste;B=1;DY=16;DX=-1;FX;ZX=2;MW=3;MH=1;MASK=wA==")
+            + apc(b"C;DrawJXL;DY=17;alpha.jxl")
+            + apc(b"C;LoadJXLBlob;B=0;" + image)
+            + apc(b"P;Paste;B=0;DY=18") * 2
+            + apc(b"C;LoadJXLBlob;B=0;YmFk") + apc(b"P;Paste;B=0;DY=19"))
+    frame = t.check("JXLAlpha", data, (4, 1), [(1, 1, "███")], reset=False)
+    for alternate, plane in enumerate((frame.primary, frame.alternate)):
+        def rgb(x, y):
+            value = plane[y * frame.metadata["plane_width"] + x]
+            return (value if value & 0x80000000 else frame.palette[value]) & 0xffffff
+
+        base = 0x0000a8 if alternate else 0x00a800
+        mixed = 0x800054 if alternate else 0x805400
+        for x in range(24):
+            expected = (base, mixed, 0xff0000)[x // 8] if supported else base
+            assert rgb(x, 0) == expected, (alternate, x, rgb(x, 0), expected)
+            assert bool(frame.fast_blink[x // 8] & (0x80 >> (x % 8))) == (x < 16 or not supported)
+        for y, row in ((16, (0, 0x800000, 0x800000, 0, 0)), (17, (0, 0x800000, 0xff0000)),
+                       (18, (0, 0xc00000, 0xff0000)), (19, (0, 0, 0))):
+            assert tuple(rgb(x, y) for x in range(len(row))) == (row if supported else (0,) * len(row))
+    for col in range(3):
+        assert bool(cell_at(frame, col, 0).flags & (1 << 3)) == (supported and col != 0)
+
+
 def extensions(t):
     for name, introducer in (("APC", b"_"), ("DCS", b"P"), ("PM", b"^"), ("OSC", b"]"), ("SOS", b"X")):
         t.check(name, b"A" + ESC + introducer + b"ignored text" + ST + b"B", (3, 1), ((1, 1, "AB"),))
@@ -1005,6 +1050,7 @@ def extensions(t):
                 + ESC + b"P" + parameters + b"!z1B5B393B3948" + ST
                 + ESC + b"[0*z", (3, 3))
     sixel_bounds(t)
+    jxl_alpha(t)
     # Audio execution/audibility has separate mixer tests. These assertions only
     # cover sequence consumption and return to normal terminal parsing.
     t.check("BEL", b"A\aB", (3, 1), ((1, 1, "AB"),))

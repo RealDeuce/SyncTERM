@@ -160,20 +160,28 @@ enum image_type {
 	IMAGE_JXL
 };
 
-static struct st_pixel_buffer *
+static void
+clear_image(struct cterm_apc_image *image)
+{
+	st_pixel_buffer_destroy(image->pixels);
+	free(image->alpha);
+	*image = (struct cterm_apc_image) {0};
+}
+
+static struct cterm_apc_image
 read_image(struct cterminal *terminal, enum image_type type, const char *text, size_t size, bool blob)
 {
-	void                   *data = NULL;
-	size_t                  data_size;
-	struct st_pixel_buffer *image = NULL;
+	void                  *data = NULL;
+	size_t                 data_size;
+	struct cterm_apc_image image = {0};
 	int status = blob ? cterm_apc_decode_base64(&data, &data_size, text, size)
 	                  : cterm_apc_cache_read(&data, &data_size, terminal->apc->directory, text);
 
 	if (status == 0) {
 		if (type == IMAGE_PPM)
-			(void)st_pixel_image_decode_cterm_ppm(&image, data, data_size);
+			(void)st_pixel_image_decode_cterm_ppm(&image.pixels, data, data_size);
 		else
-			(void)st_pixel_image_decode_jxl(&image, data, data_size);
+			(void)st_pixel_image_decode_jxl_alpha(&image.pixels, &image.alpha, data, data_size);
 	}
 	free(data);
 	return image;
@@ -207,8 +215,7 @@ load_image(struct cterminal *terminal, char *text, size_t size, enum image_type 
 	}
 	if (buffer >= 2)
 		return;
-	st_pixel_buffer_destroy(terminal->apc->images[buffer]);
-	terminal->apc->images[buffer] = NULL;
+	clear_image(&terminal->apc->images[buffer]);
 	if (p != NULL && *p == ';' && size > (size_t)(p + 1 - text))
 		terminal->apc->images[buffer] =
 		    read_image(terminal, type, p + 1, size - (size_t)(p + 1 - text), blob);
@@ -259,8 +266,7 @@ copy_image(struct cterminal *terminal, char *text)
 	}
 	if (buffer >= 2)
 		return;
-	st_pixel_buffer_destroy(terminal->apc->images[buffer]);
-	terminal->apc->images[buffer] = NULL;
+	clear_image(&terminal->apc->images[buffer]);
 	if (st_console_pixel_size(terminal->screen.console, &width, &height) != 0)
 		return;
 	if (w == 0)
@@ -270,7 +276,7 @@ copy_image(struct cterminal *terminal, char *text)
 	if (x > UINT32_MAX || y > UINT32_MAX || w > UINT32_MAX || h > UINT32_MAX)
 		return;
 	area = (struct st_console_rect) {(uint32_t)x, (uint32_t)y, (uint32_t)w, (uint32_t)h};
-	(void)st_console_get_pixels(&terminal->apc->images[buffer], terminal->screen.console, &area, false);
+	(void)st_console_get_pixels(&terminal->apc->images[buffer].pixels, terminal->screen.console, &area, false);
 }
 
 struct image_options {
@@ -417,27 +423,28 @@ parse_options(char *text, struct image_options *options, bool paste)
 static void
 draw_image(struct cterminal *terminal, char *text, size_t size, enum image_type type, bool blob, bool paste)
 {
-	struct image_options    options = {.zx = 1, .zy = 1};
-	struct st_pixel_buffer *image   = NULL;
-	struct st_pixel_mask   *mask    = NULL;
-	struct st_pixel_blit    blit;
-	char                   *source = parse_options(text, &options, paste);
+	struct image_options          options = {.zx = 1, .zy = 1};
+	struct cterm_apc_image        decoded = {0};
+	const struct cterm_apc_image *image   = &decoded;
+	struct st_pixel_mask         *mask    = NULL;
+	struct st_pixel_blit          blit;
+	char                         *source  = parse_options(text, &options, paste);
 
 	if (source == NULL)
 		goto done;
 	if (paste) {
 		if (options.buffer >= 2)
 			goto done;
-		image = terminal->apc->images[options.buffer];
+		image = &terminal->apc->images[options.buffer];
 	}
 	else if (*source == ';' && size > (size_t)(source + 1 - text))
-		image = read_image(terminal, type, source + 1, size - (size_t)(source + 1 - text), blob);
-	if (image == NULL)
+		decoded = read_image(terminal, type, source + 1, size - (size_t)(source + 1 - text), blob);
+	if (image->pixels == NULL)
 		goto done;
 	if (options.sw == 0)
-		options.sw = image->width - options.sx;
+		options.sw = image->pixels->width - options.sx;
 	if (options.sh == 0)
-		options.sh = image->height - options.sy;
+		options.sh = image->pixels->height - options.sy;
 	if (options.sx > UINT32_MAX || options.sy > UINT32_MAX || options.sw > UINT32_MAX
 	    || options.sh > UINT32_MAX || options.dx < INT32_MIN || options.dx > INT32_MAX
 	    || options.dy < INT32_MIN || options.dy > INT32_MAX || options.mx > UINT32_MAX
@@ -482,11 +489,10 @@ draw_image(struct cterminal *terminal, char *text, size_t size, enum image_type 
 	    .mask_y        = (uint32_t)options.my,
 	    .flags         = options.flags,
 	};
-	(void)st_console_blit_pixels(terminal->screen.console, image, mask, &blit);
+	(void)st_console_blit_pixels_alpha(terminal->screen.console, image->pixels, image->alpha, mask, &blit);
 done:
 	free_options(&options);
-	if (!paste)
-		st_pixel_buffer_destroy(image);
+	clear_image(&decoded);
 }
 
 static void
@@ -582,7 +588,7 @@ cterm_apc_destroy(struct cterminal *terminal)
 	if (terminal->apc == NULL)
 		return;
 	for (size_t i = 0; i < 2; ++i)
-		st_pixel_buffer_destroy(terminal->apc->images[i]);
+		clear_image(&terminal->apc->images[i]);
 	st_pixel_mask_destroy(terminal->apc->mask);
 	for (size_t i = 0; i < 256; ++i)
 		free(terminal->apc->patches[i].frames);

@@ -341,11 +341,11 @@ check_graphics(struct fixture *fixture)
 	struct cterm_apc_state      *state = fixture->terminal->apc;
 
 	blob(fixture, "SyncTERM:C;LoadPPMBlob;B=1", ppm, sizeof(ppm) - 1);
-	CHECK(state->images[1] != NULL && state->images[1]->width == 3 && state->images[1]->height == 2);
-	CHECK(state->images[1]->primary[0] == ST_PIXEL_COLOR_RGB_VALUE(0, 0, 0));
-	CHECK(state->images[1]->primary[1] == ST_PIXEL_COLOR_RGB_VALUE(255, 255, 255));
-	CHECK(state->images[1]->primary[2] == ST_PIXEL_COLOR_RGB_VALUE(140, 140, 140));
-	CHECK(state->images[1]->primary[5] == ST_PIXEL_COLOR_RGB_VALUE(79, 79, 79));
+	CHECK(state->images[1].pixels != NULL && state->images[1].pixels->width == 3 && state->images[1].pixels->height == 2);
+	CHECK(state->images[1].pixels->primary[0] == ST_PIXEL_COLOR_RGB_VALUE(0, 0, 0));
+	CHECK(state->images[1].pixels->primary[1] == ST_PIXEL_COLOR_RGB_VALUE(255, 255, 255));
+	CHECK(state->images[1].pixels->primary[2] == ST_PIXEL_COLOR_RGB_VALUE(140, 140, 140));
+	CHECK(state->images[1].pixels->primary[5] == ST_PIXEL_COLOR_RGB_VALUE(79, 79, 79));
 	CHECK(st_pixel_buffer_create(&background, 8, 8, false) == 0);
 	CHECK(st_pixel_buffer_fill(background, green, green) == 0);
 	CHECK(st_console_blit_pixels(fixture->console, background, NULL, &blit) == 0);
@@ -366,10 +366,10 @@ check_graphics(struct fixture *fixture)
 	CHECK(frame->primary[2] == ST_PIXEL_COLOR_RGB_VALUE(140, 140, 140));
 	st_pixel_buffer_destroy(frame);
 	apc(fixture, "SyncTERM:P;Copy;B=0;W=3;H=2");
-	CHECK(state->images[0] != NULL && state->images[0]->width == 3 && state->images[0]->height == 2);
-	struct st_pixel_buffer *saved = state->images[0];
+	CHECK(state->images[0].pixels != NULL && state->images[0].pixels->width == 3 && state->images[0].pixels->height == 2);
+	struct st_pixel_buffer *saved = state->images[0].pixels;
 	CHECK(rip_test_reset(fixture->terminal) == 0);
-	CHECK(state->images[0] == saved && state->mask != NULL);
+	CHECK(state->images[0].pixels == saved && state->mask != NULL);
 	st_pixel_buffer_destroy(background);
 }
 
@@ -557,7 +557,7 @@ st_cterm_apc_test_main(void)
 	check_reference_pcm(&fixture);
 	check_fonts(&fixture);
 	open_fixture(&second);
-	CHECK(second.terminal->apc != fixture.terminal->apc && second.terminal->apc->images[0] == NULL);
+	CHECK(second.terminal->apc != fixture.terminal->apc && second.terminal->apc->images[0].pixels == NULL);
 	CHECK(second.terminal->apc->mask == NULL && second.terminal->apc->patches[2].frames == NULL);
 	close_fixture(&second);
 	close_fixture(&fixture);

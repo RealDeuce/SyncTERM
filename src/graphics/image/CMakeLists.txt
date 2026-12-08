@@ -53,6 +53,7 @@ int main(void) {
     JxlDecoder *d = JxlDecoderCreate(0);
     JxlColorEncoding c;
     JxlColorEncodingSetToSRGB(&c, JXL_FALSE);
+    (void)JxlDecoderSetUnpremultiplyAlpha(d, JXL_TRUE);
     (void)JxlDecoderSetCms(d, *JxlGetDefaultCms());
     JxlDecoderDestroy(d);
     return 0;

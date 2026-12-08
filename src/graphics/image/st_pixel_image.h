@@ -10,6 +10,7 @@
 
 #include <stdbool.h>
 #include <stddef.h>
+#include <stdint.h>
 
 struct st_pixel_buffer;
 struct st_pixel_mask;
@@ -28,6 +29,10 @@ bool st_pixel_image_jxl_compiled(void);
 /* Runtime availability, including all required decoder and CMS symbols. */
 bool st_pixel_image_jxl_supported(void);
 int  st_pixel_image_decode_jxl(struct st_pixel_buffer **result, const void *data, size_t length);
+/* With alpha requested, return straight sRGB and a separately owned byte per
+ * pixel (free with free()). A fully opaque image returns a NULL alpha plane. */
+int st_pixel_image_decode_jxl_alpha(struct st_pixel_buffer **result, uint8_t **alpha,
+    const void *data, size_t length);
 
 /* Sequential and progressive 8-bit grayscale/YCbCr JPEG, with 1x1, 2x1, or 2x2 sampling.
  * Damaged/truncated files are rejected; successful pixels are tagged RGB.

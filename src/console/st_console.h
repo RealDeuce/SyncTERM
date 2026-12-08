@@ -900,6 +900,11 @@ int st_console_get_pixels(struct st_pixel_buffer **result, st_console_t *console
 int st_console_blit_pixels(st_console_t *console, const struct st_pixel_buffer *source,
     const struct st_pixel_mask *mask, const struct st_pixel_blit *blit);
 
+/* Optional straight alpha, one byte per source pixel in row-major order.
+ * With alpha, source is a single plane of tagged sRGB image samples. */
+int st_console_blit_pixels_alpha(st_console_t *console, const struct st_pixel_buffer *source,
+    const uint8_t *alpha, const struct st_pixel_mask *mask, const struct st_pixel_blit *blit);
+
 /* Prepare an inactive popup console with the current view's grid, palette,
  * cells and graphics. Both consoles are exclusively owned during the copy.
  * On success the caller owns a clean snapshot of the popup for relayout. */

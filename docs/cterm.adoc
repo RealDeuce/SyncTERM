@@ -3025,7 +3025,10 @@ the cache directory. +
 same arguments as `DrawPPM`.
 
 === `APC SyncTERM:C;DrawJXL Ps... Ps1 ST` Draw a JPEG XL from Cache (`CTDJFC`)
-Draws a JPEG XL from the cache directory on the screen. +
+Draws a JPEG XL from the cache directory on the screen. Transparent pixels
+leave the destination untouched. Partially opaque pixels blend with the
+current screen colours in 8-bit sRGB, separately for each blink phase.
+If a mask is supplied, only set bits allow the image to draw. +
 `Ps1` is the filename and is required.  Arguments for
 `Ps` are optional.  The following options can be included
 (separated by semi-colons):
@@ -3110,7 +3113,7 @@ the screen, the off-screen portion is clipped.
 Draws a base64-encoded JPEG XL directly on the screen without storing it
 in the cache directory. +
 `Ps1` is the base64-encoded JPEG XL data and is required.  `Ps` supports
-the same arguments as `DrawJXL`.  JXL support remains runtime-dependent;
+the same arguments and alpha blending as `DrawJXL`.  JXL support remains runtime-dependent;
 use `APC SyncTERM:Q;JXL ST` before selecting this verb.
 
 === `APC SyncTERM:C;LoadPPM Ps... Ps0 ST` Load a PPM to Buffer (`CTLPTB`)
@@ -3130,7 +3133,8 @@ cache directory.  `Ps0` is the base64-encoded PPM data.  `Ps` supports
 the same arguments as `LoadPPM`.
 
 === `APC SyncTERM:C;LoadJXL Ps... Ps0 ST` Load a JPEG XL to Buffer (`CTLJTB`)
-Loads a JPEG XL to a buffer.  Ps0 is the filename
+Loads a JPEG XL to a buffer.  Ps0 is the filename. Both `LoadJXL` and
+`LoadJXLBlob` retain the image's alpha for each subsequent `Paste`.
 
 .Currently Supported Ps Arguments:
 [%autowidth]

@@ -117,7 +117,7 @@ main(int argc, char **argv)
 	metadata = output_file(argv[4], ".state");
 	for (unsigned i = 0; i < 2; ++i) {
 		char                    suffix[32];
-		struct st_pixel_buffer *image = terminal->apc->images[i];
+		struct st_pixel_buffer *image = terminal->apc->images[i].pixels;
 		fprintf(metadata, "image%u=%u,%u\n", i, image == NULL ? 0 : image->width,
 		    image == NULL ? 0 : image->height);
 		if (image != NULL) {

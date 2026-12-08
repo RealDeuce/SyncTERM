@@ -5,6 +5,7 @@
 
 #include <stdint.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 
 #include "io_error.h"
@@ -167,6 +168,7 @@ test_jxl(void)
 	struct st_pixel_buffer *pixels    = NULL;
 	struct st_pixel_buffer *sentinel  = (struct st_pixel_buffer *)(uintptr_t)1;
 	bool                    supported = st_pixel_image_jxl_supported();
+	uint8_t                *alpha = bytes;
 	int                     invalid_status;
 
 	for (size_t i = 0; i < sizeof(bytes); ++i) {
@@ -179,11 +181,26 @@ test_jxl(void)
 	invalid_status = st_pixel_image_decode_jxl(&sentinel, "bad", 3);
 	CHECK(invalid_status == (supported ? IO_ERROR_INVALID_FORMAT : IO_ERROR_NOT_SUPPORTED));
 	CHECK(sentinel == (struct st_pixel_buffer *)(uintptr_t)1);
+	CHECK(st_pixel_image_decode_jxl_alpha(&sentinel, &alpha, "bad", 3) == invalid_status);
+	CHECK(alpha == bytes && sentinel == (struct st_pixel_buffer *)(uintptr_t)1);
 	if (!supported)
 		return st_pixel_image_decode_jxl(&pixels, bytes, sizeof(bytes)) == IO_ERROR_NOT_SUPPORTED ? 0 : 1;
 	CHECK(st_pixel_image_decode_jxl(&pixels, bytes, sizeof(bytes)) == 0);
 	CHECK(pixels != NULL && pixels->width == 1 && pixels->height == 1);
 	CHECK((pixels->primary[0] & UINT32_C(0x00ffffff)) == UINT32_C(0x123456));
+	st_pixel_buffer_destroy(pixels);
+	CHECK(st_pixel_image_decode_jxl_alpha(&pixels, &alpha, bytes, sizeof(bytes)) == 0);
+	CHECK(alpha == NULL && pixels->primary[0] == ST_PIXEL_COLOR_RGB_VALUE(0x12, 0x34, 0x56));
+	st_pixel_buffer_destroy(pixels);
+	/* libjxl 0.13 lossless, sRGB, associated RGBA sample (85,34,0,85). */
+	static const uint8_t associated[] = {
+	    0xff, 0x0a, 0x00, 0x10, 0x30, 0x00, 0x4a, 0x08, 0x00, 0x10, 0x00, 0x34, 0x00,
+	    0x4b, 0x18, 0x8b, 0x15, 0xc2, 0x41, 0x22, 0xc1, 0x01, 0xf6, 0xfa, 0x54, 0x54,
+	};
+	CHECK(st_pixel_image_decode_jxl_alpha(&pixels, &alpha, associated, sizeof(associated)) == 0);
+	CHECK(alpha != NULL && alpha[0] == 85);
+	CHECK(pixels->primary[0] == ST_PIXEL_COLOR_RGB_VALUE(255, 102, 0));
+	free(alpha);
 	st_pixel_buffer_destroy(pixels);
 	return 0;
 }

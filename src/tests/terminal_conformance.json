@@ -67,6 +67,7 @@
     {"id": "wren-direct-terminal-reset", "test": "syncterm_behavior_cterm_reset_cp437 / syncterm_behavior_cterm_reset_utf8 / cterm / cterm_rip_variables", "scope": "Direct native reset binding with RIP off/on: retained text, default modes/margins/colours, exact cursor/replies, partial escape/UTF-8 recovery including an independent boxed-cross decode-error raster, repeated/input-hook reset and pending RIP prompt. Native tests verify retained history, actual pre/post-reset failures, persisted-variable reload and failure teardown; RIS protocol expectations and historical RIP captures unchanged."}
   ],
   "cases": [
+    {"id": "JXLAlpha", "suite": "extensions", "scope": "Cached and inline JXL draws and buffered pastes, transparent cell ownership, both fast-blink phases, masked and clipped flipped zoom, invalid replacement and decoder availability."},
     {"id": "RegionScroll", "suite": "margins", "scope": "Complete rows and both solid RGB pixel phases for LF/RI/SU/SD/IL/DL, small and large regions, oversized counts and outside-row preservation"},
     {"id": "RegionScrollRecovery", "suite": "margins", "scope": "Reset recovers cursor and text after region scrolling"},
     {"id": "RegionFullWidthWrap", "suite": "margins", "scope": "Writes ending at column 79 versus reaching column 80, including trailing spaces; immediate/deferred/disabled wrapping, partial regions, origin on/off, exact rows, solid RGB pixels, cursor and history counts. Native cases also cover 80x25/80x43 and full-height regions. The observed v1.10b missed wrap scroll is not normative"},

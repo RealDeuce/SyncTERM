@@ -1607,9 +1607,24 @@ st_console_get_pixels(struct st_pixel_buffer **result, st_console_t *console, co
 	return 0;
 }
 
+static void
+blend_image_pixel(st_console_t *console, size_t to, uint32_t rgb, uint8_t alpha)
+{
+	/* Indexed pixels in a shared raster use its parent's palette. The new
+	 * direct colour belongs to the drawing view, as with an opaque write. */
+	st_console_t *raster = console->raster_parent ? console->raster_parent : console;
+	const uint8_t channels[] = {(uint8_t)(rgb >> 16), (uint8_t)(rgb >> 8), (uint8_t)rgb};
+	uint32_t primary   = console->pixels->primary[to] & ~ST_CONSOLE_COLOR_VIEW_RGB;
+	uint32_t alternate = console->pixels->alternate[to] & ~ST_CONSOLE_COLOR_VIEW_RGB;
+	uint32_t blended   = st_console_raster_colour(console, composite_rgb(raster, channels, alpha, primary));
+	console->pixels->primary[to] = blended;
+	console->pixels->alternate[to] = primary == alternate ? blended : st_console_raster_colour(console,
+	    composite_rgb(raster, channels, alpha, alternate));
+}
+
 static int
-blit_view_locked(st_console_t *console, const struct st_pixel_buffer *source, const struct st_pixel_mask *mask,
-    const struct st_pixel_blit *blit)
+blit_raster_locked(st_console_t *console, const struct st_pixel_buffer *source, const uint8_t *alpha,
+    const struct st_pixel_mask *mask, const struct st_pixel_blit *blit)
 {
 	int64_t right, bottom;
 	int     status = st_pixel_buffer_validate_blit(console->pixels, source, mask, blit, &right, &bottom);
@@ -1631,30 +1646,32 @@ blit_view_locked(st_console_t *console, const struct st_pixel_buffer *source, co
 			uint32_t sx = (uint32_t)((x - blit->destination_x) / blit->scale_x);
 			if (blit->flags & ST_PIXEL_BLIT_FLIP_X)
 				sx = blit->width - 1 - sx;
-			if (mask != NULL) {
-				bool set;
-				status = st_pixel_mask_get(mask, blit->mask_x + sx, blit->mask_y + sy, &set);
-				if (status != 0)
-					return status;
-				if (!set) {
-					if (x > start)
-						mark_pixel_cells(console, start, y, x, y + 1);
-					start = x + 1;
-					continue;
-				}
-			}
 			size_t from = (size_t)(blit->source_y + sy) * source->width + blit->source_x + sx;
-			size_t to   = st_console_pixel_position_locked(console, (uint32_t)x, (uint32_t)y);
+			uint8_t opacity = alpha != NULL ? alpha[from] : 255;
+			if (mask != NULL && !st_pixel_bit(mask->bits,
+			    (size_t)(blit->mask_y + sy) * mask->width + blit->mask_x + sx))
+				opacity = 0;
+			if (opacity == 0) {
+				if (x > start)
+					mark_pixel_cells(console, start, y, x, y + 1);
+				start = x + 1;
+				continue;
+			}
+			size_t to = st_console_pixel_position_locked(console, (uint32_t)x, (uint32_t)y);
+			if (opacity < 255) {
+				blend_image_pixel(console, to, source->primary[from], opacity);
+				continue;
+			}
 			if (console->pixels->fast_blink)
 				st_pixel_set_bit(console->pixels->fast_blink, to, st_pixel_bit(source->fast_blink, from));
 			console->pixels->primary[to]   = st_console_raster_colour(console, source->primary[from]);
 			console->pixels->alternate[to] = st_console_raster_colour(console,
 			    source->alternate == NULL ? source->primary[from] : source->alternate[from]);
 		}
-		if (mask != NULL && right > start)
+		if ((mask != NULL || alpha != NULL) && right > start)
 			mark_pixel_cells(console, start, y, right, y + 1);
 	}
-	if (mask == NULL && right > left && bottom > top)
+	if (mask == NULL && alpha == NULL && right > left && bottom > top)
 		mark_pixel_cells(console, left, top, right, bottom);
 	return 0;
 }
@@ -1663,11 +1680,18 @@ int
 st_console_blit_pixels(st_console_t *console, const struct st_pixel_buffer *source,
     const struct st_pixel_mask *mask, const struct st_pixel_blit *blit)
 {
+	return st_console_blit_pixels_alpha(console, source, NULL, mask, blit);
+}
+
+int
+st_console_blit_pixels_alpha(st_console_t *console, const struct st_pixel_buffer *source, const uint8_t *alpha,
+    const struct st_pixel_mask *mask, const struct st_pixel_blit *blit)
+{
 	uint64_t width;
 	uint64_t height;
 	int      status;
 
-	if (console == NULL || source == NULL || blit == NULL)
+	if (console == NULL || source == NULL || blit == NULL || (alpha != NULL && source->alternate != NULL))
 		return IO_ERROR_INVALID_ARGUMENT;
 	status = st_rwlock_write_lock(st_console_state_lock(console));
 	if (status != ST_THREAD_SUCCESS)
@@ -1678,8 +1702,8 @@ st_console_blit_pixels(st_console_t *console, const struct st_pixel_buffer *sour
 		status = console->raster_current ? 0 : st_console_rasterize_locked(console, false);
 		if (status == 0)
 			status = st_console_normalize_raster_locked(console);
-		if (status == 0 && console->raster_parent != NULL)
-			status = blit_view_locked(console, source, mask, blit);
+		if (status == 0 && (console->raster_parent != NULL || alpha != NULL))
+			status = blit_raster_locked(console, source, alpha, mask, blit);
 		else if (status == 0) {
 			status = st_pixel_buffer_blit(console->pixels, source, mask, blit);
 			if (status == 0) {
