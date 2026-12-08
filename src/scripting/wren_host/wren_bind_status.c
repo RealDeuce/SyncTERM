@@ -116,18 +116,14 @@ st_wren_status_bind_method(const char *class_name, bool is_static, const char *s
 }
 
 static int
-blank_status_cell(struct st_wren_context *context, struct st_console_cell *blank)
+blank_status_cell(struct st_wren_context *context, bool rip3, struct st_console_cell *blank)
 {
 	uint16_t              font;
 	uint8_t               columns;
-	struct st_cterm_state state;
 	enum st_codepage      codepage;
 
-	/* The Apple modes use their native seven-pixel status font. */
-	if (context->cterm != NULL && st_cterm_state(context->cterm, &state) == 0
-	    && (state.graphics_mode == ST_CTERM_GRAPHICS_RIP_3 || state.emulation == ST_CTERM_PROTERM)) {
-		uint8_t selector = state.emulation == ST_CTERM_PROTERM ? (uint8_t)state.alt_fonts[0] : 0;
-		if (!st_cterm_font_info(context->cterm, selector, &font, &codepage))
+	if (rip3) {
+		if (!st_cterm_font_info(context->cterm, 0, &font, &codepage))
 			return IO_ERROR_NOT_FOUND;
 	}
 	else if (!st_wren_font_identifier(context, 0, &font))
@@ -148,16 +144,28 @@ st_wren_status_render(WrenVM *vm, bool enabled)
 	struct st_console_cell        blank;
 	struct st_console_rect        row;
 	const struct st_console_cell *cells;
-	uint32_t                      width, height;
+	struct st_console_config      screen;
+	struct st_cterm_state         state;
 	int                           status;
 
 	context->status_enabled = enabled;
 	if (!enabled)
 		return 0;
-	status = st_console_size(context->console, &width, &height);
-	if (status != 0 || width == 0 || height == 0)
+	status = st_console_get_config(context->console, &screen);
+	if (status != 0 || screen.columns == 0 || screen.rows == 0)
 		return status == 0 ? IO_ERROR_OUT_OF_RANGE : status;
-	status = blank_status_cell(context, &blank);
+	bool terminal = context->cterm && st_cterm_state(context->cterm, &state) == 0;
+	bool proterm_row = terminal && state.emulation == ST_CTERM_PROTERM
+	    && screen.columns == 80 && screen.cell_width == 7 && screen.cell_height == 8;
+	if (proterm_row) {
+		uint32_t caps;
+		status = st_console_capabilities(context->console, &caps);
+		if (status != 0)
+			return status;
+		proterm_row = (caps & ST_CONSOLE_CAP_PIXELS) != 0;
+	}
+	uint32_t width = proterm_row ? 70 : screen.columns;
+	status = blank_status_cell(context, terminal && state.graphics_mode == ST_CTERM_GRAPHICS_RIP_3, &blank);
 	if (status != 0)
 		return status;
 	if (context->status_surface == NULL || context->status_surface_width != width) {
@@ -199,7 +207,19 @@ st_wren_status_render(WrenVM *vm, bool enabled)
 		return IO_ERROR_INVALID_FORMAT;
 	if (st_term_session_has_status_overlay(context->session))
 		return st_console_write_status_row(context->console, cells, width);
-	row = (struct st_console_rect) {0, height - 1, width, 1};
+	/* Seventy CP437 cells occupy the same scanlines as eighty Apple cells.
+	 * Draw only the reserved row so the session grid and cursor stay native. */
+	if (proterm_row) {
+		struct st_pixel_buffer *pixels;
+		status = st_console_render_text_row(context->console, cells, width, 8, 8,
+		    &(struct st_console_text_row_layout){0}, &pixels);
+		if (status != 0)
+			return status;
+		status = st_console_restore_pixel_region(context->console, pixels, 0, (screen.rows - 1) * 8);
+		st_pixel_buffer_destroy(pixels);
+		return status;
+	}
+	row = (struct st_console_rect) {0, screen.rows - 1, width, 1};
 	return st_console_write_cells(context->console, &row, cells, width);
 }
 

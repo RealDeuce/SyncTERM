@@ -337,8 +337,9 @@ Both accept a profile palette override. MouseText includes open Apple
 (U+F812) and solid Apple (U+F813). The protocol selects them with the
 byte sequences `10 41` and `10 40`, respectively.
 
-The optional SyncTERM status bar uses the same ROM font and reserves the bottom
-row. It is hidden by default. Online menus use 70 columns of 8×8 CP437 text.
+The optional SyncTERM status bar reserves the bottom row and is hidden by
+default. It uses the same 70 columns of 8×8 CP437 text as the online menu.
+The bar displays elapsed time as `HH:MM:SS` and keeps the menu shortcut.
 Closing the menu restores the session grid, cursor, and pixels.
 Set `ProTERMDestructiveBackspace=true` in the profile to erase the destination
 cell on incoming backspace. The default moves the cursor and keeps the cell.

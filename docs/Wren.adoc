@@ -3836,8 +3836,8 @@ whether a catalog slot has a bitmap for the active cell dimensions.
 Application UI uses system CP437, independently of the connection's font.
 `Font.cp437English` remains the system font for Wren drawing even when SkyPix
 or a remote command replaces terminal slot zero. The online menu, file picker,
-transfer dialogs and most status bars use it. ProTERM uses its Apple font for
-the status bar. For other local drawing, built-in/loaded theme snapshots resolve
+transfer dialogs and most status bars use it. ProTERM draws its status bar
+in 70 columns of 8×8 CP437. For other local drawing, theme snapshots resolve
 explicit font choices to system CP437. SkyPix keeps the screen mode's system
 cell grid independent of the Amiga strike: at 640x200 UI uses 8x8 CP437 even
 with Diamond 20. The console scales a system strike only when the chosen
@@ -7369,8 +7369,9 @@ callable mutates cells in place and returns; its return value is
 ignored.
 
 In RIPv3, the supplied cells use the active RIP text-window font after a
-text-window font change. The ProTERM modes use their Apple ROM font for the
-status row and open local modal menus in a 70×24 CP437 grid.
+text-window font change. On bitmap displays, the ProTERM status surface is
+70×1 and uses the same 8×8 CP437 font as the 70×24 local modal menus.
+The terminal grid is 80×24.
 
 [source,wren]
 ----

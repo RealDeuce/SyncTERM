@@ -3,13 +3,14 @@
 
 import argparse
 from pathlib import Path
+import re
 import socket
 import sys
 import time
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "tools" / "testing"))
 from syncterm_control import ALT
-from syncterm_fixture import cell_at, check_pixel_planes, fixture
+from syncterm_fixture import cell_at, check_pixel_planes, click_cell, fixture
 
 
 # Seven pixels per row, MSB at left, from screen codes C1, 40, 41, 46, 47.
@@ -22,6 +23,40 @@ GLYPHS = {
     "\U0001fbb4": (126, 126, 126, 110, 78, 0, 79, 111),
     "\U0001fb81": (127, 0, 127, 0, 127, 0, 0, 127),
 }
+
+
+def status_glyphs():
+    source = (Path(__file__).resolve().parents[1] / "fonts/builtin/st_builtin_font_data.c").read_text()
+    bank = source.split("font_0_8x8[] = {", 1)[1].split("};", 1)[0]
+    data = bytes(int(byte, 16) for byte in re.findall(r"0x[0-9a-f]{2}", bank))
+    return {data[i * 8:(i + 1) * 8]: bytes([i]).decode("cp437") for i in [0xb3, *range(32, 127)]}
+
+
+CP437 = status_glyphs()
+
+
+def status_text(frame, phase):
+    # Decode the visible pixels independently of the terminal's 80-column cell grid.
+    plane = getattr(frame, phase)
+    top = (frame.metadata["pixel_top"] + 23 * 8) % 192
+    line = []
+    for col in range(70):
+        rows = []
+        for dy in range(8):
+            start = ((top + dy) % 192) * 560 + col * 8
+            bits = 0
+            for value in plane[start:start + 8]:
+                rgb = (value if value & 0x80000000 else frame.palette[value]) & 0xffffff
+                bits = bits * 2 + (rgb == 0xffff54)
+            rows.append(bits)
+        line.append(CP437.get(bytes(rows), "?"))
+    return "".join(line)
+
+
+def check_status(frame):
+    line = status_text(frame, "primary")
+    assert re.fullmatch(r" Apple test .*│ Raw TC │ [0-9]{2}:[0-9]{2}:[0-9]{2} │ \S+-Z menu ", line), line
+    assert status_text(frame, "alternate") == line
 
 
 def run(executable, reports, model, sample, foreground, background, status=False):
@@ -60,9 +95,13 @@ def run(executable, reports, model, sample, foreground, background, status=False
                         check_pixel_planes(frame, pixels, start=start, context=(model, char, y))
 
                 if status:
-                    shown = client.wait_for(lambda s: "Apple test" in s.lines[-1])
-                    offset = shown.lines[-1].index("Apple test")
-                    assert cell_at(shown, offset, 23).font == cell.font
+                    shown = client.wait_for(lambda s: status_text(s, "primary").startswith(" Apple test"))
+                    check_status(shown)
+                    # Pixel 87 is in the final letter of the name on the 8-pixel status grid.
+                    click_cell(client, shown, 12, 23)
+                    client.wait_text("New connection...")
+                    client.key("escape")
+                    client.wait_for(lambda s: "DONE" in s.text and "New connection..." not in s.text)
                 for key in ("left", "right", "down", "up", "enter", "delete", "home"):
                     client.key(key)
                 client.key("delete", ALT)
@@ -90,6 +129,8 @@ def run(executable, reports, model, sample, foreground, background, status=False
                     start = (m["pixel_top"] + row * 8 + dy) * 560 + x * 7
                     check_pixel_planes(restored, frame.primary[start:start + len(sample) * 7],
                                        start=start, context=(model, "restored glyphs", dy))
+                if status:
+                    check_status(restored)
                 peer.sendall(b"!")
                 client.wait_text("DONE!")
                 # A clock tone paces subsequent host input even with audio muted.
@@ -105,3 +146,4 @@ if __name__ == "__main__":
     args = parser.parse_args()
     run(args.executable, args.reports, "IIc", "A\uf813\uf812\U0001fbb2\U0001fbb3", 0x00ff7c, 0)
     run(args.executable, args.reports, "IIgs", "A\uf813\uf812\U0001fbb4\U0001fb81", 0xffffff, 0x2222ff, status=True)
+    run(args.executable, args.reports, "IIc", "A\uf813\uf812\U0001fbb2\U0001fbb3", 0x00ff7c, 0, status=True)

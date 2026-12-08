@@ -21,7 +21,7 @@
 // `Status.callable = ...` from any later script.
 
 import "syncterm" for Transfer, Hook, Mouse
-import "syncterm" for Status, Surface, Screen, Session, Capture, CTerm, Host, Conn, ConnType
+import "syncterm" for Status, Surface, Screen, Session, Capture, CTerm, Host, Conn, ConnType, Emulation
 
 class StatusDefault {
   // Cell colour palette (RGB; matches the C original's vmem_cell.fg
@@ -288,15 +288,15 @@ class StatusDefault {
     if (changed) putChar_(surf, 0, "*")
     if (w < 8) return
 
-    // Right-anchored slots after the name field.  At narrow widths
-    // (< 80) drop elapsed-time and menu-hint slots.  Conn type is
-    // padded to 6 chars so its column doesn't drift when "SSH" gives
-    // way to "Telnet".
+    // The Apple row fits the time and menu hint by dropping the time label.
+    // Pad the connection type to six columns so its width stays constant.
     var progress = Transfer.active && Transfer.inlineProgress
     var name = progress ? Transfer.snapshot()[1] : nameWithFlags_()
     var conn = padTo_(Session.current.profile.connTypeName, 6)
+    __appleRow = w == 70 && CTerm.emulation == Emulation.proterm
     var time = w >= 80 ? "Connected: %(elapsedString_())" : ""
-    var menu = w >= 80 ? "%(Host.altKeyShort)-Z menu" : ""
+    if (__appleRow) time = elapsedString_()
+    var menu = (w >= 80 || __appleRow) ? "%(Host.altKeyShort)-Z menu" : ""
 
     // Total width = 1 (leading space) + nameWidth + rightWidth + 1
     // (trailing space).  Solve for nameWidth.  If the name would
@@ -306,7 +306,7 @@ class StatusDefault {
     var slots = [conn, time, menu]
     var rightWidth = rightWidth_(slots, font)
     var nameWidth = w - rightWidth - 2
-    if (Screen.checked_(Screen.textWidth(name, font)) > nameWidth && time != "") {
+    if (Screen.checked_(Screen.textWidth(name, font)) > nameWidth && w >= 80) {
       time = elapsedString_()
       slots = [conn, time, menu]
       rightWidth = rightWidth_(slots, font)
@@ -342,11 +342,21 @@ class StatusDefault {
     }
   }
 
+  static statusColumn_(cell, pixel) {
+    if (!__appleRow) return cell - 1
+    // Cell-only and synthetic clicks can lack a matching pixel coordinate.
+    var left = (cell - 1) * 7
+    if (pixel < left || pixel >= left + 7) pixel = left + 3
+    return (pixel / 8).floor
+  }
+
   static clickName(event) {
     if (__renderer == null || __renderer != Status.callable || !Status.enabled || CTerm.suspended) return false
     var row = Screen.checked_(Screen.size)[1]
     if (event.startY != row || event.endY != row) return false
-    for (col in [event.startX - 1, event.endX - 1]) {
+    var start = statusColumn_(event.startX, event.startPixelX)
+    var end = statusColumn_(event.endX, event.endPixelX)
+    for (col in [start, end]) {
       if (col < 1 || col > __nameWidth || __indicatorCols.contains(col)) return false
     }
     Host.showConnections()
