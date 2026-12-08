@@ -743,6 +743,29 @@ def dropdowns(executable, reports):
         assert "ScreenMode=EGA80x25" in saved and "Graphics=BIG (1.03)" in saved, saved
 
 
+    entries = "[Apple]\nAddress=example.invalid\nConnectionType=Raw\nPort=23\nScreenMode=ProTERM-IIgs\n"
+    with fixture(executable, entries=entries, settings="MainUI=Retro\n", reports=reports) as (client, root):
+        client.wait_text("Directory:")
+        client.grid_resize(40, 25)
+        client.wait_for(lambda s: s.metadata["columns"] == 40)
+        client.key("f2")
+        click_text(client, client.wait_text("Edit Directory Entry"), "Terminal")
+        click_text(client, client.wait_text("Font"), "Font")
+        shot = client.wait_text("Apple IIc (mode/enc)")
+        row = next(i for i, line in enumerate(shot.lines) if "Apple IIc (mode/enc)" in line)
+        assert "Apple IIgs" in shot.lines[row + 1] and "(mode/enc/status)" in shot.lines[row + 2], shot.text
+        client.key("f1")
+        client.wait_text("Changes from the current")
+        client.key("escape")
+        client.wait_text("Apple IIc (mode/enc)")
+        client.key("home")
+        client.key("enter")
+        client.wait_text("APPLE-IIC")
+        client.key("f10")
+        client.wait_text("Directory:")
+        saved = (root / "syncterm.lst").read_text()
+        assert "ScreenMode=ProTERM-IIc" in saved and "Encoding=APPLE-IIC" in saved and "Font=Apple IIc" in saved
+
     entries = "[Paced]\nAddress=example.invalid\nConnectionType=Raw\nPort=23\nBPSRate=230400\n"
     with fixture(executable, entries=entries, settings="MainUI=Retro\n", reports=reports) as (client, root):
         client.wait_text("Directory:")

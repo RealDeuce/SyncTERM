@@ -1374,7 +1374,11 @@ class BbsEditor {
     var note = " (turns off %(graphics))"
     if (Screen.checked_(Screen.textWidth(name + note, 0)) <= width) return name + note
     note = " (off %(graphics))"
-    var remaining = width - note.count
+    return fitNotedLabel_(name, note, width)
+  }
+
+  static fitNotedLabel_(name, note, width) {
+    var remaining = width - Screen.checked_(Screen.textWidth(note, 0))
     if (Screen.checked_(Screen.textWidth(name, 0)) <= remaining) return name + note
     // Preserve trailing variant names such as "(thin)" where possible.
     var clusters = Text.graphemes(name)
@@ -1417,9 +1421,57 @@ class BbsEditor {
     })
   }
 
+  static protermFontChoices_(d, catalog, change) {
+    var appleNames = [Font.name(Font.appleIIc), Font.name(Font.appleIIgs)]
+    var ordered = catalog.where {|row| appleNames.contains(row[0]) }.toList
+    ordered.addAll(catalog.where {|row| !appleNames.contains(row[0]) })
+    var choices = []
+    var details = []
+    var modes = Menu.screenModes
+    var encodings = Menu.encodings
+    var limit = (Screen.checked_(Screen.size)[0] - 9).max(notedLabelWidth_)
+    var width = 0
+    for (row in ordered) {
+      var preview = copyDraft_(d)
+      change.call(preview, row[0])
+      var values = []
+      var fields = []
+      if (preview["screenMode"] != d["screenMode"]) {
+        fields.add("mode")
+        values.add(modes[preview["screenMode"]])
+      }
+      if (preview["encoding"] != d["encoding"]) {
+        fields.add("enc")
+        values.add(MenuUi.rowName(encodings, preview["encoding"]))
+      }
+      if (preview["noStatus"] != d["noStatus"]) {
+        fields.add("status")
+        values.add(preview["noStatus"] ? "status off" : "status on")
+      }
+      if (preview["graphics"] != d["graphics"]) {
+        fields.add("gfx")
+        values.add("graphics off")
+      }
+      var label = row[1]
+      if (fields.count > 0) {
+        var changes = values.join(", ")
+        var note = " (%(changes))"
+        if (Screen.checked_(Screen.textWidth(label + note, 0)) > limit) note = " (%(fields.join("/")))"
+        label = fitNotedLabel_(label, note, limit)
+        details.add("- %(row[1]) selects %(changes).")
+      }
+      choices.add([row[0], label])
+      width = width.max(Screen.checked_(Screen.textWidth(label, 0)) + 5)
+    }
+    return [choices, width, "\n\nChanges from the current profile settings\n\n" + details.join("\n")]
+  }
+
   static profileChoices_(d, field, catalog, change) {
     var graphics = d["graphics"]
-    if (skyPix_(graphics) || (graphics == 0 && field != "font")) return [catalog, 0]
+    if (field == "font" && proterm_(d["screenMode"]) && !skyPix_(graphics)) {
+      return protermFontChoices_(d, catalog, change)
+    }
+    if (skyPix_(graphics) || (graphics == 0 && field != "font")) return [catalog, 0, ""]
     var mode = ["", "RIPv1", "RIPv3", "", "", "IGS", "BIG", "DDO F/X"][graphics]
     var compatible = []
     var changesEncoding = []
@@ -1437,12 +1489,12 @@ class BbsEditor {
     }
     compatible.addAll(changesEncoding)
     compatible.addAll(turnsOff)
-    return [compatible, turnsOff.count > 0 ? notedChoiceWidth_ : 0]
+    return [compatible, turnsOff.count > 0 ? notedChoiceWidth_ : 0, ""]
   }
 
   static editProfileChoice_(app, d, field, title, catalog, help, change) {
     var choices = profileChoices_(d, field, catalog, change)
-    var value = MenuUi.choice(app, title, choices[0], d[field], help, null, null, choices[1])
+    var value = MenuUi.choice(app, title, choices[0], d[field], help + choices[2], null, null, choices[1])
     if (value != null) change.call(d, value)
   }
 

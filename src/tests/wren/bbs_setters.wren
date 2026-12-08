@@ -255,10 +255,24 @@ if (true) {
   if (draft["screenMode"] != ScreenMode.protermIIgs || draft["encoding"] != Codepage.appleIIgs || draft["noStatus"]) Fiber.abort("IIgs preset")
   BbsEditor.changeFont_(draft, "Codepage 437 English")
   if (draft["screenMode"] != 1 || draft["font"] != "Codepage 437 English") Fiber.abort("Leave ProTERM")
+  var names = Menu.fontsCatalog.map {|row| row[1] }.toList
+  names.add("Configured custom font")
+  var apple = ["Apple IIc", "Apple IIgs"]
+  var expected = apple + names.where {|name| !apple.contains(name) }.toList
   for (pair in [[Codepage.appleIIc, ScreenMode.protermIIc], [Codepage.appleIIgs, ScreenMode.protermIIgs]]) {
     BbsEditor.changeEncoding_(draft, pair[0])
     if (draft["screenMode"] != pair[1] || Menu.fontEncoding(draft["font"]) != pair[0]) Fiber.abort("Apple encoding preset")
     if (!Menu.fontsForEncoding(pair[0]).any {|row| row[1] == draft["font"] }) Fiber.abort("Apple font choices")
+    var picker = BbsEditor.profileChoices_(draft, "font", names.map {|name| [name, name] }.toList,
+        Fn.new {|d, font| BbsEditor.changeFont_(d, font) })
+    if (picker[0].map {|row| row[0] }.join("|") != expected.join("|")) Fiber.abort("ProTERM font order")
+    if (picker[0][2][1] != "Codepage 437 English (80x25, CP437, status on)") Fiber.abort("ProTERM font change label")
+    for (row in picker[0]) {
+      if ((row[1] == row[0]) != (row[0] == draft["font"])) Fiber.abort("ProTERM font change indicator")
+    }
+    if (!picker[2].contains("Configured custom font selects 80x25, CP437, status on.") ||
+        !picker[2].contains("Atari ST selects Atari ST 80x25, ATARI-ST, status on.")) Fiber.abort("ProTERM font change details")
+    if (draft["screenMode"] != pair[1] || draft["encoding"] != pair[0] || !draft["noStatus"]) Fiber.abort("ProTERM preview changed profile")
   }
   BbsEditor.changeEncoding_(draft, Codepage.cp437)
   if (draft["screenMode"] != 1 || draft["font"] != "Codepage 437 English") Fiber.abort("CP437 after Apple preset")
