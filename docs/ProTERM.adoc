@@ -1,0 +1,160 @@
+= Apple II ProTERM Special Emulation (PSE)
+:toc:
+
+This is a wire and rendering reference for the Apple II version of ProTERM 3.1. A BBS sends an interleaved stream of text, single-byte commands, and command operands. The terminal displays an 80-column by 24-row character screen, drives a one-bit speaker, and answers an identification request. All byte strings below are hexadecimal. Coordinates and counts in prose are decimal.
+
+The command definitions come from link:https://mirrors.apple2.org.za/ftp.apple.asimov.net/documentation/applications/misc/PROTerm_A2_v3.1.pdf#page=157[the ProTERM 3.1 manual, pp. 156–158]. Details about operands, margins, attributes, and timing come from the 3.1 program disks and the MAME observations described under <<verification>>.
+
+== Receiving a stream
+
+Start in normal text mode with no pending operands. A fresh blank terminal can start at home. Selecting the PSE overlay sets normal mode and enables immediate line wrap. The selector itself does not clear the existing screen or home the cursor. A host can establish a known state with `0E 0C`.
+
+. Mask each input byte with `7F`, including command operands.
+. If a command is waiting for operands, append the byte. Perform the command as soon as its last operand arrives. Keep partial commands across reads. There is no escape prefix, terminator, timeout, quoting, or in-band cancellation.
+. Otherwise, dispatch the byte in the table below. A graphic writes one cell in the current mode and advances the cursor. For example, `1B 5B 41` displays the two ASCII characters “[A” in normal mode. The escape byte has no PSE action.
+
+The three commands with operands have fixed lengths. An operand equal to a command byte retains its operand meaning. For example, `12 05 03` draws three spaces and sends no identification reply. Spaces in hex examples separate bytes. ASCII digit strings and caret notation are for human readers.
+
+== Byte assignments
+
+[cols="1,1,6",options="header"]
+|===
+|Hex |Control key |Effect at the terminal
+
+|00 |Ctrl-@ |Ignore.
+|01 |Ctrl-A |Set column to 0 on the current row.
+|02 |Ctrl-B |Set column to 79 on the current row, even on an empty line.
+|03 |Ctrl-C |Ignore.
+|04 |Ctrl-D |Delete the cell at the cursor. Shift subsequent cells on this row left and blank column 79.
+|05 |Ctrl-E |Send the single byte `1D` (Ctrl-]) to the host. Screen, cursor, and mode are preserved. The reply is fixed regardless of the configured AnswerBack text.
+|06 |Ctrl-F |Insert a normal space at the cursor. Shift subsequent cells on this row right and discard the old column 79.
+|07 |Ctrl-G |Sound the terminal bell.
+|08 |Ctrl-H |Move left one cell, wrapping and scrolling if needed. The local destructive-backspace setting can also erase the destination cell.
+|09 |Ctrl-I |Advance to the next eight-column tab stop on this row. Keep the current column if no stop remains.
+|0A |Ctrl-J |Move down one row at the same column. Scroll up at the bottom.
+|0B |Ctrl-K |Move up one row at the same column. Scroll down at the top.
+|0C |Ctrl-L |Clear the screen to normal spaces and home the cursor. Preserve the selected display mode.
+|0D |Ctrl-M |Carriage return. Set column to 0 and keep the current row. Send `0D 0A` for the beginning of the next row.
+|0E |Ctrl-N |Select normal text.
+|0F |Ctrl-O |Select inverse text.
+|10 |Ctrl-P |Select MouseText.
+|11 |Ctrl-Q |Ignore at the PSE decoder.
+|12 |Ctrl-R |Consume a character byte, then a count byte. Draw the character that many times. See <<repeat>>.
+|13 |Ctrl-S |Ignore at the PSE decoder.
+|14 |Ctrl-T |Consume pitch 1, pitch 2, and duration in that order. See <<sound>>.
+|15 |Ctrl-U |Move right one cell, wrapping and scrolling if needed. Preserve the cell crossed.
+|16 |Ctrl-V |Insert a blank row at the cursor row. Shift rows below it down and discard the former bottom row.
+|17 |Ctrl-W |Erase from the cursor through column 79 and all following rows.
+|18 |Ctrl-X |Home the cursor. Preserve screen contents and display mode.
+|19 |Ctrl-Y |Erase from the cursor through column 79 of the current row.
+|1A |Ctrl-Z |Delete the cursor row, shift following rows up, and blank the bottom row.
+|1B |Ctrl-[ |Ignore.
+|1C |Ctrl-\ |Ignore.
+|1D |Ctrl-] |Ignore in the host-to-terminal direction. This is the terminal's reply to `05`.
+|1E |Ctrl-^ |Consume encoded column, then encoded row. Set the absolute cursor position.
+|1F |Ctrl-_ |Ignore.
+|20–7E | |Write a printable character in the selected mode.
+|7F |DEL |Ignore on individual dispatch. The original buffered text path has a space-producing exception described below.
+|===
+
+== Coordinates, motion, and editing
+
+The origin is the upper-left cell `(0,0)`. Send `1E (column + 20h) (row + 20h)`. The valid encoded ranges are `20–6F` and `20–37`. The manual's example `1E 3B 25` selects column 27, row 5. The bottom-right cell is `1E 6F 37`. For each operand, 3.1 subtracts 32 with unsigned eight-bit arithmetic, then limits the result to 79 or 23 respectively. Thus even a byte *below* `20` selects the maximum on that axis. For example, `1E 00 20` selects `(79,0)`.
+
+* Writing at column 79 immediately moves the cursor to column 0 of the next row. Writing the bottom-right cell scrolls immediately, carrying that cell to column 79 of row 22 and leaving the cursor at `(0,23)`.
+* Moving right from column 79 uses the same wrap rule. Moving left from column 0 reaches column 79 of the previous row. Moving left from `(0,0)` scrolls the contents down and lands at `(79,0)`.
+* Scrolling moves complete cells, including their glyphs and attributes. A new row consists of normal spaces. Vertical motion alone preserves the column. Carriage return alone never scrolls.
+* Tab stops are at columns 0, 8, 16, …, 72. A tab selects the first stop strictly to the right. From *any* column in 72–79 it leaves the cursor in place.
+* Insert, delete, and erase-to-end operations preserve both cursor coordinates and the current display mode. Erasures include the cell under the cursor. Inserted cells and vacated cells are normal spaces, including in inverse mode. Inserting or deleting the last row clears it. The destructive backspace option blanks the destination without shifting the row.
+* With the local status bar off, home is `(0,0)`. With its flag set, the PSE home handler selects `(0,1)`. Absolute positioning still accepts row 0. The manual describes the bar as covering the top display line. For a host that needs all 24 lines, the documented setup is to hide it. The status bar and the receive-backspace preference are local settings. See manual pp. 76, 146 and 229–230.
+
+[[repeat]]
+== Repeat and printable characters
+
+`12 cc nn` calls the character drawing routine once per repetition. It uses the active mode and normal write/wrap/scroll rules. Counts `01–7F` mean 1–127. The 3.1 loop draws once before decrementing an eight-bit counter, so count `00` means *256*. High bits are discarded first. Thus `80` also means 256 and `FF` means 127. The manual's `12 3D 40` draws 64 equals signs.
+
+A repeated character in `00–1F` or `7F` is translated to a space in the selected mode. For example, `0F 12 05 03` draws three inverse spaces. A repeated `07` does not ring the bell.
+
+For a terminal that represents cells as Apple II alternate-character-set video bytes, the following mapping is sufficient. Here `c` is the seven-bit printable input byte after any space substitution.
+
+[cols="1,2,2,2",options="header"]
+|===
+|Mode |Input 20–3F |Input 40–5F |Input 60–7E
+|Normal |c + 80h |c + 80h |c + 80h
+|Inverse |c |c − 40h |c
+|MouseText |c + 80h |c (graphics) |c + 80h
+|===
+
+For example, ASCII `41` draws a normal A (video byte `C1`), inverse A (`01`), or the open Apple symbol (`41`). `0E`, `0F`, and `10` replace the previous mode and affect subsequent writes. Existing cells retain their appearance. The normal blank used for erasure is video byte `A0`. On a modern renderer, retain the character and its mode per cell or retain the video byte itself.
+
+=== Buffered DEL in 3.1
+
+When `7F` starts a dispatch it has no effect. A text copy optimization can also consume it inside a printable run, where it draws a space in the current mode. The observed sequence `41 42 7F 43 44` in one buffer draws “AB CD” and finishes at column 5. Supplying each byte separately draws “ABCD” and finishes at column 4.
+
+To reproduce the optimization, on dispatch of a printable byte with at least four bytes remaining in the current buffer including that byte, and column less than 79, copy at most `min(bytes_remaining, 79 - column)` characters. Stop before the first byte whose low seven bits are below `20`. Within that copy, translate `7F` to space. Resume ordinary dispatch at the first uncopied byte. This rule concerns the receiver's internal buffer boundaries. A sender can obtain a space consistently with `20`.
+
+== MouseText glyphs
+
+The byte following a mode change may be any printable character. Only `40–5F` change to graphics. For example, `10 58 59 0E` draws the two halves of a folder and restores normal text. Earlier MouseText ROMs include the two halves of a running figure at `46/47`. Later ROMs use an inverse return symbol and a title-bar pattern in those slots. The wire bytes are the same. link:https://mirrors.apple2.org.za/apple.cabi.net/FAQs.and.INFO/A2.TECH.NOTES.ETC/A2.CLASSIC.TNTS/mouse006.html[Apple Mouse Technical Note 6]
+
+[[sound]]
+== Sound
+
+`07` calls the resident ProTERM bell. In the enhanced IIe test it toggled the speaker 281 times in about 168 ms (roughly 835 Hz). The shared bell routine services a periodic task between edges, so individual intervals vary slightly. The command consumes no operands and leaves the cursor and display mode alone.
+
+`14 p q d` plays a tone synchronously. All three operands are raw bytes. The documented sender range for each is 1–127. A second pitch of `01` selects a single tone with pitch parameter `p`. Any other documented second pitch selects the dual-tone routine. Larger pitch parameters generally produce lower pitches. The duration byte controls loop iterations. The manual supplies no frequencies or time units. The 3.1 implementation also accepts zero operands, with eight-bit counter wrap as detailed below.
+
+SyncTERM implements both timing algorithms in link:../src/terminal/cterm/cterm_proterm.c[cterm_proterm_tone]. Its callback receives the cycle index of each speaker toggle, counting from entry to the tone handler. The function returns the total cycle count, including the return from the handler. Divide by 1,021,800 for seconds on the tested MAME enhanced IIe. Preserve the speaker level between commands. Preserve the order of sound and subsequent input when playing a PSE movie.
+
+* *Single tone.* Double the first pitch in an eight-bit counter. On each expiration, toggle the speaker and reload the counter. Zero takes 256 iterations to expire. There are `2*d` duration blocks, or 256 blocks for `d=0`. The first block inherits the 65C02 Y register, the index of the duration byte in the current receive buffer. Index zero runs 256 iterations, and an index of 3 runs three. Each subsequent block runs 256 iterations. A receiver that feeds one byte at a time can use index zero consistently. The reference function accounts for the extra cycles on toggles and block boundaries.
+* *Dual tone.* Double both pitches for the two countdown reloads. Toggle the speaker on entry to the first countdown. Advance the first countdown every iteration. When it expires, reload it and toggle. Advance the second countdown only on iterations when the first did not expire. On its expiration, reload it and toggle the *same* speaker. The duration divider starts at 140, then reloads to 256. On each divider expiration, decrement the duration byte and finish when the result has bit 7 set. This gives a short nonzero sound even at `d=0`. Both toggles and duration checks affect the time to the next edge.
+* *Timing examples.* For one input buffer `14 20 01 03`, the first toggle is at cycle 936, there are 20 toggles, and the handler returns after 18,170 cycles. Split the same bytes into four one-byte buffers and there are 24 toggles over 21,740 cycles. `14 20 08 03` gives 70 toggles over 33,445 cycles in either case. The first example is the clock tick in the distribution's `PT3.CLOCK` macro.
+
+== Keyboard, host detection, and saved streams
+
+The host can send `05` and look for `1D` from the terminal. This exchange works with an empty screen and in any display mode. A `05` that falls within the operands of repeat, position, or sound is data. A parser must finish or await that command before it can recognize another enquiry.
+
+There is no PSE-specific keyboard requirement. Printable typing sends ordinary character codes. The 3.1 overlay maps Left, Right, Down, Up to `08 15 0A 0B` respectively, and Return sends `0D`. Its virtual keypad table sends `0D` for Enter, `18` for Clear, and the ASCII values for the arithmetic symbols, decimal point, and digits. In the Emulate setting, Delete sends `7F` and Option-Delete sends `08`. The local Send BS and Send DEL options can override this. The incoming backspace option independently controls erasure. Flow control, parity, local echo, and application shortcuts belong to the surrounding terminal. For example, a serial or host layer can intercept XON/XOFF before PSE sees those bytes.
+
+A saved PSE movie uses the same receiver. In ProTERM, choose *File → Emulate File* and select *ProTERM Special*. The manual recommends enabling *Add Linefeed to Return?* for movies captured without linefeeds. This playback setting depends on the capture format. Feeding a raw protocol test containing `0D` as an operand requires preserving the bytes. See manual p. 210.
+
+== Short wire examples
+
+Each example starts on a blank screen in normal mode with the status bar off. Byte strings run host to terminal unless indicated.
+
+[cols="2,5",options="header"]
+|===
+|Bytes |Expected result
+|05 |Terminal sends `1D` with no visible output.
+|1E 3B 25 12 3D 03 |Draw three equals signs at columns 27–29 of row 5. Cursor ends at (30,5).
+|0F 41 10 41 0E 41 |Draw inverse A, open Apple, normal A. The three video bytes are `01 41 C1`.
+|41 42 0D 43 |Row 0 starts with “CB”. Cursor is at (1,0).
+|41 42 43 1E 21 20 06 |Row 0 starts with “A BC”. Cursor remains at (1,0).
+|12 41 00 |Draw 256 A characters. Cursor ends at (16,3).
+|1E 6F 37 41 |After scrolling, the A is at (79,22), row 23 is blank, and the cursor is at (0,23).
+|1E 05 0C |Both operands are below the coordinate offset. Cursor ends at (79,23). No enquiry or clear occurs.
+|===
+
+[[verification]]
+== Verification and source identification
+
+The tests ran the original 3.1 receiver and video routines in MAME 0.289 on the enhanced IIe model. They injected receive buffers directly and captured the modem transmit byte, both banks of text memory, cursor coordinates, and reads of the speaker register at `$C030`. This was a routine-level test with a stub at the modem output vector. The local BIOS set lacked the keyboard decoder ROM, so the harness supplied an unused zero-filled decoder and bypassed keyboard input. The key mappings above come from the overlay and keyboard dispatcher. An end-to-end modem session, the application UI, other ProTERM releases, and timing on accelerated machines were outside this verification.
+
+link:../src/terminal/cterm/tests/proterm/vectors.json[The 79 conformance vectors] record the original receiver's observed results. Each starts with a blank screen, cursor at (0,0), normal display mode and full 80×24 bounds. The optional `status_bar` field sets the flag read by the home routine. `destructive_backspace` enables the local erase-on-backspace preference. Both default to false. Each hex string in `chunks` is one receive buffer. Preserve those boundaries when testing the two buffer-sensitive behaviors.
+
+* `cursor` contains final column and row. `tx` is the terminal reply in hex, empty for silence.
+* To compare `screen_sha256`, concatenate exactly 1,920 video bytes from the mapping above in row-major display order, with columns 0–79 on each row. Include every blank as `A0`. Exclude the cursor overlay and local status UI.
+* `speaker_edges` is the observed toggle count, zero when omitted. For Ctrl-T vectors, `first_edge_cycle` and `duration_cycles` are relative to entry into the handler. To compare `edge_cycles_sha256`, subtract the first toggle's cycle index from each toggle's index, encode each result as an unsigned 32-bit little-endian integer, concatenate them, and take SHA-256. All 16 tone captures matched the reference function for every edge and the return cycle. BEL has no fixed edge-time hash.
+
+[cols="2,3",options="header"]
+|===
+|Artifact |SHA-256
+|Boot disk, `disks/ProTERM 3.1 (BOOT).dsk` |`70c9286d8c3c2111541d7d5e06807fe0cc752439c0156e1d43981f0029eae66a`
+|Program disk, `disks/ProTERM 3.1 (PROGRAM).dsk` |`2fe07be21f88c34a8946b7295a98fb83418d83ee99664938b4917e5c51d6338b`
+|Boot disk file `PT3` |`ecbe6504a35035501372f8633405f06240ae98cf6c6294e8a670f81810c71f28`
+|Program disk file `PT3.CODE4` |`55b7a8749312ea193b51fb2364e82e399bc25266b4dbd3447b86d1c303f00285`
+|===
+
+The program image holds the PSE overlay at file offset `$1F28` in `PT3.CODE4` (1,024 bytes loaded at `$8500`). The byte immediately before it is its four-page size. The character translation tables begin at `$851F`, input classification at `$861F`, and PSE bytecode at `$8849`. The native routines for home, position, attributes, repeat, and tone begin at `$8763`, `$8771`, `$878E`, `$87B1`, and `$87C0`. The disk pair is available in the link:https://mirrors.apple2.org.za/ftp.apple.asimov.net/images/communications/proterm/[Asimov communications collection].
+
+The resident file `PT3` loads at `$2000`. Its startup copies seven pages from `$95E2` to `$F800` for display services. The receiver enters the input loop at `$65CB` with Y indexing the received bytes, dispatches from `$65EE`, performs individual graphic writes at `$67AA`, and tries buffered graphic output at `$67EC`. The bell begins at `$4134`. These offsets and addresses identify the routines in the disk images above.
