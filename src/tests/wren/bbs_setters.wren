@@ -267,12 +267,7 @@ if (true) {
         Fn.new {|d, font| BbsEditor.changeFont_(d, font) })
     var expected = (pair[0] == Codepage.appleIIc ? apple : ["Apple IIgs", "Apple IIc"]) + otherFonts
     if (picker[0].map {|row| row[0] }.join("|") != expected.join("|")) Fiber.abort("ProTERM font order")
-    if (picker[0][2][1] != "Codepage 437 English (80x25, CP437, status on)") Fiber.abort("ProTERM font change label")
-    for (row in picker[0]) {
-      if ((row[1] == row[0]) != (row[0] == draft["font"])) Fiber.abort("ProTERM font change indicator")
-    }
-    if (!picker[2].contains("Configured custom font selects 80x25, CP437, status on.") ||
-        !picker[2].contains("Atari ST selects Atari ST 80x25, ATARI-ST, status on.")) Fiber.abort("ProTERM font change details")
+    if (!picker[0].all {|row| row[1] == row[0] }) Fiber.abort("ProTERM font labels")
     if (draft["screenMode"] != pair[1] || draft["encoding"] != pair[0] || !draft["noStatus"]) Fiber.abort("ProTERM preview changed profile")
   }
   BbsEditor.changeEncoding_(draft, Codepage.cp437)
@@ -288,4 +283,34 @@ if (true) {
   entry = Menu.entries[0]
   entry.profile.protermDestructiveBackspace = false
   if (entry.save() != null || Menu.load(null) != null || Menu.entries[0].profile.protermDestructiveBackspace) Fiber.abort("Reset ProTERM backspace")
+}
+
+if (true) {
+  import "syncterm" for ScreenMode, Codepage
+  import "menu_bbs_editor" for BbsEditor
+  var c64 = ["Commodore 64 (UPPER)", "Commodore 64 (Lower)"]
+  var c128 = ["Commodore 128 (UPPER)", "Commodore 128 (Lower)"]
+  var cp437 = "Codepage 437 English"
+  var custom = "Configured custom font"
+  var names = [cp437, c128[1], c64[0], custom, c128[0], c64[1]]
+  var catalog = names.map {|name| [name, name] }.toList
+  for (mode in [ScreenMode.c64, ScreenMode.c128_40, ScreenMode.c128_80]) {
+    var machine = mode == ScreenMode.c64 ? c64 : c128
+    var other = mode == ScreenMode.c64 ? c128 : c64
+    for (bank in 0..1) {
+      var encoding = bank == 0 ? Codepage.petsciiUpper : Codepage.petsciiLower
+      var draft = {"screenMode": mode, "graphics": 0, "encoding": encoding, "font": machine[bank]}
+      var choices = BbsEditor.profileChoices_(draft, "font", catalog,
+          Fn.new {|d, font| BbsEditor.changeFont_(d, font) })
+      var expected = [machine[bank], machine[1 - bank]]
+      expected.addAll(names.where {|name| name == other[bank] || name == custom })
+      expected.addAll(names.where {|name| name == cp437 || name == other[1 - bank] })
+      if (choices[0].map {|row| row[1] }.toList.toString != expected.toString) Fiber.abort("Font order for %(mode) %(machine[bank]): %(choices[0])")
+    }
+  }
+  var utf8 = {"screenMode": ScreenMode.c80x25, "graphics": 0, "encoding": 255, "font": c128[1]}
+  var choices = BbsEditor.profileChoices_(utf8, "font", catalog,
+      Fn.new {|d, font| BbsEditor.changeFont_(d, font) })
+  var expected = [c128[1], c128[0], cp437, c64[0], custom, c64[1]]
+  if (choices[0].map {|row| row[0] }.toList.toString != expected.toString) Fiber.abort("UTF-8 Commodore font order")
 }

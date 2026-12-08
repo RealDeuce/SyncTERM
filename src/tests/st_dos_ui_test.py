@@ -742,29 +742,30 @@ def dropdowns(executable, reports):
         saved = (root / "syncterm.lst").read_text()
         assert "ScreenMode=EGA80x25" in saved and "Graphics=BIG (1.03)" in saved, saved
 
-
-    entries = "[Apple]\nAddress=example.invalid\nConnectionType=Raw\nPort=23\nScreenMode=ProTERM-IIgs\n"
-    with fixture(executable, entries=entries, settings="MainUI=Retro\n", reports=reports) as (client, root):
-        client.wait_text("Directory:")
-        client.grid_resize(40, 25)
-        client.wait_for(lambda s: s.metadata["columns"] == 40)
-        client.key("f2")
-        click_text(client, client.wait_text("Edit Directory Entry"), "Terminal")
-        click_text(client, client.wait_text("Font"), "Font")
-        shot = client.wait_text("Apple IIc (mode/enc)")
-        row = next(i for i, line in enumerate(shot.lines) if "Apple IIc (mode/enc)" in line)
-        assert row > 0 and "Apple IIgs" in shot.lines[row - 1] and "(mode/enc/status)" in shot.lines[row + 1], shot.text
-        client.key("f1")
-        client.wait_text("Changes from the current")
-        client.key("escape")
-        client.wait_text("Apple IIc (mode/enc)")
-        client.key("down")
-        client.key("enter")
-        client.wait_text("APPLE-IIC")
-        client.key("f10")
-        client.wait_text("Directory:")
-        saved = (root / "syncterm.lst").read_text()
-        assert "ScreenMode=ProTERM-IIc" in saved and "Encoding=APPLE-IIC" in saved and "Font=Apple IIc" in saved
+    for mode, current, partner, third, new_mode, new_encoding in (
+        ("ProTERM-IIgs", "Apple IIgs", "Apple IIc", "Codepage 437 English", "ProTERM-IIc", "APPLE-IIC"),
+        ("C128-80col", "Commodore 128 (Lower)", "Commodore 128 (UPPER)", "Commodore 64 (Lower)", "C128-80col", "PETSCIIU"),
+    ):
+        entries = f"[Example]\nAddress=example.invalid\nConnectionType=Raw\nPort=23\nScreenMode={mode}\nFont={current}\n"
+        with fixture(executable, entries=entries, settings="MainUI=Retro\n", reports=reports) as (client, root):
+            client.wait_text("Directory:")
+            client.grid_resize(40, 25)
+            client.wait_for(lambda s: s.metadata["columns"] == 40)
+            client.key("f2")
+            click_text(client, client.wait_text("Edit Directory Entry"), "Terminal")
+            click_text(client, client.wait_text("Screen Mode"), "Font")
+            shot = client.wait_text(third)
+            row = next(i for i, line in enumerate(shot.lines) if partner in line)
+            for i, name in enumerate((current, partner, third), start=row - 1):
+                line = shot.lines[i]
+                assert name in line and name + " (" not in line, shot.text
+            client.key("down")
+            client.key("enter")
+            client.wait_text(new_encoding)
+            client.key("f10")
+            client.wait_text("Directory:")
+            saved = (root / "syncterm.lst").read_text()
+            assert f"ScreenMode={new_mode}" in saved and f"Encoding={new_encoding}" in saved and f"Font={partner}" in saved, saved
 
     entries = "[Paced]\nAddress=example.invalid\nConnectionType=Raw\nPort=23\nBPSRate=230400\n"
     with fixture(executable, entries=entries, settings="MainUI=Retro\n", reports=reports) as (client, root):
