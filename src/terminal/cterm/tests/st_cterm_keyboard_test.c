@@ -138,6 +138,8 @@ check_mappings(void)
 
 				if (byte < 32 && st_codepage_from_unicode(&encoded, codepages[mode], byte))
 					reference = encoded;
+				if (mode == ST_CTERM_PETSCII && byte >= 'a' && byte <= 'z')
+					reference = (int)byte - 'a' + 'A';
 				compare_key(terminal, &output, (uint16_t)byte, 0, reference);
 			}
 		}
@@ -152,6 +154,8 @@ check_mappings(void)
 
 			if (!st_codepage_from_unicode(&encoded, codepages[mode], scalar))
 				continue;
+			if (mode == ST_CTERM_PETSCII && scalar >= 'A' && scalar <= 'Z')
+				encoded = (uint8_t)(0xc1 + scalar - 'A');
 			output = (struct output) {0};
 			CHECK(st_cterm_handle_text_key(terminal, scalar));
 			actual = output;

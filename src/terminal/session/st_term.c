@@ -610,6 +610,13 @@ request_echo(void *context, bool local_echo)
 		session->output_error = status;
 }
 
+static enum st_codepage
+wire_codepage(const st_term_session_t *session)
+{
+	return session->text_config.emulation == ST_CTERM_PETSCII
+	    ? st_cterm_keyboard_codepage(session->cterm) : session->config.codepage;
+}
+
 int
 st_term_session_echo_input(st_term_session_t *session, const uint8_t *bytes, size_t size)
 {
@@ -624,7 +631,7 @@ st_term_session_echo_input(st_term_session_t *session, const uint8_t *bytes, siz
 	    && st_cterm_encoding(terminal) == ST_CTERM_ENCODING_UTF8) {
 		for (size_t i = 0; i < size; ++i) {
 			char utf8[4];
-			uint32_t scalar = st_codepage_to_unicode(session->config.codepage, bytes[i], false);
+			uint32_t scalar = st_codepage_to_unicode(wire_codepage(session), bytes[i], false);
 			ptrdiff_t length = st_utf8_encode_one(utf8, sizeof(utf8), scalar);
 			if (length < 0)
 				return (int)length;
@@ -1868,7 +1875,7 @@ send_text(st_term_session_t *session, const char *utf8, size_t size, bool keyboa
 
 			if (st_utf8_decode_one(&scalar, &scalar_size, item.bytes, item.size) == 0
 			    && scalar_size == item.size
-			    && st_codepage_from_unicode(&encoded, session->config.codepage, scalar))
+			    && st_codepage_from_unicode(&encoded, wire_codepage(session), scalar))
 				status = send_payload(session, &encoded, 1, keyboard);
 			else
 				beep(session);
@@ -1919,7 +1926,7 @@ st_term_session_encode_text(st_term_session_t *session, const char *utf8, size_t
 		if (st_utf8_decode_one(&scalar, &scalar_size, (const uint8_t *)normalized + position,
 			normalized_size - position)
 		        != 0
-		    || !st_codepage_from_unicode(&encoded, session->config.codepage, scalar)) {
+		    || !st_codepage_from_unicode(&encoded, wire_codepage(session), scalar)) {
 			free(normalized);
 			return IO_ERROR_INVALID_ENCODING;
 		}
@@ -2551,7 +2558,7 @@ write_graphics(st_term_session_t *session, const uint8_t *bytes, size_t size)
 		size_t                      used = 1, length = 1;
 		struct st_utf8_decode_event event = {.kind = ST_UTF8_DECODE_EVENT_SCALAR};
 		if (!utf8)
-			event.data.scalar = st_codepage_to_unicode(session->config.codepage, *bytes, false);
+			event.data.scalar = st_codepage_to_unicode(wire_codepage(session), *bytes, false);
 		else if (*bytes < 0x80 && !split)
 			event.data.scalar = *bytes;
 		else {
@@ -2690,7 +2697,7 @@ deliver_terminal_key(st_term_session_t *session, const struct st_console_event *
 		 * text encoding; the display's encoding cannot supply its meaning. */
 			if (event->type == ST_CONSOLE_EVENT_CODEPAGE_BYTE
 			    && session->config.encoding == ST_CTERM_ENCODING_CODEPAGE)
-				codepoint = st_codepage_to_unicode(session->config.codepage,
+				codepoint = st_codepage_to_unicode(wire_codepage(session),
 				    event->data.codepage_byte, false);
 			if (!st_unicode_scalar_valid(codepoint))
 				return IO_ERROR_INVALID_ENCODING;

@@ -360,6 +360,8 @@ int st_cterm_save_binary(st_cterm_t *terminal, FILE *stream, bool with_sauce, co
 
 enum st_cterm_encoding st_cterm_encoding(const st_cterm_t *terminal);
 enum st_codepage       st_cterm_codepage(const st_cterm_t *terminal);
+/* PETSCII keyboard/text sends follow the locally selected bank across remote display shifts. */
+enum st_codepage st_cterm_keyboard_codepage(const st_cterm_t *terminal);
 /* Live state consumed by the connected-session status script. */
 int  st_cterm_status_display(const st_cterm_t *terminal);
 bool st_cterm_doorway_mode(const st_cterm_t *terminal);

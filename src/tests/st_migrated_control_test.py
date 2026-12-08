@@ -547,6 +547,10 @@ Conn.sendText("PROFILE-READY")
 def petscii_banks(executable, reports):
     reset = '''
 import "syncterm" for CTerm, Conn, Hook, Key
+Hook.onKey(Key.f9) {|event|
+  Conn.sendText("A")
+  return true
+}
 Hook.onKey(Key.f10) {|event|
   CTerm.reset()
   Conn.sendBytes("1")
@@ -568,6 +572,14 @@ Hook.onKey(Key.f10) {|event|
             frame = client.wait_text("1")
             assert frame.lines[0].startswith(initial + "1"), (options, frame.lines[0])
             assert frame.application["cterm.codepage"] == (25 if lower else 24)
+            client.text("azAZ")
+            assert receive(peer, b"\xc1\xda") == b"AZ\xc1\xda"
+            client.key(ord("A"))
+            client.key(ord("A"), 1)  # Same letter key with Shift held.
+            assert receive(peer, b"\xc1") == b"A\xc1"
+            if not lower:
+                client.text("♠")
+                assert receive(peer, b"\x61") == b"\x61"
 
             send(b"\r\x8e\x15\x93BULLETIN BOARD SYSTEM\r\x05" + logo +
                  b"\x0eAZ" + logo + b"\x8eAZ2")
@@ -591,14 +603,32 @@ Hook.onKey(Key.f10) {|event|
             send((b"\x8e" if lower else b"\x0e") + b"3")
             frame = client.wait_text("3")
             assert frame.application["cterm.codepage"] == (24 if lower else 25)
-            client.text("A")
-            receive(peer, b"a" if lower else b"A")
+            client.text("aA")
+            assert receive(peer, b"\xc1") == b"A\xc1"
             client.key("f10")
             receive(peer, b"1")
             send(b"A\xcf4")
             frame = client.wait_text("4")
             assert frame.lines[0].startswith(initial + "4")
             assert frame.application["cterm.codepage"] == (25 if lower else 24)
+
+            # Select the adjacent Commodore font in the actual Alt+F picker.
+            client.command_key(33)
+            client.wait_text("Font Setup")
+            client.key("up" if lower else "down")
+            client.key("enter")
+            client.wait_for(lambda s: "Font Setup" not in s.text and
+                            s.application.get("cterm.codepage") == (24 if lower else 25))
+            send(b"\x93A\xc15")
+            glyphs = "A♠" if lower else "aA"
+            assert client.wait_text(glyphs + "5").lines[0].startswith(glyphs + "5")
+            client.key("f9")
+            encoded_a = b"A" if lower else b"a"
+            assert receive(peer, encoded_a) == encoded_a
+            client.key("f10")
+            receive(peer, b"1")
+            send(b"A\xc16")
+            assert client.wait_text(glyphs + "6").lines[0].startswith(glyphs + "6")
 
 
 def session_modes(executable, reports):

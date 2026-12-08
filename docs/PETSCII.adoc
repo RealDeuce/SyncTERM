@@ -80,6 +80,15 @@ Reverse video is a printing flag independent of the selected foreground.
 
 == Outgoing keyboard bytes
 
+The letter keys send `41`–`5A` unshifted and `C1`–`DA` shifted, as on a
+Commodore keyboard. In the upper/graphics bank, A displays `A` and Shift+A
+displays `♠`. In the lower/upper bank, the same keys display `a` and `A`.
+Pasted and scripted text uses the selected bank's Unicode mapping.
+
+Selecting an upper or lower PETSCII font with Alt+F switches the session's
+text encoding and sets the bank restored by a local reset. The BBS can still
+shift the display with `0E` or `8E`.
+
 Return/LF send `0D`; Backspace and Delete send `14`; Insert sends `94`.
 Home sends `13`, End sends `93`, and up/down/left/right send `91/11/9D/1D`.
 F1 through F8 send `85,89,86,8A,87,8B,88,8C`, respectively. Other encodable
@@ -90,8 +99,8 @@ table above. Local menu shortcuts take precedence over terminal translation.
 == Reset, replies and example
 
 PETSCII does not define an implemented terminal-identification or cursor
-position query here. A local terminal reset restores the session's initial
-terminal state; use explicit bank, color and reverse controls when producing
+position query here. A local terminal reset restores the locally selected
+character bank. Use explicit bank, color and reverse controls when producing
 a self-contained screen. Newlines are PETSCII returns, not an assumed
 ASCII LF translation.
 

@@ -4543,6 +4543,8 @@ independent of the five `Screen.font` slots for script drawing.
 `CTermFontMask.normal` is 1, `.bright` is 2, `.blink` is 4, `.brightBlink` is 8,
 and `.all` is 1023. Use `1 << i` for an individual position. Combine bits with
 `|`; zero and unknown bits are invalid.
+In PETSCII emulation, assigning a PETSCII font to the normal position also selects
+its character bank for text encoding, display, and local reset.
 Selection requires an available registration and a capable backend. It finishes
 pending output before committing; failed selection leaves every assignment
 unchanged. Existing cells retain their resolved fonts. Selection does not change

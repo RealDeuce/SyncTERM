@@ -1797,6 +1797,14 @@ st_cterm_set_fonts(st_cterm_t *terminal, uint8_t selector, unsigned mask)
 	int status = st_cterm_finish(terminal);
 	if (status != 0)
 		return status;
+	/* A local PETSCII bank selection also becomes the bank restored on reset. */
+	enum st_codepage bank = terminal->screen.font_codepages[selector];
+	if (terminal->emulation == CTERM_EMULATION_PETASCII && (mask & ST_CTERM_FONT_NORMAL)
+	    && (bank == ST_CODEPAGE_PETSCII_UPPER || bank == ST_CODEPAGE_PETSCII_LOWER)) {
+		terminal->screen.selectors[0] = selector;
+		terminal->screen.codepage = bank;
+		terminal->petscii_connection_codepage = bank;
+	}
 	for (size_t i = 0; i < ST_CTERM_FONT_COUNT; ++i) {
 		if ((mask & (1U << i)) == 0)
 			continue;
@@ -2271,11 +2279,25 @@ cterm_mapped_key(uint16_t key, uint32_t modifiers)
 	}
 }
 
-static enum st_codepage
-keyboard_codepage(const st_cterm_t *terminal)
+enum st_codepage
+st_cterm_keyboard_codepage(const st_cterm_t *terminal)
 {
-	return terminal->emulation == CTERM_EMULATION_PETASCII ? terminal->petscii_connection_codepage
-	                                                      : terminal->screen.codepage;
+	return terminal != NULL && terminal->emulation == CTERM_EMULATION_PETASCII
+	    ? terminal->petscii_connection_codepage : st_cterm_codepage(terminal);
+}
+
+/* C64 KERNAL keyboard tables $EB81/$EBC2: letter keys produce the same
+ * bytes in either character bank. The bank determines the displayed glyph. */
+static bool
+petscii_letter_key(st_cterm_t *terminal, uint32_t key, bool shifted)
+{
+	if (terminal->emulation != CTERM_EMULATION_PETASCII)
+		return false;
+	if (key >= 'a' && key <= 'z')
+		key -= 'a' - 'A';
+	if (key < 'A' || key > 'Z')
+		return false;
+	return cterm_handle_key(terminal, (int)key + (shifted ? 0x80 : 0)) == CTERM_KEY_HANDLED;
 }
 
 bool
@@ -2291,6 +2313,10 @@ st_cterm_handle_key(st_cterm_t *terminal, uint16_t key_code, uint32_t modifiers)
 			key = modifiers & (ST_CONSOLE_MODIFIER_ALT | ST_CONSOLE_MODIFIER_CONTROL) ? 8 : 127;
 		return cterm_handle_key(terminal, key) == CTERM_KEY_HANDLED;
 	}
+	bool shifted = (modifiers & (ST_CONSOLE_MODIFIER_SHIFT | ST_CONSOLE_MODIFIER_CAPS_LOCK)) != 0;
+	if (!(modifiers & (ST_CONSOLE_MODIFIER_CONTROL | ST_CONSOLE_MODIFIER_ALT | ST_CONSOLE_MODIFIER_GUI))
+	    && petscii_letter_key(terminal, key_code, shifted))
+		return true;
 	doorway_key = cterm_mapped_key(key_code, modifiers);
 	if (doorway_key >= 0 && doorway_key < 32
 	    && (modifiers & (ST_CONSOLE_MODIFIER_CONTROL | ST_CONSOLE_MODIFIER_ALT | ST_CONSOLE_MODIFIER_GUI)) == 0
@@ -2300,7 +2326,7 @@ st_cterm_handle_key(st_cterm_t *terminal, uint16_t key_code, uint32_t modifiers)
 		/* Ordinary control keys arrive as Unicode C0 values, whereas the
 		 * reference byte-key tables expect e.g. ATASCII Return as 0x9b.
 		 * Explicit Ctrl combinations retain their control-key identity. */
-		if (st_codepage_from_unicode(&byte, keyboard_codepage(terminal), (uint32_t)doorway_key))
+		if (st_codepage_from_unicode(&byte, st_cterm_keyboard_codepage(terminal), (uint32_t)doorway_key))
 			doorway_key = byte;
 	}
 	return cterm_handle_key(terminal, doorway_key) == CTERM_KEY_HANDLED;
@@ -2322,6 +2348,8 @@ st_cterm_handle_text_key(st_cterm_t *terminal, uint32_t codepoint)
 
 	if (terminal == NULL)
 		return false;
+	if (petscii_letter_key(terminal, codepoint, codepoint >= 'A' && codepoint <= 'Z'))
+		return true;
 	if (terminal->emulation == CTERM_EMULATION_PROTERM) {
 		if (codepoint < 128)
 			(void)cterm_handle_key(terminal, (int)codepoint);
@@ -2332,7 +2360,7 @@ st_cterm_handle_text_key(st_cterm_t *terminal, uint32_t codepoint)
 			return false;
 		byte = (uint8_t)codepoint;
 	}
-	else if (!st_codepage_from_unicode(&byte, keyboard_codepage(terminal), codepoint))
+	else if (!st_codepage_from_unicode(&byte, st_cterm_keyboard_codepage(terminal), codepoint))
 		return false;
 	/* An encodable byte rejected by this emulation is deliberately silent,
 	 * not an invitation to bypass its keyboard policy with a raw send. */
