@@ -216,29 +216,22 @@ pit_read_byte(struct game *g)
 	return byte;
 }
 
-static void
-music(struct game *g)
-{
-	/* PIT interleaves raw ESC [ M ... SO tracks at input boundaries. */
-	if (pit_read_byte(g) != '[' || pit_read_byte(g) != 'M')
-		pit_leave(g, IO_ERROR_PROTOCOL);
-
-	for (size_t i = 3; i < 512; ++i) {
-		if (pit_read_byte(g) == 14)
-			return;
-	}
-	pit_leave(g, IO_ERROR_PROTOCOL);
-}
-
 static void sysop_dialog(struct game *, unsigned);
 
 /* The door has announced a key or event with ENQ. */
 static int
-announced_key(struct game *g)
+announced_key(struct game *g, int waiting_for)
 {
 	unsigned key = pit_number(g, 1);
-	if (key != 6)
+	if (key != 6) {
+		unsigned help = g->pending_help;
+		g->pending_help = 0;
+		if (help && key == 15) {
+			sysop_dialog(g, help);
+			return -1;
+		}
 		return (int)key;
+	}
 	unsigned event = pit_number(g, 1);
 	switch (event) {
 		case 5:
@@ -254,8 +247,16 @@ announced_key(struct game *g)
 			break;
 		case 8:
 		case 9:
+			/* These are operator notices. The announced 0f key opens
+			 * the modal only if the door actually brackets its input. */
+			if (!g->saved_dialog && !g->suspended && waiting_for != PIT_CHALLENGE
+			    && waiting_for != PIT_CHALLENGE_STATUS)
+				g->pending_help = event;
+			break;
 		case 13:
-			if (event == 13 && g->sysop_chat) {
+			if (waiting_for == PIT_CHALLENGE || waiting_for == PIT_CHALLENGE_STATUS)
+				break;
+			if (g->sysop_chat) {
 				g->sysop_chat = false;
 				break;
 			}
@@ -269,50 +270,53 @@ announced_key(struct game *g)
 			g->seconds = g->seconds < 300 ? 0 : g->seconds - 300;
 			break;
 		case 19:
-			return PIT_CHALLENGE_STATUS + (int)pit_number(g, 1);
+			if (waiting_for == PIT_CHALLENGE_STATUS)
+				return PIT_CHALLENGE_STATUS + (int)pit_number(g, 1);
+			break;
 		case 20:
 		{
+			if (waiting_for != PIT_CHALLENGE)
+				break;
 			unsigned challenge = pit_number(g, 1);
 			pit_message_event(g, pit_number(g, 1));
 			return challenge == 'C' ? PIT_CHALLENGE : -1;
 		}
 		case 15:
-			if (g->duel)
+			if (waiting_for == PIT_CHALLENGE_STATUS || g->sysop_chat)
+				break;
+			if (waiting_for == PIT_DUEL_READY)
 				return PIT_DUEL_READY;
 			g->suspended = !g->suspended;
-			break;
+			return g->suspended ? -1 : 254;
 	}
 	return -1;
 }
 
-unsigned
-pit_duel_turn_after_fire(struct game *g)
+static int
+remote_frame(struct game *g, int waiting_for)
 {
-	/* The door can announce an aim cancellation before the turn record. */
-	footer(g, "Receiving Data...");
-	unsigned prefix = pit_read_byte(g);
-	while (prefix == 5) {
-		announced_key(g);
-		prefix = pit_read_byte(g);
-	}
-	pit_check(g, pit_receive_record(&g->host->wire, 1, &g->record, prefix == 24));
-	return g->record.bytes[0];
+	pit_check(g, pit_receive_record(&g->host->wire, 1, &g->record, true));
+	if (waiting_for == PIT_FIRE_TURN)
+		return PIT_FIRE_TURN;
+	/* Only the legacy chat history skip starts without an announcement. */
+	if (g->record.bytes[0] == 'S')
+		pit_message_event(g, 'S');
+	return -1;
 }
 
 static int
-remote_key(struct game *g)
+remote_key(struct game *g, bool raw_keys, int waiting_for)
 {
 	unsigned byte = pit_read_byte(g);
-	if (byte == 27 && !g->sysop_chat) {
-		music(g);
-		return -1;
-	}
-	if (byte == 24 && g->chat) {
-		pit_check(g, pit_receive_record(&g->host->wire, 1, &g->record, true));
-		pit_message_event(g, g->record.bytes[0]);
-		return -1;
-	}
-	return byte == 5 ? announced_key(g) : (int)byte;
+	if (byte == 5)
+		return announced_key(g, waiting_for);
+	if (byte == 24 && (waiting_for == PIT_CHALLENGE || waiting_for == PIT_FIRE_TURN))
+		return remote_frame(g, waiting_for);
+	/* PTERM's key poll at 0x65b7 admits ordinary serial bytes only in
+	 * raw mode. ANSI music also passes through a framed wait this way. */
+	if (raw_keys)
+		g->pending_help = 0;
+	return raw_keys ? (int)byte : -1;
 }
 
 static int
@@ -330,17 +334,21 @@ read_input(struct game *g, const char *allowed, bool framed, int event)
 		if (key < 0)
 			pit_leave(g, key);
 		if (key == PIT_REMOTE)
-			key = remote_key(g);
+			key = remote_key(g, !framed && !g->editor_framed, event);
 		else {
+			g->pending_help = 0;
 			bool mouse_key = (key & PIT_MOUSE_KEY) != 0;
 			key &= ~PIT_MOUSE_KEY;
 			if (key <= 0 || key > 255 || g->suspended)
 				continue;
 			footer(g, "Sending Data...");
 			if (mouse_key || framed || (g->screen.editing && g->editor_framed)) {
-				int status = pit_key(&g->host->wire, (uint8_t)key, true);
+				int status = pit_key(&g->host->wire, (uint8_t)key,
+				    event == PIT_FIRE_TURN ? PIT_KEY_EVENTS_OR_TURN : PIT_KEY_EVENTS);
 				if (status == PIT_KEY_INTERRUPTED)
-					key = announced_key(g);
+					key = announced_key(g, event);
+				else if (status == PIT_TURN_STARTED)
+					key = remote_frame(g, event);
 				else
 					pit_check(g, status);
 			}
@@ -381,28 +389,28 @@ sysop_dialog(struct game *g, unsigned event)
 	memcpy(g->saved_dialog, &g->screen, sizeof(g->screen));
 	pit_draw_scene(g, event == 13 ? 29 : event == 8 ? 28 : 27);
 	show(g);
-	unsigned toggles = 0;
+	bool     help_open = true;
 	int      x[2] = {0, 0}, y[2] = {26, 115};
 	g->sysop_chat = event == 13;
-	while (event == 13 ? g->sysop_chat : toggles < 2) {
+	while (event == 13 ? g->sysop_chat : help_open) {
 		int key = g->host->next(g->host->wire.context, &g->screen, false, UINT64_MAX);
 		if (key < 0)
 			pit_leave(g, key);
 		bool remote = key == PIT_REMOTE;
 		if (remote)
-			key = remote_key(g);
+			key = remote_key(g, g->sysop_chat || (g->screen.editing && !g->editor_framed), 0);
 		if (key < 0 || key > 255)
 			continue;
 		if (event != 13) {
 			if (remote && key == 15)
-				++toggles;
-			else if (remote && key == '\r' && g->screen.editing && toggles == 1)
+				help_open = false;
+			else if (remote && key == '\r' && g->screen.editing)
 				g->editor_framed = true;
-			else if (!remote && toggles == 1) {
+			else if (!remote) {
 				if (g->screen.editing && !g->editor_framed)
 					raw(g, (uint8_t)key);
 				else
-					pit_check(g, pit_key(&g->host->wire, (uint8_t)key, false));
+					pit_check(g, pit_key(&g->host->wire, (uint8_t)key, PIT_KEY_PLAIN));
 			}
 			continue;
 		}
@@ -561,8 +569,9 @@ alias_rejected(struct game *g)
 	pit_check(g, pit_scene_layer(s, pit_PIT_GLF, 10));
 	s->visible = 0;
 	show(g);
-	if (pit_read_byte(g) != 5 || pit_number(g, 1) != 6 || pit_number(g, 1) != 15)
-		pit_leave(g, IO_ERROR_PROTOCOL);
+	/* PTERM suspends keyboard input and services events until 0f resumes it. */
+	g->suspended = true;
+	pit_input(g, "\xfe", true);
 	bool duplicate = pit_number(g, 2) != 0;
 	pit_copy_page(s, 3, 0);
 	show(g);
@@ -1070,7 +1079,14 @@ pit_client_run(const struct pit_host *host, const char **exit_notice)
 		pit_draw_scene(g, 3);
 		pit_draw_scene(g, 4);
 		show(g);
-		pit_check(g, pit_activate(&g->host->wire, &g->record));
+		int activation = pit_activate(&g->host->wire, &g->record);
+		if (activation == PIT_ACTIVATION_REJECTED) {
+			pit_draw_scene(g, 6);
+			pit_present_dialog(g);
+			pit_input(g, NULL, true);
+			pit_leave(g, 0);
+		}
+		pit_check(g, activation);
 		pit_draw_scene(g, 5);
 		show(g);
 		login(g, exit_notice);

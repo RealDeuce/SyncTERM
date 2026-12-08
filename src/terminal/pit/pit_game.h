@@ -18,8 +18,8 @@ struct game {
 	jmp_buf            exit;
 	int                result;
 	struct pit_screen *saved_dialog, *saved_page;
-	bool               chat, duel, editor_framed, sysop_chat;
-	unsigned           door_version, node, channels, chat_line;
+	bool               duel, editor_framed, sysop_chat;
+	unsigned           pending_help, door_version, node, channels, chat_line;
 	int                log_count;
 	bool               mouse, multiline, suspended, in_arena;
 	uint8_t            player[293], header[27], equipment[3][48], item_map[24], options[4];
@@ -51,7 +51,6 @@ void           pit_leave(struct game *, int);
 void           pit_check(struct game *, int);
 const uint8_t *pit_read(struct game *, size_t);
 unsigned       pit_number(struct game *, size_t);
-unsigned       pit_duel_turn_after_fire(struct game *);
 void           pit_string(struct game *, char *, size_t);
 void           pit_draw_scene(struct game *, unsigned);
 void           pit_present_dialog(struct game *);
@@ -65,6 +64,7 @@ void           pit_equipment(struct game *);
 enum {
 	PIT_CHALLENGE = 257,
 	PIT_DUEL_READY,
+	PIT_FIRE_TURN,
 	PIT_CHALLENGE_STATUS
 };
 

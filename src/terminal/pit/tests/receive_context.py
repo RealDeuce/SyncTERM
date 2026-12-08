@@ -1,0 +1,81 @@
+"""Replay alternate PTERM input branches against complete door conversations."""
+from pathlib import Path
+import subprocess
+import sys
+import tempfile
+
+from replay import write_capture
+
+
+def wire(side, data):
+    return b"".join(side + bytes([value]) for value in data)
+
+
+def record(value):
+    # Independent wire-415 frame for a single 7-bit value.
+    return bytes((0x18, 1, 0, value, value ^ 0x0f, 0x1e, 4))
+
+
+def answer(value):
+    return wire(b"H", record(value)) + wire(b"C", b"\x06\x06")
+
+
+def event(selector):
+    return wire(b"H", b"\x05") + answer(6) + answer(selector)
+
+
+def local_key(key):
+    return wire(b"C", b"\x05" + record(key)) + wire(b"H", b"\x06\x06")
+
+
+def check(executable, capture, changes, directory):
+    serial = directory / "input.bin"
+    write_capture(Path(__file__).with_name(capture + ".jsonl"), serial)
+    stream = serial.read_bytes()
+    for before, after in changes:
+        assert before in stream, (capture, before)
+        stream = stream.replace(before, after, 1)
+    serial.write_bytes(stream)
+    subprocess.run([executable, serial], check=True)
+
+
+if __name__ == "__main__":
+    with tempfile.TemporaryDirectory() as temporary:
+        tmp = Path(temporary)
+        # Interleave unrelated selectors before the alias-ready event. Ordinary
+        # waits consume no challenge payload. Two aliases exercise both results.
+        check(sys.argv[1], "new-player-probe-duplicate", [
+            (event(15), event(19) + event(20) + event(10) + event(14) + event(15)),
+        ], tmp)
+        # PTERM tests only for N after the version; the following login is intact.
+        version = wire(b"C", bytes.fromhex("1802009f01016304")) + wire(b"H", b"\x06\x06")
+        check(sys.argv[1], "new-player-probe-duplicate", [
+            (version + answer(ord("Y")), version + answer(ord("?"))),
+        ], tmp)
+        original = (tmp / "input.bin").read_bytes()
+        dismissal = wire(b"C", b"\x05" + record(ord(" "))) + wire(b"H", b"\x06\x06")
+        # The first and final status can each reject activation. PTERM waits
+        # for the player's dismissal and leaves the BBS text for ANSI.
+        for boundary in (original.index(answer(ord("Y"))), original.index(version) + len(version)):
+            serial = tmp / "reject.bin"
+            serial.write_bytes(original[:boundary] + answer(ord("N")) + event(10)
+                               + dismissal + wire(b"H", b"BBS>"))
+            subprocess.run([sys.argv[1], serial], check=True)
+        quit_key = wire(b"C", b"\x05" + record(ord("x")))
+        check(sys.argv[1], "new-player-probe-duplicate", [
+            (quit_key, event(8) + wire(b"H", b"x\x1b[Z") + quit_key),
+        ], tmp)
+
+        # Both empty-category notices accept a dismissal outside the slot keys.
+        check(sys.argv[1], "bbs-handoff-village-exit", [
+            (quit_key, b"".join(local_key(k) for k in b"mi6 s6\rq") + quit_key),
+        ], tmp)
+        # A raw ESC or frame-start byte at the challenge number editor is
+        # filtered by the field. Either prefix must leave the following digit.
+        number = wire(b"C", b"2\r")
+        check(sys.argv[1], "multiline-chat-challenge-gates-node1", [
+            (number, wire(b"H", b"\x1b\x182") + wire(b"C", b"\r")),
+        ], tmp)
+        check(sys.argv[1], "multiline-challenge-control-node1", [
+            (event(19), event(13) + event(15) + event(19) + answer(ord("?")) + event(19) + answer(ord("R")) + event(19)),
+        ], tmp)

@@ -24,10 +24,11 @@ struct pit_record {
 };
 
 int pit_send(const struct pit_wire *, const uint8_t *, size_t);
-/* With accept_announcement, a crossed door ENQ takes the turn. Its key frame
+/* With PIT_KEY_EVENTS or PIT_KEY_EVENTS_OR_TURN, a crossed door ENQ takes the turn. Its key frame
  * remains unread and the unacknowledged local key must not be applied. */
-enum { PIT_KEY_INTERRUPTED = 1 };
-int pit_key(const struct pit_wire *, uint8_t, bool accept_announcement);
+enum pit_key_mode { PIT_KEY_PLAIN, PIT_KEY_EVENTS, PIT_KEY_EVENTS_OR_TURN };
+enum { PIT_KEY_INTERRUPTED = 1, PIT_TURN_STARTED, PIT_ACTIVATION_REJECTED };
+int pit_key(const struct pit_wire *, uint8_t, enum pit_key_mode);
 int pit_receive_record(const struct pit_wire *, size_t, struct pit_record *, bool started);
 int pit_receive(const struct pit_wire *, size_t expected, struct pit_record *);
 int pit_activate(const struct pit_wire *, struct pit_record *);

@@ -37,7 +37,7 @@ reply(const struct pit_wire *wire, uint8_t byte)
 }
 
 static int
-read_reply(const struct pit_wire *wire, bool accept_announcement)
+read_reply(const struct pit_wire *wire, enum pit_key_mode mode)
 {
 	struct st_deadline until;
 	int                clock_status = st_deadline_start(&until, TIMEOUT);
@@ -49,14 +49,18 @@ read_reply(const struct pit_wire *wire, bool accept_announcement)
 		int     status = wire->read(wire->context, &first, deadline);
 		if (status)
 			return status;
-		if (accept_announcement && first == ENQ)
+		if (mode == PIT_KEY_EVENTS_OR_TURN && first == START)
+			return PIT_TURN_STARTED;
+		if (mode != PIT_KEY_PLAIN && first == ENQ)
 			return PIT_KEY_INTERRUPTED;
 		if (first != ACK && first != NAK)
 			continue;
 		status = wire->read(wire->context, &second, deadline);
 		if (status)
 			return status;
-		if (accept_announcement && second == ENQ)
+		if (mode == PIT_KEY_EVENTS_OR_TURN && second == START)
+			return PIT_TURN_STARTED;
+		if (mode != PIT_KEY_PLAIN && second == ENQ)
 			return PIT_KEY_INTERRUPTED;
 		if (second == first)
 			return first == ACK ? 0 : IO_ERROR_PROTOCOL;
@@ -64,7 +68,7 @@ read_reply(const struct pit_wire *wire, bool accept_announcement)
 }
 
 static int
-send_record(const struct pit_wire *wire, const uint8_t *data, size_t size, bool accept_announcement)
+send_record(const struct pit_wire *wire, const uint8_t *data, size_t size, enum pit_key_mode mode)
 {
 	if (size > PIT_MAX_RECORD)
 		return IO_ERROR_MESSAGE_TOO_LARGE;
@@ -81,7 +85,7 @@ send_record(const struct pit_wire *wire, const uint8_t *data, size_t size, bool 
 		int status = wire->write(wire->context, frame, size + 6);
 		if (status)
 			return status;
-		status = read_reply(wire, accept_announcement);
+		status = read_reply(wire, mode);
 		if (status != IO_ERROR_TIMED_OUT && status != IO_ERROR_PROTOCOL)
 			return status;
 	}
@@ -91,15 +95,15 @@ send_record(const struct pit_wire *wire, const uint8_t *data, size_t size, bool 
 int
 pit_send(const struct pit_wire *wire, const uint8_t *data, size_t size)
 {
-	return send_record(wire, data, size, false);
+	return send_record(wire, data, size, PIT_KEY_PLAIN);
 }
 
 int
-pit_key(const struct pit_wire *wire, uint8_t key, bool accept_announcement)
+pit_key(const struct pit_wire *wire, uint8_t key, enum pit_key_mode mode)
 {
 	const uint8_t enq    = ENQ;
 	int           status = wire->write(wire->context, &enq, 1);
-	return status ? status : send_record(wire, &key, 1, accept_announcement);
+	return status ? status : send_record(wire, &key, 1, mode);
 }
 
 static int
@@ -177,7 +181,7 @@ int
 pit_activate(const struct pit_wire *wire, struct pit_record *rec)
 {
 	static const uint8_t one[] = {1, 0}, id[] = {'P', 0}, version[] = {0x9f, 1};
-	int                  status = pit_key(wire, ENQ, false);
+	int                  status = pit_key(wire, ENQ, PIT_KEY_PLAIN);
 	if (!status)
 		status = pit_send(wire, one, sizeof(one));
 	if (!status)
@@ -185,16 +189,14 @@ pit_activate(const struct pit_wire *wire, struct pit_record *rec)
 	if (!status)
 		status = pit_receive(wire, 1, rec);
 	if (!status && rec->bytes[0] == 'N')
-		return IO_ERROR_NOT_SUPPORTED;
+		return PIT_ACTIVATION_REJECTED;
 	if (!status)
 		status = pit_receive(wire, 1, rec);
 	if (!status)
 		status = pit_send(wire, version, sizeof(version));
 	if (!status)
 		status = pit_receive(wire, 1, rec);
-	if (!status && rec->bytes[0] != 'Y') {
-		status = pit_key(wire, '\r', false);
-		return status ? status : IO_ERROR_NOT_SUPPORTED;
-	}
+	if (!status && rec->bytes[0] == 'N')
+		return PIT_ACTIVATION_REJECTED;
 	return status;
 }

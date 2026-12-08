@@ -424,7 +424,7 @@ encounter(struct game *g, unsigned event)
 			if (key < 0)
 				pit_leave(g, key);
 			if (key != PIT_REMOTE)
-				pit_check(g, pit_key(&g->host->wire, (uint8_t)key, false));
+				pit_check(g, pit_key(&g->host->wire, (uint8_t)key, PIT_KEY_PLAIN));
 			break;
 		}
 		bool lost = pit_number(g, 2) > 2;

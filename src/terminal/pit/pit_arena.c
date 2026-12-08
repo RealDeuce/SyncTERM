@@ -904,10 +904,10 @@ enemy_turns(struct game *g, struct battle *b)
 }
 
 static int
-direction_key(struct game *g)
+direction_key(struct game *g, int event)
 {
 	pit_check(g, pit_image(&g->screen, 1, 207, 146, pit_entry(pit_PITPCX_NDF, "ARENA-A.PCC"), 0));
-	return pit_input(g, "12346789c\xfe", true);
+	return pit_event_input(g, "12346789c\xfe", event);
 }
 
 static bool
@@ -918,8 +918,15 @@ attack(struct game *g, struct battle *b, bool ranged)
 	if (b->attacks <= 0 || (ranged && !g->duel && !ammo))
 		return false;
 	b->mercy = false;
-	int key = direction_key(g);
-	if (key == 'c' || key == 254)
+	/* Some 4.18 doors advance an unarmed Fire immediately; others wait
+	 * for the normal direction or announce its cancellation. */
+	bool optional = ranged && g->duel && !ammo && g->door_version >= 418;
+	int key = direction_key(g, optional ? PIT_FIRE_TURN : 0);
+	if (key == PIT_FIRE_TURN) {
+		b->pending_turn = g->record.bytes[0];
+		return false;
+	}
+	if (optional || key == 'c' || key == 254)
 		return false;
 	if (ranged && stock && !pit_word(stock)) {
 		player_message(g, b, "You have run out of MISSLES...", 4);
@@ -1077,7 +1084,7 @@ spell(struct game *g, struct battle *b, const uint8_t *item)
 		case 51:
 		case 61:
 		{
-			int key = direction_key(g);
+			int key = direction_key(g, 0);
 			if (key == 'c' || key == 254)
 				break;
 			struct tile t = b->player;
@@ -1687,12 +1694,10 @@ pit_duel(struct game *g, bool incoming)
 		b.player        = position(pit_read(g, 2));
 		b.wall          = position(pit_read(g, 2));
 	}
-	bool fire_unavailable = false;
 	while (active) {
 		b.attacks = 1;
 		draw_combat(g, &b);
-		unsigned turn = fire_unavailable ? pit_duel_turn_after_fire(g) : battle_turn(g, &b);
-		fire_unavailable = false;
+		unsigned turn = battle_turn(g, &b);
 		if (!turn) {
 			active = peer_turn(g, &b);
 			continue;
@@ -1714,10 +1719,7 @@ pit_duel(struct game *g, bool incoming)
 			--b.confusion;
 			key = (int)pit_number(g, 1);
 		}
-		/* In 4.17 the player can supply a direction even without a ranged weapon.
-		 * A 4.18 door may advance the turn as soon as it acknowledges Fire. */
-		fire_unavailable = key == 'f' && g->door_version >= 418 && !g->equipment[1][0x12];
-		if (key == 'a' || (key == 'f' && !fire_unavailable))
+		if (key == 'a' || key == 'f')
 			attack(g, &b, key == 'f');
 		if (key == 'u')
 			use_item(g, &b);

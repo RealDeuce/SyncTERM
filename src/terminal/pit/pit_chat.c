@@ -312,21 +312,23 @@ wait_challenge(struct game *g, unsigned node, const char *name, bool incoming)
 			pit_caption(&g->screen, 161, 123, 477, 133, 14, 4, "Cancel Challenge");
 		pit_present_dialog(g);
 		int key = pit_event_input(g, waiting ? "" : "c", PIT_CHALLENGE_STATUS);
-		if (key == PIT_CHALLENGE_STATUS + 'R') {
+		if (waiting && key == PIT_CHALLENGE_STATUS + 'R') {
 			restore_chat(g);
 			pit_duel(g, incoming);
 			chat_status(g);
 			return;
 		}
-		if (key == PIT_CHALLENGE_STATUS + 'A') {
+		if (!waiting && key == PIT_CHALLENGE_STATUS + 'A') {
 			waiting = true;
 			status = "Waiting for Verification";
 			continue;
 		}
-		if (key == PIT_CHALLENGE_STATUS + 'D')
+		if (!waiting && key == PIT_CHALLENGE_STATUS + 'D')
 			challenge_failure(g, node, name, "Challenge was Declined");
 		else if (key == PIT_CHALLENGE_STATUS + 'T')
 			challenge_failure(g, node, name, "Challenge Timed Out");
+		else if (waiting || (key != 'c' && key != PIT_CHALLENGE_STATUS + 'C'))
+			continue;
 		restore_chat(g);
 		return;
 	}
@@ -387,7 +389,6 @@ void
 pit_chat(struct game *g)
 {
 	g->node = pit_number(g, 2);
-	g->chat = true;
 	chat_status(g);
 	for (;;) {
 		int key = pit_event_input(g, "mptc*q", PIT_CHALLENGE);
@@ -447,6 +448,5 @@ pit_chat(struct game *g)
 				restore_chat(g);
 		}
 	}
-	g->chat = false;
 	g->screen.visible = 1;
 }

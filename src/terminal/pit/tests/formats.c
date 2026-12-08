@@ -72,9 +72,17 @@ wire_test(void)
 	 * Only consume the announcement while waiting for the local key's ACK. */
 	static const uint8_t timed_pass[] = {5, 24, 1, 0, 254, 0xf1, 0xe1, 4};
 	s = (struct serial) {.input = timed_pass, .size = sizeof(timed_pass)};
-	if (pit_key(&wire, '8', true) != PIT_KEY_INTERRUPTED || s.pos != 1 || s.written != 8
+	if (pit_key(&wire, '8', PIT_KEY_EVENTS) != PIT_KEY_INTERRUPTED || s.pos != 1 || s.written != 8
 	    || pit_receive(&wire, 1, &record) || record.bytes[0] != 254 || s.pos != s.size
 	    || s.written != 10 || s.output[8] != 6 || s.output[9] != 6 || s.retries)
+		return false;
+	/* A direct turn can cross the optional 4.18 Fire direction. Leave
+	 * the body for the typed receiver and acknowledge exactly once. */
+	static const uint8_t turn[] = {24, 1, 0, 0, 15, 30, 4, 'Z'};
+	s = (struct serial) {.input = turn, .size = sizeof(turn)};
+	if (pit_key(&wire, '6', PIT_KEY_EVENTS_OR_TURN) != PIT_TURN_STARTED || s.pos != 1
+	    || pit_receive_record(&wire, 1, &record, true) || record.bytes[0] != 0
+	    || s.pos != sizeof(turn) - 1 || s.written != 10 || memcmp(s.output + 8, "\6\6", 2))
 		return false;
 	s = (struct serial) {.input = frame, .size = sizeof(frame) - 1};
 	return pit_receive(&wire, 1, &record) == IO_ERROR_NOT_CONNECTED && !record.size && !s.written;

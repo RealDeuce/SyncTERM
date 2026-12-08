@@ -37,6 +37,9 @@ if(BUILD_TESTING)
 		add_test(NAME st_pit_display COMMAND Python3::Interpreter -B
 			"${CMAKE_CURRENT_SOURCE_DIR}/tests/display.py" $<TARGET_FILE:st_pit_replay>)
 		set_tests_properties(st_pit_display PROPERTIES LABELS "terminal;conformance")
+		add_test(NAME st_pit_receive_context COMMAND Python3::Interpreter -B
+			"${CMAKE_CURRENT_SOURCE_DIR}/tests/receive_context.py" $<TARGET_FILE:st_pit_replay>)
+		set_tests_properties(st_pit_receive_context PROPERTIES LABELS "terminal;conformance")
 		add_test(NAME st_pit_audio COMMAND Python3::Interpreter -B
 			"${CMAKE_CURRENT_SOURCE_DIR}/tests/audio.py" $<TARGET_FILE:st_pit_replay>)
 		set_tests_properties(st_pit_audio PROPERTIES LABELS "terminal;conformance")

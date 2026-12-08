@@ -500,7 +500,11 @@ trade_magic(struct game *g, bool identify)
 	pit_copy_page(&g->screen, 2, 1);
 	if (k == 'c')
 		return;
-	unsigned category      = (unsigned)(k - '1');
+	unsigned category = (unsigned)(k - '1');
+	if (!pit_word(g->player + 0x5b + 2 * category)) {
+		magic_notice(g, "YOU DO NOT HAVE ANY OF THOSE!");
+		return;
+	}
 	unsigned base          = category * 16;
 	char     names[16][48] = {{0}};
 	pit_draw_scene(g, identify ? 62 : 56);

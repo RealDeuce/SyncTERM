@@ -263,10 +263,12 @@ SLOT_SPIN = {
 }
 CLASS_CAPTURES = {"custom-magic-classes": "display-magic-shop",
                   "custom-arena-classes": "display-healer-options-arena"}
-BOUNDARY_CAPTURES = (*CLASS_CAPTURES, "equipment-shop-native-projectile-wrap", "magic-shop-native-wrap",
+ARENA_CAPTURES = ("audio-arena-defeat", "arena-walk", "arena-ranged-native-depletion",
+                  "display-arena-save", "display-arena-forfeit", "bbs-handoff-arena-save")
+BOUNDARY_CAPTURES = (*CLASS_CAPTURES, *ARENA_CAPTURES, "equipment-shop-native-projectile-wrap", "magic-shop-native-wrap",
                      "multiline-page-boundaries", "returning-dark-avenger", "returning-consecutive-ambushes",
                      "player-state-three-multiline", "multiline-no-weapon-417", "multiline-no-weapon-418",
-                     "multiline-no-weapon-418-cancel")
+                     "multiline-no-weapon-418-cancel", "multiline-no-weapon-418-aim")
 
 # PTERM 4.17 scene 104 uses the same boxed notice for arena resume and both
 # ambushes. Start with the original arena-resume-pterm.png box and replace only
@@ -384,6 +386,7 @@ SCREEN_CHECKS = {
     "multiline-no-weapon-417": {6: ARENA_ATTACK_ONLY, 7: ARENA_DIRECTIONS},
     "multiline-no-weapon-418": {6: ARENA_ATTACK_ONLY},
     "multiline-no-weapon-418-cancel": {6: ARENA_ATTACK_ONLY},
+    "multiline-no-weapon-418-aim": {6: ARENA_ATTACK_ONLY, 7: ARENA_DIRECTIONS},
     "arena-ranged-native-depletion": {
         3: ARENA_DIRECTIONS,
         17: (VILLAGE_PANEL, "fcfc1152aca6579768f4b59fb5551ac554b45c83605e7d79afe22c46b49e1c78"),
@@ -609,6 +612,8 @@ def duel_no_weapon(root, capture):
     rows += [(0, "client", "0518010046491e04"), (0, "host", "0606")]  # Uppercase F and ACK.
     if legacy:
         rows += [(0, "client", "05180100636c1e04"), (0, "host", "0606")]  # Cancel aim.
+    elif capture == "multiline-no-weapon-418-aim":
+        rows += [(0, "client", "0518010036391e04"), (0, "host", "0606")]  # Aim east.
     elif capture == "multiline-no-weapon-418-cancel":
         # The door waits for the announced cancel ACK before sending the turn marker.
         rows += [(0, "host", "05180100636c1e04"), (0, "client", "0606")]
@@ -793,6 +798,12 @@ def run(args, encoding, manual=False, capture="bbs-handoff-village-exit", zero_t
                     client.key("escape", modifiers=2)
                     client.wait_for(lambda f: f.metadata["plane_height"] != 200)
                     peer.sendall(b"\r\nBBS-PROMPT>")
+                if capture == "audio-arena-defeat":
+                    # The capture ends on the lethal-hit menu. Complete its
+                    # framed dismissal before handing the stream back to ANSI.
+                    client.key("enter")
+                    receive(peer, bytes.fromhex("05 18 01 00 0d 02 1e 04"))
+                    peer.sendall(b"\x06\x06")
                 if pointer or loot or capture in ("returning-resurrection-killer", "returning-dark-avenger", "audio-arena-defeat",
                                                   "player-state-three-multiline",
                                                   "mouse-registration", "village-character-reset"):

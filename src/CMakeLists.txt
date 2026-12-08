@@ -207,6 +207,12 @@ if(BUILD_TESTING)
 				COMMAND Python3::Interpreter -B ${CMAKE_CURRENT_SOURCE_DIR}/tests/st_pit_test.py
 				$<TARGET_FILE:syncterm_app> --reports ${CMAKE_BINARY_DIR}/reports/test-control)
 			set_tests_properties(syncterm_pit PROPERTIES TIMEOUT 90 LABELS "terminal;conformance")
+			add_test(NAME syncterm_pit_arena
+				COMMAND Python3::Interpreter -B ${CMAKE_CURRENT_SOURCE_DIR}/tests/st_pit_test.py
+					$<TARGET_FILE:syncterm_app> --reports ${CMAKE_BINARY_DIR}/reports/test-control
+					--capture audio-arena-defeat --capture arena-walk --capture arena-ranged-native-depletion
+					--capture display-arena-save --capture display-arena-forfeit --capture bbs-handoff-arena-save)
+			set_tests_properties(syncterm_pit_arena PROPERTIES TIMEOUT 90 LABELS "terminal;conformance")
 			add_test(NAME syncterm_pit_recovery
 				COMMAND Python3::Interpreter -B ${CMAKE_CURRENT_SOURCE_DIR}/tests/st_pit_test.py
 				$<TARGET_FILE:syncterm_app> --reports ${CMAKE_BINARY_DIR}/reports/test-control --recovery)
@@ -231,7 +237,7 @@ if(BUILD_TESTING)
 					COMMAND Python3::Interpreter -B ${CMAKE_CURRENT_SOURCE_DIR}/tests/st_pit_test.py
 					$<TARGET_FILE:syncterm_app> --reports ${CMAKE_BINARY_DIR}/reports/test-control
 					--encoding ${encoding} --capture multiline-no-weapon-417 --capture multiline-no-weapon-418
-					--capture multiline-no-weapon-418-cancel)
+					--capture multiline-no-weapon-418-cancel --capture multiline-no-weapon-418-aim)
 				set_tests_properties(syncterm_pit_duel_no_weapon_${encoding} PROPERTIES TIMEOUT 30 LABELS "terminal;conformance")
 				add_test(NAME syncterm_pit_boxed_notices_${encoding}
 					COMMAND Python3::Interpreter -B ${CMAKE_CURRENT_SOURCE_DIR}/tests/st_pit_test.py
