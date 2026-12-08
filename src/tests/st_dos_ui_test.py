@@ -753,12 +753,12 @@ def dropdowns(executable, reports):
         click_text(client, client.wait_text("Font"), "Font")
         shot = client.wait_text("Apple IIc (mode/enc)")
         row = next(i for i, line in enumerate(shot.lines) if "Apple IIc (mode/enc)" in line)
-        assert "Apple IIgs" in shot.lines[row + 1] and "(mode/enc/status)" in shot.lines[row + 2], shot.text
+        assert row > 0 and "Apple IIgs" in shot.lines[row - 1] and "(mode/enc/status)" in shot.lines[row + 1], shot.text
         client.key("f1")
         client.wait_text("Changes from the current")
         client.key("escape")
         client.wait_text("Apple IIc (mode/enc)")
-        client.key("home")
+        client.key("down")
         client.key("enter")
         client.wait_text("APPLE-IIC")
         client.key("f10")

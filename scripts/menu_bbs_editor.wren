@@ -1424,6 +1424,7 @@ class BbsEditor {
   static protermFontChoices_(d, catalog, change) {
     var appleNames = [Font.name(Font.appleIIc), Font.name(Font.appleIIgs)]
     var ordered = catalog.where {|row| appleNames.contains(row[0]) }.toList
+    if (ordered.count == 2 && ordered[1][0] == d["font"]) ordered.swap(0, 1)
     ordered.addAll(catalog.where {|row| !appleNames.contains(row[0]) })
     var choices = []
     var details = []

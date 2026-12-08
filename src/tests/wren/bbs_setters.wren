@@ -258,13 +258,14 @@ if (true) {
   var names = Menu.fontsCatalog.map {|row| row[1] }.toList
   names.add("Configured custom font")
   var apple = ["Apple IIc", "Apple IIgs"]
-  var expected = apple + names.where {|name| !apple.contains(name) }.toList
+  var otherFonts = names.where {|name| !apple.contains(name) }.toList
   for (pair in [[Codepage.appleIIc, ScreenMode.protermIIc], [Codepage.appleIIgs, ScreenMode.protermIIgs]]) {
     BbsEditor.changeEncoding_(draft, pair[0])
     if (draft["screenMode"] != pair[1] || Menu.fontEncoding(draft["font"]) != pair[0]) Fiber.abort("Apple encoding preset")
     if (!Menu.fontsForEncoding(pair[0]).any {|row| row[1] == draft["font"] }) Fiber.abort("Apple font choices")
     var picker = BbsEditor.profileChoices_(draft, "font", names.map {|name| [name, name] }.toList,
         Fn.new {|d, font| BbsEditor.changeFont_(d, font) })
+    var expected = (pair[0] == Codepage.appleIIc ? apple : ["Apple IIgs", "Apple IIc"]) + otherFonts
     if (picker[0].map {|row| row[0] }.join("|") != expected.join("|")) Fiber.abort("ProTERM font order")
     if (picker[0][2][1] != "Codepage 437 English (80x25, CP437, status on)") Fiber.abort("ProTERM font change label")
     for (row in picker[0]) {
