@@ -228,10 +228,16 @@ matrix builds for ordinary changes.
 
 ## Version control
 
-Update the current release section of `CHANGES` in the same commit as a
-user- or sysop-facing difference from the previous release (v1.10 for the
-2.0 section). Describe what changes for someone upgrading. Fixes that
-only restore previous-release behaviour need no separate entry.
+`CHANGES` summarizes what users and sysops will notice when upgrading from
+the previous release. For the 2.0 section, compare the resulting behaviour
+with v1.10. When a change affects that upgrade summary, add or revise the
+relevant entry in the same commit. Describe each feature once at the level
+an upgrader needs.
+
+Keep intermediate development history in Git. Omit fixes for regressions
+introduced during the current release cycle, including corrections made
+while implementing a new feature. For example, the 2.0 entry for The PIT!
+graphics terminal covers its spell-hit messages.
 
 When requested work is complete and its relevant verification has passed,
 commit the complete change without waiting for a separate request. Do not
