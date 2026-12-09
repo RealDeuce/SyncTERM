@@ -779,7 +779,7 @@ failed_defense(struct game *g, const uint8_t *mod, unsigned offset)
 	return (int16_t)pit_number(g, 2) >= (int16_t)pit_word(mod + offset);
 }
 
-static void
+static int
 damage(struct game *g, struct battle *b, struct actor *enemy)
 {
 	animate_hit(g, enemy ? enemy->pos : b->player);
@@ -839,11 +839,15 @@ damage(struct game *g, struct battle *b, struct actor *enemy)
 	*hp -= amount;
 	if (*hp < 0)
 		*hp = 0;
-	if (enemy) {
-		char message[64];
-		snprintf(message, sizeof(message), "YOU HIT doing %d pts. of damage.", amount);
-		player_message(g, b, message, 4);
-	}
+	return amount;
+}
+
+static void
+hit_message(struct game *g, struct battle *b, int amount)
+{
+	char message[64];
+	snprintf(message, sizeof(message), "YOU HIT doing %d pts. of damage.", amount);
+	player_message(g, b, message, 4);
 }
 
 static bool
@@ -981,7 +985,8 @@ attack(struct game *g, struct battle *b, bool ranged)
 		int bonus     = (int16_t)pit_number(g, 2);
 		if (roll > 94 || (roll > 5 && roll + bonus >= threshold)) {
 			struct actor *a = b->actors + target;
-			damage(g, b, a);
+			int amount = damage(g, b, a);
+			hit_message(g, b, amount);
 			if (a->hp <= 0) {
 				if (!g->duel)
 					reward(g, b, a, false);
@@ -1002,16 +1007,58 @@ modify(uint8_t *p, int delta)
 }
 
 static void
-spell_hit(struct game *g, struct battle *b, unsigned target)
+spell_hit(struct game *g, struct battle *b, unsigned target, bool aimed)
 {
-	damage(g, b, &b->actors[target]);
+	int amount = damage(g, b, &b->actors[target]);
+	if (aimed || amount != 0)
+		hit_message(g, b, amount);
 	if (!g->duel && b->actors[target].hp <= 0)
 		reward(g, b, &b->actors[target], false);
 }
 
 static void
+aimed_spell(struct game *g, struct battle *b, const uint8_t *item, const char *name)
+{
+	int key = direction_key(g, 0);
+	if (key == 'c' || key == 254)
+		return;
+	char message[64];
+	snprintf(message, sizeof(message), "FIRING: %s Missle...", name);
+	player_message(g, b, message, 4);
+	struct tile t = b->player;
+	int target = -1;
+	unsigned step;
+	for (step = 0; step < item[0x5d]; ++step) {
+		t = direction(t, key);
+		if (!passable(b, t))
+			break;
+		target = occupant(b, t);
+		if (target >= 0)
+			break;
+	}
+	if (target >= 0 && !step) {
+		player_message(g, b, "The Enemy BLOCKED your shot...", 4);
+		return;
+	}
+	attack_pose(g, b, NULL, direction(b->player, key), true);
+	if (target >= 0) {
+		projectile(g, b->player, t, item[0x5e], item[0x5f]);
+		spell_hit(g, b, (unsigned)target, true);
+	}
+	else {
+		projectile(g, b->player, t, g->equipment[1][0x28], g->equipment[1][0x29]);
+		player_message(g, b, "You MISSED by a mile...", 4);
+	}
+}
+
+static void
 spell(struct game *g, struct battle *b, const uint8_t *item)
 {
+	static const char *const missile_names[] = {
+		[17] = "Confusion", [21] = "Blindness", [25] = "Diseased", [29] = "Paralysis",
+		[33] = "Poisonous", [37] = "Fear", [40] = "Cold", [44] = "Flame",
+		[48] = "Electric", [51] = "Explosive", [61] = "Level Drain",
+	};
 	unsigned effect  = item[0x12];
 	int      percent = (int16_t)pit_word(item + 0x15), value = (int16_t)pit_word(item + 0x17);
 	uint8_t *m = b->modifiers;
@@ -1074,43 +1121,6 @@ spell(struct game *g, struct battle *b, const uint8_t *item)
 		case 47:
 			modify(m + 24 + (effect - 39) / 2, percent);
 			break;
-		case 17:
-		case 21:
-		case 25:
-		case 29:
-		case 33:
-		case 37:
-		case 40:
-		case 44:
-		case 48:
-		case 51:
-		case 61:
-		{
-			int key = direction_key(g, 0);
-			if (key == 'c' || key == 254)
-				break;
-			struct tile t = b->player;
-			int target = -1;
-			unsigned step;
-			for (step = 0; step < item[0x5d]; ++step) {
-				t = direction(t, key);
-				if (!passable(b, t))
-					break;
-				target = occupant(b, t);
-				if (target >= 0)
-					break;
-			}
-			if (target >= 0 && !step)
-				break;
-			attack_pose(g, b, NULL, direction(b->player, key), true);
-			if (target >= 0) {
-				projectile(g, b->player, t, item[0x5e], item[0x5f]);
-				spell_hit(g, b, (unsigned)target);
-			}
-			else
-				projectile(g, b->player, t, g->equipment[1][0x28], g->equipment[1][0x29]);
-			break;
-		}
 		case 38:
 		case 42:
 		case 46:
@@ -1124,7 +1134,7 @@ spell(struct game *g, struct battle *b, const uint8_t *item)
 		case 53:
 			for (unsigned i = 0; i < b->count;) {
 				unsigned n = b->count;
-				spell_hit(g, b, i);
+				spell_hit(g, b, i, false);
 				if (n == b->count)
 					++i;
 			}
@@ -1149,7 +1159,7 @@ spell(struct game *g, struct battle *b, const uint8_t *item)
 				unsigned index = g->duel ? 0 : pit_number(g, 1);
 				if (index >= b->count)
 					pit_leave(g, IO_ERROR_PROTOCOL);
-				spell_hit(g, b, index);
+				spell_hit(g, b, index, false);
 			}
 			if (outcome == 3)
 				damage(g, b, NULL);
@@ -1198,6 +1208,10 @@ spell(struct game *g, struct battle *b, const uint8_t *item)
 		case 62:
 			pit_set_word(g->player + 0x4b, b->best_level);
 			b->max_hp = b->best_health;
+			break;
+		default:
+			if (effect < sizeof(missile_names) / sizeof(missile_names[0]) && missile_names[effect])
+				aimed_spell(g, b, item, missile_names[effect]);
 			break;
 	}
 	if (b->hp > b->max_hp)

@@ -246,16 +246,49 @@ def check_spell_hits(executable, root, directory):
     # player field, EGA colour 4 with a one-pixel shadow in the same colour.
     zero = "bc37c830cc18bf827cef02b0fc135d5b18161e91042a60dd9d1b373fd971b29e"
     six = "6c78bd9a83111e60db29f115e848c83a0f57fd36367bf5c375b6f1eabab54b4f"
+    firing = "02bb4f6d56e7898662ae05b49f50bf571e8a588980891b20528b7cf200d30a41"
+    field = "9,175,317,184"
     for capture, checkpoints in (
-        ("arena-magic-aimed", (("paralysis scroll", "2307", zero), ("obsidian horn", "2640", six))),
+        ("arena-magic-aimed", (("FIRING: Paralysis Missle...", "2267", firing),
+                              ("paralysis scroll", "2307", zero), ("obsidian horn", "2640", six))),
         # The area spell rolls 45 against a Thief with 6 HP remaining.
         ("arena-victory", (("lethal ring", "2611", six),)),
     ):
         serial = directory / (capture + ".bin")
         write_capture(root / (capture + ".jsonl"), serial, timed=True)
         for name, boundary, digest in checkpoints:
-            check([(capture, name, boundary, digest, "9,175,317,184")],
+            check([(capture, name, boundary, digest, field)],
                   *presentations(executable, directory, serial, boundary))
+
+    serial = directory / "arena-magic-aimed.bin"
+    original = serial.read_bytes()
+    # End at the direction ACK. Shoot north into empty space, or move the
+    # opponent's initial column from 62 to 60 so the eastward shot is blocked.
+    for name, start, old, new, digest in (
+        ("miss", 2258, "18010036391e04", "18010038371e04",
+         "2dad5ea7f3ade9e3adff68f235a2a374a97e46341fee19a2214c33b250da144b"),
+        ("blocked", 1965, "1802000a3ecee804", "1802000a3ccce804",
+         "dd81e58887f3a6b597b3bca759c610195a9745b4a79e17c9616a351395d4a48c"),
+    ):
+        data = bytearray(original[:2*2267])
+        packet = slice(2*start+1, 2*(start+len(bytes.fromhex(old))), 2)
+        assert data[packet] == bytes.fromhex(old)
+        data[packet] = bytes.fromhex(new)
+        serial.write_bytes(data)
+        check([(serial.stem, label, "2267", expected, field, "1")
+               for label, expected in (("firing", firing), (name, digest))],
+              *presentations(executable, directory, serial, "2267"))
+
+    # PTERM's horn skips the hit notice when its damage resolves to zero.
+    data = bytearray(original)
+    assert data[2*2610+1:2*2614:2] == bytes.fromhex("18160006")
+    data[2*2613+1:2*2638:2] = bytes(22) + bytes.fromhex("4b6004")
+    serial.write_bytes(data)
+    events, pixels = presentations(executable, directory, serial, "2640")
+    assert events
+    for start in range(0, len(pixels), 640*200):
+        message = b"".join(pixels[start+y*640+9:start+y*640+317] for y in range(175, 184))
+        assert hashlib.sha256(message).hexdigest() != zero, "zero-damage horn printed a hit"
 
 
 def check_peer_attacks(executable, root, directory):
