@@ -13,7 +13,7 @@ from replay import write_capture
 
 # These wire captures end at an input wait or a transport disconnect.
 INTERRUPTED = {"arena-melee", "arena-mercy", "carrier-loss", "page-node1", "page-node2",
-               "arena-projectile-style-1", "arena-projectile-beam-diagonal",
+               "arena-projectile-style-1", "arena-projectile-beam-diagonal", "arena-magic-aimed",
                "audio-arena-defeat-entrance", "arena-enemy-salvo-defeat", "multiline-magic-aimed-trace-node2"}
 
 
@@ -241,6 +241,23 @@ def check_ranged_bursts(executable, root, directory):
             assert tile(active[3], first_missile) != tile(restored, first_missile), (capture, offset)
 
 
+def check_spell_hits(executable, root, directory):
+    # PTERM's "YOU HIT doing %d pts. of damage." in the centered CHG9.FNT
+    # player field, EGA colour 4 with a one-pixel shadow in the same colour.
+    zero = "bc37c830cc18bf827cef02b0fc135d5b18161e91042a60dd9d1b373fd971b29e"
+    six = "6c78bd9a83111e60db29f115e848c83a0f57fd36367bf5c375b6f1eabab54b4f"
+    for capture, checkpoints in (
+        ("arena-magic-aimed", (("paralysis scroll", "2307", zero), ("obsidian horn", "2640", six))),
+        # The area spell rolls 45 against a Thief with 6 HP remaining.
+        ("arena-victory", (("lethal ring", "2611", six),)),
+    ):
+        serial = directory / (capture + ".bin")
+        write_capture(root / (capture + ".jsonl"), serial, timed=True)
+        for name, boundary, digest in checkpoints:
+            check([(capture, name, boundary, digest, "9,175,317,184")],
+                  *presentations(executable, directory, serial, boundary))
+
+
 def check_peer_attacks(executable, root, directory):
     # PTERM's #MEF_10, #MEA_10, and #EMM_10 handlers show the three
     # attack cells, any missile flight, and the eight hit cells before #EAD_10.
@@ -327,6 +344,7 @@ def main(executable):
         check_closing_sound(executable, root, directory)
         check_projectile_motion(executable, root, directory)
         check_ranged_bursts(executable, root, directory)
+        check_spell_hits(executable, root, directory)
         check_peer_attacks(executable, root, directory)
         check_notices(executable, root, directory)
 

@@ -779,7 +779,7 @@ failed_defense(struct game *g, const uint8_t *mod, unsigned offset)
 	return (int16_t)pit_number(g, 2) >= (int16_t)pit_word(mod + offset);
 }
 
-static int
+static void
 damage(struct game *g, struct battle *b, struct actor *enemy)
 {
 	animate_hit(g, enemy ? enemy->pos : b->player);
@@ -839,7 +839,11 @@ damage(struct game *g, struct battle *b, struct actor *enemy)
 	*hp -= amount;
 	if (*hp < 0)
 		*hp = 0;
-	return amount;
+	if (enemy) {
+		char message[64];
+		snprintf(message, sizeof(message), "YOU HIT doing %d pts. of damage.", amount);
+		player_message(g, b, message, 4);
+	}
 }
 
 static bool
@@ -977,9 +981,7 @@ attack(struct game *g, struct battle *b, bool ranged)
 		int bonus     = (int16_t)pit_number(g, 2);
 		if (roll > 94 || (roll > 5 && roll + bonus >= threshold)) {
 			struct actor *a = b->actors + target;
-			int           amount = damage(g, b, a);
-			snprintf(message, sizeof(message), "YOU HIT doing %d pts. of damage.", amount);
-			player_message(g, b, message, 4);
+			damage(g, b, a);
 			if (a->hp <= 0) {
 				if (!g->duel)
 					reward(g, b, a, false);
