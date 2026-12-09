@@ -1,5 +1,5 @@
 // Drive shipped settings actions without a physical display or keyboard.
-import "syncterm" for Key, KeyEvent, AddressFamily
+import "syncterm" for Key, KeyEvent, AddressFamily, ScreenMode
 import "syncterm_menu" for Menu
 import "menu_settings_ui" for SettingsMenu
 import "menu_theme_editor" for ThemeEditor
@@ -201,8 +201,22 @@ class SettingsMenuTest {
   }
   static testCustomProfile_() {
     var entry = Menu.create("Custom Geometry")
-    entry.profile.screenMode = 22
+    entry.profile.screenMode = ScreenMode.custom
     check_(entry.save() == null, "create custom entry")
+    var draft = BbsEditor.draft_(entry)
+    draft["customScreenMode"] = [80, 50, 14, 32, 35]
+    BbsEditor.changeGraphics_(draft, 2)
+    var app = SettingsTestApp.new([])
+    for (mode in [ScreenMode.lcd80x25, ScreenMode.custom, ScreenMode.c80x30]) {
+      BbsEditor.changeScreen_(draft, mode)
+      var visible = mode == ScreenMode.custom
+      var rows = BbsEditor.rows_(app, entry, draft, false)
+      var fields = DosForms.entryFields_(app, entry.profile, draft, false, 1)
+      check_(rows.any {|r| r[3][0] == "Custom Screen Mode" } == visible, "entry custom geometry row")
+      check_(fields.any {|f| f[0] == "Custom Screen Mode" } == visible, "DOS custom geometry field")
+      check_(BbsEditor.editorHelp_(draft, false).contains("Custom Screen Mode") == visible, "entry custom geometry help")
+      check_(draft["graphics"] == 2, "compatible screen modes preserve RIPv3")
+    }
     for (dos in [false, true]) {
       for (op in ["cancel", "save", "reopen", "reset"]) {
         var actions = []

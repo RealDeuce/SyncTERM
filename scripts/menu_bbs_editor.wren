@@ -712,7 +712,7 @@ class BbsEditor {
     }
     text = text + helpItem_("Screen Mode", "The display mode to use")
     text = text + helpItem_("Use Square Pixels", "Display this BBS with square pixels")
-    if (d["screenMode"] == ScreenMode.custom || d["graphics"] == 2) {
+    if (d["screenMode"] == ScreenMode.custom) {
       text = text + helpItem_("Custom Screen Mode", "Edit this profile's geometry or use Program Settings")
     }
     if (ssh_(d["connType"]) || telnet_(d["connType"]) ||
@@ -1736,7 +1736,7 @@ class BbsEditor {
       editProfileChoice_(app, d, "screenMode", "Screen Mode", screenChoices, help,
           Fn.new {|draft, value| changeScreen_(draft, value) })
     }))
-    if (d["screenMode"] == ScreenMode.custom || d["graphics"] == 2) rows.add(customModeRow_(app, d))
+    if (d["screenMode"] == ScreenMode.custom) rows.add(customModeRow_(app, d))
     rows.add(boolRow_(d, "noAspectCorrection", "Use Square Pixels"))
     var encodingChoices = Menu.encodings
     rows.add(row_("Encoding", MenuUi.rowName(encodingChoices, d["encoding"]), encodingChoices,
