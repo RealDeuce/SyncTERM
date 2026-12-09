@@ -142,7 +142,18 @@ for (kind in ["punter", "multi-punter"]) {
                     client.text("cancel.prg")
                     client.key("enter")
                     receive(connection, b"GOO")
+                    client.wait_text("File type")
+                    peer.sendall(b"ACK")
+                    receive(connection, b"S/B")
+                    peer.sendall(bytes.fromhex("03 02 46 04 04 ff 01"))
+                    receive(connection, b"BAD")
+                    short = client.wait_text("7 of 8 bytes")
+                    assert "File type: received 7 of 8 bytes" in short.text
+                    assert "ETA:" not in short.text
                     client.key("escape")
+                    done = client.wait_text("Hit any key")
+                    assert done.text.count("Abort key pressed") == 1
+                    assert done.text.count("Transfer cancelled") == 1
                     client.wait_for(lambda f: not f.application["transfer.active"])
                     peer.sendall(b"987654")
                     client.wait_text("987654")

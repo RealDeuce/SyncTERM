@@ -62,7 +62,7 @@ typedef struct {
 	char          current_file_name[1024];
 	int          *log_level;
 	int           (*lputs)(void *, int level, const char *str);
-	void          (*progress)(void *, unsigned block_num, int64_t offset, int64_t fsize, time_t t);
+	void          (*progress)(void *, unsigned block_num, int64_t offset, int64_t fsize, unsigned block_size);
 	int           (*send_byte)(void *, uint8_t ch, unsigned timeout);
 	int           (*recv_byte)(void *, unsigned timeout);
 	bool          (*is_connected)(void *);
@@ -72,7 +72,7 @@ typedef struct {
 } xmodem_t;
 
 void xmodem_init(xmodem_t *, void *cbdata, long *mode, int (*lputs)(void *, int level, const char *str),
-    void (*progress)(void *unused, unsigned block_num, int64_t offset, int64_t fsize, time_t t),
+    void (*progress)(void *unused, unsigned block_num, int64_t offset, int64_t fsize, unsigned block_size),
     int (*send_byte)(void *, uint8_t ch, unsigned timeout), int (*recv_byte)(void *, unsigned timeout),
     bool (*is_connected)(void *), bool (*is_cancelled)(void *), void (*flush)(void *));
 int  xmodem_cancel(xmodem_t *);

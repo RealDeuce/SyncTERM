@@ -79,46 +79,6 @@ error_string(WrenVM *vm)
 static void
 transfer_result(WrenVM *vm, int status, const char *operation)
 {
-	static const char *const reasons[] = {
-	    "Invalid argument",
-	    "Invalid encoding",
-	    "Not found",
-	    "Permission denied",
-	    "Already exists",
-	    "Not a directory",
-	    "Is a directory",
-	    "Directory not empty",
-	    "Out of memory",
-	    "No space available",
-	    "Name too long",
-	    "Out of range",
-	    "Busy",
-	    "Read-only",
-	    "Cross-device operation",
-	    "Too many links",
-	    "Interrupted",
-	    "Not supported",
-	    "I/O failure",
-	    "Timed out",
-	    "Cancelled",
-	    "Would block",
-	    "In progress",
-	    "Name resolution failed",
-	    "Connection refused",
-	    "Connection reset",
-	    "Connection aborted",
-	    "Not connected",
-	    "Network unreachable",
-	    "Host unreachable",
-	    "Address in use",
-	    "Address not available",
-	    "Message too large",
-	    "Protocol failure",
-	    "Password required",
-	    "Decryption failed",
-	    "Invalid format",
-	    "Conflict",
-	};
 	if (status == 0) {
 		wrenSetSlotNull(vm, 0);
 		return;
@@ -128,7 +88,7 @@ transfer_result(WrenVM *vm, int status, const char *operation)
 	struct transfer_error *error = wrenSetSlotNewForeign(vm, 0, 1, sizeof(*error));
 	error->code                  = status;
 	(void)snprintf(error->message, sizeof(error->message), "%s: %s.", operation,
-	    status <= -1 && status >= -38 ? reasons[-status - 1] : "Native transfer failure");
+	    st_transfer_error_string(status));
 }
 
 static bool

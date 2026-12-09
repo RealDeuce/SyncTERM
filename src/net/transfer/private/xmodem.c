@@ -599,9 +599,6 @@ xmodem_send_file(xmodem_t *xm, const char *fname, FILE *fp, time_t *start, uint6
 				xm->errors++;
 				continue;
 			}
-			if (xm->progress != NULL)
-				xm->progress(xm->cbdata, block_num, fs_stream_position(fp), fs_stream_size(fp),
-				    startfile);
 			xmodem_put_block(xm, (uint8_t *)block, xm->block_size, block_num);
 			if (xmodem_get_ack(xm, /* tries: */ 5, block_num) != ACK) {
 				xm->errors++;
@@ -614,6 +611,9 @@ xmodem_send_file(xmodem_t *xm, const char *fname, FILE *fp, time_t *start, uint6
 				}
 			}
 			else {
+				if (xm->progress != NULL)
+					xm->progress(xm->cbdata, block_num, fs_stream_position(fp),
+					    fs_stream_size(fp), xm->block_size);
 				block_num++;
 				sent_bytes += rd;
 			}
@@ -641,7 +641,7 @@ xmodem_send_file(xmodem_t *xm, const char *fname, FILE *fp, time_t *start, uint6
 
 void
 xmodem_init(xmodem_t *xm, void *cbdata, long *mode, int (*lputs)(void *, int level, const char *str),
-    void (*progress)(void *unused, unsigned block_num, int64_t offset, int64_t fsize, time_t t),
+    void (*progress)(void *unused, unsigned block_num, int64_t offset, int64_t fsize, unsigned block_size),
     int (*send_byte)(void *, uint8_t ch, unsigned timeout), int (*recv_byte)(void *, unsigned timeout),
     bool (*is_connected)(void *), bool (*is_cancelled)(void *), void (*flush)(void *))
 {

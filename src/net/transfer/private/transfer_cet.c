@@ -356,6 +356,16 @@ cet_telesoftware_get_block(struct cet_ts_state *sp)
 	return NULL;
 }
 
+static void
+cet_progress(st_transfer_t *t, int64_t bytes, unsigned completed, long remaining)
+{
+	if (remaining == 999)
+		snprintf(t->detail, sizeof(t->detail), "Frames: %u", completed);
+	else
+		snprintf(t->detail, sizeof(t->detail), "Frames: %u  Frames remaining: %ld", completed, remaining);
+	st_transfer_progress(t, bytes, 0);
+}
+
 int
 st_transfer_run_cet(st_transfer_t *t)
 {
@@ -387,7 +397,9 @@ st_transfer_run_cet(st_transfer_t *t)
 	status = fs_open(&file, path, "wb");
 	if (status != 0)
 		goto finished;
-	strlcpy(t->current_name, path_basename(path), sizeof(t->current_name));
+	st_transfer_begin_file(t, path_basename(path), 0);
+	cet_progress(t, 0, 0, frames);
+	unsigned completed  = 0;
 	uint8_t  next_frame = 'A', next_block = 0;
 	unsigned retries  = 0;
 	int64_t  received = 0;
@@ -425,20 +437,20 @@ st_transfer_run_cet(st_transfer_t *t)
 			break;
 		}
 		received += (int64_t)block->length;
-		st_transfer_progress(t, received, 0);
-		if (block->block_num == block->block_cnt && frames != 999 && frames > 0)
-			--frames;
-		(void)st_mutex_lock(&t->mutex);
-		snprintf(t->snapshot.line4, sizeof(t->snapshot.line4), "Frames remaining: %ld", frames);
-		(void)st_mutex_unlock(&t->mutex);
-		if (block->ends_file) {
-			status = frames == 0 || frames == 999 ? 0 : IO_ERROR_PROTOCOL;
-			break;
+		if (block->block_num == block->block_cnt) {
+			++completed;
+			if (frames != 999 && frames > 0)
+				--frames;
 		}
-		if (frames == 0) {
+		if (frames == 0 && !block->ends_file) {
 			st_transfer_log_message(t, LOG_WARNING,
 			    "Frame count exhausted without end-of-file marker");
 			frames = 999;
+		}
+		cet_progress(t, received, completed, frames);
+		if (block->ends_file) {
+			status = frames == 0 || frames == 999 ? 0 : IO_ERROR_PROTOCOL;
+			break;
 		}
 		if (block->frame == 'A') {
 			next_frame = 'a';

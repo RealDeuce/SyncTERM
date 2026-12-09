@@ -32,6 +32,13 @@ static const struct {
     {SYNC,        "SYN"}
 };
 
+static void
+phase(st_transfer_t *t, const char *name, int64_t offset)
+{
+	strlcpy(t->detail, name, sizeof(t->detail));
+	st_transfer_progress(t, offset, t->current_size);
+}
+
 static int
 read_byte(st_transfer_t *t, unsigned timeout)
 {
@@ -76,6 +83,8 @@ exchange(st_transfer_t *t, const char *send, unsigned expect)
 		status = wait_token(t, expect);
 		if (status != IO_ERROR_TIMED_OUT)
 			return status;
+		st_transfer_log_message(t, LOG_WARNING, "%s: handshake timeout (%u/%u)", t->detail, i + 1,
+		    RETRIES);
 	}
 	return IO_ERROR_TIMED_OUT;
 }
@@ -112,6 +121,9 @@ send_block(st_transfer_t *t, uint8_t *block, size_t size, unsigned number, uint8
 		status = exchange(t, NULL, GOOD | BAD | SEND_BLOCK);
 		if (status == GOOD)
 			return 0;
+		if (status > 0)
+			st_transfer_log_message(t, LOG_WARNING, "%s: peer requested block %u again (%s)",
+			    t->detail, number, status == BAD ? "BAD" : "S/B");
 		if (status < 0)
 			return status;
 	}
@@ -172,20 +184,27 @@ static int
 send_file(st_transfer_t *t, FILE *file, uint8_t type, int64_t length)
 {
 	uint8_t block[255];
-	int     status = exchange(t, "GOO", GOOD);
+	st_transfer_log_message(t, LOG_INFO, "Sending %s (%s)", t->current_name, type == 2 ? "SEQ" : "PRG");
+	phase(t, "File type", 0);
+	int status = exchange(t, "GOO", GOOD);
 	if (status < 0)
 		return status;
 	block[HEADER] = type;
 	status        = send_block(t, block, HEADER + 1, 0xffff, 4);
-	if (status == 0)
+	if (status == 0) {
+		phase(t, "File type handshake", 0);
 		status = end_send_phase(t);
+	}
 	if (status != 0)
 		return status;
+	phase(t, "Block zero", 0);
 	status = exchange(t, NULL, GOOD);
 	if (status < 0)
 		return status;
 	int64_t left = length;
 	status       = send_block(t, block, HEADER, 0, (uint8_t)(HEADER + next_payload(left)));
+	if (status == 0)
+		phase(t, "Data blocks", 0);
 	for (unsigned number = 1; status == 0; ++number) {
 		size_t size = next_payload(left);
 		if (fread(block + HEADER, 1, size, file) != size)
@@ -193,12 +212,18 @@ send_file(st_transfer_t *t, FILE *file, uint8_t type, int64_t length)
 		left -= (int64_t)size;
 		unsigned index = left ? number : (0xff00 | (number & 0xff));
 		status = send_block(t, block, HEADER + size, index, (uint8_t)(HEADER + next_payload(left)));
-		if (status == 0)
+		if (status == 0) {
+			t->block_number = number;
+			t->block_size   = (unsigned)(HEADER + size);
 			st_transfer_progress(t, length - left, length);
+		}
 		if (left == 0)
 			break;
 	}
-	return status ? status : end_send_phase(t);
+	if (status != 0)
+		return status;
+	phase(t, "Final handshake", length);
+	return end_send_phase(t);
 }
 
 /* A lost block request makes the sender repeat ACK. An ACK prefix can
@@ -221,8 +246,13 @@ read_block(st_transfer_t *t, uint8_t *block, size_t size)
 		}
 		if (got == size)
 			return 0;
-		if (got != 0 && (got != 3 || memcmp(block, "ACK", 3) != 0))
+		if (got != 0 && (got != 3 || memcmp(block, "ACK", 3) != 0)) {
+			st_transfer_log_message(t, LOG_WARNING, "%s: received %zu of %zu bytes", t->detail, got,
+			    size);
 			return IO_ERROR_INVALID_FORMAT;
+		}
+		st_transfer_log_message(t, LOG_WARNING, "%s: %s, repeating S/B", t->detail,
+		    got == 0 ? "block timeout" : "repeated ACK");
 	}
 	return IO_ERROR_TIMED_OUT;
 }
@@ -244,9 +274,15 @@ receive_block(st_transfer_t *t, uint8_t block[255], size_t size, unsigned number
 		checksums(block, size, expected);
 		unsigned index = block[5] | ((unsigned)block[6] << 8);
 		bool     final = block[6] == 0xff;
-		if (memcmp(block, expected, 4) == 0
-		    && (final ? allow_final : index == number && block[4] >= HEADER))
+		if (memcmp(block, expected, 4) != 0)
+			st_transfer_log_message(t, LOG_WARNING, "%s: checksum mismatch on block %u", t->detail,
+			    number);
+		else if (final ? allow_final : index == number && block[4] >= HEADER)
 			return 0;
+		else
+			st_transfer_log_message(t, LOG_WARNING,
+			    "%s: invalid header for block %u (index %u, next size %u)", t->detail, number, index,
+			    block[4]);
 	}
 	return IO_ERROR_PROTOCOL;
 }
@@ -297,9 +333,16 @@ static int
 receive_file(st_transfer_t *t, const char *name)
 {
 	uint8_t block[255];
-	int     status = receive_block(t, block, 8, 0xffff, true);
+	st_transfer_begin_file(t, name, 0);
+	phase(t, "File type", 0);
+	int status = receive_block(t, block, 8, 0xffff, true);
 	if (status != 0)
 		return status;
+	if (block[HEADER] == 1 || block[HEADER] == 2)
+		st_transfer_log_message(t, LOG_INFO, "Receiving %s (%s)", name, block[HEADER] == 2 ? "SEQ" : "PRG");
+	else
+		st_transfer_log_message(t, LOG_INFO, "Receiving %s (file type %u)", name, block[HEADER]);
+	phase(t, "File type handshake", 0);
 	status = end_receive_phase(t);
 	if (status != 0)
 		return status;
@@ -317,7 +360,7 @@ receive_file(st_transfer_t *t, const char *name)
 		}
 	}
 	strlcpy(t->current_name, path ? path_basename(path) : name, sizeof(t->current_name));
-	st_transfer_progress(t, 0, 0);
+	phase(t, "Block zero", 0);
 	status           = skip ? 0 : st_transfer_received(t, ST_TRANSFER_RECEIVE_BEGIN, NULL, 0, false);
 	int64_t received = 0;
 	size_t  size     = HEADER;
@@ -333,7 +376,9 @@ receive_file(st_transfer_t *t, const char *name)
 		if (count && !skip)
 			status = st_transfer_received(t, ST_TRANSFER_RECEIVE_DATA, block + HEADER, count, false);
 		received += (int64_t)count;
-		st_transfer_progress(t, received, 0);
+		t->block_number = number;
+		t->block_size   = (unsigned)size;
+		phase(t, "Data blocks", received);
 		if (block[6] == 0xff)
 			break;
 		size = block[4];
@@ -341,10 +386,15 @@ receive_file(st_transfer_t *t, const char *name)
 	bool opened = file != NULL;
 	if (opened && fclose(file) != 0 && status == 0)
 		status = IO_ERROR_IO;
-	if (status == 0)
+	if (status == 0) {
+		phase(t, "Final handshake", received);
 		status = end_receive_phase(t);
-	if (status == 0)
+	}
+	if (status == 0) {
 		consume_end_repeats(t);
+		const bool batch = t->config.protocol == ST_TRANSFER_MULTI_PUNTER;
+		phase(t, batch ? "Waiting for batch filename" : "File received", received);
+	}
 	else if (opened && (received == 0 || t->config.remove_incomplete))
 		(void)fs_remove_file(path);
 	if (!skip) {
@@ -435,9 +485,9 @@ upload(st_transfer_t *t, bool batch)
 		if (size < 0 || size > INT64_C(0xff00) * PAYLOAD)
 			status = IO_ERROR_OUT_OF_RANGE;
 		t->file_number = i + 1;
-		strlcpy(t->current_name, name, sizeof(t->current_name));
-		st_transfer_progress(t, 0, size);
+		st_transfer_begin_file(t, name, size);
 		if (batch && status == 0) {
+			phase(t, "Batch filename", 0);
 			status = batch_header(name, header, &length);
 			if (status == 0)
 				status = st_transfer_send_bytes(t, header, length, TOKEN_MS);
@@ -448,6 +498,7 @@ upload(st_transfer_t *t, bool batch)
 			status = IO_ERROR_IO;
 		if (status != 0)
 			return status;
+		phase(t, "File sent", size);
 		if (batch) {
 			/* Give a Commodore receiver time to close its disk file and
 			 * re-enter its batch-header loop before the unacknowledged header. */
@@ -534,6 +585,7 @@ st_transfer_run_punter(st_transfer_t *t)
 		return upload(t, batch);
 	if (!batch)
 		return receive_file(t, t->filename);
+	phase(t, "Waiting for batch filename", 0);
 	bool seen = t->config.punter_intro_seen;
 	for (;;) {
 		char name[NAME_BYTES * 4 + 5];

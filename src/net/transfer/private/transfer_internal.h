@@ -38,7 +38,9 @@ struct st_transfer {
 	size_t   output_size;
 	int      io_error;
 	char     current_name[1024];
-	int64_t  current_size;
+	int64_t  current_size, resume_offset;
+	unsigned block_number, block_size, crc_bits;
+	char     detail[96];
 	uint64_t started_ms;
 	size_t   file_number, file_count;
 	uint8_t *replay;
@@ -47,6 +49,7 @@ struct st_transfer {
 
 void   st_transfer_log_message(st_transfer_t *t, int level, const char *format, ...);
 int    st_transfer_protocol_log(void *context, int level, const char *text);
+void   st_transfer_begin_file(st_transfer_t *t, const char *name, int64_t total);
 void   st_transfer_progress(st_transfer_t *t, int64_t offset, int64_t total);
 int    st_transfer_recv_ms(void *context, unsigned timeout);
 int    st_transfer_recv(void *context, unsigned timeout);

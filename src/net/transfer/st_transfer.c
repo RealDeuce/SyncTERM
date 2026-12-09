@@ -28,24 +28,62 @@ st_transfer_protocol_log(void *context, int level, const char *text)
 }
 
 void
+st_transfer_begin_file(st_transfer_t *t, const char *name, int64_t total)
+{
+	strlcpy(t->current_name, name, sizeof(t->current_name));
+	t->current_size  = total;
+	t->resume_offset = 0;
+	t->block_number  = 0;
+	t->block_size    = 0;
+	t->crc_bits      = 0;
+	t->detail[0]     = 0;
+	(void)st_time_monotonic_ms(&t->started_ms);
+	st_transfer_progress(t, 0, total);
+}
+
+void
 st_transfer_progress(st_transfer_t *t, int64_t offset, int64_t total)
 {
+	struct st_transfer_snapshot s = {.bytes_current = offset, .bytes_total = total > 0 ? total : 0};
 	uint64_t now = 0;
 	(void)st_time_monotonic_ms(&now);
-	uint64_t elapsed = now > t->started_ms ? now - t->started_ms : 1;
-	(void)st_mutex_lock(&t->mutex);
-	strlcpy(t->snapshot.line1, t->current_name, sizeof(t->snapshot.line1));
-	if (t->file_count != 0)
-		snprintf(t->snapshot.line2, sizeof(t->snapshot.line2), "File %zu/%zu: %" PRId64 " bytes",
-		    t->file_number, t->file_count, offset);
+	uint64_t seconds = now > t->started_ms ? (now - t->started_ms) / 1000 : 0;
+	uint64_t rate =
+	    offset > t->resume_offset ? (uint64_t)(offset - t->resume_offset) / (seconds ? seconds : 1) : 0;
+	if (t->current_name[0]) {
+		if (t->file_count)
+			snprintf(s.line1, sizeof(s.line1), "File (%zu of %zu): ", t->file_number, t->file_count);
+		else
+			snprintf(s.line1, sizeof(s.line1), "File %zu: ", t->file_number);
+		strlcat(s.line1, t->current_name, sizeof(s.line1));
+	}
+	char count[64];
+	if (total > 0)
+		snprintf(count, sizeof(count), "Byte: %" PRId64 " of %" PRId64, offset, total);
 	else
-		snprintf(t->snapshot.line2, sizeof(t->snapshot.line2), "File %zu: %" PRId64 " bytes",
-		    t->file_number, offset);
-	snprintf(t->snapshot.line3, sizeof(t->snapshot.line3), "Elapsed: %" PRIu64 "s   %" PRIu64 " bytes/s",
-	    elapsed / 1000, offset > 0 ? (uint64_t)((long double)offset * 1000 / elapsed) : 0);
-	t->snapshot.bytes_current = offset;
-	t->snapshot.bytes_total   = total > 0 ? total : 0;
-	t->dirty                  = true;
+		snprintf(count, sizeof(count), "Byte: %" PRId64, offset);
+	if (t->resume_offset)
+		snprintf(s.line2, sizeof(s.line2), "From: %" PRId64 "  ", t->resume_offset);
+	else if (t->block_number)
+		snprintf(s.line2, sizeof(s.line2), "Block (%u): %u  ", t->block_size, t->block_number);
+	strlcat(s.line2, count, sizeof(s.line2));
+	snprintf(s.line3, sizeof(s.line3), "Time: %" PRIu64 ":%02" PRIu64, seconds / 60, seconds % 60);
+	char field[64];
+	if (total > 0 && (rate || offset >= total)) {
+		uint64_t eta = total > offset ? (uint64_t)(total - offset) / rate : 0;
+		snprintf(field, sizeof(field), "  ETA: %" PRIu64 ":%02" PRIu64, eta / 60, eta % 60);
+		strlcat(s.line3, field, sizeof(s.line3));
+	}
+	if (t->crc_bits) {
+		snprintf(field, sizeof(field), "  Block: %u/CRC-%u", t->block_size, t->crc_bits);
+		strlcat(s.line3, field, sizeof(s.line3));
+	}
+	snprintf(field, sizeof(field), "  %" PRIu64 " cps", rate);
+	strlcat(s.line3, field, sizeof(s.line3));
+	strlcpy(s.line4, t->detail, sizeof(s.line4));
+	(void)st_mutex_lock(&t->mutex);
+	t->snapshot = s;
+	t->dirty    = true;
 	(void)st_mutex_unlock(&t->mutex);
 }
 
@@ -314,6 +352,52 @@ st_transfer_take_received(st_transfer_t *t, struct st_transfer_receive_event *ev
 	return available;
 }
 
+const char *
+st_transfer_error_string(int status)
+{
+	static const char *const reasons[] = {
+	    "Invalid argument",
+	    "Invalid encoding",
+	    "Not found",
+	    "Permission denied",
+	    "Already exists",
+	    "Not a directory",
+	    "Is a directory",
+	    "Directory not empty",
+	    "Out of memory",
+	    "No space available",
+	    "Name too long",
+	    "Out of range",
+	    "Busy",
+	    "Read-only",
+	    "Cross-device operation",
+	    "Too many links",
+	    "Interrupted",
+	    "Not supported",
+	    "I/O failure",
+	    "Timed out",
+	    "Cancelled",
+	    "Would block",
+	    "In progress",
+	    "Name resolution failed",
+	    "Connection refused",
+	    "Connection reset",
+	    "Connection aborted",
+	    "Not connected",
+	    "Network unreachable",
+	    "Host unreachable",
+	    "Address in use",
+	    "Address not available",
+	    "Message too large",
+	    "Protocol failure",
+	    "Password required",
+	    "Decryption failed",
+	    "Invalid format",
+	    "Conflict",
+	};
+	return status <= -1 && status >= IO_ERROR_CONFLICT ? reasons[-status - 1] : "Native transfer failure";
+}
+
 static int
 worker(void *context)
 {
@@ -361,12 +445,21 @@ worker(void *context)
 		static const uint8_t cancel[] = {24, 24, 24, 24, 24, 24, 24, 24, 8, 8, 8, 8, 8, 8, 8, 8};
 		(void)t->config.send(t->config.send_context, cancel, sizeof(cancel), 100);
 	}
-	st_transfer_log_message(t, result == 0 ? LOG_INFO : LOG_ERR,
-	    result == 0                    ? "Transfer complete"
-	    : result == IO_ERROR_CANCELLED ? "Transfer cancelled"
-	                                   : "Transfer failed (%d)",
-	    result);
+	struct st_transfer_log outcome = {.level = result == 0 ? LOG_INFO : LOG_ERR};
+	if (result == 0 || result == IO_ERROR_CANCELLED)
+		strlcpy(outcome.text, result == 0 ? "Transfer complete" : "Transfer cancelled",
+		    sizeof(outcome.text));
+	else
+		snprintf(outcome.text, sizeof(outcome.text), "Transfer failed: %s (%d)",
+		    st_transfer_error_string(result), result);
 	(void)st_mutex_lock(&t->mutex);
+	/* Preserve the outcome even when a burst of frame diagnostics fills the queue. */
+	if (t->log_size == ST_TRANSFER_LOG_CAPACITY) {
+		t->log_head = (t->log_head + 1) % ST_TRANSFER_LOG_CAPACITY;
+		--t->log_size;
+		++t->log_dropped;
+	}
+	t->logs[(t->log_head + t->log_size++) % ST_TRANSFER_LOG_CAPACITY] = outcome;
 	t->result = result;
 	t->done   = true;
 	t->dirty  = true;

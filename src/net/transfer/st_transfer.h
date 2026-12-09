@@ -62,7 +62,7 @@ struct st_transfer_config {
 };
 
 struct st_transfer_snapshot {
-	char    line1[1024], line2[160], line3[160], line4[160];
+	char    line1[1088], line2[160], line3[160], line4[160];
 	int64_t bytes_current, bytes_total;
 };
 
@@ -112,6 +112,7 @@ bool st_transfer_request_abort(st_transfer_t *transfer);
 int  st_transfer_join(st_transfer_t *transfer);
 void st_transfer_destroy(st_transfer_t **transfer);
 bool st_transfer_done(st_transfer_t *transfer);
+const char *st_transfer_error_string(int status);
 int  st_transfer_result(st_transfer_t *transfer);
 bool st_transfer_aborted(st_transfer_t *transfer);
 bool st_transfer_needs_input(const st_transfer_t *transfer);

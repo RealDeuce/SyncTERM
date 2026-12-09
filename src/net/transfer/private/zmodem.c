@@ -2177,9 +2177,6 @@ zmodem_send_from(zmodem_t *zm, FILE *fp, uint64_t pos, uint64_t *sent)
 
 		len = fread(zm->tx_data_subpacket, sizeof(uint8_t), zm->block_size, fp);
 
-		if (zm->progress != NULL)
-			zm->progress(zm->cbdata, fs_stream_position(fp));
-
 		tx_type = ZCRCW;
 
 		/** ZMODEM.DOC:
@@ -2225,6 +2222,9 @@ zmodem_send_from(zmodem_t *zm, FILE *fp, uint64_t pos, uint64_t *sent)
 			continue;
 		}
 
+		if (zm->progress != NULL && len)
+			zm->progress(zm->cbdata, fs_stream_position(fp), zm->transfer_start_pos, (unsigned)len,
+			    zm->can_fcs_32 && !zm->want_fcs_16 ? 32 : 16);
 		zm->current_window_size += len;
 		zm->current_file_pos += len;
 		if (zm->current_file_pos > zm->current_file_size)
@@ -2486,6 +2486,8 @@ zmodem_send_file(zmodem_t *zm, char *fname, FILE *fp, bool request_init, time_t 
 		return false;
 
 	zm->transfer_start_pos  = pos;
+	if (zm->progress != NULL)
+		zm->progress(zm->cbdata, pos, pos, 0, 0);
 	zm->transfer_start_time = time(NULL);
 
 	if (start != NULL)
@@ -2647,13 +2649,11 @@ zmodem_parse_zfile_subpacket(zmodem_t *zm)
 	lprintf(zm, LOG_DEBUG, "ZMODEM file (ZFILE) data (%u fields): %s", i,
 	    zm->rx_data_subpacket + strlen((char *)zm->rx_data_subpacket) + 1);
 
-	if (!zm->files_remaining)
-		zm->files_remaining = 1;
 	if (!zm->bytes_remaining)
 		zm->bytes_remaining = zm->current_file_size;
 
 	if (!zm->total_files)
-		zm->total_files = zm->files_remaining;
+		zm->total_files = zm->files_remaining ? zm->files_remaining : 1;
 	if (!zm->total_bytes)
 		zm->total_bytes = zm->bytes_remaining;
 }
@@ -2680,6 +2680,8 @@ zmodem_recv_file_data(zmodem_t *zm, FILE *fp, int64_t offset)
 
 	zm->current_file_pos    = pos;
 	zm->transfer_start_pos  = offset;
+	if (zm->progress != NULL)
+		zm->progress(zm->cbdata, offset, offset, 0, 0);
 	zm->transfer_start_time = time(NULL);
 
 	if (fs_stream_seek(fp, pos) != 0) {
@@ -2812,8 +2814,9 @@ zmodem_recv_file_frame(zmodem_t *zm, FILE *fp, int *type)
 
 		zm->current_file_pos = fs_stream_position(fp);
 
-		if (zm->progress != NULL)
-			zm->progress(zm->cbdata, fs_stream_position(fp));
+		if (zm->progress != NULL && len && (result == FRAMEOK || result == ENDOFFRAME))
+			zm->progress(zm->cbdata, zm->current_file_pos, zm->transfer_start_pos, len,
+			    zm->receive_32bit_data ? 32 : 16);
 
 		if (is_cancelled(zm))
 			return ZCAN;
@@ -2825,7 +2828,8 @@ zmodem_recv_file_frame(zmodem_t *zm, FILE *fp, int *type)
 
 void
 zmodem_init(zmodem_t *zm, void *cbdata, int (*lputs)(void *, int level, const char *str),
-    void (*progress)(void *unused, int64_t), int (*send_byte)(void *, uint8_t ch, unsigned timeout /* seconds */),
+    void (*progress)(void *, int64_t current_pos, int64_t start, unsigned size, unsigned crc),
+    int  (*send_byte)(void *, uint8_t ch, unsigned timeout /* seconds */),
     int (*recv_byte)(void *, unsigned timeout /* seconds */), bool (*is_connected)(void *),
     bool (*is_cancelled)(void *), bool (*data_waiting)(void *, unsigned timeout /* seconds */),
     void (*flush)(void *))

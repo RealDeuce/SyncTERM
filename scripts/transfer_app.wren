@@ -1,10 +1,11 @@
 // Copyright (c) 2026 Stephen Hurd
 // SPDX-License-Identifier: BSD-2-Clause
-import "syncterm" for Transfer, Screen, Key, KeyEvent, Timer, Cleanup_, Mod, IOErr
+import "syncterm" for Transfer, Screen, Key, Timer, Cleanup_, Mod
 import "ui_app" for App
 import "ui_pane" for Pane
-import "ui_widget" for Rect
-import "ui_progress" for ProgressBar, ProgressText
+import "ui_widget" for Widget, Rect
+import "ui_draw" for Painter
+import "ui_popup" for Popup
 import "ui_logview" for LogView
 import "menu_ui" for MenuUi
 
@@ -16,6 +17,75 @@ class TickStateView {
   line4 { _value[3] }
   bytesCur { _value[4] }
   bytesTotal { _value[5] }
+}
+
+class TransferStatusPanel is Widget {
+  construct new() {
+    super()
+    focusable = false
+    _rows = []
+  }
+
+  state=(value) {
+    _state = value
+    markDirty()
+  }
+
+  layoutRows(width) {
+    _rows = []
+    if (_state == null) return 1
+    if (_state.line1 != "") _rows.add(_state.line1)
+    var font = style("default").font
+    if (font == null) font = 0
+    for (line in [_state.line2, _state.line3, _state.line4]) {
+      var row = ""
+      for (field in line.split("  ")) {
+        if (field == "") continue
+        var joined = row == "" ? field : row + "  " + field
+        if (Screen.checked_(Screen.textWidth(joined, font)) <= width) {
+          row = joined
+        } else {
+          if (row != "") _rows.add(row)
+          var parts = Popup.wrap_(field, width, font)
+          row = parts.removeAt(-1)
+          for (part in parts) _rows.add(part)
+        }
+      }
+      if (row != "") _rows.add(row)
+    }
+    return _rows.count + (_state.bytesTotal > 0 ? 2 : 0)
+  }
+
+  onPaint_() {
+    var w = bounds.w
+    var h = bounds.h
+    var st = style("default")
+    Painter.fill(surface, Rect.new(0, 0, w, h), " ", st)
+    for (y in 0..._rows.count.min(h)) Painter.text(surface, 0, y, _rows[y], st, w)
+    if (_state == null || _state.bytesTotal <= 0) return
+    var current = _state.bytesCur.clamp(0, _state.bytesTotal)
+    var label = "%((current * 100 / _state.bytesTotal).floor)\%"
+    var y = _rows.count
+    if (y < h) Painter.text(surface, ((w - label.count) / 2).floor.max(0), y, label, st, w)
+    if (y + 1 >= h || w < 3) return
+    Painter.text(surface, 0, y + 1, "[", st, 1)
+    Painter.text(surface, w - 1, y + 1, "]", st, 1)
+    var filled = ((w - 2) * current / _state.bytesTotal).floor
+    if (filled > 0) Painter.fill(surface, Rect.new(1, y + 1, filled, 1), "▒", style("progress.fill"))
+  }
+}
+
+class TransferDivider is Widget {
+  construct new() {
+    super()
+    focusable = false
+  }
+  onPaint_() {
+    var st = style("frame")
+    Painter.fill(surface, Rect.new(0, 0, bounds.w, 1), "─", st)
+    Painter.text(surface, 0, 0, "╟", st, 1)
+    Painter.text(surface, bounds.w - 1, 0, "╢", st, 1)
+  }
 }
 
 class TransferApp is App {
@@ -37,7 +107,11 @@ class TransferApp is App {
   waitTimeoutMs { _waitTimeoutMs }
   waitTimeoutMs=(value) { _waitTimeoutMs = value }
   abort_() {
-    if (Transfer.done) { quit() } else { Transfer.requestAbort() }
+    if (Transfer.done) {
+      if (_deadline != null) quit()
+    } else if (Transfer.requestAbort()) {
+      _log.append(LogView.LEVEL_WARNING, "Abort key pressed")
+    }
   }
   dispatchKey_(event) {
     if (_deadline != null) {
@@ -47,31 +121,53 @@ class TransferApp is App {
     return super.dispatchKey_(event)
   }
   build_() {
-    var size = Screen.checked_(Screen.size)
-    var pane = Pane.new()
-    pane.title = _label
-    pane.bounds = Pane.modalBounds(66.min(size[0]), 18.min(size[1]))
-    pane.focused = true
-    pane.onClose = Fn.new { abort_() }
-    pane.keyHints = [["Esc", "Abort"], ["Ctrl-C", "Abort"]]
-    var inner = pane.innerBounds
-    _text = ProgressText.new()
-    _text.bounds = Rect.new(inner.x, inner.y, inner.w, inner.h.min(4))
-    pane.add(_text)
-    _progress = ProgressBar.new()
-    _progress.bounds = Rect.new(inner.x, inner.y + 4, inner.w, 1)
-    if (inner.h > 4) pane.add(_progress)
+    _pane = Pane.new()
+    _pane.title = _label
+    _pane.focused = true
+    _pane.shadow = true
+    _pane.onClose = Fn.new { abort_() }
+    _pane.keyHints = [["Esc", "Abort"], ["Ctrl-C", "Abort"]]
+    _status = TransferStatusPanel.new()
+    _status.state = TickStateView.new(Transfer.snapshot())
+    _divider = TransferDivider.new()
     _log = LogView.new()
-    _log.bounds = Rect.new(inner.x, inner.y + 6, inner.w, (inner.h - 6).max(1))
-    if (inner.h > 6) pane.add(_log)
-    pushModal(pane)
+    _pane.add(_status)
+    _pane.add(_divider)
+    _pane.add(_log)
+    pushModal(_pane)
+    onLayout = Fn.new {|w, h|
+      var pw = w.min(66)
+      var ph = h.min(18)
+      _pane.bounds = Rect.new(((w - pw) / 2).floor + 1, ((h - ph) / 2).floor + 1, pw, ph)
+      layoutStatus_()
+    }
   }
+
+  place_(widget, rect) {
+    var visible = rect.w > 0 && rect.h > 0
+    if (widget.visible != visible) widget.visible = visible
+    if (widget.bounds != rect) widget.bounds = rect
+  }
+
+  layoutStatus_() {
+    var inner = _pane.innerBounds
+    if (inner == null) return
+    var rows = _status.layoutRows(inner.w.max(1)).min(inner.h).max(0)
+    place_(_status, Rect.new(inner.x, inner.y, inner.w, rows))
+    var y = inner.y + rows
+    var remaining = inner.h - rows
+    place_(_divider, Rect.new(_pane.bounds.x, y, _pane.bounds.w, remaining > 1 ? 1 : 0))
+    place_(_log, Rect.new(inner.x, y + 1, inner.w, (remaining - 1).max(0)))
+  }
+
   onTick_() {
-    for (entry in Transfer.drainLog()) _log.append(entry[0], entry[1])
+    var done = Transfer.done
+    for (entry in Transfer.drainLog()) {
+      if (entry[0] < LogView.LEVEL_DEBUG) _log.append(entry[0], entry[1])
+    }
     if (Transfer.tickDirty) {
-      var snap = TickStateView.new(Transfer.snapshot())
-      _text.lines = [snap.line1, snap.line2, snap.line3, snap.line4]
-      _progress.set(snap.bytesCur, snap.bytesTotal)
+      _status.state = TickStateView.new(Transfer.snapshot())
+      layoutStatus_()
     }
     if (!_dialogActive && Transfer.dialogPending != 0) {
       _dialogActive = true
@@ -79,13 +175,13 @@ class TransferApp is App {
           Fn.new { _dialogActive = false })
       if (_dialogOnly) quit()
     }
-    if (Transfer.done && _deadline == null) {
-      var result = Transfer.result
-      _success = result == null
+    if (done && _deadline == null) {
+      _success = Transfer.result == null
       _aborted = Transfer.aborted
-      var message = "Transfer complete"
-      if (result != null) message = result.code == IOErr.cancelled ? "Transfer cancelled" : result.message
-      _log.append(_success ? 6 : 3, message)
+      if (_waitTimeoutMs > 0) {
+        _log.goLive()
+        _log.append(LogView.LEVEL_NOTICE, "Hit any key or wait %(_waitTimeoutMs / 1000) seconds to continue...")
+      }
       _deadline = Timer.now * 1000 + _waitTimeoutMs
     }
     if (_deadline != null && Timer.now * 1000 >= _deadline) quit()

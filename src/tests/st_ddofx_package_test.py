@@ -1,6 +1,6 @@
 """Exercise batch RealPlay requests against a pull-only session mixer."""
 # Copyright (c) 2026 Stephen Hurd; SPDX-License-Identifier: BSD-2-Clause
-from binascii import crc_hqx
+from binascii import crc32, crc_hqx
 import io
 from pathlib import Path
 import struct
@@ -10,14 +10,22 @@ import tempfile
 import zipfile
 
 
-def header(kind, position=0):
+def escape(raw):
+    return b"".join(bytes((24, b ^ 64)) if not b & 96 else bytes([b]) for b in raw)
+
+
+def header(kind, position=0, *, binary32=False):
     body = bytes([kind]) + position.to_bytes(4, "little")
+    if binary32:
+        return b"**\x18C" + escape(body + crc32(body).to_bytes(4, "little"))
     return b"**\x18B" + (body + crc_hqx(body, 0).to_bytes(2, "big")).hex().encode() + b"\r\n"
 
-def subpacket(data, end):
-    def escape(raw):
-        return b"".join(bytes((24, b ^ 64)) if not b & 96 else bytes([b]) for b in raw)
-    return escape(data) + b"\x18" + end + escape(crc_hqx(data + end, 0).to_bytes(2, "big"))
+
+def subpacket(data, end, *, binary32=False):
+    crc = (crc32(data + end).to_bytes(4, "little") if binary32
+           else crc_hqx(data + end, 0).to_bytes(2, "big"))
+    return escape(data) + b"\x18" + end + escape(crc)
+
 
 def package(members, compression):
     data = io.BytesIO()

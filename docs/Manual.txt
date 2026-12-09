@@ -979,6 +979,8 @@ Log Filename:::
 File Transfer Log Level:::
 	May be one of None, Alerts, Critical Errors,
 	Errors, Warnings, Notices, Normal, or Debug.
+	Select Debug to record individual protocol frames in the session log.
+	The foreground transfer dialog shows progress, notices, warnings, and errors.
 Protocol Log Level:::
 	Chosen from the same list as above. Controls connection diagnostics for
 	all supported connection types, including native TLS-provider tracing for

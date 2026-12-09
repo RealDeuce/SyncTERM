@@ -491,8 +491,115 @@ def kiosk(executable):
             client.process.wait(timeout=client.timeout)
 
 
+def zmodem_dialog(executable, columns):
+    from st_ddofx_package_test import header, subpacket
+
+    with listener() as server:
+        entry = ("[Dialog peer]\nConnectionType=Raw\nAddress=127.0.0.1\nScreenMode=Custom\n"
+                 f"Port={server.getsockname()[1]}\nRIP=Off\nNoStatus=true\nHidePopups=true\n")
+        prefix = b"R" * 1024
+
+        def prepare(root):
+            (root / "downloads/RESUME.ZIP").write_bytes(prefix)
+            with (root / "syncterm.lst").open("a") as profile:
+                profile.write(f"LogFile={root / 'session.log'}\nTransferLogLevel=Debug\n")
+        with fixture(executable, entries=entry, prepare=prepare,
+                     settings=f"CustomColumns={columns}\nCustomRows=25\n") as (client, root):
+            client.wait_text("Dialog peer")
+            client.key("enter")
+            with server.accept()[0] as peer:
+                peer.sendall(b"BEFORE" + header(0))
+                client.wait_text("ZMODEM Download")
+                peer.sendall(header(4) + subpacket(b"EXAMPLE.ZIP\0" + b"4096 0 0 0 2 8192\0", b"k")
+                             + header(10) + subpacket(b"A" * 1024, b"i"))
+                frame = client.wait_text("25%")
+                width = min(columns, 66)
+                assert frame.metadata["columns"] == columns
+                assert "File (1 of 2): EXAMPLE.ZIP" in frame.text
+                assert "Byte: 1024 of 4096" in frame.text
+                assert "Block: 1024/CRC-16" in frame.text and "ETA:" in frame.text
+                assert "╟" + "─" * (width - 2) + "╢" in frame.text
+                bar = "[" + "▒" * ((width - 4) // 4)
+                bar_row = next(i for i, line in enumerate(frame.lines) if bar in line and "]" in line)
+                assert "25%" in frame.lines[bar_row - 1]
+                assert "╟" in frame.lines[bar_row + 1]
+                assert "ZFILE) data" not in frame.text
+                if columns == 80:
+                    client.grid_resize(40, 25)
+                    narrow = client.wait_for(lambda f: f.metadata["columns"] == 40 and "╟" + "─" * 38 + "╢" in f.text)
+                    assert "25%" in narrow.text and "1024/CRC-16" in narrow.text
+                    client.grid_resize(80, 25)
+                    client.wait_for(lambda f: "╟" + "─" * 64 + "╢" in f.text)
+                peer.sendall(subpacket(b"A" * 3072, b"h") + header(11, 4096)
+                             + header(4) + subpacket(b"RESUME.ZIP\0" + b"4096 0 0 0 1 4096\0", b"k"))
+                receive(peer, header(13, len(prefix))[:18])
+                peer.sendall(header(13, binascii.crc32(prefix)))
+                receive(peer, header(9, len(prefix))[:18])
+                peer.sendall(header(10, len(prefix), binary32=True) + subpacket(b"B" * 1024, b"i", binary32=True))
+                resumed = client.wait_text("50%")
+                assert "File (2 of 2): RESUME.ZIP" in resumed.text
+                assert "From: 1024" in resumed.text and "Byte: 2048 of 4096" in resumed.text
+                assert "Block: 1024/CRC-32" in resumed.text
+                peer.sendall(subpacket(b"B" * 2048, b"h", binary32=True) + header(11, 4096) + header(8) + b"OO")
+                done = client.wait_text("Hit any key")
+                assert done.text.count("Transfer complete") == 1
+                client.key(ord(" "))
+                restored = client.wait_for(lambda f: not f.application["transfer.active"] and "BEFORE" in f.text)
+                assert "ZMODEM Download" not in restored.text
+                assert (root / "downloads/EXAMPLE.ZIP").read_bytes() == b"A" * 4096
+                assert (root / "downloads/RESUME.ZIP").read_bytes() == prefix + b"B" * 3072
+            client.wait_for(lambda f: not f.application.get("session_active"))
+            assert "ZFILE) data" in (root / "session.log").read_text()
+
+
+def zmodem_upload_dialog(executable):
+    from st_ddofx_package_test import header
+
+    script = '''import "syncterm" for Session, Transfer
+import "transfer_app" for TransferApp
+Fiber.new {
+  var dir = Session.current.profile.ulDir
+  var error = Transfer.uploadBatch("zmodem", [dir + "/FIRST.ZIP", dir + "/NEXT.ZIP"], 0)
+  if (error != null) Fiber.abort(error)
+  var app = TransferApp.new("ZMODEM Upload")
+  app.waitTimeoutMs = 0
+  app.run()
+  Transfer.endSession()
+}.call()
+'''
+    with listener() as server:
+        entry = ("[Upload peer]\nConnectionType=Raw\nAddress=127.0.0.1\n"
+                 f"Port={server.getsockname()[1]}\nRIP=Off\nNoStatus=true\nHidePopups=true\n")
+
+        def prepare(root):
+            for name in ("FIRST.ZIP", "NEXT.ZIP"):
+                (root / name).write_bytes(b"U" * 4096)
+            with (root / "syncterm.lst").open("a") as profile:
+                profile.write(f"UploadPath={root}\n")
+
+        with fixture(executable, entries=entry, prepare=prepare, script=script) as (client, _):
+            client.wait_text("Upload peer")
+            client.key("enter")
+            with server.accept()[0] as peer:
+                client.wait_text("ZMODEM Upload")
+                receive(peer, b"**\x18B00")
+                peer.sendall(header(1, 0x20000000))
+                receive(peer, b"FIRST.ZIP")
+                peer.sendall(header(9, 1024))
+                receive(peer, b"U" * 128)
+                frame = client.wait_text("50%")
+                assert "File (1 of 2): FIRST.ZIP" in frame.text
+                assert "From: 1024  Byte: 2048 of 4096" in frame.text
+                assert "Block: 1024/CRC-32" in frame.text
+                client.key("escape")
+                client.wait_for(lambda f: not f.application["transfer.active"])
+
+
 def transfer(executable):
     automatic_zmodem(executable)
+    zmodem_upload_dialog(executable)
+    for columns in (80, 40):
+        zmodem_dialog(executable, columns)
     # Real receivers wait for input: inspection/cancellation needs no timer race.
     for kind, action in (("xmodem-crc", "cancel"), ("xmodem-g", "cancel"),
                          ("xmodem-g", "success"), ("xmodem-g", "corrupt")):
@@ -529,7 +636,9 @@ def transfer(executable):
                                                    and s.application.get("transfer.bytes_current") == 128)
                         assert progress.application["transfer.protocol"] == (11 if kind == "xmodem-g" else 5)
                         assert progress.application["transfer.done"] == 0
-                        assert "Control transfer" in progress.text
+                        block = client.wait_text("Block (128): 1")
+                        assert "Byte: 128" in block.text and "ETA:" not in block.text
+                        assert "▒" not in block.text and "Control transfer" in block.text
                         if action == "cancel":
                             client.key("escape")
                         else:

@@ -214,9 +214,15 @@ test_cet(void)
 		    .send                                     = cet_write,
 		    .send_context                             = &output};
 		CHECK(st_transfer_create(&output.transfer, &config) == 0);
-		feed_cet(output.transfer, "\f|A|Gz|Itransfer-cet-test.bin|L002", false);
+		feed_cet(output.transfer,
+		    corrupt ? "\f|A|Gz|Itransfer-cet-test.bin|L999" : "\f|A|Gz|Itransfer-cet-test.bin|L002",
+		    false);
 		CHECK(st_transfer_launch(output.transfer) == 0 && wait_done(output.transfer) == 0);
 		CHECK(output.frames == 2 && output.retries == corrupt);
+		struct st_transfer_snapshot progress;
+		st_transfer_snapshot(output.transfer, &progress);
+		CHECK(progress.bytes_total == 0);
+		CHECK(strcmp(progress.line4, corrupt ? "Frames: 2" : "Frames: 2  Frames remaining: 0") == 0);
 		FILE *file = fopen("transfer-cet-test.bin", "rb");
 		CHECK(file != NULL);
 		uint8_t actual[32];
@@ -503,6 +509,18 @@ test_inspection(void)
 	st_transfer_snapshot(transfer, &ui);
 	CHECK(!st_transfer_tick_dirty(transfer));
 	CHECK(memcmp(&ui, &inspection.progress, sizeof(ui)) == 0);
+	/* Freeze elapsed time in the first reporting second. Only newly transferred
+	 * bytes contribute to the rate and ETA of a resumed file. */
+	st_transfer_begin_file(transfer, "resume.bin", 4096);
+	transfer->started_ms    = UINT64_MAX;
+	transfer->resume_offset = 1024;
+	st_transfer_progress(transfer, 1536, 4096);
+	st_transfer_snapshot(transfer, &ui);
+	CHECK(strcmp(ui.line2, "From: 1024  Byte: 1536 of 4096") == 0);
+	CHECK(strcmp(ui.line3, "Time: 0:00  ETA: 0:05  512 cps") == 0);
+	st_transfer_begin_file(transfer, "next.bin", 0);
+	st_transfer_snapshot(transfer, &ui);
+	CHECK(strcmp(ui.line2, "Byte: 0") == 0 && strstr(ui.line3, "ETA") == NULL);
 	CHECK(st_transfer_request_abort(transfer));
 	st_transfer_inspect(transfer, &inspection);
 	CHECK(inspection.aborted);
@@ -558,6 +576,9 @@ main(void)
 		config.path_count = 1;
 		CHECK(st_transfer_start(&t, &config) == 0 && wait_done(t) == 0);
 		CHECK(out.size == sizeof(data) + (raw ? 0 : 1));
+		struct st_transfer_snapshot progress;
+		st_transfer_snapshot(t, &progress);
+		CHECK(progress.bytes_current == sizeof(data) && progress.bytes_total == sizeof(data));
 		CHECK(memcmp(out.bytes, data, 8193) == 0);
 		if (raw)
 			CHECK(memcmp(out.bytes, data, sizeof(data)) == 0);

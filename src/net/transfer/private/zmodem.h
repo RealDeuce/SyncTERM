@@ -341,7 +341,7 @@ typedef struct {
 	   leaving that byte unconsumed for recv_byte.  Return the count copied, or
 	   0 if nothing is buffered.  Must not block: recv_byte does the waiting. */
 	size_t (*recv_span)(void *, uint8_t *buf, size_t maxlen, const uint8_t *plain_tab);
-	void   (*progress)(void *, int64_t current_pos);
+	void   (*progress)(void *, int64_t current_pos, int64_t start, unsigned size, unsigned crc);
 	bool   (*is_connected)(void *);
 	bool   (*is_cancelled)(void *);
 	bool   (*data_waiting)(void *, unsigned timeout /* seconds */);
@@ -350,10 +350,11 @@ typedef struct {
 
 } zmodem_t;
 
-void zmodem_init(zmodem_t *, void *cbdata, int (*lputs)(void *, int level, const char *str),
-    void (*progress)(void *, int64_t current_pos), int (*send_byte)(void *, uint8_t ch, unsigned timeout),
-    int (*recv_byte)(void *, unsigned timeout), bool (*is_connected)(void *), bool (*is_cancelled)(void *),
-    bool (*data_waiting)(void *, unsigned timeout), void (*flush)(void *));
+void     zmodem_init(zmodem_t *, void *cbdata, int (*lputs)(void *, int level, const char *str),
+    void (*progress)(void *, int64_t current_pos, int64_t start, unsigned size, unsigned crc),
+    int (*send_byte)(void *, uint8_t ch, unsigned timeout), int (*recv_byte)(void *, unsigned timeout),
+    bool (*is_connected)(void *), bool (*is_cancelled)(void *), bool (*data_waiting)(void *, unsigned timeout),
+    void (*flush)(void *));
 int  zmodem_rx(zmodem_t *zm);
 int  zmodem_tx(zmodem_t *zm, uint8_t ch);
 int  zmodem_send_zabort(zmodem_t *);
