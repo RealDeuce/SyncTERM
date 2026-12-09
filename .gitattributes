@@ -14,3 +14,5 @@ src/terminal/rip3/tests/assets/legacy-icons/*.BMP -text
 # Independently constructed JPEG test bitstreams and upstream notices.
 src/graphics/image/tests/jpeg/*.jpg -text
 src/graphics/image/LICENSE.JPEG -text
+# The official theme manifest hashes the LF form of each package.
+themes/*.ini text eol=lf
