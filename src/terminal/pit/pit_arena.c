@@ -900,6 +900,11 @@ enemy_turns(struct game *g, struct battle *b)
 				defeat(g, b);
 		}
 		else if (retreat || a->attacks > 0) {
+			if (retreat) {
+				char message[48];
+				snprintf(message, sizeof(message), "%.20s is Retreating...", (const char *)a->descriptor);
+				player_message(g, b, message, 15);
+			}
 			struct tile pos = position(pit_read(g, 2));
 			walk(g, b, a, pos);
 			pit_sound(g, a->descriptor[0x82], false);

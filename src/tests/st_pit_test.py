@@ -264,7 +264,7 @@ SLOT_SPIN = {
 CLASS_CAPTURES = {"custom-magic-classes": "display-magic-shop",
                   "custom-arena-classes": "display-healer-options-arena"}
 ARENA_CAPTURES = ("audio-arena-defeat", "arena-walk", "arena-ranged-native-depletion",
-                  "display-arena-save", "display-arena-forfeit", "bbs-handoff-arena-save")
+                  "display-arena-save", "display-arena-forfeit", "bbs-handoff-arena-save", "arena-enemy-retreat-typed")
 BOUNDARY_CAPTURES = (*CLASS_CAPTURES, *ARENA_CAPTURES, "equipment-shop-native-projectile-wrap", "magic-shop-native-wrap",
                      "multiline-page-boundaries", "returning-dark-avenger", "returning-consecutive-ambushes",
                      "player-state-three-multiline", "multiline-no-weapon-417", "multiline-no-weapon-418",
@@ -381,6 +381,7 @@ SCREEN_CHECKS = {
             "ee7f9bad385d9cfa6dd1db659e79eafdbeb65d7e698a4ba72fca3f2b49d9d672",
         ))
     },
+    "arena-enemy-retreat-typed": {2: ((160, 0, 240, 100), VILLAGE)},
     "arena-exit-native-retreat": {8: WITHDRAWAL_PANEL},
     "arena-projectile-style-1": {},
     "multiline-no-weapon-417": {6: ARENA_ATTACK_ONLY, 7: ARENA_DIRECTIONS},
@@ -681,6 +682,12 @@ def run(args, encoding, manual=False, capture="bbs-handoff-village-exit", zero_t
                             client.wait_for(lambda f: region(f, *checks[keys]))
                             host_bytes += 2
                             chunk = chunk[2:]
+                        if capture == "arena-enemy-retreat-typed" and host_bytes == 0x805:
+                            # Hold the Thief's move into the opening. PTERM prints "Thief is
+                            # Retreating..." before #EM_10, centered in white CHG9 glyphs.
+                            assert chunk == bytes.fromhex("18 02 00 0c 47 b7 ee 04")
+                            client.wait_for(lambda f: region(f, (9, 175, 317, 184),
+                                "7987e0eb9db656da7dbf3416f06affe447a23cfda97e28720c58fc16cfbd733f"))
                         if capture == "arena-ranged-native-depletion" and host_bytes in ARENA_ENTRY_SCREENS:
                             # Hold the local position and the first turn marker respectively.
                             entry_screens = ARENA_ENTRY_SCREENS[host_bytes]
