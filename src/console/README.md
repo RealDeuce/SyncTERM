@@ -86,6 +86,9 @@ When the cursor-shape protocol is available at build time and advertised by the
 compositor, SyncTERM requests standard pointer shapes so the desktop controls
 their appearance and size. The RIP raised-palm pointer uses its own bitmap.
 Compositors without the protocol use SyncTERM’s bitmap cursors for all shapes.
+On all window backends, pointers drawn by SyncTERM scale with the displayed
+terminal image, including at fractional zoom and in fullscreen. Their click
+hotspots scale with the artwork.
 
 Outgoing Wayland clipboard data is copied into at most 16 owned transfers.
 The backend worker services each with bounded non-blocking writes and closes

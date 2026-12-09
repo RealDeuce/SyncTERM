@@ -128,6 +128,16 @@ main(void)
 {
 	@autoreleasepool {
 		CHECK(test_background_paint() == 0);
+		struct quartz_state cursor_state = {
+		    .frame = {.source_width = 640, .source_height = 400, .destination = {0, 0, 960, 720}}
+                };
+		CHECK(update_busy_cursor(&cursor_state, ST_CONSOLE_POINTER_WAIT) == 0);
+		CHECK(
+		    cursor_state.wait_cursor.image.size.width == 24 && cursor_state.wait_cursor.hotSpot.x == 10.5);
+		cursor_state.frame.destination = (struct st_console_rect) {0, 0, 1280, 960};
+		CHECK(update_busy_cursor(&cursor_state, ST_CONSOLE_POINTER_WAIT) == 0);
+		CHECK(cursor_state.wait_cursor.image.size.width == 32 && cursor_state.wait_cursor.hotSpot.x == 14);
+		[cursor_state.wait_cursor release];
 		CHECK(test_bitmap_paint_completion() == 0);
 		struct quartz_state state = {0};
 		/* Ticket 298: right Shift (keyCode 60) arrives as FlagsChanged.

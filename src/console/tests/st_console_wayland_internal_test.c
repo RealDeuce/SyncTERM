@@ -964,7 +964,7 @@ test_pointer_shapes(void)
 	uint32_t cursors[ST_CONSOLE_POINTER_COUNT][16 * 16];
 
 	for (size_t shape = ST_CONSOLE_POINTER_DEFAULT; shape < ST_CONSOLE_POINTER_COUNT; ++shape) {
-		draw_cursor(cursors[shape], (enum st_console_pointer_shape)shape);
+		st_console_pointer_scaled_pixels(cursors[shape], 16, (enum st_console_pointer_shape)shape);
 		bool visible = false;
 
 		for (size_t pixel = 0; pixel < 16 * 16; ++pixel)
@@ -982,6 +982,53 @@ test_pointer_shapes(void)
 	CHECK(cursors[ST_CONSOLE_POINTER_PROHIBITED][5 * 16 + 9] != UINT32_C(0xff000000));
 	CHECK(cursors[ST_CONSOLE_POINTER_STOP][3 * 16 + 5] == UINT32_C(0xff000000));
 	CHECK(cursors[ST_CONSOLE_POINTER_STOP][3 * 16 + 6] != UINT32_C(0xff000000));
+	return 0;
+}
+
+static unsigned int cursor_updates;
+static int32_t      cursor_hot_x, cursor_hot_y;
+
+static struct wl_proxy *
+bitmap_cursor_marshal(struct wl_proxy *proxy, uint32_t opcode, const struct wl_interface *interface,
+    uint32_t version, uint32_t flags, ...)
+{
+	if (proxy == (struct wl_proxy *)(uintptr_t)2 && opcode == WL_POINTER_SET_CURSOR) {
+		va_list args;
+		va_start(args, flags);
+		(void)va_arg(args, uint32_t);
+		(void)va_arg(args, struct wl_surface *);
+		cursor_hot_x = va_arg(args, int32_t);
+		cursor_hot_y = va_arg(args, int32_t);
+		va_end(args);
+		++cursor_updates;
+	}
+	return fake_marshal(proxy, opcode, interface, version, flags);
+}
+
+static int
+test_bitmap_pointer_zoom(void)
+{
+	struct st_wayland_api saved;
+	struct state          state = {
+		     .pointer        = (struct wl_pointer *)(uintptr_t)2,
+		     .pointer_serial = 3,
+		     .cursor_surface = (struct wl_surface *)(uintptr_t)4,
+		     .pointer_shape  = ST_CONSOLE_POINTER_LINK,
+		     .frame = {.source_width = 640, .source_height = 400, .destination = {480, 0, 2880, 2160}},
+        };
+	install_buffer_fakes(&saved, MARSHAL_OK);
+	st_wayland_api.proxy_marshal_flags = bitmap_cursor_marshal;
+	CHECK(set_pointer(&state, true) == 0);
+	struct buffer *cursor = &state.cursor_buffers[ST_CONSOLE_POINTER_LINK];
+	CHECK(cursor->width == 72 && cursor->height == 72 && cursor_updates == 1);
+	CHECK(cursor_hot_x == 27 && cursor_hot_y == 5);
+	CHECK(cursor->pixels[5 * 72 + 27] == UINT32_C(0xff000000));
+	state.frame.destination = (struct st_console_rect) {0, 0, 640, 480};
+	CHECK(set_pointer(&state, true) == 0);
+	CHECK(cursor->width == 16 && cursor->height == 16 && cursor_updates == 2);
+	CHECK(cursor_hot_x == 6 && cursor_hot_y == 1);
+	buffer_destroy(cursor);
+	st_wayland_api = saved;
 	return 0;
 }
 
@@ -1021,6 +1068,8 @@ test_system_pointer(void)
 	};
 	struct wl_registry *registry = (struct wl_registry *)(uintptr_t)5;
 	/* Pre-existing buffers let us observe the surface fallback without mapping memory. */
+	state.cursor_buffers[ST_CONSOLE_POINTER_DEFAULT].width  = 16;
+	state.cursor_buffers[ST_CONSOLE_POINTER_STOP].width     = 16;
 	state.cursor_buffers[ST_CONSOLE_POINTER_DEFAULT].object = (struct wl_buffer *)(uintptr_t)6;
 	state.cursor_buffers[ST_CONSOLE_POINTER_STOP].object    = (struct wl_buffer *)(uintptr_t)7;
 	install_buffer_fakes(&saved, MARSHAL_OK);
@@ -1237,6 +1286,7 @@ main(void)
 	CHECK(test_worker_completion() == 0);
 	CHECK(test_scaling_command() == 0);
 	CHECK(test_pointer_shapes() == 0);
+	CHECK(test_bitmap_pointer_zoom() == 0);
 #if ST_CONSOLE_HAVE_WAYLAND_CURSOR_SHAPE
 	CHECK(test_system_pointer() == 0);
 #endif

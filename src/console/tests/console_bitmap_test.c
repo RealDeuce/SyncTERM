@@ -7,6 +7,7 @@
 #include <stdlib.h>
 
 #include "console_internal.h"
+#include "console_pointer_pixels.h"
 #include "io_error.h"
 
 #define CHECK(expression)                                                                                \
@@ -24,6 +25,42 @@ struct upload_log {
 	unsigned int           calls;
 	unsigned int           failures;
 };
+
+static void
+test_pointer_zoom(void)
+{
+	struct st_console_bitmap_frame frame = {.source_width = 640, .source_height = 400};
+	CHECK(st_console_pointer_size(&frame) == 16);
+	frame.destination = (struct st_console_rect) {0, 0, 640, 480};
+	CHECK(st_console_pointer_size(&frame) == 16);
+	frame.destination = (struct st_console_rect) {480, 0, 2880, 2160};
+	CHECK(st_console_pointer_size(&frame) == 72);
+	frame.destination = (struct st_console_rect) {0, 0, 960, 720};
+	CHECK(st_console_pointer_size(&frame) == 24);
+	CHECK(st_console_pointer_hotspot(7, 24) == 11);
+	frame.destination = (struct st_console_rect) {0, 0, 320, 240};
+	CHECK(st_console_pointer_size(&frame) == 16);
+
+	/* Non-byte-aligned output has transparent padding in both native bit orders. */
+	for (unsigned lsb = 0; lsb < 2; ++lsb) {
+		unsigned       size   = 23;
+		unsigned       stride = 4;
+		unsigned char *planes = st_console_pointer_masks(ST_CONSOLE_POINTER_STOP, size, stride, lsb != 0);
+		CHECK(planes != NULL);
+		uint32_t pixels[256];
+		st_console_pointer_pixels(pixels, ST_CONSOLE_POINTER_STOP);
+		for (unsigned y = 0; y < size; ++y) {
+			for (unsigned x = 0; x < stride * 8; ++x) {
+				uint32_t color = x < size ? pixels[(16 * y / size) * 16 + 16 * x / size] : 0;
+				unsigned bit   = lsb ? 1u << (x % 8) : 0x80u >> (x % 8);
+				CHECK(
+				    ((planes[y * stride + x / 8] & bit) != 0) == (color == UINT32_C(0xff000000)));
+				CHECK(((planes[(size + y) * stride + x / 8] & bit) != 0) == (color != 0));
+			}
+		}
+		free(planes);
+	}
+}
 
 static void
 test_background_rectangles(void)
@@ -1342,6 +1379,7 @@ test_font_definition_snapshot(void)
 int
 main(void)
 {
+	test_pointer_zoom();
 	test_background_rectangles();
 	test_graphics_backdrop();
 	test_font_definition_snapshot();

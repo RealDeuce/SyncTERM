@@ -528,6 +528,7 @@ set(_st_console_sources
 	console_pixels.c
 	console_raster_view.c
 	console_bitmap.c
+	console_pointer_pixels.c
 	console_gl.c
 	console_slang.c
 	console_libretro.c

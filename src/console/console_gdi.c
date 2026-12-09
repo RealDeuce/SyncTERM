@@ -110,6 +110,7 @@ struct gdi_state {
 	bool                                pointer_visible;
 	enum st_console_pointer_shape       pointer_shape;
 	HCURSOR                             palm_cursor;
+	uint32_t                            palm_size;
 	bool                                fullscreen;
 	bool                                maximized;
 	WINDOWPLACEMENT                     placement;
@@ -119,6 +120,35 @@ struct gdi_state {
 
 static st_once_flag_t class_once = ST_ONCE_FLAG_INIT;
 static ATOM           window_class;
+
+static HCURSOR
+make_palm_cursor(uint32_t size)
+{
+	if (size > INT_MAX / 2)
+		return NULL;
+	size_t         stride = (((size_t)size + 15) / 16) * 2;
+	unsigned char *planes = st_console_pointer_masks(ST_CONSOLE_POINTER_STOP, size, stride, false);
+	if (!planes)
+		return NULL;
+	/* Monochrome ICONINFO stacks the AND mask above the XOR mask. */
+	size_t bytes = stride * size;
+	for (size_t i = 0; i < bytes; i++) {
+		unsigned char black  = planes[i];
+		unsigned char opaque = planes[bytes + i];
+		planes[i]            = (unsigned char)~opaque;
+		planes[bytes + i]    = (unsigned char)(opaque & ~black);
+	}
+	uint32_t hot  = st_console_pointer_hotspot(7, size);
+	ICONINFO info = {.xHotspot = hot,
+	    .yHotspot              = hot,
+	    .hbmMask               = CreateBitmap((int)size, (int)(size * 2), 1, 1, planes)};
+	free(planes);
+	if (!info.hbmMask)
+		return NULL;
+	HCURSOR cursor = CreateIconIndirect(&info);
+	DeleteObject(info.hbmMask);
+	return cursor;
+}
 
 static HCURSOR
 pointer_cursor(struct gdi_state *state, enum st_console_pointer_shape shape)
@@ -135,18 +165,18 @@ pointer_cursor(struct gdi_state *state, enum st_console_pointer_shape shape)
 	};
 
 	if (shape == ST_CONSOLE_POINTER_STOP) {
-		if (state->palm_cursor == NULL) {
-			uint32_t      pixels[256];
-			unsigned char and_bits[32] = {0}, xor_bits[32] = {0};
-			st_console_pointer_pixels(pixels, shape);
-			for (unsigned i = 0; i < 256; i++) {
-				unsigned char bit = (unsigned char)(0x80u >> (i % 8));
-				if (pixels[i] == 0)
-					and_bits[i / 8] |= bit;
-				if (pixels[i] == UINT32_C(0xffffffff))
-					xor_bits[i / 8] |= bit;
+		uint32_t size = st_console_pointer_size(&state->frame);
+		if (state->palm_size != size) {
+			HCURSOR cursor = make_palm_cursor(size);
+			if (cursor) {
+				if (state->palm_cursor) {
+					if (GetCursor() == state->palm_cursor)
+						(void)SetCursor(cursor);
+					(void)DestroyIcon(state->palm_cursor);
+				}
+				state->palm_cursor = cursor;
+				state->palm_size   = size;
 			}
-			state->palm_cursor = CreateCursor(NULL, 7, 7, 16, 16, and_bits, xor_bits);
 		}
 		return state->palm_cursor;
 	}
@@ -528,6 +558,9 @@ render(struct gdi_state *state)
 	status = st_console_bitmap_presenter_frame(state->presenter, NULL, state->client_width,
 	    state->client_height, now_ms(), upload, state, &state->frame);
 
+	if (status == 0 && state->pointer_visible && state->pointer_shape == ST_CONSOLE_POINTER_STOP
+	    && state->palm_size != st_console_pointer_size(&state->frame))
+		update_client_cursor(state, pointer_cursor(state, state->pointer_shape));
 	if (status == 0 && state->frame.scaling_mode != ST_CONSOLE_SCALING_OPENGL && state->frame.changed) {
 		if (!invalidate_damage(state, !st_console_rects_equal(&previous, &state->frame.destination)))
 			return IO_ERROR_IO;
@@ -1345,7 +1378,7 @@ worker(void *argument)
 	if (state->icon != NULL)
 		(void)DestroyIcon(state->icon);
 	if (state->palm_cursor != NULL)
-		(void)DestroyCursor(state->palm_cursor);
+		(void)DestroyIcon(state->palm_cursor);
 	return 0;
 }
 

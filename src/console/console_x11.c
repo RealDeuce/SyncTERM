@@ -320,6 +320,7 @@ struct x11_state {
 	uint16_t                            keycode_evdev[256];
 	Cursor                              hidden_cursor;
 	Cursor                              pointer_cursors[ST_CONSOLE_POINTER_COUNT];
+	uint32_t                            cursor_sizes[ST_CONSOLE_POINTER_COUNT];
 	enum st_console_pointer_shape       pointer_shape;
 	Pixmap                              icon_pixmap;
 	Pixmap                              icon_mask;
@@ -1174,6 +1175,8 @@ x11_gl_close(void *window)
 }
 #endif
 
+static int set_pointer_shape(struct x11_state *state, enum st_console_pointer_shape shape);
+
 static int
 draw_state(struct x11_state *state, const st_console_t *console, bool repaint)
 {
@@ -1185,6 +1188,9 @@ draw_state(struct x11_state *state, const st_console_t *console, bool repaint)
 	    state->window_height, milliseconds_now(), upload_pixels, state, &state->frame);
 	if (status != 0)
 		return status;
+	if (state->pointer_visible && state->cursor_sizes[state->pointer_shape]
+	    && state->cursor_sizes[state->pointer_shape] != st_console_pointer_size(&state->frame))
+		(void)set_pointer_shape(state, state->pointer_shape);
 	if (state->frame.scaling_mode == ST_CONSOLE_SCALING_OPENGL) {
 		st_console_display_set_frame_pending(state->console_display, false);
 		return 0;
@@ -2091,33 +2097,40 @@ set_pointer_shape(struct x11_state *state, enum st_console_pointer_shape shape)
 	if (shape < ST_CONSOLE_POINTER_DEFAULT || shape >= ST_CONSOLE_POINTER_COUNT)
 		return IO_ERROR_INVALID_ARGUMENT;
 	cursor = state->pointer_cursors[shape];
-	if (cursor == None) {
-		if (shape == ST_CONSOLE_POINTER_STOP || shape == ST_CONSOLE_POINTER_PROHIBITED) {
-			uint32_t      pixels[256];
-			unsigned char source[32] = {0}, mask[32] = {0};
-			st_console_pointer_pixels(pixels, shape);
-			for (unsigned i = 0; i < 256; i++) {
-				unsigned char bit = (unsigned char)(1u << (i % 8));
-				if (pixels[i] != 0)
-					mask[i / 8] |= bit;
-				if (pixels[i] == UINT32_C(0xff000000))
-					source[i / 8] |= bit;
-			}
+	if (shape == ST_CONSOLE_POINTER_STOP || shape == ST_CONSOLE_POINTER_PROHIBITED) {
+		uint32_t size = st_console_pointer_size(&state->frame);
+		if (state->cursor_sizes[shape] != size) {
+			if (size > UINT16_MAX)
+				return IO_ERROR_OUT_OF_RANGE;
+			size_t         stride = (size + 7) / 8;
+			unsigned char *planes = st_console_pointer_masks(shape, size, stride, true);
+			if (!planes)
+				return IO_ERROR_OUT_OF_MEMORY;
 			Pixmap image = state->api.create_bitmap_from_data(state->display, state->window,
-			    (const char *)source, 16, 16);
+			    (const char *)planes, size, size);
 			Pixmap alpha = state->api.create_bitmap_from_data(state->display, state->window,
-			    (const char *)mask, 16, 16);
+			    (const char *)(planes + stride * size), size, size);
+			free(planes);
 			XColor black = {0}, white = {.red = 65535, .green = 65535, .blue = 65535};
+			unsigned hot = st_console_pointer_hotspot(7, size);
+			cursor       = None;
 			if (image != None && alpha != None)
 				cursor = state->api.create_pixmap_cursor(state->display, image, alpha, &black,
-				    &white, 7, 7);
+				    &white, hot, hot);
 			if (image != None)
 				state->api.free_pixmap(state->display, image);
 			if (alpha != None)
 				state->api.free_pixmap(state->display, alpha);
+			if (cursor == None)
+				return IO_ERROR_IO;
+			if (state->pointer_cursors[shape] != None)
+				state->api.free_cursor(state->display, state->pointer_cursors[shape]);
+			state->pointer_cursors[shape] = cursor;
+			state->cursor_sizes[shape]    = size;
 		}
-		else
-			cursor = state->api.create_font_cursor(state->display, shapes[shape]);
+	}
+	else if (cursor == None) {
+		cursor = state->api.create_font_cursor(state->display, shapes[shape]);
 		if (cursor == None)
 			return IO_ERROR_IO;
 		state->pointer_cursors[shape] = cursor;

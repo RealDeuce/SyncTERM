@@ -186,6 +186,7 @@ struct sdl_state {
 	bool                                pointer_visible;
 	enum st_console_pointer_shape       pointer_shape;
 	SDL_Cursor                         *pointer_cursors[ST_CONSOLE_POINTER_COUNT];
+	uint32_t                            palm_size;
 	bool                                fullscreen;
 	bool                                maximized;
 	struct sdl_state                   *next;
@@ -842,6 +843,45 @@ upload_pixels(void *context, const struct st_rgb_buffer *pixels, const struct st
 }
 
 static int
+update_palm_cursor(struct sdl_state *state, uint32_t size)
+{
+	if (state->palm_size == size)
+		return 0;
+	/* SDL requires a byte-aligned width. Leave the final padding transparent. */
+	size_t stride = ((size_t)size + 7) / 8;
+	if (stride > INT_MAX / 8)
+		return IO_ERROR_OUT_OF_RANGE;
+	unsigned char *planes = st_console_pointer_masks(ST_CONSOLE_POINTER_STOP, size, stride, false);
+	if (!planes)
+		return IO_ERROR_OUT_OF_MEMORY;
+	int         hot = (int)st_console_pointer_hotspot(7, size);
+	SDL_Cursor *cursor =
+	    manager.api.create_cursor(planes, planes + stride * size, (int)(stride * 8), (int)size, hot, hot);
+	free(planes);
+	if (!cursor)
+		return IO_ERROR_NOT_SUPPORTED;
+	SDL_Cursor *old                                 = state->pointer_cursors[ST_CONSOLE_POINTER_STOP];
+	state->pointer_cursors[ST_CONSOLE_POINTER_STOP] = cursor;
+	state->palm_size                                = size;
+	if (state->focused)
+		manager.api.set_cursor(cursor);
+	if (old)
+		manager.api.free_cursor(old);
+	return 0;
+}
+
+static uint32_t
+sdl_pointer_size(struct sdl_state *state)
+{
+	uint32_t size = st_console_pointer_size(&state->frame);
+	int      width, height;
+	if (window_units(state, size, size, &width, &height) != 0)
+		return 16;
+	int side = width < height ? width : height;
+	return side < 16 ? 16 : (uint32_t)side;
+}
+
+static int
 draw_state(struct sdl_state *state)
 {
 	SDL_Rect destination;
@@ -863,6 +903,8 @@ draw_state(struct sdl_state *state)
 #endif
 	if (status != 0)
 		return status;
+	if (state->pointer_shape == ST_CONSOLE_POINTER_STOP)
+		(void)update_palm_cursor(state, sdl_pointer_size(state));
 	if (state->frame.scaling_mode == ST_CONSOLE_SCALING_OPENGL || !state->texture_valid
 	    || !state->frame.changed)
 		return 0;
@@ -1633,24 +1675,13 @@ process_command(struct sdl_command *command)
 
 			if (shape < ST_CONSOLE_POINTER_DEFAULT || shape >= ST_CONSOLE_POINTER_COUNT)
 				return IO_ERROR_INVALID_ARGUMENT;
-			if (state->pointer_cursors[shape] == NULL) {
-				if (shape == ST_CONSOLE_POINTER_STOP) {
-					uint32_t pixels[256];
-					Uint8    data[32] = {0}, mask[32] = {0};
-					st_console_pointer_pixels(pixels, shape);
-					for (unsigned i = 0; i < 256; i++) {
-						Uint8 bit = (Uint8)(0x80u >> (i % 8));
-						if (pixels[i] != 0)
-							mask[i / 8] |= bit;
-						if (pixels[i] == UINT32_C(0xff000000))
-							data[i / 8] |= bit;
-					}
-					state->pointer_cursors[shape] =
-					    manager.api.create_cursor(data, mask, 16, 16, 7, 7);
-				}
-				else
-					state->pointer_cursors[shape] =
-					    manager.api.create_system_cursor(cursors[shape]);
+			if (shape == ST_CONSOLE_POINTER_STOP) {
+				int status = update_palm_cursor(state, sdl_pointer_size(state));
+				if (status != 0)
+					return status;
+			}
+			else if (state->pointer_cursors[shape] == NULL) {
+				state->pointer_cursors[shape] = manager.api.create_system_cursor(cursors[shape]);
 				if (state->pointer_cursors[shape] == NULL)
 					return IO_ERROR_NOT_SUPPORTED;
 			}

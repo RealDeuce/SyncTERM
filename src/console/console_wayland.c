@@ -199,6 +199,7 @@ struct state {
 	struct wp_viewport                 *viewport;
 	struct buffer                       buffers[2], backgrounds[2];
 	struct buffer                       cursor_buffers[ST_CONSOLE_POINTER_COUNT];
+	uint32_t                            bitmap_pointer_size;
 	struct st_console_bitmap_presenter *presenter;
 	struct st_console_bitmap_frame      frame;
 	uint32_t                            window_width, window_height, buttons, pointer_serial;
@@ -584,6 +585,8 @@ wayland_gl_close(void *window)
 }
 #endif
 
+static int set_pointer(struct state *s, bool visible);
+
 static int
 draw(struct state *state, const st_console_t *console, bool forced)
 {
@@ -595,6 +598,8 @@ draw(struct state *state, const st_console_t *console, bool forced)
 	    state->window_height, now_ms(), update_buffers, state, &state->frame);
 	if (status != 0)
 		return status;
+	if (state->bitmap_pointer_size && state->bitmap_pointer_size != st_console_pointer_size(&state->frame))
+		(void)set_pointer(state, state->pointer_visible);
 	if (state->frame.scaling_mode == ST_CONSOLE_SCALING_OPENGL) {
 		state->waiting_for_buffer = false;
 		st_console_display_set_frame_pending(state->console_display, false);
@@ -914,7 +919,6 @@ static const struct wl_keyboard_listener keyboard_listener = {
     .repeat_info = keyboard_repeat,
 };
 
-static int set_pointer(struct state *s, bool visible);
 
 static void
 pointer_enter(void *data, struct wl_pointer *pointer, uint32_t serial, struct wl_surface *surface, wl_fixed_t x,
@@ -934,6 +938,7 @@ static void
 pointer_leave(void *d, struct wl_pointer *p, uint32_t s, struct wl_surface *w)
 {
 	struct state *state     = d;
+	state->bitmap_pointer_size = 0;
 	state->pointer_serial   = 0;
 	state->pointer_on_video = false;
 	(void)p;
@@ -1485,6 +1490,7 @@ drop_pointer(struct state *state)
 	else
 		wl_pointer_destroy(state->pointer);
 	state->pointer          = NULL;
+	state->bitmap_pointer_size = 0;
 	state->pointer_serial   = 0;
 	state->pointer_on_video = false;
 }
@@ -1877,22 +1883,19 @@ objects_create(struct state *s)
 	return draw(s, s->console, true);
 }
 
-static void
-draw_cursor(uint32_t *pixels, enum st_console_pointer_shape shape)
-{
-	st_console_pointer_pixels(pixels, shape);
-}
-
 static int
-create_cursor_buffer(struct state *s, enum st_console_pointer_shape shape)
+create_cursor_buffer(struct state *s, enum st_console_pointer_shape shape, uint32_t size)
 {
 	struct buffer *buffer = &s->cursor_buffers[shape];
 
-	if (buffer->object != NULL)
+	if (buffer->object != NULL && buffer->width == size)
 		return 0;
-	if (buffer_create(s, buffer, 16, 16, WL_SHM_FORMAT_ARGB8888) != 0)
+	/* Committed shm storage stays with the compositor until it releases it.
+	 * Replacing a size gets a fresh shm file; never rewrite the old pixels. */
+	buffer_destroy(buffer);
+	if (buffer_create(s, buffer, size, size, WL_SHM_FORMAT_ARGB8888) != 0)
 		return IO_ERROR_IO;
-	draw_cursor(buffer->pixels, shape);
+	st_console_pointer_scaled_pixels(buffer->pixels, size, shape);
 	return 0;
 }
 
@@ -1920,6 +1923,7 @@ set_pointer(struct state *s, bool visible)
 	if (!s->pointer || s->pointer_serial == 0)
 		return 0;
 	if (!visible) {
+		s->bitmap_pointer_size = 0;
 		wl_pointer_set_cursor(s->pointer, s->pointer_serial, NULL, 0, 0);
 		return 0;
 	}
@@ -1928,20 +1932,24 @@ set_pointer(struct state *s, bool visible)
 		if (!s->shape_device)
 			s->shape_device = wp_cursor_shape_manager_v1_get_pointer(s->shape_manager, s->pointer);
 		if (s->shape_device) {
+			s->bitmap_pointer_size = 0;
 			wp_cursor_shape_device_v1_set_shape(s->shape_device, s->pointer_serial,
 			    shapes[s->pointer_shape]);
 			return 0;
 		}
 	}
 #endif
-	if (create_cursor_buffer(s, s->pointer_shape) != 0)
+	uint32_t size = st_console_pointer_size(&s->frame);
+	if (create_cursor_buffer(s, s->pointer_shape, size) != 0)
 		return IO_ERROR_IO;
 	buffer = &s->cursor_buffers[s->pointer_shape];
 	wl_surface_attach(s->cursor_surface, buffer->object, 0, 0);
-	wl_surface_damage_buffer(s->cursor_surface, 0, 0, 16, 16);
+	wl_surface_damage_buffer(s->cursor_surface, 0, 0, (int32_t)size, (int32_t)size);
 	wl_surface_commit(s->cursor_surface);
 	wl_pointer_set_cursor(s->pointer, s->pointer_serial, s->cursor_surface,
-	    hotspot_x[s->pointer_shape], hotspot_y[s->pointer_shape]);
+	    (int32_t)st_console_pointer_hotspot(hotspot_x[s->pointer_shape], size),
+	    (int32_t)st_console_pointer_hotspot(hotspot_y[s->pointer_shape], size));
+	s->bitmap_pointer_size = size;
 	return 0;
 }
 

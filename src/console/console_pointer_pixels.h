@@ -2,10 +2,20 @@
 #ifndef ST_CONSOLE_POINTER_PIXELS_H
 #define ST_CONSOLE_POINTER_PIXELS_H
 
+#include <stdbool.h>
+#include <stddef.h>
 #include <stdint.h>
 #include <string.h>
 
 #include "st_console.h"
+
+struct st_console_bitmap_frame;
+uint32_t st_console_pointer_size(const struct st_console_bitmap_frame *frame);
+uint32_t st_console_pointer_hotspot(uint32_t coordinate, uint32_t size);
+/* Two consecutive bit planes: black, then opaque. Caller frees the allocation. */
+unsigned char *st_console_pointer_masks(enum st_console_pointer_shape shape, uint32_t size, size_t stride,
+    bool lsb_first);
+void st_console_pointer_scaled_pixels(uint32_t *pixels, uint32_t size, enum st_console_pointer_shape shape);
 
 /* Monochrome 16x16 cursors for backends without the corresponding stock shape.
  * Black/white are opaque ARGB; zero is transparent. Existing console shapes

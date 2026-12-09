@@ -17,6 +17,7 @@
 #include "console_config.h"
 #include "console_gl.h"
 #include "console_internal.h"
+#include "console_pointer_pixels.h"
 #if ST_CONSOLE_HAVE_NSOPENGL
  #include <dlfcn.h>
 #endif
@@ -1000,6 +1001,8 @@ quartz_gl_close(void *window)
  #pragma clang diagnostic pop
 #endif
 
+static int update_busy_cursor(struct quartz_state *, enum st_console_pointer_shape);
+
 static int
 render(struct quartz_state *state, const st_console_t *console, bool forced)
 {
@@ -1020,6 +1023,8 @@ render(struct quartz_state *state, const st_console_t *console, bool forced)
 	    state, &state->frame);
 	if (status != 0)
 		return status;
+	if (state->pointer_shape == ST_CONSOLE_POINTER_WATCH || state->pointer_shape == ST_CONSOLE_POINTER_WAIT)
+		(void)update_busy_cursor(state, state->pointer_shape);
 	if (state->frame.scaling_mode == ST_CONSOLE_SCALING_OPENGL)
 		st_console_display_set_frame_pending(state->console_display, false);
 	else if (state->frame.changed || forced) {
@@ -1040,13 +1045,17 @@ make_invisible_cursor(void)
 }
 
 static NSCursor *
-make_busy_cursor(bool hourglass)
+make_busy_cursor(bool hourglass, CGFloat side)
 {
 	/* Draw our two busy indicators through public image/path APIs. */
-	NSImage *image = [NSImage imageWithSize:NSMakeSize(16, 16)
+	NSImage *image = [NSImage imageWithSize:NSMakeSize(side, side)
 					flipped:NO
 				 drawingHandler:^BOOL(NSRect rectangle) {
 				   (void)rectangle;
+				   [NSGraphicsContext saveGraphicsState];
+				   NSAffineTransform *zoom = [NSAffineTransform transform];
+				   [zoom scaleBy:side / 16];
+				   [zoom concat];
 				   [NSColor.whiteColor setFill];
 				   [NSColor.blackColor setStroke];
 				   NSBezierPath *path;
@@ -1075,12 +1084,31 @@ make_busy_cursor(bool hourglass)
 					   [path lineToPoint:NSMakePoint(12, 8)];
 					   [path stroke];
 				   }
+				   [NSGraphicsContext restoreGraphicsState];
 				   return YES;
 				 }];
 	if (image == nil)
 		return nil;
-	NSCursor *cursor = [[NSCursor alloc] initWithImage:image hotSpot:NSMakePoint(7, 7)];
+	NSCursor *cursor = [[NSCursor alloc] initWithImage:image
+						   hotSpot:NSMakePoint(7 * side / 16, 7 * side / 16)];
 	return cursor;
+}
+
+static int
+update_busy_cursor(struct quartz_state *state, enum st_console_pointer_shape shape)
+{
+	CGFloat    backing = state->window.backingScaleFactor;
+	CGFloat    side    = MAX(16, st_console_pointer_size(&state->frame) / MAX(1, backing));
+	NSCursor **slot    = shape == ST_CONSOLE_POINTER_WAIT ? &state->wait_cursor : &state->watch_cursor;
+	if (*slot && (*slot).image.size.width == side)
+		return 0;
+	NSCursor *cursor = make_busy_cursor(shape == ST_CONSOLE_POINTER_WAIT, side);
+	if (!cursor)
+		return IO_ERROR_OUT_OF_MEMORY;
+	[*slot release];
+	*slot = cursor;
+	[state->window invalidateCursorRectsForView:state->view];
+	return 0;
 }
 
 static void
@@ -1330,15 +1358,10 @@ process_command(struct quartz_command *command)
 			return 0;
 		case QUARTZ_COMMAND_POINTER_SHAPE:
 			if (command->data.pointer_shape == ST_CONSOLE_POINTER_WATCH
-			    && state->watch_cursor == nil) {
-				state->watch_cursor = make_busy_cursor(false);
-				if (state->watch_cursor == nil)
-					return IO_ERROR_OUT_OF_MEMORY;
-			}
-			if (command->data.pointer_shape == ST_CONSOLE_POINTER_WAIT && state->wait_cursor == nil) {
-				state->wait_cursor = make_busy_cursor(true);
-				if (state->wait_cursor == nil)
-					return IO_ERROR_OUT_OF_MEMORY;
+			    || command->data.pointer_shape == ST_CONSOLE_POINTER_WAIT) {
+				int status = update_busy_cursor(state, command->data.pointer_shape);
+				if (status != 0)
+					return status;
 			}
 			state->pointer_shape = command->data.pointer_shape;
 			[state->window invalidateCursorRectsForView:state->view];
