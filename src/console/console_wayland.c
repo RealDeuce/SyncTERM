@@ -22,6 +22,9 @@
 #include "viewporter-client.h"
 #include "wayland-client.h"
 #include "xdg-shell-client.h"
+#if ST_CONSOLE_HAVE_WAYLAND_CURSOR_SHAPE
+ #include "cursor-shape-v1-client.h"
+#endif
 #if ST_CONSOLE_HAVE_WAYLAND_DECORATION
  #include "xdg-decoration-unstable-v1-client.h"
 #endif
@@ -175,6 +178,11 @@ struct state {
 	atomic_bool                    mouse_present;
 	struct xdg_wm_base            *wm_base;
 	struct wp_viewporter          *viewporter;
+#if ST_CONSOLE_HAVE_WAYLAND_CURSOR_SHAPE
+	struct wp_cursor_shape_manager_v1 *shape_manager;
+	struct wp_cursor_shape_device_v1  *shape_device;
+	uint32_t                           shape_manager_name;
+#endif
 #if ST_CONSOLE_HAVE_WAYLAND_DECORATION
 	struct zxdg_decoration_manager_v1  *decoration_manager;
 	struct zxdg_toplevel_decoration_v1 *decoration;
@@ -1455,9 +1463,23 @@ get_clipboard(struct state *state, char **result)
 	return 0;
 }
 
+#if ST_CONSOLE_HAVE_WAYLAND_CURSOR_SHAPE
+static void
+drop_shape_device(struct state *s)
+{
+	if (s->shape_device) {
+		wp_cursor_shape_device_v1_destroy(s->shape_device);
+		s->shape_device = NULL;
+	}
+}
+#endif
+
 static void
 drop_pointer(struct state *state)
 {
+#if ST_CONSOLE_HAVE_WAYLAND_CURSOR_SHAPE
+	drop_shape_device(state);
+#endif
 	if (wl_pointer_get_version(state->pointer) >= WL_POINTER_RELEASE_SINCE_VERSION)
 		wl_pointer_release(state->pointer);
 	else
@@ -1648,6 +1670,14 @@ registry_global(void *data, struct wl_registry *registry, uint32_t name, const c
 		BIND(wm_base, xdg_wm_base, 6);
 	else if (strcmp(interface, wp_viewporter_interface.name) == 0)
 		BIND(viewporter, wp_viewporter, 1);
+#if ST_CONSOLE_HAVE_WAYLAND_CURSOR_SHAPE
+	else if (strcmp(interface, wp_cursor_shape_manager_v1_interface.name) == 0 && !s->shape_manager) {
+		BIND(shape_manager, wp_cursor_shape_manager_v1, 1);
+		s->shape_manager_name = name;
+		if (s->shape_manager && s->pointer_visible)
+			(void)set_pointer(s, true);
+	}
+#endif
 #if ST_CONSOLE_HAVE_WAYLAND_DECORATION
 	else if (strcmp(interface, zxdg_decoration_manager_v1_interface.name) == 0)
 		BIND(decoration_manager, zxdg_decoration_manager_v1, 1);
@@ -1660,11 +1690,22 @@ registry_global(void *data, struct wl_registry *registry, uint32_t name, const c
 }
 
 static void
-registry_remove(void *d, struct wl_registry *r, uint32_t n)
+registry_remove(void *data, struct wl_registry *registry, uint32_t name)
 {
-	(void)d;
-	(void)r;
-	(void)n;
+	(void)registry;
+#if ST_CONSOLE_HAVE_WAYLAND_CURSOR_SHAPE
+	struct state *s = data;
+	if (s->shape_manager && name == s->shape_manager_name) {
+		drop_shape_device(s);
+		wp_cursor_shape_manager_v1_destroy(s->shape_manager);
+		s->shape_manager = NULL;
+		if (s->pointer_visible)
+			(void)set_pointer(s, true);
+	}
+#else
+	(void)data;
+	(void)name;
+#endif
 }
 static const struct wl_registry_listener registry_listener = {.global = registry_global,
     .global_remove                                                    = registry_remove};
@@ -1690,7 +1731,11 @@ objects_destroy(struct state *s)
 	for (size_t i = 0; i < sizeof(s->cursor_buffers) / sizeof(s->cursor_buffers[0]); ++i)
 		buffer_destroy(&s->cursor_buffers[i]);
 	if (s->pointer)
-		wl_pointer_destroy(s->pointer);
+		drop_pointer(s);
+#if ST_CONSOLE_HAVE_WAYLAND_CURSOR_SHAPE
+	if (s->shape_manager)
+		wp_cursor_shape_manager_v1_destroy(s->shape_manager);
+#endif
 	if (s->keyboard)
 		wl_keyboard_destroy(s->keyboard);
 	while (s->pending_offers != NULL) {
@@ -1856,25 +1901,47 @@ set_pointer(struct state *s, bool visible)
 {
 	static const int32_t hotspot_x[] = {0, 7, 6, 7, 7, 7, 7, 7};
 	static const int32_t hotspot_y[] = {0, 7, 1, 7, 7, 7, 7, 7};
-	struct buffer       *buffer;
+#if ST_CONSOLE_HAVE_WAYLAND_CURSOR_SHAPE
+	static const uint32_t shapes[ST_CONSOLE_POINTER_COUNT] = {
+	    [ST_CONSOLE_POINTER_DEFAULT]    = WP_CURSOR_SHAPE_DEVICE_V1_SHAPE_DEFAULT,
+	    [ST_CONSOLE_POINTER_TEXT]       = WP_CURSOR_SHAPE_DEVICE_V1_SHAPE_TEXT,
+	    [ST_CONSOLE_POINTER_LINK]       = WP_CURSOR_SHAPE_DEVICE_V1_SHAPE_POINTER,
+	    [ST_CONSOLE_POINTER_WATCH]      = WP_CURSOR_SHAPE_DEVICE_V1_SHAPE_PROGRESS,
+	    [ST_CONSOLE_POINTER_CROSSHAIR]  = WP_CURSOR_SHAPE_DEVICE_V1_SHAPE_CROSSHAIR,
+	    [ST_CONSOLE_POINTER_STOP]       = 0, /* Raised palm has no standard shape. */
+	    [ST_CONSOLE_POINTER_WAIT]       = WP_CURSOR_SHAPE_DEVICE_V1_SHAPE_WAIT,
+	    [ST_CONSOLE_POINTER_PROHIBITED] = WP_CURSOR_SHAPE_DEVICE_V1_SHAPE_NOT_ALLOWED,
+	};
+#endif
+	struct buffer *buffer;
 
 	/* A cursor request only applies while the pointer is over our surface. */
 	s->pointer_visible = visible;
 	if (!s->pointer || s->pointer_serial == 0)
 		return 0;
-	if (!visible)
+	if (!visible) {
 		wl_pointer_set_cursor(s->pointer, s->pointer_serial, NULL, 0, 0);
-	else {
-		if (create_cursor_buffer(s, s->pointer_shape) != 0)
-			return IO_ERROR_IO;
-		buffer = &s->cursor_buffers[s->pointer_shape];
-		wl_surface_attach(s->cursor_surface, buffer->object, 0, 0);
-		wl_surface_damage_buffer(s->cursor_surface, 0, 0, 16, 16);
-		wl_surface_commit(s->cursor_surface);
-		wl_pointer_set_cursor(s->pointer, s->pointer_serial, s->cursor_surface,
-		    hotspot_x[s->pointer_shape], hotspot_y[s->pointer_shape]);
+		return 0;
 	}
-	s->pointer_visible = visible;
+#if ST_CONSOLE_HAVE_WAYLAND_CURSOR_SHAPE
+	if (s->shape_manager && shapes[s->pointer_shape]) {
+		if (!s->shape_device)
+			s->shape_device = wp_cursor_shape_manager_v1_get_pointer(s->shape_manager, s->pointer);
+		if (s->shape_device) {
+			wp_cursor_shape_device_v1_set_shape(s->shape_device, s->pointer_serial,
+			    shapes[s->pointer_shape]);
+			return 0;
+		}
+	}
+#endif
+	if (create_cursor_buffer(s, s->pointer_shape) != 0)
+		return IO_ERROR_IO;
+	buffer = &s->cursor_buffers[s->pointer_shape];
+	wl_surface_attach(s->cursor_surface, buffer->object, 0, 0);
+	wl_surface_damage_buffer(s->cursor_surface, 0, 0, 16, 16);
+	wl_surface_commit(s->cursor_surface);
+	wl_pointer_set_cursor(s->pointer, s->pointer_serial, s->cursor_surface,
+	    hotspot_x[s->pointer_shape], hotspot_y[s->pointer_shape]);
 	return 0;
 }
 

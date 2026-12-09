@@ -26,6 +26,7 @@ Add playback of MIDI files, tracker modules and Musicomm streams
 Add a libretro core for running SyncTERM in RetroArch
 On Windows, syncterm.com and syncterm.exe now require syncterm.dll alongside them
 Support USB gamepads and libretro RetroPads in BBS sessions
+Use the desktop mouse pointer theme and size on Wayland when the compositor supports it
 Add OpenGL scaling with support for RetroArch Slang shaders
 Allow custom screen sizes and square pixels per BBS
 Let BBSs select screen modes with the ScreenMode APC and query or switch graphics engines

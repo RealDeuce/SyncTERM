@@ -985,6 +985,93 @@ test_pointer_shapes(void)
 	return 0;
 }
 
+#if ST_CONSOLE_HAVE_WAYLAND_CURSOR_SHAPE
+static bool         fail_shape_device;
+static unsigned int shape_requests;
+static uint32_t     shape_serial, requested_shape;
+
+static struct wl_proxy *
+cursor_marshal(struct wl_proxy *proxy, uint32_t opcode, const struct wl_interface *interface, uint32_t version,
+    uint32_t flags, ...)
+{
+	++marshal_count;
+	if (interface == &wp_cursor_shape_manager_v1_interface)
+		return version == 1 ? (struct wl_proxy *)(uintptr_t)2 : NULL;
+	if (interface == &wp_cursor_shape_device_v1_interface)
+		return fail_shape_device ? NULL : (struct wl_proxy *)(uintptr_t)3;
+	if (proxy == (struct wl_proxy *)(uintptr_t)3 && opcode == WP_CURSOR_SHAPE_DEVICE_V1_SET_SHAPE) {
+		va_list args;
+		va_start(args, flags);
+		shape_serial    = va_arg(args, uint32_t);
+		requested_shape = va_arg(args, uint32_t);
+		va_end(args);
+		++shape_requests;
+	}
+	return NULL;
+}
+
+static int
+test_system_pointer(void)
+{
+	struct st_wayland_api saved;
+	struct state state = {
+	    .pointer         = (struct wl_pointer *)(uintptr_t)1,
+	    .cursor_surface  = (struct wl_surface *)(uintptr_t)4,
+	    .pointer_visible = true,
+	};
+	struct wl_registry *registry = (struct wl_registry *)(uintptr_t)5;
+	/* Pre-existing buffers let us observe the surface fallback without mapping memory. */
+	state.cursor_buffers[ST_CONSOLE_POINTER_DEFAULT].object = (struct wl_buffer *)(uintptr_t)6;
+	state.cursor_buffers[ST_CONSOLE_POINTER_STOP].object    = (struct wl_buffer *)(uintptr_t)7;
+	install_buffer_fakes(&saved, MARSHAL_OK);
+	st_wayland_api.proxy_marshal_flags = cursor_marshal;
+	st_wayland_api.proxy_destroy       = fake_destroy_pointer;
+
+	CHECK(set_pointer(&state, true) == 0 && marshal_count == 0);
+	state.pointer_serial = 47;
+	CHECK(set_pointer(&state, true) == 0 && marshal_count == 4); /* attach, damage, commit, set_cursor */
+	registry_global(&state, registry, 42, "wp_cursor_shape_manager_v1", 2);
+	CHECK(shape_requests == 1 && shape_serial == 47
+	    && requested_shape == WP_CURSOR_SHAPE_DEVICE_V1_SHAPE_DEFAULT);
+	static const struct {
+		enum st_console_pointer_shape pointer;
+		uint32_t                      expected;
+	} cases[] = {
+	    {ST_CONSOLE_POINTER_TEXT,       WP_CURSOR_SHAPE_DEVICE_V1_SHAPE_TEXT},
+	    {ST_CONSOLE_POINTER_LINK,       WP_CURSOR_SHAPE_DEVICE_V1_SHAPE_POINTER},
+	    {ST_CONSOLE_POINTER_WATCH,      WP_CURSOR_SHAPE_DEVICE_V1_SHAPE_PROGRESS},
+	    {ST_CONSOLE_POINTER_CROSSHAIR,  WP_CURSOR_SHAPE_DEVICE_V1_SHAPE_CROSSHAIR},
+	    {ST_CONSOLE_POINTER_WAIT,       WP_CURSOR_SHAPE_DEVICE_V1_SHAPE_WAIT},
+	    {ST_CONSOLE_POINTER_PROHIBITED, WP_CURSOR_SHAPE_DEVICE_V1_SHAPE_NOT_ALLOWED},
+	};
+	for (size_t i = 0; i < sizeof(cases) / sizeof(cases[0]); ++i) {
+		state.pointer_shape = cases[i].pointer;
+		CHECK(set_pointer(&state, true) == 0 && shape_requests == i + 2);
+		CHECK(requested_shape == cases[i].expected && shape_serial == 47);
+	}
+	unsigned int before = marshal_count;
+	unsigned int shaped = shape_requests;
+	CHECK(set_pointer(&state, false) == 0 && marshal_count == before + 1 && shape_requests == shaped);
+	state.pointer_shape = ST_CONSOLE_POINTER_STOP;
+	CHECK(set_pointer(&state, true) == 0 && marshal_count == before + 5 && shape_requests == shaped);
+	drop_pointer(&state);
+	CHECK(state.shape_device == NULL && state.pointer_serial == 0);
+	state.pointer       = (struct wl_pointer *)(uintptr_t)8;
+	state.pointer_shape = ST_CONSOLE_POINTER_DEFAULT;
+	fail_shape_device   = true;
+	before              = marshal_count;
+	pointer_enter(&state, state.pointer, 53, state.surface, 0, 0);
+	CHECK(state.shape_device == NULL && marshal_count == before + 5 && shape_requests == shaped);
+	fail_shape_device = false;
+	CHECK(set_pointer(&state, true) == 0 && shape_requests == shaped + 1 && shape_serial == 53);
+	before = marshal_count;
+	registry_remove(&state, registry, 42);
+	CHECK(state.shape_device == NULL && state.shape_manager == NULL && marshal_count == before + 6);
+	st_wayland_api = saved;
+	return 0;
+}
+#endif
+
 #if ST_CONSOLE_HAVE_WAYLAND_DECORATION
 static struct {
 	unsigned int                                       binds, creates, listeners, modes, destroys;
@@ -1150,5 +1237,8 @@ main(void)
 	CHECK(test_worker_completion() == 0);
 	CHECK(test_scaling_command() == 0);
 	CHECK(test_pointer_shapes() == 0);
+#if ST_CONSOLE_HAVE_WAYLAND_CURSOR_SHAPE
+	CHECK(test_system_pointer() == 0);
+#endif
 	return 0;
 }

@@ -82,6 +82,11 @@ may decline the request; no client-side frame is drawn. Generated core,
 xdg-shell, viewporter, and optional extension stubs are build-tree products of
 `wayland-scanner`, not checked-in sources.
 
+When the cursor-shape protocol is available at build time and advertised by the
+compositor, SyncTERM requests standard pointer shapes so the desktop controls
+their appearance and size. The RIP raised-palm pointer uses its own bitmap.
+Compositors without the protocol use SyncTERM’s bitmap cursors for all shapes.
+
 Outgoing Wayland clipboard data is copied into at most 16 owned transfers.
 The backend worker services each with bounded non-blocking writes and closes
 stalled transfers after two seconds without progress. Clipboard replacement

@@ -154,6 +154,7 @@ if(NOT ST_CONSOLE_SDL STREQUAL "AUTO" AND NOT ST_CONSOLE_SDL STREQUAL "ON"
 endif()
 
 set(ST_CONSOLE_HAVE_WAYLAND 0)
+set(ST_CONSOLE_HAVE_WAYLAND_CURSOR_SHAPE 0)
 set(ST_CONSOLE_HAVE_WAYLAND_ICON 0)
 set(ST_CONSOLE_HAVE_WAYLAND_DECORATION 0)
 set(ST_CONSOLE_WAYLAND_SOURCES)
@@ -193,6 +194,13 @@ if(NOT WIN32 AND NOT ST_CONSOLE_WAYLAND STREQUAL "OFF"
 		${ST_CONSOLE_WAYLAND_PROTOCOL_DATA}/staging/xdg-toplevel-icon/xdg-toplevel-icon-v1.xml)
 	set(_st_decoration_xml
 		${ST_CONSOLE_WAYLAND_PROTOCOL_DATA}/unstable/xdg-decoration/xdg-decoration-unstable-v1.xml)
+	set(_st_cursor_shape_xml
+		${ST_CONSOLE_WAYLAND_PROTOCOL_DATA}/staging/cursor-shape/cursor-shape-v1.xml)
+	# The cursor-shape protocol metadata references zwp_tablet_tool_v2.
+	set(_st_tablet_xml ${ST_CONSOLE_WAYLAND_PROTOCOL_DATA}/stable/tablet/tablet-v2.xml)
+	if(NOT EXISTS "${_st_tablet_xml}")
+		set(_st_tablet_xml ${ST_CONSOLE_WAYLAND_PROTOCOL_DATA}/unstable/tablet/tablet-unstable-v2.xml)
+	endif()
 	set(_st_wl_missing)
 	if(NOT ST_DEP_WAYLAND_TARGET OR NOT EXISTS "${_st_wl_xml}")
 		list(APPEND _st_wl_missing "wayland-client development files (including wayland.xml)")
@@ -211,6 +219,10 @@ if(NOT WIN32 AND NOT ST_CONSOLE_WAYLAND STREQUAL "OFF"
 		message(STATUS "Wayland backend: enabled")
 		set(_st_wl_dir ${CMAKE_CURRENT_BINARY_DIR}/wayland-protocols)
 		set(_st_wl_protocols wayland xdg-shell viewporter)
+		if(EXISTS "${_st_cursor_shape_xml}" AND EXISTS "${_st_tablet_xml}")
+			set(ST_CONSOLE_HAVE_WAYLAND_CURSOR_SHAPE 1)
+			list(APPEND _st_wl_protocols cursor-shape-v1 tablet-v2)
+		endif()
 		if(EXISTS "${_st_decoration_xml}")
 			set(ST_CONSOLE_HAVE_WAYLAND_DECORATION 1)
 			list(APPEND _st_wl_protocols xdg-decoration-unstable-v1)
@@ -229,6 +241,10 @@ if(NOT WIN32 AND NOT ST_CONSOLE_WAYLAND STREQUAL "OFF"
 				set(_xml ${_st_xdg_xml})
 			elseif(_name STREQUAL "viewporter")
 				set(_xml ${_st_viewport_xml})
+			elseif(_name STREQUAL "cursor-shape-v1")
+				set(_xml ${_st_cursor_shape_xml})
+			elseif(_name STREQUAL "tablet-v2")
+				set(_xml ${_st_tablet_xml})
 			elseif(_name STREQUAL "xdg-decoration-unstable-v1")
 				set(_xml ${_st_decoration_xml})
 			else()
@@ -1078,6 +1094,7 @@ syncterm_export_configuration(st_console
 	ST_CONSOLE_HAVE_XRENDER
 	ST_CONSOLE_HAVE_GDI
 	ST_CONSOLE_HAVE_WAYLAND
+	ST_CONSOLE_HAVE_WAYLAND_CURSOR_SHAPE
 	ST_CONSOLE_HAVE_QUARTZ
 	ST_CONSOLE_HAVE_WIN32
 	ST_CONSOLE_HAVE_CURSES_H

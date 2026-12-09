@@ -3,7 +3,7 @@ file(READ "${BUILD_DIR}/syncterm-configuration.txt" report)
 file(STRINGS "${BUILD_DIR}/syncterm-generated/st_build_options.inc" rows
 	REGEX "^ST_BUILD_OPTION")
 list(LENGTH rows count)
-if(NOT count EQUAL 53)
+if(NOT count EQUAL 54)
 	message(FATAL_ERROR "Incomplete Build Options inventory: ${count}")
 endif()
 foreach(item "Unifont (SyncTERM Unicode)" UNSCII "Noto Emoji" "Noto Color Emoji"
@@ -17,6 +17,7 @@ foreach(item "Unifont (SyncTERM Unicode)" UNSCII "Noto Emoji" "Noto Color Emoji"
 	"MOD and S3M (libopenmpt)"
 	"GLX"
 	"Wayland EGL (EGL and wayland-egl)"
+	"Wayland system cursors"
 	"Wayland keyboard (xkbcommon)"
 	"ANSI terminfo"
 	"XInput" "HIDAPI"
