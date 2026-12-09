@@ -79,6 +79,41 @@ check_client_size(const wchar_t *title, LONG width, LONG height)
 }
 
 static int
+check_drag_sizing(HWND window)
+{
+	/* Outer rectangle deltas for a window starting with an 800x600 client.
+	 * The minimum client is 640x480 and the configured aspect is 4:3. */
+	static const struct {
+		WPARAM edge;
+		RECT   drag;
+		RECT   expected;
+	} cases[] = {
+	    {WMSZ_BOTTOMRIGHT, {0, 0, 80, 0},    {0, 0, 80, 60}},
+	    {WMSZ_BOTTOMRIGHT, {0, 0, 0, 60},    {0, 0, 80, 60}},
+	    {WMSZ_BOTTOMRIGHT, {0, 0, -40, -30}, {0, 0, -40, -30}},
+	    {WMSZ_BOTTOMRIGHT, {0, 0, -200, 0},  {0, 0, -160, -120}},
+	    {WMSZ_TOPLEFT,     {-80, 0, 0, 0},   {-80, -60, 0, 0}},
+	    {WMSZ_RIGHT,       {0, 0, 80, 0},    {0, 0, 80, 60}},
+	    {WMSZ_BOTTOM,      {0, 0, 0, 60},    {0, 0, 80, 60}},
+	};
+	RECT original;
+
+	CHECK(window != NULL && GetWindowRect(window, &original));
+	SendMessageW(window, WM_ENTERSIZEMOVE, 0, 0);
+	for (size_t i = 0; i < sizeof(cases) / sizeof(cases[0]); ++i) {
+		RECT proposed = {original.left + cases[i].drag.left, original.top + cases[i].drag.top,
+		    original.right + cases[i].drag.right, original.bottom + cases[i].drag.bottom};
+		RECT expected = {original.left + cases[i].expected.left, original.top + cases[i].expected.top,
+		    original.right + cases[i].expected.right, original.bottom + cases[i].expected.bottom};
+
+		CHECK(SendMessageW(window, WM_SIZING, cases[i].edge, (LPARAM)&proposed) == TRUE);
+		CHECK(EqualRect(&proposed, &expected));
+	}
+	SendMessageW(window, WM_EXITSIZEMOVE, 0, 0);
+	return 0;
+}
+
+static int
 post_key(HWND window, UINT virtual_key, bool pressed)
 {
 	LPARAM detail = (LPARAM)(MapVirtualKeyW(virtual_key, MAPVK_VK_TO_VSC) << 16);
@@ -166,6 +201,7 @@ main(void)
 	CHECK(st_console_set_title(second, "st_console GDI two") == 0);
 	CHECK(check_client_size(L"st_console GDI one", 640, 480) == 0);
 	CHECK(check_client_size(L"st_console GDI two", 800, 600) == 0);
+	CHECK(check_drag_sizing(FindWindowW(NULL, L"st_console GDI two")) == 0);
 	CHECK(st_console_set_pointer_visible(first, false) == 0);
 	CHECK(st_console_set_pointer_visible(first, true) == 0);
 	CHECK(st_console_set_pointer_shape(first, ST_CONSOLE_POINTER_TEXT) == 0);

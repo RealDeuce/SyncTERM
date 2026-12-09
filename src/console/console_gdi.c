@@ -104,6 +104,7 @@ struct gdi_state {
 	uint32_t                            minimum_client_height;
 	uint32_t                            windowed_client_width;
 	uint32_t                            windowed_client_height;
+	SIZE                                sizing_start;
 	struct st_console_rect              damage;
 	bool                                have_damage;
 	bool                                pointer_visible;
@@ -150,6 +151,18 @@ pointer_cursor(struct gdi_state *state, enum st_console_pointer_shape shape)
 		return state->palm_cursor;
 	}
 	return LoadCursorW(NULL, MAKEINTRESOURCEW(cursors[shape]));
+}
+
+static void
+update_client_cursor(struct gdi_state *state, HCURSOR cursor)
+{
+	POINT point;
+	RECT  client;
+
+	if (GetCursorPos(&point) && WindowFromPoint(point) == state->window
+	    && ScreenToClient(state->window, &point) && GetClientRect(state->window, &client)
+	    && PtInRect(&client, point))
+		(void)SetCursor(state->pointer_visible ? cursor : NULL);
 }
 
 static HICON
@@ -892,7 +905,8 @@ post_key(struct gdi_state *state, UINT message, WPARAM key, LPARAM detail)
 static LRESULT
 constrain_sizing(struct gdi_state *state, WPARAM edge, RECT *rectangle)
 {
-	RECT     frame = {0};
+	RECT     outer;
+	RECT     client;
 	uint32_t proposed_width;
 	uint32_t proposed_height;
 	uint32_t width;
@@ -901,20 +915,39 @@ constrain_sizing(struct gdi_state *state, WPARAM edge, RECT *rectangle)
 	uint32_t minimum_height;
 	LONG     frame_width;
 	LONG     frame_height;
+	bool     horizontal;
 
-	if (!AdjustWindowRectEx(&frame, (DWORD)GetWindowLongPtrW(state->window, GWL_STYLE), FALSE,
-		(DWORD)GetWindowLongPtrW(state->window, GWL_EXSTYLE)))
+	if (!GetWindowRect(state->window, &outer) || !GetClientRect(state->window, &client))
 		return FALSE;
-	frame_width  = frame.right - frame.left;
-	frame_height = frame.bottom - frame.top;
+	frame_width  = (outer.right - outer.left) - client.right;
+	frame_height = (outer.bottom - outer.top) - client.bottom;
 	if (rectangle->right - rectangle->left <= frame_width
 	    || rectangle->bottom - rectangle->top <= frame_height)
 		return FALSE;
 	proposed_width  = (uint32_t)(rectangle->right - rectangle->left - frame_width);
 	proposed_height = (uint32_t)(rectangle->bottom - rectangle->top - frame_height);
+	/* Only the dragged axis bounds the aspect fit. At a corner, use the
+	 * axis with the larger proportional movement since the drag began. */
+	if (edge == WMSZ_LEFT || edge == WMSZ_RIGHT)
+		horizontal = true;
+	else if (edge == WMSZ_TOP || edge == WMSZ_BOTTOM)
+		horizontal = false;
+	else {
+		uint32_t dx = (uint32_t)labs((LONG)proposed_width - state->sizing_start.cx);
+		uint32_t dy = (uint32_t)labs((LONG)proposed_height - state->sizing_start.cy);
+
+		horizontal = (uint64_t)dx * (uint32_t)state->sizing_start.cy
+		             >= (uint64_t)dy * (uint32_t)state->sizing_start.cx;
+	}
+	if (horizontal)
+		proposed_height = UINT32_MAX;
+	else
+		proposed_width = UINT32_MAX;
 	if (st_console_preserve_geometry_scale(&state->window_geometry, &state->window_geometry, proposed_width,
 		proposed_height, &width, &height, &minimum_width, &minimum_height)
 	    != 0)
+		return FALSE;
+	if (width > (uint32_t)(LONG_MAX - frame_width) || height > (uint32_t)(LONG_MAX - frame_height))
 		return FALSE;
 	width += (uint32_t)frame_width;
 	height += (uint32_t)frame_height;
@@ -1053,8 +1086,7 @@ process_command(struct gdi_state *state, struct command *command)
 			break;
 		case COMMAND_POINTER:
 			state->pointer_visible = command->data.enabled;
-			(void)SetCursor(
-			    state->pointer_visible ? pointer_cursor(state, state->pointer_shape) : NULL);
+			update_client_cursor(state, pointer_cursor(state, state->pointer_shape));
 			command->result = 0;
 			break;
 		case COMMAND_POINTER_SHAPE:
@@ -1065,7 +1097,7 @@ process_command(struct gdi_state *state, struct command *command)
 				break;
 			}
 			state->pointer_shape = command->data.pointer_shape;
-			(void)SetCursor(state->pointer_visible ? cursor : NULL);
+			update_client_cursor(state, cursor);
 			command->result = 0;
 			break;
 		}
@@ -1106,6 +1138,9 @@ window_proc(HWND window, UINT message, WPARAM wparam, LPARAM lparam)
 			}
 			return 0;
 		}
+		case WM_ENTERSIZEMOVE:
+			state->sizing_start = (SIZE) {(LONG)state->client_width, (LONG)state->client_height};
+			return 0;
 		case WM_SIZING:
 			return constrain_sizing(state, wparam, (RECT *)lparam);
 		case WM_PAINT:
@@ -1212,6 +1247,8 @@ window_proc(HWND window, UINT message, WPARAM wparam, LPARAM lparam)
 			return 0;
 		}
 		case WM_SETCURSOR:
+			if (LOWORD(lparam) != HTCLIENT)
+				return DefWindowProcW(window, message, wparam, lparam);
 			(void)SetCursor(
 			    state->pointer_visible ? pointer_cursor(state, state->pointer_shape) : NULL);
 			return TRUE;
