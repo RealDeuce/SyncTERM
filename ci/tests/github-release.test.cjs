@@ -26,6 +26,7 @@ function fixture(release = null, assets = []) {
     updateRelease: change('update', args => Object.assign(state.release, args)),
     deleteRelease: change('delete', () => { state.release = null; }),
     deleteReleaseAsset: change('delete-asset', args => {
+      if (!state.assets.some(asset => asset.id === args.asset_id)) missing();
       state.assets = state.assets.filter(asset => asset.id !== args.asset_id);
     }),
     uploadReleaseAsset: change('upload', args => {
@@ -78,6 +79,42 @@ test('replacement removes old assets and recreates a tag removed by mirroring', 
   assert.equal(f.state.mutations[0], 'update');
   assert.equal(f.state.mutations.at(-1), 'update');
 });
+
+for (const deleted of [false, true]) {
+  test(`asset deletion recovers from a 502 ${deleted ? 'after' : 'before'} deletion`, async t => {
+    const f = await withPackages(t, fixture({id: 42, prerelease: true}, [{id: 1}]));
+    const repos = f.github.rest.repos;
+    const remove = repos.deleteReleaseAsset;
+    let attempts = 0;
+    repos.deleteReleaseAsset = async args => {
+      assert.equal(args.asset_id, 1);
+      if (++attempts === 1) {
+        if (deleted) await remove(args);
+        throw Object.assign(new Error('Bad gateway'), {status: 502});
+      }
+      return remove(args);
+    };
+    await publish(f);
+    assert.equal(attempts, 2);
+    assert.equal(f.state.release.draft, false);
+    assert.deepEqual(f.state.assets.map(asset => asset.name), [...names, 'SHA256SUMS']);
+  });
+}
+
+for (const [status, limit] of [[502, 3], [403, 1]]) {
+  test(`persistent HTTP ${status} during deletion leaves the release hidden`, async t => {
+    const f = await withPackages(t, fixture({id: 42, prerelease: true}, [{id: 1}]));
+    let attempts = 0;
+    f.github.rest.repos.deleteReleaseAsset = async () => {
+      attempts++;
+      throw Object.assign(new Error('Delete failed'), {status});
+    };
+    await assert.rejects(publish(f), {status});
+    assert.equal(attempts, limit);
+    assert.equal(f.state.release.draft, true);
+    assert.deepEqual(f.state.assets, [{id: 1}]);
+  });
+}
 
 test('missing platform package preserves the previous public build', async t => {
   for (const name of names) {

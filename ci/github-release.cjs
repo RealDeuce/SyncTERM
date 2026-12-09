@@ -5,6 +5,7 @@
 const fs = require('node:fs/promises');
 const path = require('node:path');
 const crypto = require('node:crypto');
+const {setTimeout: delay} = require('node:timers/promises');
 
 const tag = 'latest-build';
 const retentionDays = 14;
@@ -32,6 +33,20 @@ async function releaseFor(github, repo) {
   const matches = releases.filter(release => release.tag_name === tag);
   if (matches.length > 1) throw new Error('Multiple latest-build releases require reconciliation');
   return matches[0] || null;
+}
+
+async function removeAsset(github, repo, id) {
+  for (let attempt = 1; ; attempt++) {
+    try {
+      await github.rest.repos.deleteReleaseAsset({...repo, asset_id: id});
+      return;
+    } catch (error) {
+      // GitHub may have deleted the asset before returning a gateway error.
+      if (attempt > 1 && error.status === 404) return;
+      if (attempt === 3 || ![500, 502, 503, 504].includes(error.status)) throw error;
+      await delay(attempt * 1000);
+    }
+  }
 }
 
 async function publish({github, context, core, directory = 'packages', now = new Date()}) {
@@ -78,7 +93,7 @@ async function publish({github, context, core, directory = 'packages', now = new
   const previous = await github.paginate(github.rest.repos.listReleaseAssets,
     {...repo, release_id: release.id, per_page: 100});
   for (const asset of previous) {
-    await github.rest.repos.deleteReleaseAsset({...repo, asset_id: asset.id});
+    await removeAsset(github, repo, asset.id);
   }
   for (const {name, data} of assets) {
     await github.rest.repos.uploadReleaseAsset({
