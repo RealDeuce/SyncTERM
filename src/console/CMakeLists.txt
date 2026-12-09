@@ -438,6 +438,9 @@ int main(void) { return fcntl(1, F_SETNOSIGPIPE, 1); }
 endif()
 include("${CMAKE_CURRENT_LIST_DIR}/../../cmake/SynctermConsoleDependencies.cmake")
 include("${CMAKE_CURRENT_LIST_DIR}/../../cmake/SynctermConsoleOpenGL.cmake")
+if(NOT WIN32)
+	set(ST_CONSOLE_SDL_CHECK_REMOTE_SESSION 1)
+endif()
 configure_file(console_config.h.in console_config.h @ONLY)
 configure_file(st_console_test_config.h.in include/st_console_test_config.h @ONLY)
 

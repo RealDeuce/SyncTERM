@@ -14,7 +14,7 @@ if(NOT ST_CONSOLE_SDL STREQUAL "OFF" AND NOT ((WIN32 OR APPLE) AND ST_CONSOLE_SD
 		set(required REQUIRED)
 	endif()
 	st_console_dependency(SDL2 sdl2 SDL.h SDL2 RUNTIME ${required} SYMBOLS
-		SDL_SetMainReady SDL_InitSubSystem SDL_QuitSubSystem SDL_Quit SDL_WasInit
+		SDL_SetMainReady SDL_InitSubSystem SDL_GetCurrentVideoDriver SDL_QuitSubSystem SDL_Quit SDL_WasInit
 		SDL_CreateWindow SDL_DestroyWindow SDL_GetWindowID SDL_GetWindowSize
 		SDL_GetWindowDisplayIndex SDL_GetDisplayBounds SDL_SetWindowPosition
 		SDL_SetWindowTitle SDL_SetWindowSize SDL_SetWindowMinimumSize SDL_RestoreWindow

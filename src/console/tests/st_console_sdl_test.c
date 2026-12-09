@@ -11,6 +11,7 @@
 
 #include <SDL.h>
 
+#include "console_sdl_driver.h"
 #include "dynamic_library.h"
 #include "io_error.h"
 #include "st_console.h"
@@ -93,6 +94,15 @@ main(int argc, char **argv)
 	(void)st_thread_sleep(&idle, NULL);
 	if (argc == 2 && strcmp(argv[1], "--idle-exit") == 0)
 		return 0;
+
+	const char *const excluded[] = {"offscreen", "caca", "aalib", "dummy"};
+	for (size_t i = 0; i < sizeof(excluded) / sizeof(excluded[0]); ++i) {
+		CHECK(!st_console_sdl_driver_allowed(excluded[i], false));
+		CHECK(st_console_sdl_driver_allowed(excluded[i], true));
+	}
+	CHECK(st_console_sdl_driver_allowed("x11", false));
+	CHECK(st_console_sdl_driver_allowed("wayland", false));
+	CHECK(st_console_sdl_driver_allowed("KMSDRM", false));
 
 	status = st_console_display_create(&first_display, &config_display);
 	if (status == 0)

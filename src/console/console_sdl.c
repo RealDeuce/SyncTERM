@@ -19,6 +19,7 @@
 #include "console_gl.h"
 #include "console_internal.h"
 #include "console_pointer_pixels.h"
+#include "console_sdl_driver.h"
 #include "dynamic_library.h"
 #include "io_error.h"
 #include "st_time.h"
@@ -26,6 +27,7 @@
 
 typedef void(SDLCALL *sdl_set_main_ready_fn)(void);
 typedef int(SDLCALL *sdl_init_subsystem_fn)(Uint32);
+typedef const char *(SDLCALL *sdl_get_current_video_driver_fn)(void);
 typedef void(SDLCALL *sdl_quit_subsystem_fn)(Uint32);
 typedef void(SDLCALL *sdl_quit_fn)(void);
 typedef Uint32(SDLCALL *sdl_was_init_fn)(Uint32);
@@ -101,6 +103,7 @@ struct sdl_api {
 #endif
 	void(SDLCALL *set_main_ready)(void);
 	int(SDLCALL *init_subsystem)(Uint32);
+	const char *(SDLCALL *get_current_video_driver)(void);
 	void(SDLCALL *quit_subsystem)(Uint32);
 	void(SDLCALL *quit)(void);
 	Uint32(SDLCALL *was_init)(Uint32);
@@ -270,12 +273,32 @@ initialize_manager(void)
 #define LOAD_REQUIRED(api, library, member, name) \
 	(((api)->member = (sdl_##member##_fn)dynamic_library_symbol((library), (name))) != NULL)
 
+static void
+quit_sdl_video(void)
+{
+	manager.api.quit_subsystem(SDL_INIT_VIDEO | SDL_INIT_EVENTS);
+	/* Subsystem teardown leaves process-wide hints, TLS and event storage.
+	 * Release those without stopping another SDL consumer. */
+	if (manager.api.was_init(0) == 0)
+		manager.api.quit();
+	manager.library     = NULL;
+	manager.initialized = false;
+	memset(&manager.api, 0, sizeof(manager.api));
+}
+
 static int
 load_sdl(bool kiosk)
 {
-#if ST_DEP_SDL2_LINKED
 	if (manager.initialized)
 		return 0;
+	bool explicit_driver = getenv("SDL_VIDEODRIVER") != NULL;
+#if ST_CONSOLE_SDL_CHECK_REMOTE_SESSION
+	/* A remote terminal must not open a window on the host's framebuffer. */
+	if (!explicit_driver && getenv("DISPLAY") == NULL
+	    && (getenv("SSH_CLIENT") != NULL || getenv("REMOTEHOST") != NULL))
+		return IO_ERROR_NOT_SUPPORTED;
+#endif
+#if ST_DEP_SDL2_LINKED
  #if ST_CONSOLE_HAVE_SDL_GL
 	manager.api.gl_create        = SDL_GL_CreateContext;
 	manager.api.gl_delete        = SDL_GL_DeleteContext;
@@ -290,6 +313,7 @@ load_sdl(bool kiosk)
  #endif
 	manager.api.set_main_ready            = SDL_SetMainReady;
 	manager.api.init_subsystem            = SDL_InitSubSystem;
+	manager.api.get_current_video_driver  = SDL_GetCurrentVideoDriver;
 	manager.api.quit_subsystem            = SDL_QuitSubSystem;
 	manager.api.quit                      = SDL_Quit;
 	manager.api.was_init                  = SDL_WasInit;
@@ -339,13 +363,12 @@ load_sdl(bool kiosk)
 	static const char *const names[] = {"SDL2", "SDL2-2.0"};
 	int                      status;
 
-	if (manager.initialized)
-		return 0;
 	status = dynamic_library_open(&manager.library, names, 2, 0, DYNAMIC_LIBRARY_LOCAL);
 	if (status != 0)
 		return status;
 	if (!LOAD_REQUIRED(&manager.api, manager.library, set_main_ready, "SDL_SetMainReady")
 	    || !LOAD_REQUIRED(&manager.api, manager.library, init_subsystem, "SDL_InitSubSystem")
+	    || !LOAD_REQUIRED(&manager.api, manager.library, get_current_video_driver, "SDL_GetCurrentVideoDriver")
 	    || !LOAD_REQUIRED(&manager.api, manager.library, quit_subsystem, "SDL_QuitSubSystem")
 	    || !LOAD_REQUIRED(&manager.api, manager.library, quit, "SDL_Quit")
 	    || !LOAD_REQUIRED(&manager.api, manager.library, was_init, "SDL_WasInit")
@@ -424,6 +447,10 @@ load_sdl(bool kiosk)
 	if (manager.api.init_subsystem(SDL_INIT_VIDEO | SDL_INIT_EVENTS) != 0) {
 		manager.library = NULL;
 		memset(&manager.api, 0, sizeof(manager.api));
+		return IO_ERROR_NOT_SUPPORTED;
+	}
+	if (!st_console_sdl_driver_allowed(manager.api.get_current_video_driver(), explicit_driver)) {
+		quit_sdl_video();
 		return IO_ERROR_NOT_SUPPORTED;
 	}
 	manager.api.start_text_input();
@@ -1732,14 +1759,7 @@ shutdown_sdl(void)
 	while (manager.states != NULL)
 		destroy_state(manager.states);
 	manager.api.stop_text_input();
-	manager.api.quit_subsystem(SDL_INIT_VIDEO | SDL_INIT_EVENTS);
-	/* Subsystem teardown leaves process-wide hints, TLS and event storage.
-	 * Release those without stopping another SDL consumer. */
-	if (manager.api.was_init(0) == 0)
-		manager.api.quit();
-	manager.library     = NULL;
-	manager.initialized = false;
-	memset(&manager.api, 0, sizeof(manager.api));
+	quit_sdl_video();
 }
 
 int

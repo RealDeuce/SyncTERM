@@ -27,7 +27,7 @@ def main():
     with tempfile.TemporaryDirectory(prefix="syncterm-shortcut-pty-") as directory, contextlib.ExitStack() as stack:
         root = Path(directory)
         env = dict(os.environ)
-        for name in ("DISPLAY", "WAYLAND_DISPLAY", "XAUTHORITY", "XDG_RUNTIME_DIR"):
+        for name in ("DISPLAY", "WAYLAND_DISPLAY", "WAYLAND_SOCKET", "XAUTHORITY", "XDG_RUNTIME_DIR"):
             env.pop(name, None)
         for name, leaf in (("XDG_CONFIG_HOME", "config"), ("XDG_DATA_HOME", "data"),
                            ("XDG_CACHE_HOME", "cache"), ("XDG_DOWNLOAD_DIR", "downloads")):
@@ -57,7 +57,10 @@ MainMenu.registerCommand(121, Mod.control, "Ctrl-Y", "Capture selection", Fn.new
         pid, master = pty.fork()
         if pid == 0:
             fcntl.ioctl(0, termios.TIOCSWINSZ, struct.pack("HHHH", 25, 80, 0, 0))
-            os.execve(executable, [executable, "-q", "-i" + backend], env)
+            args = [executable, "-q"]
+            if backend != "auto":
+                args.append("-i" + backend)
+            os.execve(executable, args, env)
         pending = bytearray()
         transcript = bytearray()
         reaped = False

@@ -1038,6 +1038,15 @@ if(BUILD_TESTING)
 			endforeach()
 			# Keep writable PTY-fixture paths in private XDG directories.
 			if(TARGET st_app_paths_xdg_test)
+				if(TARGET st_console_sdl_test AND NOT TARGET st_console_quartz_test)
+					add_test(NAME syncterm_headless_autodetect
+						COMMAND ${Python3_EXECUTABLE}
+							${CMAKE_CURRENT_SOURCE_DIR}/tests/st_menu_shortcuts_pty_test.py
+							$<TARGET_FILE:syncterm_app> auto)
+					set_tests_properties(syncterm_headless_autodetect PROPERTIES
+						ENVIRONMENT "SSH_CLIENT=127.0.0.1 54321 22"
+						ENVIRONMENT_MODIFICATION "SDL_VIDEODRIVER=unset:;REMOTEHOST=unset:" TIMEOUT 60)
+				endif()
 				foreach(_mode a ac c f i)
 					set(_shortcut_backend ansi)
 					if(_mode MATCHES "^(c|f|i)$")
