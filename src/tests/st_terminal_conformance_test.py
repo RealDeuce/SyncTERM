@@ -930,15 +930,17 @@ def queries(t):
         ("CTQJS", b"_SyncTERM:Q;JXL" + ST, re.compile(rb"\x1b\[=1;[01]-n")),
     ):
         t.check(name, ESC + data, expected=expected)
+    # Built-in fonts occupy slots 0 through 47.
+    font_report = ESC + b"[=1;48;"
     t.check("CTSMRR", ESC + b"[0;0 D" + ESC + b"[=1n",
-            expected=re.compile(rb"\x1b\[=1;[0-9]+;0;0;0;0;0n"))
+            expected=font_report + b"0;0;0;0;0n")
     assignments = b"".join(f"\x1b[{i};{i} D".encode() for i in range(10))
     report = ESC + b"[=8;0;1;2;3;4;5;6;7;8;9n"
     t.check("CTSMRR", assignments + ESC + b"[=8;1n" + ESC + b"[=8n" + ESC + b"[=1n",
-            expected=report + ESC + b"[=1;46;0;0;1;2;3n")
+            expected=report + font_report + b"0;0;1;2;3n")
     for selector in (250, 256, 4294967296):
         t.exchange(f"\x1b[9;{selector} D".encode() + ESC + b"[=1n" + ESC + b"[=8n",
-                   ESC + b"[=1;46;1;0;1;2;3n" + report)
+                   font_report + b"1;0;1;2;3n" + report)
     t.exchange(ESC + b"[10;1 D" + ESC + b"[=8n", report)
     t.exchange(ESC + b"[=8n", ESC + b"[=8;0;0;0;0;0;0;0;0;0;0n", reset=True)
     # Explicitly establish every reported mode; compare the complete report.

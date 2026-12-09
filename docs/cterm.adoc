@@ -1998,7 +1998,10 @@ NON-STANDARD EXTENSION +
 Defaults: `Ps` = 1 +
 When `Ps` is 1, CTerm will respond with a Font State Report of the form
 `CSI = 1 ;pF ;pR ;pS0 ;pS1 ;pS2 ;pS3 n`
-`pF` is the first available loadable-font slot number
+`pF` is the first available loadable-font slot number. SyncTERM 2.0
+reports 48. Slots 46 and 47 hold the built-in Apple IIc and IIgs fonts,
+respectively. Use the reported value when choosing a slot for a download.
+
 `pR` is the result of the previous "Font Selection" request:
 [%autowidth,cols="1,2"]
 |===

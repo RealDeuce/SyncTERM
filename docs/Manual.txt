@@ -924,6 +924,11 @@ and kbd:[Return] will send # instead of a carriage return.
 
 Atari ST 40x25, Atari ST 80x25, and Atari ST 80x25 Mono:::
 These modes use the Atari ST VT52 emulation and do not support ANSI-BBS.
+
+ProTERM (Apple IIc), ProTERM (Apple IIgs):::
+Each mode selects its matching 7×8 ROM font and Apple character encoding
+for an 80×24 screen. Choose the IIc for the original MouseText running
+figure or the IIgs for the revised MouseText symbols.
 --
 +
 
@@ -1283,8 +1288,8 @@ you want or change the password, etc.
 ==== Current Screen Mode
 
 This temporarily sets the screen mode.  A screen mode defines the number
-of rows and columns in the window, which font size to use (8x8, 8x14, or
-8x16), and the aspect ratio to scale pixels to.  The majority of these
+of rows and columns in the window, the font cell dimensions, and the
+aspect ratio to scale pixels to.  The majority of these
 modes are based on historical analog hardware modes, so most of them do
 not use square pixels.  The main exceptions are LCD80x25, which is an
 80x25 mode that uses square pixels and the 8x16 font, and VGA80x25, which

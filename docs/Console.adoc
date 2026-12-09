@@ -341,6 +341,15 @@ Both accept a profile palette override. MouseText includes open Apple
 (U+F812) and solid Apple (U+F813). The protocol selects them with the
 byte sequences `10 41` and `10 40`, respectively.
 
+The two 7×8 fonts differ at MouseText bytes `46` and `47` (hex):
+
+[cols="1,2,3,3",options="header"]
+|===
+|Font selector (decimal) |ROM font |MouseText `46` |MouseText `47`
+|46 |Apple IIc |Left half of running figure |Right half of running figure
+|47 |Apple IIgs |Inverse return arrow |Striped block
+|===
+
 The optional SyncTERM status bar reserves the bottom row and is hidden by
 default. It uses the same 70 columns of 8×8 CP437 text as the online menu.
 The bar displays elapsed time as `HH:MM:SS` and keeps the menu shortcut.
