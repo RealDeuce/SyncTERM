@@ -49,7 +49,7 @@ struct st_console_bitmap_presenter {
 	st_pixel_scaler_t              *scalers[BITMAP_IMAGE_COUNT];
 	const struct st_rgb_buffer     *scaled[BITMAP_IMAGE_COUNT];
 	uint64_t                        scaled_generation[BITMAP_IMAGE_COUNT];
-	bool                            scaled_blocky[BITMAP_IMAGE_COUNT];
+	enum st_pixel_scaling_policy    scaled_policy[BITMAP_IMAGE_COUNT];
 	uint32_t                        palette[UINT16_MAX + 1U];
 	uint64_t                        generation;
 	uint64_t                        uploaded_generation;
@@ -77,7 +77,7 @@ struct st_console_bitmap_presenter {
 	struct st_console_rect          cursor_rectangle;
 	enum st_console_cursor_shape    cursor_shape;
 	enum st_console_blink_mode      blink_mode;
-	enum st_console_scaling_mode    scaling_mode;
+	enum st_console_scaling_mode    uploaded_mode;
 	bool                            software_scaling_only;
 	bool                            preserve_window_size;
 	struct st_console_custom_cursor custom_cursor;
@@ -89,7 +89,6 @@ struct st_console_bitmap_presenter {
 	bool                            animation_epoch_pending;
 	bool                            damage_valid;
 	bool                            damage_full;
-	bool                            blocky_scaling;
 	bool                            initialized;
 	bool                            upload_initialized;
 	bool                            uploaded_scaled;
@@ -925,11 +924,6 @@ static bool
 cache_console_state(struct st_console_bitmap_presenter *presenter, const st_console_t *console, uint32_t now,
     bool *cursor_changed)
 {
-	enum st_console_scaling_mode scaling_mode =
-	    console->scaling_mode == ST_CONSOLE_SCALING_EXTERNAL && presenter->software_scaling_only
-		? ST_CONSOLE_SCALING_INTERNAL
-		: console->scaling_mode;
-	bool                   blocky       = scaling_mode == ST_CONSOLE_SCALING_OPENGL || console->blocky_scaling;
 	struct st_console_cell cursor_style = {
 	    .foreground = console->style.foreground,
 	    .background = console->style.background,
@@ -952,9 +946,8 @@ cache_console_state(struct st_console_bitmap_presenter *presenter, const st_cons
 
 	st_console_cursor_span_locked(console, &cursor_draw_x, &cursor_columns);
 	changed = !presenter->initialized || presenter->aspect_width != console->aspect_width
-	          || presenter->aspect_height != console->aspect_height || presenter->scaling_mode != scaling_mode
-	          || presenter->preserve_window_size != console->preserve_window_size
-	          || presenter->blocky_scaling != blocky;
+	          || presenter->aspect_height != console->aspect_height
+	          || presenter->preserve_window_size != console->preserve_window_size;
 
 	(void)st_mutex_lock(&console->display->presentation_mutex);
 	bool shared_animation = !presenter->local_animation_clock
@@ -982,9 +975,7 @@ cache_console_state(struct st_console_bitmap_presenter *presenter, const st_cons
 	presenter->cursor_custom        = console->cursor_custom;
 	presenter->custom_cursor        = console->custom_cursor;
 	presenter->blink_mode           = console->blink_mode;
-	presenter->scaling_mode         = scaling_mode;
 	presenter->preserve_window_size = console->preserve_window_size;
-	presenter->blocky_scaling       = blocky;
 	presenter->aspect_width         = console->aspect_width;
 	presenter->aspect_height        = console->aspect_height;
 	presenter->initialized          = true;
@@ -1234,7 +1225,6 @@ st_console_bitmap_prepare_frame(struct st_console_bitmap_presenter *presenter, c
 	struct st_console_rect       old_cursor, previous_damage;
 	bool                         previous_damage_valid, previous_damage_full;
 	uint64_t                     previous_damage_generation;
-	enum st_console_scaling_mode previous_scaling;
 	bool                         cursor_changed, content_changed = false;
 	bool                         had_fast_blink = presenter->fast_row_count != 0;
 	int                          status;
@@ -1244,7 +1234,6 @@ st_console_bitmap_prepare_frame(struct st_console_bitmap_presenter *presenter, c
 	previous_damage_valid      = presenter->damage_valid;
 	previous_damage_full       = presenter->damage_full;
 	previous_damage_generation = presenter->damage_generation;
-	previous_scaling           = presenter->scaling_mode;
 	presenter->damage_valid    = false;
 	presenter->damage_full     = false;
 	if (console->pixels == NULL)
@@ -1355,14 +1344,13 @@ st_console_bitmap_prepare_frame(struct st_console_bitmap_presenter *presenter, c
 		presenter->damage_full       = previous_damage_full;
 		presenter->damage_generation = previous_damage_generation;
 	}
-	presenter->upload_retry |= previous_scaling != presenter->scaling_mode;
 	return 0;
 }
 
 static int
 compose_frame(struct st_console_bitmap_presenter *presenter, enum st_console_scaling_mode mode,
-    uint32_t output_width, uint32_t output_height, uint32_t now, st_console_bitmap_upload_t upload, void *context,
-    struct st_console_bitmap_frame *frame)
+    enum st_pixel_scaling_policy policy, uint32_t output_width, uint32_t output_height, uint32_t now,
+    st_console_bitmap_upload_t upload, void *context, struct st_console_bitmap_frame *frame)
 {
 	struct st_console_rect      destination, upload_damage;
 	const struct st_rgb_buffer *pixels;
@@ -1405,7 +1393,7 @@ compose_frame(struct st_console_bitmap_presenter *presenter, enum st_console_sca
 	const bool scale_pixels = mode == ST_CONSOLE_SCALING_INTERNAL
 	                          && (destination.width != pixels->width || destination.height != pixels->height);
 	upload_damage           = presenter->damage;
-	full_upload = presenter->upload_retry || !presenter->upload_initialized
+	full_upload = presenter->uploaded_mode != mode || presenter->upload_retry || !presenter->upload_initialized
 	              || presenter->uploaded_image != identity || presenter->uploaded_scaled != scale_pixels
 	              || (presenter->uploaded_generation != presenter->generation
 	                  && presenter->uploaded_generation + 1 != presenter->generation)
@@ -1415,7 +1403,7 @@ compose_frame(struct st_console_bitmap_presenter *presenter, enum st_console_sca
 		                     && presenter->scaled_generation[identity] == presenter->generation
 		                     && presenter->scaled[identity]->width == destination.width
 		                     && presenter->scaled[identity]->height == destination.height
-		                     && presenter->scaled_blocky[identity] == presenter->blocky_scaling;
+		                     && presenter->scaled_policy[identity] == policy;
 
 		if (!cache_current) {
 			bool regional =
@@ -1424,7 +1412,7 @@ compose_frame(struct st_console_bitmap_presenter *presenter, enum st_console_sca
 			    && presenter->damage_valid && presenter->damage_generation == presenter->generation
 			    && !presenter->damage_full && presenter->scaled[identity]->width == destination.width
 			    && presenter->scaled[identity]->height == destination.height
-			    && presenter->scaled_blocky[identity] == presenter->blocky_scaling;
+			    && presenter->scaled_policy[identity] == policy;
 
 			if (regional) {
 				struct st_pixel_rect source_damage = {
@@ -1447,13 +1435,13 @@ compose_frame(struct st_console_bitmap_presenter *presenter, enum st_console_sca
 			else {
 				status      = st_pixel_scaler_scale(presenter->scalers[identity],
 				    &presenter->scaled[identity], pixels, destination.width, destination.height,
-				    presenter->blocky_scaling ? ST_PIXEL_SCALING_BLOCKY : ST_PIXEL_SCALING_POINTY);
+				    policy);
 				full_upload = true;
 			}
-			if (status == 0)
+			if (status == 0) {
 				presenter->scaled_generation[identity] = presenter->generation;
-			if (status == 0)
-				presenter->scaled_blocky[identity] = presenter->blocky_scaling;
+				presenter->scaled_policy[identity] = policy;
+			}
 		}
 		pixels = presenter->scaled[identity];
 	}
@@ -1470,6 +1458,8 @@ compose_frame(struct st_console_bitmap_presenter *presenter, enum st_console_sca
 		}
 		status   = upload_image(presenter, identity, pixels, &upload_damage, upload, context);
 		uploaded = status == 0;
+		if (uploaded)
+			presenter->uploaded_mode = mode;
 	}
 	frame->pixels         = pixels;
 	frame->image_identity = &presenter->images[identity];
@@ -1533,8 +1523,13 @@ st_console_bitmap_presenter_frame(struct st_console_bitmap_presenter *presenter,
 		status = st_console_bitmap_prepare_frame(presenter, console, now);
 	if (status || !presenter->source_valid)
 		return status ? status : IO_ERROR_INVALID_ARGUMENT;
-	enum st_console_scaling_mode mode    = presenter->scaling_mode;
-	st_console_display_t        *display = presenter->display;
+	st_console_display_t *display = presenter->display;
+	(void)st_mutex_lock(&display->presentation_mutex);
+	enum st_console_scaling_mode mode   = display->config.scaling_mode;
+	enum st_pixel_scaling_policy policy = display->config.scaling_policy;
+	(void)st_mutex_unlock(&display->presentation_mutex);
+	if (mode == ST_CONSOLE_SCALING_EXTERNAL && presenter->software_scaling_only)
+		mode = ST_CONSOLE_SCALING_INTERNAL;
 	if (mode == ST_CONSOLE_SCALING_OPENGL && display->backend_ops && display->backend_ops->pull_present)
 		mode = ST_CONSOLE_SCALING_EXTERNAL;
 	if (display->gl_preview)
@@ -1542,7 +1537,8 @@ st_console_bitmap_presenter_frame(struct st_console_bitmap_presenter *presenter,
 	if (mode != ST_CONSOLE_SCALING_OPENGL) {
 		st_console_bitmap_gl_close(presenter);
 		presenter->gl_failed = false;
-		return compose_frame(presenter, mode, output_width, output_height, now, upload, context, frame);
+		return compose_frame(presenter, mode, policy, output_width, output_height, now, upload, context,
+		    frame);
 	}
 	bool select = presenter->gl_revision != display->gl_revision;
 	if (select)
@@ -1567,8 +1563,8 @@ st_console_bitmap_presenter_frame(struct st_console_bitmap_presenter *presenter,
 			}
 		}
 		if (!status)
-			status = compose_frame(presenter, mode, output_width, output_height, now, st_gl_upload,
-			    presenter->gl, frame);
+			status = compose_frame(presenter, mode, policy, output_width, output_height, now,
+			    st_gl_upload, presenter->gl, frame);
 		if (!status && (frame->changed || select || st_gl_animated(presenter->gl))) {
 			status = st_gl_draw(presenter->gl, &frame->destination, output_width, output_height, now,
 			    presenter->reset_history);
@@ -1597,8 +1593,8 @@ st_console_bitmap_presenter_frame(struct st_console_bitmap_presenter *presenter,
 	presenter->gl_failed = true;
 	if (display->gl_preview)
 		return display->gl_status;
-	return compose_frame(presenter, ST_CONSOLE_SCALING_INTERNAL, output_width, output_height, now, upload,
-	    context, frame);
+	return compose_frame(presenter, ST_CONSOLE_SCALING_INTERNAL, ST_PIXEL_SCALING_BLOCKY, output_width,
+	    output_height, now, upload, context, frame);
 }
 
 void

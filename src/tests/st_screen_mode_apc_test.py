@@ -20,12 +20,13 @@ def result(start=ANSI_APC, engine=0, ok=1):
 
 
 @contextmanager
-def connected(args, encoding='CP437', status=False, screen_mode='80x25', options=''):
+def connected(args, encoding='CP437', status=False, screen_mode='80x25', options='', settings=''):
     with listener() as server:
         entry = ('[Mode test]\nConnectionType=Raw\nAddress=127.0.0.1\n'
                  f'Port={server.getsockname()[1]}\nScreenMode={screen_mode}\nEncoding={encoding}\n'
                  f'NoStatus={"false" if status else "true"}\n{options}')
-        with fixture(args.exe, entries=entry, reports=args.reports, settings='ScrollBackLines=128\n') as (client, _):
+        with fixture(args.exe, entries=entry, reports=args.reports,
+                     settings='ScrollBackLines=128\n' + settings) as (client, _):
             client.wait_text('Mode test')
             client.key('enter')
             with server.accept()[0] as peer:
@@ -129,6 +130,38 @@ def square_pixels(args):
             assert m['destination_width'] * height == m['destination_height'] * width
 
 
+def big_scaling(args, blocky):
+    settings = f'BlockyScaling={str(blocky).lower()}\nScalingFactor=2.5\n'
+    with connected(args, settings=settings, options='HidePopups=true\n') as (client, peer):
+        def ansi_text():
+            check(peer, b'\x1b[?25l\x1b[0m\x1b[2J\x1b[HANSI Door Menu /XYZ\x1b[6n', b'\x1b[1;20R')
+            frame = client.wait_text('ANSI Door Menu /XYZ')
+            geometry(frame, 80, 25, 640, 400)
+            m = frame.metadata
+            assert (m['destination_width'], m['destination_height']) == (1600, 1200)
+            return frame
+
+        baseline = ansi_text()
+        check(peer, request('0;640;480;16'), result())
+        check(peer, request('0;640;400;16'), result())
+        assert ansi_text().rgb == baseline.rgb
+        for height, cell_height, resolution, change_to_480 in (
+                (480, 16, 3, False), (200, 8, 1, False), (350, 14, 2, False), (350, 14, 2, True)):
+            check(peer, request(f'0;640;{height};{cell_height}'), result())
+            check(peer, apc(ANSI_APC, 'G;6;1'), apc(ANSI_APC, 'Graphics;Result;6;1'))
+            client.wait_for(lambda f: f.application.get('cterm.big_resolution') == resolution)
+            if change_to_480:
+                check(peer, b'I#R 3:\x1b[6n', b'\x1b[1;1R')
+                client.wait_for(lambda f: f.application.get('cterm.big_resolution') == 3)
+            check(peer, apc(ANSI_APC, 'G;6;0'), apc(ANSI_APC, 'Graphics;Result;0;1'))
+            check(peer, request('0;640;400;16'), result())
+            restored = ansi_text()
+            assert cell_at(restored, 0, 0).glyph_font == cell_at(baseline, 0, 0).glyph_font
+            assert restored.primary == baseline.primary and restored.alternate == baseline.alternate
+            assert restored.rgb == baseline.rgb, (blocky, height, change_to_480)
+        return baseline.rgb
+
+
 def one_way(args, code, dims, wire, marker):
     start = VT52_APC if code == 51 else ANSI_APC
     with connected(args, 'UTF-8', screen_mode='AtariST40x25' if code == 51 else '80x25') as (client, peer):
@@ -178,6 +211,9 @@ if __name__ == '__main__':
     args = parser.parse_args()
     for encoding in ('CP437', 'UTF-8'):
         reversible(args, encoding)
+    pointy = big_scaling(args, False)
+    blocky = big_scaling(args, True)
+    assert pointy != blocky
     square_pixels(args)
     graphics(args)
     for code in (30, 31, 32):

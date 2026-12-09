@@ -72,7 +72,6 @@ line_mode(uint32_t rows)
 	     .default_cursor = {.start = 14, .end = 15, .range = 16, .visible = true, .blink = true},
 	     .wrap           = true,
 	     .blink_mode     = ST_CONSOLE_BLINK_PC,
-	     .scaling_policy = ST_PIXEL_SCALING_BLOCKY,
 	     .aspect_width   = 4,
 	     .aspect_height  = 3},
 	    {.columns           = 80,
@@ -84,7 +83,6 @@ line_mode(uint32_t rows)
 	     .default_cursor = {.start = 14, .end = 15, .range = 16, .visible = true, .blink = true},
 	     .wrap           = true,
 	     .blink_mode     = ST_CONSOLE_BLINK_PC,
-	     .scaling_policy = ST_PIXEL_SCALING_BLOCKY,
 	     .aspect_width   = 4,
 	     .aspect_height  = 3},
 	};
@@ -244,11 +242,11 @@ st_console_startup_configure(struct st_console_startup *result, const struct st_
 			return IO_ERROR_INVALID_ARGUMENT;
 		startup.config = *lines;
 	}
-	startup.config.scaling_mode = settings->opengl_scaling     ? ST_CONSOLE_SCALING_OPENGL
-	                              : settings->external_scaling ? ST_CONSOLE_SCALING_EXTERNAL
-	                                                           : ST_CONSOLE_SCALING_INTERNAL;
-	startup.config.color_emoji  = settings->color_emoji;
-	startup.config.scaling_policy =
+	startup.config.color_emoji = settings->color_emoji;
+	startup.display_config.scaling_mode = settings->opengl_scaling     ? ST_CONSOLE_SCALING_OPENGL
+	                                      : settings->external_scaling ? ST_CONSOLE_SCALING_EXTERNAL
+	                                                                   : ST_CONSOLE_SCALING_INTERNAL;
+	startup.display_config.scaling_policy =
 	    settings->blocky_scaling ? ST_PIXEL_SCALING_BLOCKY : ST_PIXEL_SCALING_POINTY;
 	configure_default_cursor(&startup.config, settings->default_cursor);
 	*result = startup;

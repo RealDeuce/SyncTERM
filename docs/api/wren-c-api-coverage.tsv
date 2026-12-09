@@ -1219,8 +1219,6 @@ src/console/st_console.h	field:st_console_config.default_cursor	326	struct st_co
 src/console/st_console.h	field:st_console_config.wrap	327	_Bool	console.owner
 src/console/st_console.h	field:st_console_config.blink_mode	328	enum st_console_blink_mode	console.owner
 src/console/st_console.h	field:st_console_config.video_flags	329	uint32_t	console.owner
-src/console/st_console.h	field:st_console_config.scaling_mode	330	enum st_console_scaling_mode	console.owner
-src/console/st_console.h	field:st_console_config.scaling_policy	332	enum st_pixel_scaling_policy	console.owner
 src/console/st_console.h	field:st_console_config.color_emoji	333	_Bool	console.owner
 src/console/st_console.h	field:st_console_config.aspect_width	335	uint32_t	console.owner
 src/console/st_console.h	field:st_console_config.aspect_height	336	uint32_t	console.owner
@@ -1228,6 +1226,8 @@ src/console/st_console.h	field:st_console_display_config.backend	341	enum st_con
 src/console/st_console.h	field:st_console_display_config.text_presentation	343	enum st_console_text_presentation	console.owner
 src/console/st_console.h	field:st_console_display_config.ansi_io	345	const struct st_console_ansi_io *	console.owner
 src/console/st_console.h	field:st_console_display_config.icon	347	const struct st_console_icon *	console.owner
+src/console/st_console.h	field:st_console_display_config.scaling_mode	401	enum st_console_scaling_mode	console.owner
+src/console/st_console.h	field:st_console_display_config.scaling_policy	403	enum st_pixel_scaling_policy	console.owner
 src/console/st_console.h	field:st_console_display_config.initial_scaling	349	double	console.owner
 src/console/st_console.h	field:st_console_display_config.initial_window_width	351	uint32_t	console.owner
 src/console/st_console.h	field:st_console_display_config.initial_window_height	352	uint32_t	console.owner
@@ -1359,12 +1359,8 @@ src/console/st_console.h	function:st_console_set_blink_mode	590	int (st_console_
 src/console/st_console.h	function:st_console_get_blink_mode	592	int (st_console_t *, enum st_console_blink_mode *)	console.display-controls
 src/console/st_console.h	function:st_console_set_video_flags	594	int (st_console_t *, uint32_t)	console.operation-status
 src/console/st_console.h	function:st_console_get_video_flags	595	int (st_console_t *, uint32_t *)	console.operation-status
-src/console/st_console.h	function:st_console_set_scaling_mode	596	int (st_console_t *, enum st_console_scaling_mode)	console.operation-status
-src/console/st_console.h	function:st_console_get_scaling_mode	598	int (st_console_t *, enum st_console_scaling_mode *)	console.operation-status
 src/console/st_console.h	function:st_console_set_color_emoji	602	int (st_console_t *, _Bool)	console.operation-status
 src/console/st_console.h	function:st_console_get_color_emoji	603	int (st_console_t *, _Bool *)	console.operation-status
-src/console/st_console.h	function:st_console_set_blocky_scaling	604	int (st_console_t *, _Bool)	console.operation-status
-src/console/st_console.h	function:st_console_get_blocky_scaling	605	int (st_console_t *, _Bool *)	console.operation-status
 src/console/st_console.h	function:st_console_set_aspect_ratio	606	int (st_console_t *, uint32_t, uint32_t)	console.display-controls
 src/console/st_console.h	function:st_console_get_aspect_ratio	608	int (st_console_t *, uint32_t *, uint32_t *)	console.display-controls
 src/console/st_console.h	function:st_console_set_window	610	int (st_console_t *, const struct st_console_rect *)	console.operation-status
@@ -1426,6 +1422,7 @@ src/console/st_console.h	function:st_console_display_get_clipboard_text	766	int 
 src/console/st_console.h	function:st_console_display_open_url	768	int (st_console_display_t *, const char *)	console.owner
 src/console/st_console.h	function:st_console_display_set_fullscreen	770	int (st_console_display_t *, _Bool)	console.display-controls
 src/console/st_console.h	function:st_console_display_get_scaling	773	int (st_console_display_t *, double *)	console.owner
+src/console/st_console.h	function:st_console_display_set_scaler	969	int (st_console_display_t *, enum st_console_scaling_mode, enum st_pixel_scaling_policy)	console.display-controls
 src/console/st_console.h	function:st_console_display_libretro_frame_size	780	int (st_console_display_t *, uint32_t *, uint32_t *)	console.owner
 src/console/st_console.h	function:st_console_display_libretro_frame_copy	782	int (st_console_display_t *, uint32_t *, size_t, size_t)	console.owner
 src/console/st_console.h	function:st_console_display_libretro_map_pointer	786	int (st_console_display_t *, int32_t, int32_t, struct st_console_event *)	console.owner

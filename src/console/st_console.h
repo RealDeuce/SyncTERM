@@ -380,10 +380,7 @@ struct st_console_config {
 	bool                            wrap;
 	enum st_console_blink_mode      blink_mode;
 	uint32_t                        video_flags;
-	enum st_console_scaling_mode    scaling_mode;
-	/* Zero initialization selects SyncTERM's traditional blocky default. */
-	enum st_pixel_scaling_policy scaling_policy;
-	bool                         color_emoji;
+	bool                            color_emoji;
 	/* Zero in either member selects the native bitmap aspect ratio. */
 	uint32_t aspect_width;
 	uint32_t aspect_height;
@@ -401,6 +398,9 @@ struct st_console_display_config {
 	const struct st_console_ansi_io *ansi_io;
 	/* Borrowed for the display lifetime; ignored by non-window backends. */
 	const struct st_console_icon *icon;
+	enum st_console_scaling_mode scaling_mode;
+	/* Software pixel filter shared by all pages on this display. Zero selects Blocky. */
+	enum st_pixel_scaling_policy scaling_policy;
 	/* Zero selects one-times display scaling.  Values below one are clamped. */
 	double initial_scaling;
 	/* Both nonzero override initial_scaling, in drawable pixel units. */
@@ -721,14 +721,10 @@ int st_console_set_blink_mode(st_console_t *console, enum st_console_blink_mode 
 int st_console_get_blink_mode(st_console_t *console, enum st_console_blink_mode *mode);
 int st_console_set_video_flags(st_console_t *console, uint32_t flags);
 int st_console_get_video_flags(st_console_t *console, uint32_t *flags);
-int st_console_set_scaling_mode(st_console_t *console, enum st_console_scaling_mode mode);
-int st_console_get_scaling_mode(st_console_t *console, enum st_console_scaling_mode *mode);
 /* Changes intrinsic glyph rendering immediately, preserving layout and graphics.
  * Snapshots restore text under the current preference rather than reverting it. */
 int st_console_set_color_emoji(st_console_t *console, bool enabled);
 int st_console_get_color_emoji(st_console_t *console, bool *enabled);
-int st_console_set_blocky_scaling(st_console_t *console, bool blocky);
-int st_console_get_blocky_scaling(st_console_t *console, bool *blocky);
 int st_console_set_aspect_ratio(st_console_t *console, uint32_t width, uint32_t height);
 /* Correction is enabled at creation and persists across page and mode changes.
  * get_config retains the requested mode ratio. get_aspect_ratio reports the
@@ -970,6 +966,8 @@ int st_console_display_set_fullscreen(st_console_display_t *display, bool fullsc
 bool st_console_display_kiosk(const st_console_display_t *display);
 /* Returns the physical window scale; result is unchanged on failure. */
 int st_console_display_get_scaling(st_console_display_t *display, double *result);
+int st_console_display_set_scaler(st_console_display_t *display, enum st_console_scaling_mode mode,
+    enum st_pixel_scaling_policy policy);
 
 /* Libretro pulls the display's last completed frame, not a logical console.
  * Size is advisory: a switch may change it before copy.  Copy validates both

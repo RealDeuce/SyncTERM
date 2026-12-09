@@ -318,12 +318,12 @@ test_modify_pixels(void)
 static void
 test_pixel_cursor_overlay(void)
 {
-	const struct st_console_display_config display   = {.backend = ST_CONSOLE_BACKEND_HEADLESS};
+	const struct st_console_display_config display   = {.backend = ST_CONSOLE_BACKEND_HEADLESS,
+	    .scaling_mode = ST_CONSOLE_SCALING_EXTERNAL};
 	const struct st_console_config         config    = {.columns = 4,
 	    .rows                                                 = 2,
 	    .cell_width                                           = 8,
-	    .cell_height                                          = 8,
-	    .scaling_mode                                         = ST_CONSOLE_SCALING_EXTERNAL};
+	    .cell_height                                          = 8};
 	st_console_t                          *console   = NULL;
 	struct st_console_bitmap_presenter    *presenter = NULL;
 	struct st_console_bitmap_frame         frame;
@@ -427,13 +427,13 @@ test_pixel_cursor_overlay(void)
 static void
 test_unscaled_frame(void)
 {
-	const struct st_console_display_config display = {.backend = ST_CONSOLE_BACKEND_HEADLESS};
+	const struct st_console_display_config display = {.backend = ST_CONSOLE_BACKEND_HEADLESS,
+	    .scaling_mode = ST_CONSOLE_SCALING_EXTERNAL};
 	const struct st_console_config         config  = {
 	    .columns      = 4,
 	    .rows         = 2,
 	    .cell_width   = 1,
 	    .cell_height  = 1,
-	    .scaling_mode = ST_CONSOLE_SCALING_EXTERNAL,
 	};
 	st_console_t                       *console   = NULL;
 	struct st_console_bitmap_presenter *presenter = NULL;
@@ -445,9 +445,10 @@ test_unscaled_frame(void)
 	CHECK(st_console_bitmap_presenter_create(&presenter, console) == 0);
 	CHECK(st_console_bitmap_presenter_frame(presenter, console, 4, 6, 0, record_upload, &log, &frame) == 0);
 	const struct st_rgb_buffer *native = frame.pixels;
-	console->scaling_mode              = ST_CONSOLE_SCALING_INTERNAL;
 	for (int blocky = 0; blocky <= 1; ++blocky) {
-		console->blocky_scaling = blocky != 0;
+		CHECK(st_console_display_set_scaler(console->display, ST_CONSOLE_SCALING_INTERNAL,
+			  blocky ? ST_PIXEL_SCALING_BLOCKY : ST_PIXEL_SCALING_POINTY)
+		      == 0);
 		CHECK(st_console_bitmap_presenter_frame(presenter, console, 4, 6, 0, record_upload, &log, &frame)
 		      == 0);
 		CHECK(frame.pixels == native && frame.destination.y == 2);
@@ -469,6 +470,26 @@ test_unscaled_frame(void)
 			CHECK(frame.pixels == native && frame.destination.y == 2 && log.calls == 2);
 		}
 	}
+	/* Switching the display filter must refresh even a retained frame with
+	 * identical geometry and source pixels. A page restore cannot undo it. */
+	st_console_snapshot_t *saved = NULL;
+	CHECK(st_console_snapshot_create(&saved, console) == 0);
+	CHECK(st_console_bitmap_presenter_frame(presenter, NULL, 10, 5, 0, record_upload, &log, &frame) == 0);
+	CHECK(st_console_display_set_scaler(console->display, ST_CONSOLE_SCALING_INTERNAL, ST_PIXEL_SCALING_POINTY)
+	      == 0);
+	CHECK(st_console_snapshot_restore(console, saved, NULL) == 0);
+	st_console_snapshot_destroy(saved);
+	log.calls = 0;
+	CHECK(st_console_bitmap_presenter_frame(presenter, NULL, 10, 5, 0, record_upload, &log, &frame) == 0);
+	CHECK(log.calls == 1 && log.rectangle.width == 10 && log.rectangle.height == 5);
+	CHECK(st_console_bitmap_presenter_frame(presenter, NULL, 10, 5, 0, record_upload, &log, &frame) == 0);
+	CHECK(log.calls == 1);
+	CHECK(st_console_display_set_scaler(console->display, ST_CONSOLE_SCALING_EXTERNAL, ST_PIXEL_SCALING_POINTY)
+	      == 0);
+	CHECK(st_console_bitmap_presenter_frame(presenter, NULL, 10, 5, 0, record_upload, &log, &frame) == 0);
+	CHECK(frame.scaling_mode == ST_CONSOLE_SCALING_EXTERNAL && frame.pixels == native && log.calls == 2);
+	CHECK(st_console_display_set_scaler(console->display, ST_CONSOLE_SCALING_INTERNAL, ST_PIXEL_SCALING_POINTY)
+	      == 0);
 	/* The source can change mode after handoff. Resize the host while that
 	 * old frame is in flight, then publish the replacement source. */
 	CHECK(st_pixel_buffer_fill(console->pixels, ST_PIXEL_COLOR_RGB_VALUE(1, 2, 3),
@@ -498,13 +519,13 @@ test_upload_retry(void)
 {
 	const struct st_console_display_config display = {
 	    .backend = ST_CONSOLE_BACKEND_HEADLESS,
+	    .scaling_mode = ST_CONSOLE_SCALING_EXTERNAL,
 	};
 	const struct st_console_config config = {
 	    .columns      = 1,
 	    .rows         = 1,
 	    .cell_width   = 1,
 	    .cell_height  = 1,
-	    .scaling_mode = ST_CONSOLE_SCALING_EXTERNAL,
 	};
 	struct st_console_bitmap_presenter *presenter = NULL;
 	struct st_console_bitmap_frame      frame;
@@ -603,6 +624,7 @@ test_circular_text_raster(void)
 {
 	struct st_console_display_config config_display = {
 	    .backend = ST_CONSOLE_BACKEND_HEADLESS,
+	    .scaling_mode = ST_CONSOLE_SCALING_EXTERNAL,
 	};
 	struct st_console_config config = {
 	    .columns      = 1,
@@ -611,7 +633,6 @@ test_circular_text_raster(void)
 	    .cell_height  = 1,
 	    .pixel_width  = 1,
 	    .pixel_height = 3,
-	    .scaling_mode = ST_CONSOLE_SCALING_EXTERNAL,
 	};
 	struct st_console_bitmap_presenter *presenter = NULL;
 	struct st_console_bitmap_frame      frame;
@@ -659,6 +680,7 @@ test_full_surface_scroll_gap(void)
 {
 	const struct st_console_display_config display = {
 	    .backend = ST_CONSOLE_BACKEND_HEADLESS,
+	    .scaling_mode = ST_CONSOLE_SCALING_EXTERNAL,
 	};
 	const struct st_console_config config = {
 	    .columns      = 1,
@@ -667,7 +689,6 @@ test_full_surface_scroll_gap(void)
 	    .cell_height  = 1,
 	    .pixel_width  = 1,
 	    .pixel_height = 3,
-	    .scaling_mode = ST_CONSOLE_SCALING_EXTERNAL,
 	};
 	const struct st_console_rect rect    = {0, 0, 1, 3};
 	struct st_pixel_buffer      *pixels  = NULL;
@@ -713,6 +734,7 @@ test_full_surface_scroll_right_strip(void)
 {
 	const struct st_console_display_config display = {
 	    .backend = ST_CONSOLE_BACKEND_HEADLESS,
+	    .scaling_mode = ST_CONSOLE_SCALING_EXTERNAL,
 	};
 	const struct st_console_config config = {
 	    .columns      = 1,
@@ -721,7 +743,6 @@ test_full_surface_scroll_right_strip(void)
 	    .cell_height  = 1,
 	    .pixel_width  = 2,
 	    .pixel_height = 2,
-	    .scaling_mode = ST_CONSOLE_SCALING_EXTERNAL,
 	};
 	const struct st_console_rect source      = {0, 1, 1, 1};
 	const struct st_console_rect pixels_rect = {0, 0, 2, 2};
@@ -745,13 +766,13 @@ test_indexed_pixel_palette_change(void)
 {
 	const struct st_console_display_config display = {
 	    .backend = ST_CONSOLE_BACKEND_HEADLESS,
+	    .scaling_mode = ST_CONSOLE_SCALING_EXTERNAL,
 	};
 	const struct st_console_config config = {
 	    .columns      = 1,
 	    .rows         = 1,
 	    .cell_width   = 1,
 	    .cell_height  = 1,
-	    .scaling_mode = ST_CONSOLE_SCALING_EXTERNAL,
 	};
 	const uint32_t                      red       = UINT32_C(0x123456);
 	const uint32_t                      blue      = UINT32_C(0x654321);
@@ -962,15 +983,15 @@ test_preserved_window(void)
 		st_console_t                          *console   = NULL;
 		struct st_console_bitmap_presenter    *presenter = NULL;
 		struct st_console_bitmap_frame         frame;
-		const struct st_console_display_config display = {.backend = ST_CONSOLE_BACKEND_HEADLESS};
+		const struct st_console_display_config display = {.backend = ST_CONSOLE_BACKEND_HEADLESS,
+		    .scaling_policy = (enum st_pixel_scaling_policy)policy};
 		const struct st_console_config         config  = {.columns = 80,
 		    .rows                                                 = 25,
 		    .cell_width                                           = 8,
 		    .cell_height                                          = 8,
 		    .aspect_width                                         = 4,
 		    .aspect_height                                        = 3,
-		    .preserve_window_size                                 = true,
-		    .scaling_policy                                       = (enum st_pixel_scaling_policy)policy};
+		    .preserve_window_size                                 = true};
 		CHECK(st_console_create(&console, &display, &config) == 0);
 		CHECK(st_console_set_cursor(console, false, ST_CONSOLE_CURSOR_BLOCK) == 0);
 		struct st_pixel_buffer *pixels = NULL;
@@ -1025,13 +1046,13 @@ test_default_cursor_scanlines(void)
 {
 	struct st_console_display_config config_display = {
 	    .backend = ST_CONSOLE_BACKEND_HEADLESS,
+	    .scaling_mode = ST_CONSOLE_SCALING_EXTERNAL,
 	};
 	struct st_console_config config = {
 	    .columns      = 1,
 	    .rows         = 1,
 	    .cell_width   = 8,
 	    .cell_height  = 14,
-	    .scaling_mode = ST_CONSOLE_SCALING_EXTERNAL,
 	    .default_cursor =
 		{
 				 .start   = 12,
@@ -1062,13 +1083,13 @@ test_legacy_bright_cursor_colour(void)
 {
 	const struct st_console_display_config display = {
 	    .backend = ST_CONSOLE_BACKEND_HEADLESS,
+	    .scaling_mode = ST_CONSOLE_SCALING_EXTERNAL,
 	};
 	const struct st_console_config config = {
 	    .columns      = 1,
 	    .rows         = 1,
 	    .cell_width   = 1,
 	    .cell_height  = 1,
-	    .scaling_mode = ST_CONSOLE_SCALING_EXTERNAL,
 	};
 	const struct st_console_style style = {
 	    .foreground = 3,
@@ -1121,13 +1142,13 @@ test_wide_glyph_cursor(void)
 	};
 	const struct st_console_display_config display_config = {
 	    .backend = ST_CONSOLE_BACKEND_HEADLESS,
+	    .scaling_mode = ST_CONSOLE_SCALING_EXTERNAL,
 	};
 	const struct st_console_config config = {
 	    .columns      = 3,
 	    .rows         = 1,
 	    .cell_width   = 2,
 	    .cell_height  = 4,
-	    .scaling_mode = ST_CONSOLE_SCALING_EXTERNAL,
 	    .default_cursor =
 		{
 				 .start   = 3,
@@ -1326,6 +1347,7 @@ main(void)
 	test_font_definition_snapshot();
 	struct st_console_display_config config_display = {
 	    .backend = ST_CONSOLE_BACKEND_HEADLESS,
+	    .scaling_mode = ST_CONSOLE_SCALING_EXTERNAL,
 	};
 	struct st_console_config config = {
 	    .columns       = 2,
@@ -1333,7 +1355,6 @@ main(void)
 	    .cell_width    = 2,
 	    .cell_height   = 4,
 	    .blink_mode    = ST_CONSOLE_BLINK_PC,
-	    .scaling_mode  = ST_CONSOLE_SCALING_EXTERNAL,
 	    .aspect_width  = 4,
 	    .aspect_height = 3,
 	};
@@ -1481,7 +1502,8 @@ main(void)
 	CHECK(frame.pixels->pixels[14] != UINT32_C(0x010203));
 
 	/* Software scaling produces the aspect-fitted final texture. */
-	console->scaling_mode = ST_CONSOLE_SCALING_INTERNAL;
+	CHECK(st_console_display_set_scaler(console->display, ST_CONSOLE_SCALING_INTERNAL, ST_PIXEL_SCALING_BLOCKY)
+	      == 0);
 	log.calls             = 0;
 	CHECK(
 	    st_console_bitmap_presenter_frame(presenter, console, 10, 10, 1266, record_upload, &log, &frame) == 0);
@@ -1501,14 +1523,15 @@ main(void)
 	CHECK(log.rectangle.height == frame.pixels->height);
 
 	st_console_bitmap_presenter_destroy(presenter);
-	console->scaling_mode = ST_CONSOLE_SCALING_EXTERNAL;
+	CHECK(st_console_display_set_scaler(console->display, ST_CONSOLE_SCALING_EXTERNAL, ST_PIXEL_SCALING_BLOCKY)
+	      == 0);
 	CHECK(st_console_bitmap_presenter_create(&presenter, console) == 0);
 	st_console_bitmap_presenter_set_external_scaling_available(presenter, false);
 	CHECK(
 	    st_console_bitmap_presenter_frame(presenter, console, 10, 10, 1266, record_upload, &log, &frame) == 0);
 	CHECK(frame.scaling_mode == ST_CONSOLE_SCALING_INTERNAL);
 	CHECK(frame.pixels->width == 10 && frame.pixels->height == 8);
-	CHECK(console->scaling_mode == ST_CONSOLE_SCALING_EXTERNAL);
+	CHECK(console->display->config.scaling_mode == ST_CONSOLE_SCALING_EXTERNAL);
 	/* Timer-only frames retain the effective mode, not the unavailable request. */
 	CHECK(st_console_bitmap_presenter_frame(presenter, NULL, 10, 10, 1266, record_upload, &log, &frame) == 0);
 	CHECK(!frame.changed);

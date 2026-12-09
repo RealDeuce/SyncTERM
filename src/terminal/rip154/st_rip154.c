@@ -60,7 +60,6 @@ rip_text_mode(st_cterm_t *terminal, struct st_console_config *mode)
 	struct st_pixel_buffer *saved   = NULL;
 	struct st_console_rect  area    = {0};
 	uint32_t                old_width, old_height, old_cell_width, old_cell_height;
-	bool                    blocky;
 	int                     status = st_console_pixel_size(console, &area.width, &area.height);
 
 	if (status == 0)
@@ -72,16 +71,11 @@ rip_text_mode(st_cterm_t *terminal, struct st_console_config *mode)
 	if (status == 0)
 		status = st_console_get_video_flags(console, &mode->video_flags);
 	if (status == 0)
-		status = st_console_get_scaling_mode(console, &mode->scaling_mode);
-	if (status == 0)
 		status = st_console_get_color_emoji(console, &mode->color_emoji);
-	if (status == 0)
-		status = st_console_get_blocky_scaling(console, &blocky);
 	if (status == 0)
 		status = st_console_get_default_cursor(console, &mode->default_cursor);
 	if (status != 0)
 		return status;
-	mode->scaling_policy       = blocky ? ST_PIXEL_SCALING_BLOCKY : ST_PIXEL_SCALING_POINTY;
 	mode->default_cursor.range = mode->cell_height;
 	mode->default_cursor.start = mode->cell_height - (mode->cell_height > 8 ? 2U : 1U);
 	mode->default_cursor.end   = mode->cell_height - 1U;

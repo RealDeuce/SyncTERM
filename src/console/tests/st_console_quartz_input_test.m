@@ -79,7 +79,6 @@ test_bitmap_paint_completion(void)
 	    .rows         = 2,
 	    .cell_width   = 1,
 	    .cell_height  = 1,
-	    .scaling_mode = ST_CONSOLE_SCALING_INTERNAL,
 	};
 	struct quartz_state state   = {0};
 	st_console_t       *console = NULL;

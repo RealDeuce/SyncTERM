@@ -30,8 +30,6 @@
 	    .wrap           = true,                                                                       \
 	    .blink_mode     = (blink_),                                                                   \
 	    .video_flags    = (flags_),                                                                   \
-	    .scaling_mode   = ST_CONSOLE_SCALING_INTERNAL,                                                \
-	    .scaling_policy = ST_PIXEL_SCALING_BLOCKY,                                                    \
 	    .aspect_width   = (aspect_width_),                                                            \
 	    .aspect_height  = (aspect_height_),                                                           \
 }

@@ -37,7 +37,7 @@ main(int argc, char **argv)
 		status = st_console_display_set_gl_preset(display, "Nearest", true);
 	bool unavailable = status == IO_ERROR_NOT_SUPPORTED || status == IO_ERROR_NOT_FOUND;
 	if (!status)
-		status = st_console_set_scaling_mode(console, ST_CONSOLE_SCALING_OPENGL);
+		status = st_console_display_set_scaler(display, ST_CONSOLE_SCALING_OPENGL, ST_PIXEL_SCALING_BLOCKY);
 	if (!status)
 		status = st_console_set_pixel(console, 4, 6, ST_CONSOLE_COLOR_RGB_VALUE(10, 60, 120));
 	if (!status)
@@ -47,7 +47,7 @@ main(int argc, char **argv)
 	if (!status)
 		status = st_console_resize(console, 10, 5);
 	if (!status)
-		status = st_console_set_scaling_mode(console, ST_CONSOLE_SCALING_INTERNAL);
+		status = st_console_display_set_scaler(display, ST_CONSOLE_SCALING_INTERNAL, ST_PIXEL_SCALING_BLOCKY);
 	if (!status)
 		status = st_console_present(console);
 	if (console)

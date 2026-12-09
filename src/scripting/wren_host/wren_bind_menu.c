@@ -4528,14 +4528,6 @@ apply_console_settings(st_console_t *console, const struct st_settings *settings
 	result = st_console_set_color_emoji(console, settings->color_emoji);
 	if (status == 0)
 		status = result;
-	result = st_console_set_blocky_scaling(console, settings->blocky_scaling != 0);
-	if (status == 0)
-		status = result;
-	result = st_console_set_scaling_mode(console, settings->opengl_scaling     ? ST_CONSOLE_SCALING_OPENGL
-						      : settings->external_scaling ? ST_CONSOLE_SCALING_EXTERNAL
-										   : ST_CONSOLE_SCALING_INTERNAL);
-	if (status == 0)
-		status = result;
 	return status;
 }
 
@@ -4730,6 +4722,15 @@ install_prepared_settings(struct st_wren_host *host, struct foreign_settings *se
 	}
 	if (prepared->reconfigure_custom)
 		status = st_wren_host_set_screen_mode(host, ST_SCREEN_MODE_CUSTOM);
+	if (host->config.display) {
+		result = st_console_display_set_scaler(host->config.display,
+		    st_settings.opengl_scaling     ? ST_CONSOLE_SCALING_OPENGL
+		    : st_settings.external_scaling ? ST_CONSOLE_SCALING_EXTERNAL
+						   : ST_CONSOLE_SCALING_INTERNAL,
+		    st_settings.blocky_scaling ? ST_PIXEL_SCALING_BLOCKY : ST_PIXEL_SCALING_POINTY);
+		if (status == 0)
+			status = result;
+	}
 	result = apply_console_settings(host->config.console, &st_settings, &host->current_mode);
 	if (status == 0)
 		status = result;

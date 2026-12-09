@@ -27,13 +27,13 @@ check_mode(enum st_console_blink_mode mode, const struct phase *phases, size_t c
 {
 	const struct st_console_display_config display = {
 	    .backend = ST_CONSOLE_BACKEND_HEADLESS,
+	    .scaling_mode = ST_CONSOLE_SCALING_EXTERNAL,
 	};
 	const struct st_console_config config = {
 	    .columns      = 2,
 	    .rows         = 1,
 	    .cell_width   = 1,
 	    .cell_height  = 1,
-	    .scaling_mode = ST_CONSOLE_SCALING_EXTERNAL,
 	};
 	struct st_console_bitmap_presenter *presenter = NULL;
 	struct st_console_bitmap_frame      frame;
@@ -89,7 +89,6 @@ check_warm_scaled_cache(void)
 	    .cell_width   = 1,
 	    .cell_height  = 1,
 	    .blink_mode   = ST_CONSOLE_BLINK_PC,
-	    .scaling_mode = ST_CONSOLE_SCALING_INTERNAL,
 	};
 	struct st_console_bitmap_presenter *presenter = NULL;
 	struct st_console_bitmap_frame      frame;
@@ -127,14 +126,14 @@ check_warm_scaled_cache(void)
 static void
 check_deferred_images(void)
 {
-	const struct st_console_display_config display = {.backend = ST_CONSOLE_BACKEND_HEADLESS};
+	const struct st_console_display_config display = {.backend = ST_CONSOLE_BACKEND_HEADLESS,
+	    .scaling_mode = ST_CONSOLE_SCALING_EXTERNAL};
 	const struct st_console_config config = {
 	    .columns      = 3,
 	    .rows         = 1,
 	    .cell_width   = 1,
 	    .cell_height  = 1,
 	    .blink_mode   = ST_CONSOLE_BLINK_PC,
-	    .scaling_mode = ST_CONSOLE_SCALING_EXTERNAL,
 	};
 	st_console_t                       *console   = NULL;
 	struct st_console_bitmap_presenter *presenter = NULL;
@@ -245,6 +244,7 @@ check_identical_planes_do_not_animate(void)
 {
 	const struct st_console_display_config display = {
 	    .backend = ST_CONSOLE_BACKEND_HEADLESS,
+	    .scaling_mode = ST_CONSOLE_SCALING_EXTERNAL,
 	};
 	const struct st_console_config config = {
 	    .columns      = 1,
@@ -252,7 +252,6 @@ check_identical_planes_do_not_animate(void)
 	    .cell_width   = 1,
 	    .cell_height  = 1,
 	    .blink_mode   = ST_CONSOLE_BLINK_PC,
-	    .scaling_mode = ST_CONSOLE_SCALING_EXTERNAL,
 	};
 	struct st_console_bitmap_presenter *presenter = NULL;
 	struct st_console_bitmap_frame      frame;

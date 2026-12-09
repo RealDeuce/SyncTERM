@@ -1214,8 +1214,6 @@ switch_screen(st_term_session_t *s)
 	uint16_t                  mapping[16];
 	uint32_t                  palette[16];
 	bool                      replaced = false;
-	dst.scaling_mode                   = original.scaling_mode;
-	dst.scaling_policy                 = original.scaling_policy;
 	dst.color_emoji                    = original.color_emoji;
 	dst.preserve_window_size           = original.preserve_window_size;
 	status                             = st_cterm_text_boundary(s->cterm);

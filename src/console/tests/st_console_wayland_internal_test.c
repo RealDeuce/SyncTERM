@@ -291,7 +291,6 @@ test_busy_buffers_skip(void)
 	    .rows         = 2,
 	    .cell_width   = 1,
 	    .cell_height  = 1,
-	    .scaling_mode = ST_CONSOLE_SCALING_INTERNAL,
 	    .wrap         = true,
 	};
 	static const struct st_console_backend_ops ops = {

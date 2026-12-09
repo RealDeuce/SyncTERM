@@ -600,12 +600,6 @@ int st_console_get_blink_mode(st_console_t *console,
 	enum st_console_blink_mode *mode);
 int st_console_set_video_flags(st_console_t *console, uint32_t flags);
 int st_console_get_video_flags(st_console_t *console, uint32_t *flags);
-int st_console_set_scaling_mode(st_console_t *console,
-	enum st_console_scaling_mode mode);
-int st_console_get_scaling_mode(st_console_t *console,
-	enum st_console_scaling_mode *mode);
-int st_console_set_blocky_scaling(st_console_t *console, bool blocky);
-int st_console_get_blocky_scaling(st_console_t *console, bool *blocky);
 int st_console_set_aspect_ratio(st_console_t *console, uint32_t width,
 	uint32_t height);
 int st_console_get_aspect_ratio(st_console_t *console, uint32_t *width,
@@ -746,6 +740,8 @@ int st_console_display_open_url(st_console_display_t *display,
 	const char *url);
 int st_console_display_set_fullscreen(st_console_display_t *display,
 	bool fullscreen);
+int st_console_display_set_scaler(st_console_display_t *display, enum st_console_scaling_mode mode,
+	enum st_pixel_scaling_policy policy);
 /* Returns the physical window scale; result is unchanged on failure. */
 int st_console_display_get_scaling(st_console_display_t *display,
 	double *result);
@@ -900,12 +896,6 @@ console snapshots retain and restore it. Inputs are borrowed, outputs copied.
 | st_console_set_video_flags(console, flags), st_console_get_video_flags(console, flags)
 | Set/query legacy attribute interpretation flags.
 
-| st_console_set_scaling_mode(console, mode), st_console_get_scaling_mode(console, mode)
-| Set/query internal versus external scale policy.
-
-| st_console_set_blocky_scaling(console, blocky), st_console_get_blocky_scaling(console, blocky)
-| Select/query blocky versus pointy software filter policy.
-
 | st_console_set_aspect_ratio(console, width, height), st_console_get_aspect_ratio(console, width, height)
 | Set/query positive logical display aspect ratio.
 
@@ -1030,6 +1020,10 @@ owned text released with `st_console_free_text()`.
 
 | st_console_display_set_clipboard_text(display, text), st_console_display_get_clipboard_text(display, result), st_console_display_open_url(display, url), st_console_display_set_fullscreen(display, fullscreen)
 | Explicit physical-display forms of the same host operations.
+
+| st_console_display_set_scaler(display, mode, policy)
+| Selects software, backend, or OpenGL scaling for every page on the display.
+The software scaler uses the selected Blocky or Pointy filter. Changing either setting requests a repaint.
 
 | st_console_display_get_scaling(display, result)
 | Writes the active bitmap window's single physical/source scale factor,

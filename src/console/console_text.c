@@ -508,40 +508,6 @@ st_console_get_video_flags(st_console_t *console, uint32_t *flags)
 }
 
 int
-st_console_set_scaling_mode(st_console_t *console, enum st_console_scaling_mode mode)
-{
-	int result;
-
-	if (console == NULL || mode < ST_CONSOLE_SCALING_INTERNAL || mode > ST_CONSOLE_SCALING_OPENGL)
-		return IO_ERROR_INVALID_ARGUMENT;
-	result = st_rwlock_write_lock(st_console_state_lock(console));
-	if (result != ST_THREAD_SUCCESS)
-		return IO_ERROR_IO;
-	if (console->scaling_mode != mode) {
-		console->scaling_mode = mode;
-		console->changed      = true;
-	}
-	result = st_console_finish_change_locked(console);
-	(void)st_rwlock_unlock(st_console_state_lock(console));
-	return result;
-}
-
-int
-st_console_get_scaling_mode(st_console_t *console, enum st_console_scaling_mode *mode)
-{
-	int result;
-
-	if (console == NULL || mode == NULL)
-		return IO_ERROR_INVALID_ARGUMENT;
-	result = st_rwlock_read_lock(st_console_state_lock(console));
-	if (result != ST_THREAD_SUCCESS)
-		return IO_ERROR_IO;
-	*mode = console->scaling_mode;
-	(void)st_rwlock_unlock(st_console_state_lock(console));
-	return 0;
-}
-
-int
 st_console_set_color_emoji(st_console_t *console, bool enabled)
 {
 	int result;
@@ -567,40 +533,6 @@ st_console_get_color_emoji(st_console_t *console, bool *enabled)
 	if (st_rwlock_read_lock(st_console_state_lock(console)) != ST_THREAD_SUCCESS)
 		return IO_ERROR_IO;
 	*enabled = console->color_emoji;
-	(void)st_rwlock_unlock(st_console_state_lock(console));
-	return 0;
-}
-
-int
-st_console_set_blocky_scaling(st_console_t *console, bool blocky)
-{
-	int result;
-
-	if (console == NULL)
-		return IO_ERROR_INVALID_ARGUMENT;
-	result = st_rwlock_write_lock(st_console_state_lock(console));
-	if (result != ST_THREAD_SUCCESS)
-		return IO_ERROR_IO;
-	if (console->blocky_scaling != blocky) {
-		console->blocky_scaling = blocky;
-		console->changed        = true;
-	}
-	result = st_console_finish_change_locked(console);
-	(void)st_rwlock_unlock(st_console_state_lock(console));
-	return result;
-}
-
-int
-st_console_get_blocky_scaling(st_console_t *console, bool *blocky)
-{
-	int result;
-
-	if (console == NULL || blocky == NULL)
-		return IO_ERROR_INVALID_ARGUMENT;
-	result = st_rwlock_read_lock(st_console_state_lock(console));
-	if (result != ST_THREAD_SUCCESS)
-		return IO_ERROR_IO;
-	*blocky = console->blocky_scaling;
 	(void)st_rwlock_unlock(st_console_state_lock(console));
 	return 0;
 }

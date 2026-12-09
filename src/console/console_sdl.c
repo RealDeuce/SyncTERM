@@ -171,6 +171,7 @@ struct sdl_state {
 	uint32_t                            window_id;
 	uint32_t                            texture_width;
 	uint32_t                            texture_height;
+	enum st_console_scaling_mode        texture_scaling;
 	uint32_t                            minimum_width;
 	uint32_t                            minimum_height;
 	uint32_t                            windowed_width;
@@ -487,6 +488,7 @@ make_texture(struct sdl_state *state, uint32_t width, uint32_t height, enum st_c
 	state->texture        = texture;
 	state->texture_width  = width;
 	state->texture_height = height;
+	state->texture_scaling = scaling_mode;
 	state->texture_valid  = false;
 	return 0;
 }
@@ -816,7 +818,7 @@ upload_pixels(void *context, const struct st_rgb_buffer *pixels, const struct st
 	(void)generation;
 
 	if (state->texture == NULL || state->texture_width != pixels->width
-	    || state->texture_height != pixels->height) {
+	    || state->texture_height != pixels->height || state->texture_scaling != state->frame.scaling_mode) {
 		status = make_texture(state, pixels->width, pixels->height, state->frame.scaling_mode);
 		if (status != 0)
 			return status;

@@ -569,10 +569,6 @@ create_console(st_console_t **result, st_console_display_t *display, const struc
 		&pixel_extra_height)
 	    || config->blink_mode < ST_CONSOLE_BLINK_PC || config->blink_mode > ST_CONSOLE_BLINK_ATARI_ST
 	    || (config->video_flags & ~ST_CONSOLE_VIDEO_FLAGS) != 0
-	    || config->scaling_mode < ST_CONSOLE_SCALING_INTERNAL
-	    || config->scaling_mode > ST_CONSOLE_SCALING_OPENGL
-	    || (config->scaling_policy != ST_PIXEL_SCALING_BLOCKY
-		&& config->scaling_policy != ST_PIXEL_SCALING_POINTY)
 	    || ((config->aspect_width == 0) != (config->aspect_height == 0)))
 		return IO_ERROR_INVALID_ARGUMENT;
 	if (pixel_width != 0
@@ -652,9 +648,7 @@ create_console(st_console_t **result, st_console_display_t *display, const struc
 	}
 	console->blink_mode           = config->blink_mode;
 	console->video_flags          = config->video_flags;
-	console->scaling_mode         = config->scaling_mode;
 	console->color_emoji          = config->color_emoji;
-	console->blocky_scaling       = config->scaling_policy == ST_PIXEL_SCALING_BLOCKY;
 	console->mode_aspect_width    = config->aspect_width;
 	console->mode_aspect_height   = config->aspect_height;
 	console->aspect_width         = config->aspect_width;
@@ -900,6 +894,10 @@ st_console_display_create(st_console_display_t **result, const struct st_console
 	    || config->text_presentation < ST_CONSOLE_TEXT_UNICODE
 	    || config->text_presentation > ST_CONSOLE_TEXT_ASCII
 	    || ((config->initial_window_width == 0) != (config->initial_window_height == 0))
+	    || config->scaling_mode < ST_CONSOLE_SCALING_INTERNAL
+	    || config->scaling_mode > ST_CONSOLE_SCALING_OPENGL
+	    || (config->scaling_policy != ST_PIXEL_SCALING_BLOCKY
+		&& config->scaling_policy != ST_PIXEL_SCALING_POINTY)
 	    || config->initial_scaling != config->initial_scaling)
 		return IO_ERROR_INVALID_ARGUMENT;
 	display = calloc(1, sizeof(*display));
@@ -942,6 +940,23 @@ st_console_display_create(st_console_display_t **result, const struct st_console
 	}
 	display->backend = config->backend;
 	*result          = display;
+	return 0;
+}
+
+int
+st_console_display_set_scaler(st_console_display_t *display, enum st_console_scaling_mode mode,
+    enum st_pixel_scaling_policy policy)
+{
+	if (!display || mode < ST_CONSOLE_SCALING_INTERNAL || mode > ST_CONSOLE_SCALING_OPENGL
+	    || (policy != ST_PIXEL_SCALING_BLOCKY && policy != ST_PIXEL_SCALING_POINTY))
+		return IO_ERROR_INVALID_ARGUMENT;
+	(void)st_mutex_lock(&display->presentation_mutex);
+	bool changed = display->config.scaling_mode != mode || display->config.scaling_policy != policy;
+	display->config.scaling_mode   = mode;
+	display->config.scaling_policy = policy;
+	(void)st_mutex_unlock(&display->presentation_mutex);
+	if (changed)
+		st_console_display_request_repaint(display);
 	return 0;
 }
 
@@ -1922,8 +1937,6 @@ st_console_get_config(st_console_t *console, struct st_console_config *config)
 	    .wrap                 = console->wrap,
 	    .blink_mode           = console->blink_mode,
 	    .video_flags          = console->video_flags,
-	    .scaling_mode         = console->scaling_mode,
-	    .scaling_policy       = console->blocky_scaling ? ST_PIXEL_SCALING_BLOCKY : ST_PIXEL_SCALING_POINTY,
 	    .color_emoji          = console->color_emoji,
 	    .aspect_width         = console->mode_aspect_width,
 	    .aspect_height        = console->mode_aspect_height,
@@ -2365,10 +2378,6 @@ reconfigure(st_console_t *console, const struct st_console_config *config, bool 
 		&pixel_extra_height)
 	    || config->blink_mode < ST_CONSOLE_BLINK_PC || config->blink_mode > ST_CONSOLE_BLINK_ATARI_ST
 	    || (config->video_flags & ~ST_CONSOLE_VIDEO_FLAGS) != 0
-	    || config->scaling_mode < ST_CONSOLE_SCALING_INTERNAL
-	    || config->scaling_mode > ST_CONSOLE_SCALING_OPENGL
-	    || (config->scaling_policy != ST_PIXEL_SCALING_BLOCKY
-		&& config->scaling_policy != ST_PIXEL_SCALING_POINTY)
 	    || ((config->aspect_width == 0) != (config->aspect_height == 0)))
 		return IO_ERROR_INVALID_ARGUMENT;
 	if (pixel_width != 0
@@ -2511,9 +2520,7 @@ reconfigure(st_console_t *console, const struct st_console_config *config, bool 
 	console->cursor_custom       = configured_cursor;
 	console->blink_mode          = config->blink_mode;
 	console->video_flags         = config->video_flags;
-	console->scaling_mode        = config->scaling_mode;
 	console->color_emoji         = config->color_emoji;
-	console->blocky_scaling      = config->scaling_policy == ST_PIXEL_SCALING_BLOCKY;
 	console->pixel_surface_dirty = pixels != NULL;
 	console->palette_dirty       = false;
 	console->changed             = true;
@@ -4027,7 +4034,6 @@ st_console_snapshot_create(st_console_snapshot_t **result, st_console_t *console
 	snapshot->pixel_cursor        = console->pixel_cursor;
 	snapshot->blink_mode          = console->blink_mode;
 	snapshot->video_flags         = console->video_flags;
-	snapshot->blocky_scaling      = console->blocky_scaling;
 	snapshot->color_emoji         = console->color_emoji;
 	snapshot->pixel_top           = console->pixel_top;
 	snapshot->full_surface_scroll = console->full_surface_scroll;
@@ -4108,7 +4114,6 @@ st_console_snapshot_restore(st_console_t *console, const st_console_snapshot_t *
 	console->pixel_cursor   = snapshot->pixel_cursor;
 	console->blink_mode     = snapshot->blink_mode;
 	console->video_flags    = snapshot->video_flags;
-	console->blocky_scaling = snapshot->blocky_scaling;
 	console->cell_top       = 0;
 	console->dirty_row_end  = 0;
 	memcpy(console->cells, snapshot->cells, count * sizeof(console->cells[0]));

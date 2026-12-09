@@ -296,16 +296,15 @@ check_preserved_window(void)
 		for (unsigned size = 0; size < 2; ++size) {
 			const uint32_t width = size == 0 ? 320 : 960, height = size == 0 ? 240 : 720;
 			const struct st_console_display_config display_config = {.backend = ST_CONSOLE_BACKEND_X11,
-			    .initial_scaling                                              = size == 0 ? 1 : 3};
+			    .initial_scaling = size == 0 ? 1 : 3,
+			    .scaling_mode = scaling == 0 ? ST_CONSOLE_SCALING_INTERNAL : ST_CONSOLE_SCALING_EXTERNAL};
 			struct st_console_config               config         = {.columns = 40,
 			    .rows                                                 = 25,
 			    .cell_width                                           = 8,
 			    .cell_height                                          = 8,
 			    .aspect_width                                         = 4,
 			    .aspect_height                                        = 3,
-			    .preserve_window_size                                 = true,
-			    .scaling_mode =
-				scaling == 0 ? ST_CONSOLE_SCALING_INTERNAL : ST_CONSOLE_SCALING_EXTERNAL};
+			    .preserve_window_size                                 = true};
 			st_console_t                          *console        = NULL;
 			CHECK(st_console_create(&console, &display_config, &config) == 0);
 			CHECK(st_console_set_title(console, title) == 0);
@@ -499,6 +498,8 @@ check_resize_pixels(enum st_console_scaling_mode mode, const char *preset, bool 
 	const char                            *title          = "st_console X11 resize pixels";
 	const struct st_console_display_config display_config = {
 	    .backend = ST_CONSOLE_BACKEND_X11,
+	    .scaling_mode = mode,
+	    .scaling_policy = fallback ? ST_PIXEL_SCALING_POINTY : ST_PIXEL_SCALING_BLOCKY,
 	};
 	const struct st_console_config config = {
 	    .columns              = check_effect ? 80 : 8,
@@ -506,8 +507,6 @@ check_resize_pixels(enum st_console_scaling_mode mode, const char *preset, bool 
 	    .cell_width           = 8,
 	    .cell_height          = 16,
 	    .wrap                 = true,
-	    .scaling_mode         = mode,
-	    .scaling_policy       = fallback ? ST_PIXEL_SCALING_POINTY : ST_PIXEL_SCALING_BLOCKY,
 	    .preserve_window_size = mode == ST_CONSOLE_SCALING_OPENGL,
 	    .blink_mode           = ST_CONSOLE_BLINK_ATARI,
 	};
@@ -1403,7 +1402,6 @@ check_stalled_server(void)
 	    .rows         = 4,
 	    .cell_width   = 8,
 	    .cell_height  = 16,
-	    .scaling_mode = ST_CONSOLE_SCALING_INTERNAL,
 	    .blink_mode   = ST_CONSOLE_BLINK_ATARI,
 	};
 	st_console_t *console = NULL;
@@ -1647,15 +1645,16 @@ main(int argc, char **argv)
 			CHECK(active == first);
 		}
 		{
-			struct st_console_config external = config;
+			struct st_console_display_config external = display_config;
 			st_console_t            *separate = NULL;
 			st_console_t            *attached = NULL;
 			int                      separate_status;
 
 			external.scaling_mode = ST_CONSOLE_SCALING_EXTERNAL;
-			separate_status       = st_console_create(&separate, &display_config, &external);
+			separate_status       = st_console_create(&separate, &external, &config);
 			CHECK(separate_status == 0);
-			CHECK(st_console_create_on_display(&attached, display, &external) == separate_status);
+			CHECK(st_console_display_set_scaler(display, external.scaling_mode, external.scaling_policy) == 0);
+			CHECK(st_console_create_on_display(&attached, display, &config) == separate_status);
 			CHECK(st_console_display_activate(display, attached) == 0);
 			CHECK(st_console_display_activate(display, first) == 0);
 			st_console_destroy(attached);

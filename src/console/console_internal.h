@@ -81,6 +81,7 @@ struct st_console_display {
 	st_console_t           *consoles;
 	/* Removed consoles retained while a failed backend may still reference them. */
 	st_console_t                        *retired_consoles;
+	/* presentation_mutex protects the live output scaler settings in config. */
 	struct st_console_display_config     config;
 	struct st_console_ansi_io            ansi_io;
 	uint32_t                             initial_window_width;
@@ -142,7 +143,6 @@ struct st_console_snapshot {
 	struct st_console_pixel_cursor  pixel_cursor;
 	enum st_console_blink_mode      blink_mode;
 	uint32_t                        video_flags;
-	bool                            blocky_scaling;
 	bool                            color_emoji;
 	uint32_t                        pixel_top;
 	bool                            full_surface_scroll;
@@ -227,8 +227,6 @@ struct st_console {
 	struct st_console_pixel_cursor  pixel_cursor;
 	enum st_console_blink_mode      blink_mode;
 	uint32_t                        video_flags;
-	enum st_console_scaling_mode    scaling_mode;
-	bool                            blocky_scaling;
 	bool                            preserve_window_size;
 	bool                            color_emoji;
 	/* Mode requests survive a temporary square-pixel presentation override. */

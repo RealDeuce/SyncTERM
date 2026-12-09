@@ -32,13 +32,13 @@ main(void)
 	};
 	const struct st_console_display_config display = {
 	    .backend = ST_CONSOLE_BACKEND_HEADLESS,
+	    .scaling_mode = ST_CONSOLE_SCALING_EXTERNAL,
 	};
 	const struct st_console_config config = {
 	    .columns      = 1,
 	    .rows         = 2,
 	    .cell_width   = 8,
 	    .cell_height  = 2,
-	    .scaling_mode = ST_CONSOLE_SCALING_EXTERNAL,
 	};
 	struct st_console_cell cells[2] = {
 	    {.glyph         = 0,

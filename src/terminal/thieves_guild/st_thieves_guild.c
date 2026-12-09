@@ -107,8 +107,6 @@ graphics_screen(struct st_thieves_guild *tg)
 	if (status)
 		return status;
 	struct st_console_config page = st_screen_mode_get(ST_SCREEN_MODE_ATARIST_40X25)->console;
-	page.scaling_mode             = tg->original.scaling_mode;
-	page.scaling_policy           = tg->original.scaling_policy;
 	page.preserve_window_size     = tg->original.preserve_window_size;
 	status                        = st_console_replace_page(console, &page, NULL);
 	if (!status)

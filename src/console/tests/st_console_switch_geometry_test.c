@@ -21,20 +21,19 @@ main(void)
 {
 	const struct st_console_display_config display_config = {
 	    .backend = ST_CONSOLE_BACKEND_LIBRETRO,
+	    .scaling_mode = ST_CONSOLE_SCALING_EXTERNAL,
 	};
 	const struct st_console_config first_config = {
 	    .columns      = 80,
 	    .rows         = 25,
 	    .cell_width   = 8,
 	    .cell_height  = 16,
-	    .scaling_mode = ST_CONSOLE_SCALING_EXTERNAL,
 	};
 	const struct st_console_config second_config = {
 	    .columns      = 80,
 	    .rows         = 50,
 	    .cell_width   = 8,
 	    .cell_height  = 8,
-	    .scaling_mode = ST_CONSOLE_SCALING_EXTERNAL,
 	};
 	const struct st_console_config reconfigured = {
 	    .columns      = 40,
@@ -53,7 +52,6 @@ main(void)
 				 },
 	    .wrap          = true,
 	    .blink_mode    = ST_CONSOLE_BLINK_PRESTEL,
-	    .scaling_mode  = ST_CONSOLE_SCALING_EXTERNAL,
 	    .aspect_width  = 3077,
 	    .aspect_height = 2400,
 	};

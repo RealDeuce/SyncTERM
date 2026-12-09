@@ -243,8 +243,6 @@ st_ddofx_graphics_enter(struct st_ddofx *ddo, const struct st_ddofx_sink *sink)
 	    .aspect_width                         = 4,
 	    .aspect_height                        = 3,
 	    .preserve_window_size                 = true,
-	    .scaling_mode                         = g->previous_mode.scaling_mode,
-	    .scaling_policy                       = g->previous_mode.scaling_policy,
 	    .color_emoji                          = g->previous_mode.color_emoji};
 	g->animator_divisor = 1;
 	g->colour                     = 10;

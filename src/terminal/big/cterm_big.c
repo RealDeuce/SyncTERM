@@ -536,9 +536,7 @@ install(void *context, const struct st_big_mode *mode)
 			return status;
 		big->console_font_valid[slot] = true;
 	}
-	status = st_console_get_scaling_mode(t->screen.console, &config.scaling_mode);
-	if (status == 0)
-		status = st_console_get_color_emoji(t->screen.console, &config.color_emoji);
+	status = st_console_get_color_emoji(t->screen.console, &config.color_emoji);
 	if (status == 0)
 		status = cterm_reconfigure_console(t, &config);
 	if (status != 0)

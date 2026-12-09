@@ -2853,9 +2853,7 @@ cterm_igs_set_resolution(struct cterm_igs *igs, unsigned resolution)
 	struct st_console_config config         = mode->console;
 	config.preserve_window_size             = true;
 	struct st_igs_image     *next_images[2] = {NULL, NULL};
-	int                      status = st_console_get_scaling_mode(t->screen.console, &config.scaling_mode);
-	if (status == 0)
-		status = st_console_get_color_emoji(t->screen.console, &config.color_emoji);
+	int                      status = st_console_get_color_emoji(t->screen.console, &config.color_emoji);
 	if (status == 0)
 		status = prepare_igs_images(igs, resolution == 0 ? 4 : 2, next_images);
 	if (status == 0)
