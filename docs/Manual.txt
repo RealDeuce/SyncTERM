@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: BSD-2-Clause
 
 :experimental:
-= SyncTERM v2.0α Manual
+= SyncTERM v2.0β Manual
 Stephen Hurd <shurd@sasktel.net>
 :toc:
 

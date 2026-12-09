@@ -9,9 +9,9 @@ not supply, and the obsolete localized strings containing version 0.9.1.
 
 Version fields retain the legacy `updvers.sh` full/numeric split:
 `CFBundleShortVersionString` contains the full release string using the
-application's Unicode spelling (`2.0α`), and `CFBundleVersion` contains its
+application's Unicode spelling (`2.0β`), and `CFBundleVersion` contains its
 numeric portion (`2.0`). The descriptive version and information strings
-also use `2.0α`.
+also use `2.0β`.
 
 The URL-scheme declarations preserve registration metadata only. Receiving
 macOS URL-open events and opening connections from them is not implemented.

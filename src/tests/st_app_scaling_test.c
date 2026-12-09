@@ -81,7 +81,7 @@ application_window(Display *display)
 		char *name = NULL;
 
 		if (XFetchName(display, children[i], &name) != 0 && name != NULL
-		    && strncmp(name, u8"SyncTERM 2.0\u03b1", sizeof(u8"SyncTERM 2.0\u03b1") - 1) == 0)
+		    && strncmp(name, u8"SyncTERM 2.0\u03b2", sizeof(u8"SyncTERM 2.0\u03b2") - 1) == 0)
 			result = children[i];
 		if (name != NULL)
 			(void)XFree(name);

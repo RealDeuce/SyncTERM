@@ -2902,8 +2902,8 @@ SyncTERM responds with
 an `APC` string of the form `APC SyncTERM:VER;version ST` where
 `version` is the version string of SyncTERM, with UTF-8 `α` translated to `a`
 and `β` to `b`. All other bytes outside `0x08`–`0x0D` and `0x20`–`0x7E` are
-removed. For example, `SyncTERM 2.0α Debug (Nov  7 2026)` is reported as
-`SyncTERM 2.0a Debug (Nov  7 2026)`. This filtering applies only to the reply;
+removed. For example, `SyncTERM 2.0β` is reported as
+`SyncTERM 2.0b`. This filtering applies only to the reply;
 the application's displayed version is unchanged. Atari ST VT52 supports
 the same version query and reply, both introduced by `ESC ;`.
 

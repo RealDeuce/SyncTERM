@@ -52,16 +52,16 @@ def main():
         "CFBundleIconFile": "SyncTERM.icns",
         "CFBundlePackageType": "APPL",
         # Retain the legacy full/numeric split with Unicode display spelling.
-        "CFBundleShortVersionString": "2.0α",
+        "CFBundleShortVersionString": "2.0β",
         "CFBundleVersion": "2.0",
-        "CFBundleLongVersionString": "2.0α",
+        "CFBundleLongVersionString": "2.0β",
         "NSHighResolutionCapable": True,
         "NSSupportsAutomaticGraphicsSwitching": True,
         "NSPrincipalClass": "NSApplication",
     }
     for key, value in expected.items():
         assert info[key] == value, (key, info.get(key))
-    assert "2.0α" in info["CFBundleGetInfoString"]
+    assert "2.0β" in info["CFBundleGetInfoString"]
     assert "2026" in info["NSHumanReadableCopyright"]
     assert "NSMainNibFile" not in info
     schemes = {scheme for entry in info["CFBundleURLTypes"]

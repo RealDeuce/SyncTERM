@@ -315,7 +315,7 @@ application_paths(struct st_app_paths *paths, const struct st_command_line *comm
 }
 
 static const char application_title[] =
-    u8"SyncTERM 2.0\u03b1"
+    u8"SyncTERM 2.0\u03b2"
 #ifdef ST_DEBUG_BUILD
     " Debug (" __DATE__ ")"
 #endif

@@ -17,10 +17,10 @@ function(syncterm_macos_bundle target)
 		MACOSX_BUNDLE_ICON_FILE SyncTERM.icns
 		# Retain the legacy full/numeric version split, using the application's
 		# Unicode prerelease spelling for the short version.
-		MACOSX_BUNDLE_SHORT_VERSION_STRING "2.0α"
+		MACOSX_BUNDLE_SHORT_VERSION_STRING "2.0β"
 		MACOSX_BUNDLE_BUNDLE_VERSION 2.0
-		MACOSX_BUNDLE_LONG_VERSION_STRING "2.0α"
-		MACOSX_BUNDLE_INFO_STRING "SyncTERM 2.0α — an ANSI-BBS terminal supporting telnet, rlogin, and SSH"
+		MACOSX_BUNDLE_LONG_VERSION_STRING "2.0β"
+		MACOSX_BUNDLE_INFO_STRING "SyncTERM 2.0β — an ANSI-BBS terminal supporting telnet, rlogin, and SSH"
 		MACOSX_BUNDLE_COPYRIGHT "Copyright 2026 Stephen Hurd")
 	target_sources(${target} PRIVATE "${_resources}/SyncTERM.icns")
 	set_source_files_properties("${_resources}/SyncTERM.icns" PROPERTIES
