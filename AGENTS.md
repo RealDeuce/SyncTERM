@@ -228,6 +228,11 @@ matrix builds for ordinary changes.
 
 ## Version control
 
+Update the current release section of `CHANGES` in the same commit as a
+user- or sysop-facing difference from the previous release (v1.10 for the
+2.0 section). Describe what changes for someone upgrading. Fixes that
+only restore previous-release behaviour need no separate entry.
+
 When requested work is complete and its relevant verification has passed,
 commit the complete change without waiting for a separate request. Do not
 commit incomplete work merely as a checkpoint. Never push commits or otherwise

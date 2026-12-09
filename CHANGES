@@ -2,31 +2,49 @@ Version 2.0
 -----------
 Add UTF-8 connections and per-BBS character encoding
 Display wide characters, combining marks and colour emoji
+Include GNU Unifont glyphs in the default 8x16 Unicode font
 Add a searchable emoji picker (Alt+P)
+Select UTF-8 (-iAU, also -iA) or CP437 (-iAC) for ANSI output to stdout
 Add Telnet over WebSocket and Secure WebSocket
 Add a Happy Eyeballs option for IPv4 and IPv6 connections
+Keep multiple BBS connections open and switch between them with Alt+J
+Configure initial local echo per BBS and negotiate echo on Telnet connections
+Allow modem entries to override the global serial-port baud rate
+Add Punter C1 and Multi-Punter uploads and downloads for C64 and C128 entries
+Allow automatic Multi-Punter downloads to be disabled per entry
 Add IGS 2.21 and BIG 1.03 graphics support
 Add Apple IIc and IIgs ProTERM modes with 7×8 ROM fonts and MouseText
 Add DDO F/X 2.0 graphics, sound and Professional client support
 Expand RIPscrip 3.0 support for fonts, forms, hyperlinks, JPEGs and sound
 Add SkyPix Kickstart 1.3 and 3.1 profiles and an Amiga 640x400 mode
 Add graphics terminals for The PIT!, Land of Devastation and Metal Knights
+Select which door terminals SyncTERM detects automatically for each BBS entry
 Add Thieves' Guild graphics and sound in Atari ST modes
 Add a DOS shell and support for running DOS door terminals
 Play seven-octave ANSI music through MIDI
 Add playback of MIDI files, tracker modules and Musicomm streams
 Add a libretro core for running SyncTERM in RetroArch
+On Windows, syncterm.com and syncterm.exe now require syncterm.dll alongside them
 Support USB gamepads and libretro RetroPads in BBS sessions
 Add OpenGL scaling with support for RetroArch Slang shaders
 Allow custom screen sizes and square pixels per BBS
+Let BBSs select screen modes with the ScreenMode APC and query or switch graphics engines
+Blend JPEG XL transparency in CTerm image draws and buffered pastes
+Correct PPM colours when converting BT.709 samples for display
 Preserve graphics and different screen widths in scrollback
 Add a session log viewer (Alt+V)
 Support synchronized ANSI screen updates and text-area resizing
 Add ANSI strikethrough, overline and double underline
 Add a DOS-style dialing directory and settings screen
 Add an optional Modern UI with a searchable dialing directory
+Remember the directory search across connections so Ctrl+G can find the next match
+Show which screen mode, encoding or font will change when selecting graphics
+Add kiosk mode (-K) for fullscreen operation with in-app quit actions disabled
+Report unsupported -L line counts as a command-line error
 Add a package manager to browse, install and update add-ons
 Allow Wren scripts to create, read and extract ZIP files
+Pass decoded text to Wren input and match hooks. Use Hook.onWire for protocol bytes
+Show bundled software and font licenses in SyncTERM Settings
 Switch to a standalone CMake build
 
 Version 1.10
