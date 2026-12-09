@@ -47,6 +47,9 @@ class ListView is Widget {
     _tagged        = null           // List<Bool> in tag mode, else null
   }
 
+  lastSearch { _lastSearch }
+  lastSearch=(query) { _lastSearch = query is String ? query : "" }
+
   items { _items }
   items=(list) { setItems_(list, false) }
 

@@ -931,7 +931,8 @@ The currently embedded scripts are:
   connected form highlights the active entry and reuses the offline
   directory's scroll position, centering the entry if it is outside that
   viewport or no offline position exists. Browsing the connected directory
-  preserves the offline bookmark used when the session ends. The
+  preserves the offline bookmark used when the session ends. On return, Ctrl-G
+  continues the directory’s last Ctrl-F search from the restored selection. The
   controller binds Ctrl+&#96; to the menu VM's REPL in graphical and
   native-console backends, and Ctrl+Q in ANSI and ncurses modes.  It
   displays that VM's unread-log indicator in the top-right corner.  The
@@ -8908,7 +8909,8 @@ and wrapping at the end of the list:
   starts clean.
 * *Ctrl-F / Ctrl-G* — Ctrl-F opens an inline `Find` dialog (see
   the Popup family) for a substring query, jumps to the first
-  match.  Ctrl-G repeats the last query.
+  match.  Ctrl-G repeats the last query. The `lastSearch` string property lets
+  a caller save and restore that query when rebuilding a list.
 
 Find and repeat-find use the logical key and modifiers, including native C0
 Control-letter events from X11, ANSI and curses. Other modified shortcuts, such

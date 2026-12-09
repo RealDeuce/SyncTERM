@@ -1170,6 +1170,30 @@ MainMenu.registerCommand(121, Mod.command, "Alt-Y", "Capture position", Fn.new {
 
 
 def menu_shortcuts(executable, reports):
+    for interface in ("Classic", "Retro"):
+        with listener() as server:
+            entries = "".join(f"[{name}]\nConnectionType=Raw\nAddress=127.0.0.1\n"
+                              f"Port={server.getsockname()[1]}\nHidePopups=true\nComment={comment}\n"
+                              for name, comment in (("Alpha", "Start here"), ("Café One", "First match"),
+                                                    ("Beta", "Skip this"), ("Café Two", "Second match")))
+            with fixture(executable, entries=entries, settings=f"MainUI={interface}\n",
+                         reports=reports) as (client, root):
+                client.wait_text("Start here")
+                client.key(6, 2)  # Ctrl-F
+                client.wait_text("Find")
+                client.text("FÉ")
+                client.key("enter")
+                client.wait_text("First match")
+                client.key("enter")
+                with server.accept()[0] as peer:
+                    peer.sendall(b"FIND-SESSION")
+                    client.wait_text("FIND-SESSION")
+                client.wait_text("First match")
+                client.key(7, 2)  # Ctrl-G
+                client.wait_text("Second match")
+                client.key(7, 2)
+                client.wait_text("First match")
+
     def prepare(root):
         write_script(root, "zzz_shortcut_position", '''
 import "syncterm" for Host, WON, Mod

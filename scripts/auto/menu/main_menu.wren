@@ -362,6 +362,7 @@ class MainMenuApp {
     _dos = Menu.settings.mainUi == 1
     _switchUI = false
     var view = MainMenu.view_(connected)
+    var lastSearch = view == null ? "" : view[3]
     if (connected) {
       var offline = MainMenu.view_(false) || Menu.inheritedView_
       if (offline != null) view = offline
@@ -398,6 +399,7 @@ class MainMenuApp {
         Fn.new { focusComment_(1) }, Key.tab,
         Fn.new { focusSettings_() }, Fn.new { add_() },
         Fn.new { delete_() })
+    _list.lastSearch = lastSearch
     _list.onChange = Fn.new {|index, item|
       _selected = index != null && index >= 0 &&
           index < _entries.count ? _entries[index] : null
@@ -502,9 +504,9 @@ class MainMenuApp {
   switchingUI { _switchUI }
 
   view_ {
-    if (_switchUI) return [_switchName, _list.selected, _list.scrollTop]
-    var name = _selected == null ? null : _selected.name
-    return [name, _list.selected, _list.scrollTop]
+    var name = _switchName
+    if (!_switchUI && _selected != null) name = _selected.name
+    return [name, _list.selected, _list.scrollTop, _list.lastSearch]
   }
 
   bindCommand_(command) {
@@ -1293,7 +1295,7 @@ class MainMenu {
   static password { __password }
   static password=(value) { __password = value }
 
-  // Keep only owned names and numeric view state, never generation-bound BBS
+  // Keep only owned text and numeric view state, never generation-bound BBS
   // handles across prepare(). Connected editing starts from the offline
   // bookmark without replacing it when returning from a connection.
   static view_(connected) { connected ? __connectedView : __offlineView }
