@@ -62,7 +62,7 @@ class ScrollbackView {
     var maxTop = historyHeight
     var top = maxTop
     while (true) {
-      paint_(viewport, live, historyHeight, top, x, y)
+      paint_(history, viewport, live, historyHeight, top, x, y)
       var event = Input.next()
       if (event is KeyEvent) {
         var key = event.shortcut_
@@ -91,13 +91,13 @@ class ScrollbackView {
           if (top == maxTop) return
           top = top + 1
         } else if (mouse == Mouse.button1DragStart) {
-          top = history.drag(event, top, Fn.new {|row| paint_(viewport, live, historyHeight, row, x, y) })
+          top = history.drag(event, top, Fn.new {|row| paint_(history, viewport, live, historyHeight, row, x, y) })
         }
       }
     }
   }
 
-  static paint_(viewport, live, historyHeight, top, x, y) {
+  static paint_(history, viewport, live, historyHeight, top, x, y) {
     var copied = 0
     var height = live.height
     var width = viewport.width
@@ -109,14 +109,8 @@ class ScrollbackView {
       var liveRow = top + copied - historyHeight
       viewport.putRect_(live, 0, liveRow, width, height - copied, 0, copied)
     }
+    history.drawIndicators(viewport, width)
     Screen.checked_(Screen.putRect(viewport, x, y))
-    Screen.checked_(Screen.setAttr(0x9e))
-    Screen.checked_(Screen.window.setPosition([x, y]))
-    Screen.checked_(Screen.window.print("Scrollback"))
-    if (width >= 10) {
-      Screen.checked_(Screen.window.setPosition([x + width - 10, y]))
-      Screen.checked_(Screen.window.print("Scrollback"))
-    }
     Screen.checked_(Screen.window.setPosition([x, y]))
   }
 

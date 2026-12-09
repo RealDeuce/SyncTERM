@@ -756,6 +756,49 @@ def session_modes(executable, reports):
         assert frame.palette[4] == 0x0000ff and frame.metadata["blink_mode"] == 1
 
 
+def scrollback_petscii(executable, reports):
+    def check_indicators(viewer):
+        width = viewer.metadata["columns"]
+        assert (width, viewer.metadata["cell_width"], viewer.metadata["cell_height"]) == (40, 8, 8)
+        # Both indicators use the IBM 8x8 S in PC yellow on blue.
+        for x in (0, width - 10):
+            assert viewer.lines[0][x:x + 10] == "Scrollback"
+            for cell in viewer.cells[x:x + 10]:
+                assert (cell.foreground, cell.background) == (0x80ffff54, 0x800000a8)
+                assert cell.font == cell.glyph_font != cell_at(viewer, 0, 1).font
+            for y, bits in enumerate(bytes.fromhex("78 cc e0 70 1c cc 78 00")):
+                offset = y * viewer.metadata["plane_width"] + 8 * x
+                expected = [0x80ffff54 if bits & (0x80 >> i) else 0x800000a8 for i in range(8)]
+                assert list(viewer.primary[offset:offset + 8]) == expected
+
+    def inspect(client):
+        client.command_key(48)
+        newest = client.wait_text("Scrollback")
+        check_indicators(newest)
+        client.key("home")
+        oldest = client.wait_text("ROW 00")
+        check_indicators(oldest)
+        client.key("escape")
+        return newest
+
+    with connection(executable, reports, options="ScreenMode=C64\n", encoding=None,
+                    settings="ScrollBackLines=100\n", hide_popups=False) as (client, root, peer, send):
+        rows = [b" " * 12 + f"ROW {i:02d}".encode() for i in range(40)]
+        send(b"\x93" + b"\r".join(rows))
+        live = client.wait_text("ROW 39")
+        newest = inspect(client)
+        assert newest.cells[40:] == live.cells[40:]
+        assert client.wait_text("ROW 39").cells == live.cells
+        peer.shutdown(socket.SHUT_RDWR)
+        notice = "Disconnected: Enter exits, F1 details"
+        client.wait_text(notice)
+        inspect(client)
+        client.wait_text(notice)
+        client.key("enter")
+        client.wait_text("Directory: Name")
+        inspect(client)
+
+
 def scrollback(executable, encoding, reports):
     def check_viewer_row(frame, has_status=True):
         width = frame.metadata["columns"]
@@ -1449,6 +1492,7 @@ CASES = {"telnet_echo": telnet_echo,
          "art_checksums": art_checksums,
          "rendering_cp437": lambda e, r: rendering(e, "CP437", r),
          "rendering_utf8": lambda e, r: rendering(e, "UTF-8", r),
+         "scrollback_petscii": scrollback_petscii,
          "scrollback_cp437": lambda e, r: scrollback(e, "CP437", r),
          "scrollback_utf8": lambda e, r: scrollback(e, "UTF-8", r),
          "profile": profile, "session_modes": session_modes, "petscii_banks": petscii_banks, "picker": picker,

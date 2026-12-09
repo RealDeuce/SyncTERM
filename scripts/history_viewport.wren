@@ -4,7 +4,7 @@
 import "ui_draw" for Painter
 import "ui_style" for Theme
 import "syncterm" for Screen, Surface, Clipboard, Hyperlinks, Input, Mouse, MouseEvent,
-    Key, KeyEvent, Mod
+    Key, KeyEvent, Mod, Font, CellStyle
 
 // Geometry and row readers address the same chronological document. Only the
 // live tail needs a snapshot before the first paint replaces the terminal.
@@ -52,6 +52,31 @@ class HistoryViewport {
     _anchor = null
     _focus = null
     _pointer = null
+  }
+
+  indicator_ {
+    if (_indicator == null) {
+      var label = "Scrollback"
+      _indicator = Surface.new(label.count, 1)
+      var x = 0
+      for (ch in label) {
+        var cell = _indicator.cellAt(x, 0)
+        cell.font = Font.cp437English
+        cell.styleFlags = _mixed ? CellStyle.bright : (CellStyle.bright | CellStyle.blink)
+        cell.hyperlinkId = 0
+        cell.fgRgb = 0xffff54
+        cell.bgRgb = 0x0000a8
+        cell.ch = ch
+        x = x + 1
+      }
+    }
+    return _indicator
+  }
+
+  drawIndicators(surface, width) {
+    var label = indicator_
+    surface.putRect(label, 0, 0)
+    if (width > label.width) surface.putRect(label, width - label.width, 0)
   }
 
   mixed { _mixed && _height > 0 }
@@ -214,9 +239,12 @@ class HistoryViewport {
     Screen.checked_(Screen.update(Fn.new {
       Screen.checked_(Screen.putRect(_blank, _x, _y))
       if (_rows > 1) {
-        var title = _hoverUrl == null ? "Scrollback" : _hoverUrl
         var header = Surface.new(_columns, 1)
-        Painter.text(header, 0, 0, title, Theme.current.style("title"), _columns)
+        if (_hoverUrl == null) {
+          header.putRect(indicator_, 0, 0)
+        } else {
+          Painter.text(header, 0, 0, _hoverUrl, Theme.current.style("title"), _columns)
+        }
         Screen.checked_(Screen.putRect(header, _x, _y))
       }
       var next = {}

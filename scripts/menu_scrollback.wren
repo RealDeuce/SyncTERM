@@ -7,7 +7,7 @@ import "history_viewport" for HistoryViewport
 import "ui_help" for Help
 import "ui_draw" for Painter
 import "ui_popup" for Alert
-import "ui_style" for Style, Theme
+import "ui_style" for Theme
 import "ui_app" for App
 
 class OfflineScrollbackCanvas is Widget {
@@ -39,12 +39,6 @@ class OfflineScrollbackCanvas is Widget {
 
   sourceX_ { ((bounds.w - _source.width) / 2).floor }
 
-  titleStyle_ {
-    var base = style("title")
-    return Style.new(base.font, base.legacyAttr + 0x80,
-        base.fgRgb, base.bgRgb)
-  }
-
   move_(delta) {
     _top = (_top + delta).max(0).min(maxTop_)
     if (_hoverId != 0 || _hoverUrl != null) {
@@ -53,12 +47,6 @@ class OfflineScrollbackCanvas is Widget {
       Screen.optional_(Menu.setHyperlinkHover(0))
     }
     markDirty()
-  }
-
-  title_(x) {
-    if (bounds.w <= 0 || x >= bounds.w) return
-    Painter.text(surface, x.max(0), 0, "Scrollback", titleStyle_,
-        (bounds.w - x.max(0)).min(10))
   }
 
   onPaint_() {
@@ -75,8 +63,7 @@ class OfflineScrollbackCanvas is Widget {
       surface.putRect(_source, Rect.new(sourceX, _top, width, rows),
           sourceX_.max(0), 0)
     }
-    title_(0)
-    title_(_source.width - 10)
+    _history.drawIndicators(surface, _source.width)
     if (_hoverUrl != null && bounds.h > 0) {
       var row = bounds.h - 1
       Painter.fill(surface, Rect.new(0, row, bounds.w, 1), " ",

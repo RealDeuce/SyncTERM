@@ -71,7 +71,9 @@ def run(exe, reports):
 
                 def inspect():
                     client.command_key(48)
-                    client.wait_text('Scrollback')
+                    header = client.wait_text('Scrollback')
+                    for cell in header.cells[:len('Scrollback')]:
+                        assert (cell.foreground, cell.background) == (0x80ffff54, 0x800000a8)
                     client.key('home')
                     for _ in range(40):
                         client.key('right')
