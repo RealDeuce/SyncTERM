@@ -184,17 +184,25 @@ page_player(struct game *g)
 		if (key == 'q')
 			return;
 		if (key == 's') {
+			pit_copy_page(&g->screen, 1, 3);
 			if (pit_number(g, 1)) {
 				char name[48], body[36] = "";
 				pit_string(g, name, sizeof(name));
-				pit_copy_page(&g->screen, 1, 3);
 				pit_draw_scene(g, 100);
 				pit_caption(&g->screen, 190, 82, 530, 98, 14, 7, name);
 				pit_present_dialog(g);
 				pit_edit_text(g, 199, 103, body, sizeof(body), 14, 0, true);
-				g->screen.visible = 1;
-				pit_copy_page(&g->screen, 3, 1);
 			}
+			else {
+				pit_draw_scene(g, 99);
+				g->screen.dismiss_on_click = true;
+				pit_present_dialog(g);
+				pit_input(g, NULL, true);
+			}
+			/* Reinstall the list hitboxes before restoring its selected row. */
+			pit_draw_scene(g, 98);
+			pit_copy_page(&g->screen, 3, 1);
+			pit_present_dialog(g);
 			continue;
 		}
 		switch (key) {

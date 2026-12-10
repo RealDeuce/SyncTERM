@@ -244,6 +244,7 @@ REFUSAL = (119, 29, 519, 86)
 WITHDRAWAL_PANEL = (VILLAGE_PANEL, "853597adadf589d0075020f87101b9e4f0bd2984e41308cec584f9087bc85771")
 # Original PTERM left clicks dismiss two pages and then choose Today in the restored log.
 SCREEN_CLICKS = {
+    "multiline-page-unavailable": {4: (620, 180)},
     "multiline-page-boundaries": {22: (500, 173)},  # Quit from the restored chat menu.
     "multiline-checkpoints-pending-log": {2: (637, 198), 4: (290, 158), 5: (178, 160)},
     "mouse-registration": {0: (270, 115), 1: (522, 47), 2: (326, 66), 6: (620, 180)},
@@ -265,7 +266,9 @@ CLASS_CAPTURES = {"custom-magic-classes": "display-magic-shop",
                   "custom-arena-classes": "display-healer-options-arena"}
 ARENA_CAPTURES = ("audio-arena-defeat", "arena-walk", "arena-ranged-native-depletion",
                   "display-arena-save", "display-arena-forfeit", "bbs-handoff-arena-save", "arena-enemy-retreat-typed")
-BOUNDARY_CAPTURES = (*CLASS_CAPTURES, *ARENA_CAPTURES, "equipment-shop-native-projectile-wrap", "magic-shop-native-wrap",
+MESSAGE_CAPTURES = ("multiline-checkpoints-tavern-poor", "multiline-page-unavailable",
+                    "returning-login-probe-ten", "returning-login-probe-corrupt")
+BOUNDARY_CAPTURES = (*MESSAGE_CAPTURES, *CLASS_CAPTURES, *ARENA_CAPTURES, "equipment-shop-native-projectile-wrap", "magic-shop-native-wrap",
                      "multiline-page-boundaries", "returning-dark-avenger", "returning-consecutive-ambushes",
                      "player-state-three-multiline", "multiline-no-weapon-417", "multiline-no-weapon-418",
                      "multiline-no-weapon-418-cancel", "multiline-no-weapon-418-aim")
@@ -285,7 +288,24 @@ BUSY_NOTICE = ((189, 80, 449, 119), "c99266da4a7149bef302cd6cbd45743f0c05dfc2d17
 CAFE_OPTION = ((204, 84, 316, 93), "db8451f639608bf9ca7cef807a4e337960c73fce91855b0b6f42ef0b895b3524")
 BANDITS_OPTION = ((7, 119, 92, 128), "04f78d7a582ea774989438539ae35f762376eeada7c604f668944cd7d9314ded")
 
+# PTERM 4.17 message coordinates and the original MENU9/CHG9 font rasters.
+# The page fixture uses multiline-page-native-node1 through the first rejected
+# page and its dismissal, then the recorded Quit sequence from multiline-page-boundaries.
 SCREEN_CHECKS = {
+    "multiline-page-unavailable": {
+        4: ((194, 76, 429, 85), "af1054f897d290756dcb84a4621401221e66217c1515596608182b4a4dbea7ae"),
+        5: ((149, 71, 191, 121), "8465830825be485d6332b62c4262faa0335d76185fc5d6868edf17ea13789fc6"),
+    },
+    "multiline-checkpoints-tavern-poor": {
+        **dict.fromkeys(range(3, 7), ((9, 122, 276, 131), "5174001f1a3f072c9dcd3b4f8772bb699dd2259cc98681d826258d9b36e11e18")),
+        7: ((9, 122, 276, 131), "a22bf2b27bb5a256d17db52ed1744e7e560fd97addbfef72138bfc64bd4a64f1"),
+    },
+    "returning-login-probe-ten": {
+        2: ((65, 146, 215, 155), "a8d41614d3f62be99b82d4ee2743073717ee4c47dd5c362be6994d8e1145a2bd"),
+    },
+    "returning-login-probe-corrupt": {
+        0: ((132, 67, 492, 76), "f14d1b7dd0f9f1bf94fa53bd025f24ec267f25be51c7903f9a796d9215af410e"),
+    },
     "custom-magic-classes": {
         5: CAFE_OPTION,  # Buy, Identify and Sell offer the same mixed-case category.
         6: ((84, 68, 565, 77), "10ba1c6ea1cac2a20c75faf2f55d1fbde2ca88dbc23a282dabeafc9c12b39b54"),  # BUY ITEM: CAFé
@@ -761,6 +781,10 @@ def run(args, encoding, manual=False, capture="bbs-handoff-village-exit", zero_t
                                 chunk = chunk[2:]
                             # Fragment the invitation including the two final cursor homes.
                             if not index:
+                                # The independent login probes activated PTERM after the first home.
+                                # Complete the stock invitation for SyncTERM's auto-detection.
+                                if capture in ("returning-login-probe-ten", "returning-login-probe-corrupt"):
+                                    chunk += b"\x1b[1;1H"
                                 if encoding == "UTF-8":
                                     chunk = chunk.decode("cp437").encode("utf-8")
                                 peer.sendall(chunk[:-3])
@@ -824,6 +848,8 @@ def run(args, encoding, manual=False, capture="bbs-handoff-village-exit", zero_t
                     if capture == "display-arena-save":
                         client.key("enter")
                 prompt = client.wait_text("BBS-PROMPT>")
+                if capture == "returning-login-probe-corrupt":
+                    assert prompt.lines[0].rstrip() == "[ERROR]: CORRUPTION - Player's BBS Game Data File Is Corrupt!"
                 if zero_time:
                     assert [line.rstrip() for line in prompt.lines[:4]] == [
                         "<[ YOU HAVE NO TIME LEFT IN THE PIT! ]>", "BBS-PROMPT>", "", ""]

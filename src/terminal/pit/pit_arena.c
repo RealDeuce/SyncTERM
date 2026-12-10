@@ -86,6 +86,8 @@ sign(int n)
 	return (n > 0) - (n < 0);
 }
 
+static void player_message(struct game *, struct battle *, const char *, unsigned);
+
 static void
 refresh(struct game *g, struct battle *b)
 {
@@ -98,8 +100,10 @@ refresh(struct game *g, struct battle *b)
 	}
 	b->initiative = (int16_t)pit_number(g, 2);
 	b->attacks    = g->player[0x51];
-	if (b->confusion)
+	if (b->confusion) {
+		player_message(g, b, "You are DIZZY...", 4);
 		--b->confusion;
+	}
 }
 
 static void
@@ -621,9 +625,11 @@ present_combat_actions(struct game *g, const struct battle *b)
 }
 
 static void
-status_notice(struct game *g, struct battle *b, const char *text)
+status_notice(struct game *g, struct battle *b, const char *text, const char *prompt)
 {
-	player_message(g, b, text, 14);
+	char message[96];
+	snprintf(message, sizeof(message), "%s%s", text, g->duel ? "" : prompt);
+	player_message(g, b, message, 14);
 	if (!g->duel) {
 		pit_input(g, NULL, true);
 		player_message(g, b, "", 14);
@@ -655,7 +661,8 @@ defeat(struct game *g, const struct battle *b)
 	pit_present_dialog(g);
 	g->screen.pointer_hidden = false;
 	pit_input(g, NULL, true);
-	pit_closing_status(g, "YOU WERE KILLED IN COMBAT");
+	g->player[0x4a] = 0;
+	pit_closing_status(g, NULL);
 	pit_leave(g, 0);
 }
 
@@ -688,10 +695,11 @@ take_offer(struct game *g, enum pit_offer_type type, const uint8_t *found, const
 static void
 reward(struct game *g, struct battle *b, struct actor *a, bool retreat)
 {
+	char phrase[40];
+	snprintf(phrase, sizeof(phrase), "\"%.36s\"", (const char *)a->descriptor + 0x5e);
+	arena_message(&g->screen, true, phrase, 15);
+	pit_check(g, g->host->draw(g->host->wire.context, &g->screen));
 	if (!retreat) {
-		char phrase[40];
-		snprintf(phrase, sizeof(phrase), "\"%.36s\"", (const char *)a->descriptor + 0x5e);
-		arena_message(&g->screen, true, phrase, 15);
 		pit_sound(g, a->descriptor[0x84], false);
 		if (visible(g, b, a) && b->deaths < 20) {
 			actor_animation(g, a->pos, a->descriptor[0x87], 12, false);
@@ -708,9 +716,10 @@ reward(struct game *g, struct battle *b, struct actor *a, bool retreat)
 		g->cash += gold;
 	}
 	unsigned next = pit_number(g, 2);
-	if (g->player[0xd3]) {
+	int gained = (int)next - (int)pit_word(g->player + 0x4b);
+	if (g->player[0xd3] && !retreat) {
 		pit_copy_page(&g->screen, 1, 3);
-		pit_draw_scene(g, retreat ? 67 : 68);
+		pit_draw_scene(g, 68);
 		pit_present_dialog(g);
 	}
 	if (!retreat) {
@@ -726,11 +735,19 @@ reward(struct game *g, struct battle *b, struct actor *a, bool retreat)
 			if (g->player[0xd3]) {
 				char name[48];
 				snprintf(name, sizeof(name), "You found: %.18s", (const char *)p);
+				pit_copy_page(&g->screen, 1, 0);
+				g->screen.visible = 0;
 				pit_put(&g->screen, 0, 192, 68 + 10 * (int)i, name, 11);
+				pit_check(g, g->host->draw(g->host->wire.context, &g->screen));
 			}
 			if (take_offer(g, i, p, g->equipment[i])) {
 				g->player[offsets[i]] = (uint8_t)id;
 				memcpy(g->equipment[i], pit_read(g, sizes[i]), sizes[i]);
+				if (g->player[0xd3]) {
+					char name[48];
+					snprintf(name, sizeof(name), "You take : %.18s", (const char *)g->equipment[i]);
+					pit_put(&g->screen, 1, 192, 68 + 10 * (int)i, name, 14);
+				}
 			}
 		}
 		for (;;) {
@@ -750,15 +767,28 @@ reward(struct game *g, struct battle *b, struct actor *a, bool retreat)
 	level(g, b, next);
 	if (g->player[0xd3]) {
 		struct pit_screen *s = &g->screen;
-		pit_copy_page(s, 1, 0);
-		s->visible = 0;
+		unsigned page = retreat ? 1 : 0;
+		if (retreat) {
+			pit_copy_page(s, 1, 3);
+			pit_draw_scene(g, 67);
+		}
+		else {
+			pit_copy_page(s, 1, 0);
+			s->visible = 0;
+		}
 		char text[128];
 		if (!retreat) {
 			snprintf(text, sizeof(text), "You find %ld gold pieces.", (long)(int32_t)gold);
 			pit_put(s, 0, 192, 98, text, 14);
 		}
 		snprintf(text, sizeof(text), "Your SCORE increases %ld pts.", (long)(int32_t)award);
-		pit_put(s, 0, 192, 108, text, 14);
+		pit_put(s, page, 192, retreat ? 87 : 108, text, 14);
+		if (gained) {
+			snprintf(text, sizeof(text), "You gain %d level(s)...", gained);
+			pit_put(s, page, 192, retreat ? 99 : 118, text, retreat ? 11 : 14);
+		}
+		if (retreat)
+			pit_present_dialog(g);
 		pit_input(g, NULL, true);
 		pit_copy_page(s, 3, 1);
 		pit_copy_page(s, 1, 0);
@@ -771,6 +801,11 @@ reward(struct game *g, struct battle *b, struct actor *a, bool retreat)
 	else if (b->displayed_actor == index)
 		b->displayed_actor = 0;
 	memmove(a, a + 1, (b->count - index) * sizeof(*a));
+	if (b->count > 1) {
+		snprintf(phrase, sizeof(phrase), "\"%.36s\"", (const char *)b->actors[0].descriptor + 0x3a);
+		arena_message(&g->screen, true, phrase, 15);
+		pit_check(g, g->host->draw(g->host->wire.context, &g->screen));
+	}
 }
 
 static bool
@@ -799,12 +834,12 @@ damage(struct game *g, struct battle *b, struct actor *enemy)
 			enemy->attacks = enemy->initiative = 0;
 		else {
 			b->attacks = b->initiative = 0;
-			status_notice(g, b, "YOU ARE PARALYZED! <Press Any Key>");
+			status_notice(g, b, "YOU ARE PARALYZED!", " <Press Any Key>");
 		}
 	}
 	if (!enemy && d[9] && !g->player[0x7d] && failed_defense(g, mod, 0xe)) {
 		g->player[0x7d] = 1;
-		status_notice(g, b, "YOU ARE BLINDED! <Press Any Key>");
+		status_notice(g, b, "YOU ARE BLINDED!", " <Press Any Key>");
 	}
 	if (d[10] && (enemy ? !enemy->descriptor[0x2c] : !b->fear) && failed_defense(g, mod, 0x16) && !enemy)
 		b->fear = true;
@@ -823,7 +858,7 @@ damage(struct game *g, struct battle *b, struct actor *enemy)
 			pit_set_word(g->player + 0x4b, lvl > 0 ? lvl : 0);
 			b->max_hp -= lost;
 			b->hp = lvl > 0 ? b->hp - lost : 0;
-			status_notice(g, b, "LEVEL DRAINED! <Press Any Key>");
+			status_notice(g, b, "LEVEL DRAINED!", " <Press Any Key>");
 		}
 	}
 	if (amount > *hp)
@@ -834,7 +869,7 @@ damage(struct game *g, struct battle *b, struct actor *enemy)
 	if (d[21] && !mod[32]) {
 		amount = *hp;
 		if (!enemy)
-			status_notice(g, b, "INSTANT KILL... <Press Any Key>");
+			status_notice(g, b, "INSTANT KILL...", " <Press Any Key>");
 	}
 	*hp -= amount;
 	if (*hp < 0)
@@ -978,7 +1013,7 @@ attack(struct game *g, struct battle *b, bool ranged)
 			animate_attack(g, b, NULL, t, ranged);
 		if (target < 0) {
 			player_message(g, b,
-			    !ranged   ? "There is NO ONE THERE!"
+			    !ranged   ? (g->duel ? "You Missed..." : "There is NO ONE THERE!")
 			    : blocked ? "The Enemy BLOCKED your shot..."
 				      : "You MISSED by a mile...",
 			    4);
@@ -1074,7 +1109,10 @@ spell(struct game *g, struct battle *b, const uint8_t *item)
 	}
 	switch (effect) {
 		case 11:
-			b->initiative = 0;
+			if (g->duel)
+				b->paralysis = 3;
+			else
+				b->initiative = 0;
 			break;
 		case 12:
 		case 13:
@@ -1090,25 +1128,33 @@ spell(struct game *g, struct battle *b, const uint8_t *item)
 		case 18:
 		case 19:
 			g->player[0x7d] = effect == 18;
-			status_notice(g, b,
-			    effect == 18 ? "YOU ARE BLINDED! <Press Any Key>"
-					 : "BLINDNESS CURED! <Press Any Key>");
+			status_notice(g, b, effect == 18 ? "YOU ARE BLINDED!" : "BLINDNESS CURED!", " <Press Any Key>");
 			break;
 		case 22:
 		case 23:
 			g->player[0x7c] = effect == 22;
 			if (effect == 23)
-				status_notice(g, b, "DISEASE CURED! <Press Any Key>");
+				status_notice(g, b, "DISEASE CURED!", " <Press Any Key>");
 			break;
 		case 26:
-			b->initiative = b->attacks = 0;
-			status_notice(g, b, "YOU ARE PARALYZED! <Press Any Key>");
+			if (g->duel)
+				b->paralysis = 3;
+			else
+				b->initiative = b->attacks = 0;
+			status_notice(g, b, "YOU ARE PARALYZED!", " <Press Any Key>");
+			break;
+		case 27:
+			if (g->duel) {
+				b->paralysis = 0;
+				player_message(g, b, "PARALYSIS CURED!", 14);
+			}
 			break;
 		case 30:
 		case 31:
 			g->player[0x7b] = effect == 30;
 			status_notice(g, b,
-			    effect == 30 ? "YOU ARE POISONED!<Press Any Key>" : "POISON CURED! <Press Any Key>");
+			    effect == 30 ? "YOU ARE POISONED!" : "POISON CURED!",
+			    effect == 30 ? "<Press Any Key>" : " <Press Any Key>");
 			break;
 		case 34:
 		case 35:
@@ -1157,9 +1203,9 @@ spell(struct game *g, struct battle *b, const uint8_t *item)
 			unsigned outcome = pit_number(g, 1);
 			if (outcome >= 1 && outcome <= 3)
 				status_notice(g, b,
-				    outcome == 1   ? "There is no effect... <Any Key>"
-				    : outcome == 2 ? "A bright note sounds... <Any Key>"
-						   : "A sour note sounds... <Any Key>");
+				    outcome == 1   ? "There is no effect..."
+				    : outcome == 2 ? "A bright note sounds..."
+						   : "A sour note sounds...", " <Any Key>");
 			if (outcome == 2) {
 				unsigned index = g->duel ? 0 : pit_number(g, 1);
 				if (index >= b->count)
@@ -1204,10 +1250,10 @@ spell(struct game *g, struct battle *b, const uint8_t *item)
 			}
 			char text[64];
 			if (effect == 59)
-				snprintf(text, sizeof(text), "YOU GAINED %d LEVELS! <Any Key>", gain);
+				snprintf(text, sizeof(text), "YOU GAINED %d LEVELS!", gain);
 			else
-				strcpy(text, "LEVEL DRAINED! <Press Any Key>");
-			status_notice(g, b, text);
+				strcpy(text, "LEVEL DRAINED!");
+			status_notice(g, b, text, effect == 59 ? " <Any Key>" : " <Press Any Key>");
 			break;
 		}
 		case 62:
@@ -1328,13 +1374,9 @@ use_item(struct game *g, struct battle *b)
 	}
 	uint8_t desc[102];
 	memcpy(desc, pit_read(g, 102), 102);
-	if (g->duel)
-		pit_text(&g->screen, 1, 100, 144, desc + 30, 31, 15, 0);
-	else {
-		char message[32];
-		snprintf(message, sizeof(message), "%.31s", (const char *)desc + 30);
-		player_message(g, b, message, 14);
-	}
+	char message[32];
+	snprintf(message, sizeof(message), "%.31s", (const char *)desc + 30);
+	player_message(g, b, message, 14);
 	spell(g, b, desc);
 	if (desc[0x1d]) {
 		unsigned id = (unsigned)selected;
@@ -1450,10 +1492,8 @@ pit_arena(struct game *g, bool resume)
 			player_message(g, &b, "You are AFRAID...", 4);
 			key = (int)pit_number(g, 2);
 		}
-		if (b.confusion) {
-			player_message(g, &b, "You are DIZZY...", 4);
+		if (b.confusion)
 			key = (int)pit_number(g, 2);
-		}
 		if (key == 'a' || key == 'f' || key == 'u') {
 			retry = key == 'u' ? !use_item(g, &b) : !attack(g, &b, key == 'f');
 			if (b.count)
@@ -1512,6 +1552,8 @@ pit_arena(struct game *g, bool resume)
 		}
 		if (b.hp <= 0)
 			defeat(g, &b);
+		if (g->player[0x7d])
+			player_message(g, &b, "You are BLIND...", 4);
 	}
 	/* Mercy and escape both count the opponents still in the arena as losses. */
 	pit_set_dword(g->player + 0x6f, pit_dword(g->player + 0x6f) + b.count);
@@ -1562,9 +1604,7 @@ static void
 duel_loss(struct game *g, struct battle *b)
 {
 	b->hp = b->max_hp / 2;
-	pit_draw_scene(g, 70);
-	pit_present_dialog(g);
-	g->screen.pointer_hidden = false;
+	player_message(g, b, "ENEMY IS TAKING YOUR STUFF...", 14);
 	while (peer_ready(g)) {
 		pit_number(g, 2);
 		if (pit_number(g, 1) != 'E')
@@ -1586,14 +1626,22 @@ peer_damage(struct game *g, struct battle *b)
 	uint8_t d[22];
 	memcpy(d, pit_read(g, 22), 22);
 	const uint8_t *m = b->modifiers;
-	if (d[6] && !g->player[0x7b] && failed_defense(g, m, 20))
+	if (d[6] && !g->player[0x7b] && failed_defense(g, m, 20)) {
 		g->player[0x7b] = 1;
-	if (d[7] && !g->player[0x7c] && failed_defense(g, m, 16))
+		player_message(g, b, "YOU ARE POISONED!", 14);
+	}
+	if (d[7] && !g->player[0x7c] && failed_defense(g, m, 16)) {
 		g->player[0x7c] = 1;
-	if (d[8] && failed_defense(g, m, 18))
+		player_message(g, b, "YOU ARE DISEASED!", 14);
+	}
+	if (d[8] && failed_defense(g, m, 18)) {
 		b->paralysis = 3;
-	if (d[9] && !g->player[0x7d] && failed_defense(g, m, 14))
+		player_message(g, b, "YOU ARE PARALYZED!", 14);
+	}
+	if (d[9] && !g->player[0x7d] && failed_defense(g, m, 14)) {
 		g->player[0x7d] = 1;
+		player_message(g, b, "YOU ARE BLINDED!", 14);
+	}
 	if (d[10] && !b->fear && failed_defense(g, m, 22))
 		b->fear = true;
 	if (pit_word(d + 17) && !m[31]) {
@@ -1601,7 +1649,10 @@ peer_damage(struct game *g, struct battle *b)
 		pit_set_word(g->player + 0x4b, lvl > 0 ? lvl : 0);
 		b->max_hp -= (int16_t)pit_word(d + 19);
 		b->hp = lvl > 0 ? b->hp - (int16_t)pit_word(d + 19) : 0;
+		player_message(g, b, "YOU ARE LEVEL DRAINED!", 14);
 	}
+	if (d[21] && !m[32])
+		player_message(g, b, "INSTANT KILL...", 14);
 	b->hp -= (int16_t)pit_number(g, 2);
 }
 
@@ -1623,6 +1674,7 @@ peer_item(struct game *g, struct battle *b)
 {
 	const uint8_t *item   = pit_read(g, 102);
 	unsigned       effect = item[18];
+	player_message(g, b, "Opponent uses Magic Item...", 14);
 	switch (effect) {
 		case 14:
 		case 15:
@@ -1648,9 +1700,16 @@ peer_item(struct game *g, struct battle *b)
 			peer_damage(g, b);
 			break;
 		case 55:
-			if (pit_number(g, 1) == 2)
+		{
+			unsigned note = pit_number(g, 1);
+			if (note == 2) {
+				player_message(g, b, "A bright note sounds...", 14);
 				peer_damage(g, b);
+			}
+			else if (note == 3)
+				player_message(g, b, "A sour note sounds...", 14);
 			break;
+		}
 	}
 }
 
@@ -1700,7 +1759,7 @@ pit_duel(struct game *g, bool incoming)
 	g->in_arena     = true;
 	receive_combatants(g, &b, false);
 	combat_entrance(g, &b);
-	bool active = true;
+	bool active = true, paralysis_notice = false;
 	if (incoming) {
 		active = peer_ready(g);
 		if (active) {
@@ -1727,11 +1786,19 @@ pit_duel(struct game *g, bool incoming)
 			duel_loss(g, &b);
 			break;
 		}
-		int key = ' ';
-		if (b.paralysis)
+		int key = 0;
+		if (b.paralysis) {
+			player_message(g, &b, "You are PARALYZED...", 4);
 			--b.paralysis;
-		else
+			paralysis_notice = true;
+		}
+		else {
+			if (paralysis_notice) {
+				player_message(g, &b, "", 4);
+				paralysis_notice = false;
+			}
 			key = pit_input(g, NULL, true);
+		}
 		if (b.fear) {
 			player_message(g, &b, "You are AFRAID...", 4);
 			key = (int)pit_number(g, 2);
@@ -1744,7 +1811,9 @@ pit_duel(struct game *g, bool incoming)
 			attack(g, &b, key == 'f');
 		if (key == 'u')
 			use_item(g, &b);
-		if (key >= '1' && key <= '9') {
+		if (key == '5' || key == ' ')
+			player_message(g, &b, "PASSED your move...", 4);
+		else if (key >= '1' && key <= '9') {
 			struct tile t = direction(b.player, key);
 			if (passable(&b, t) && occupant(&b, t) < 0) {
 				walk(g, &b, NULL, t);

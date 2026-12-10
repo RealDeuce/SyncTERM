@@ -454,7 +454,7 @@ encounter(struct game *g, unsigned event)
 		pit_input(g, NULL, true);
 		pit_copy_page(&g->screen, 2, 1);
 		if (roll <= 1) {
-			pit_closing_status(g, "YOU ARE EXITING NORMALLY");
+			pit_closing_status(g, NULL);
 			pit_leave(g, 0);
 		}
 		if (!g->assassins_loaded) {
@@ -471,19 +471,18 @@ encounter(struct game *g, unsigned event)
 }
 
 static void
-tavern_menu(struct game *g, unsigned band)
+tavern_menu(struct game *g, const char *message)
 {
 	g->screen.menu = 9;
 	pit_village_screen(g, 40);
+	g->screen.visible = 1;
 	for (unsigned i = 0; i < 4; ++i) {
 		char label[32];
 		pit_option_caption(&g->screen, 1, i, g->drinks + 13 * i, 13);
 		snprintf(label, sizeof(label), "%3u", (unsigned)g->drink_prices[i]);
 		pit_put(&g->screen, 1, i < 2 ? 110 : 248, 141 + 11 * (int)(i % 2), label, 14);
 	}
-	static const char *const warnings[] = {"", "That hit the spot!", "You're feeling good now!",
-	    "The room is spinning!", "You're getting sick!"};
-	pit_center(&g->screen, 1, 9, 122, 267, warnings[band], 15);
+	pit_center(&g->screen, 1, 9, 122, 267, message, 15);
 }
 
 void
@@ -498,7 +497,10 @@ pit_tavern(struct game *g)
 	}
 	unsigned alcohol = 0, threshold = 0, last = 0;
 	bool     draw = false;
-	tavern_menu(g, last);
+	const char *message = "";
+	static const char *const warnings[] = {"", "That hit the spot!", "You're feeling good now!",
+	    "The room is spinning!", "You're getting sick!"};
+	tavern_menu(g, message);
 	pit_page_check(g);
 	for (;;) {
 		int key = pit_input(g, "1234t+-q", true);
@@ -509,7 +511,7 @@ pit_tavern(struct game *g)
 		else if (key == 't') {
 			if (g->cash) {
 				--g->cash;
-				tavern_menu(g, last);
+				tavern_menu(g, message);
 				pit_check(g, g->host->draw(g->host->wire.context, &g->screen));
 				unsigned advice = pit_number(g, 1);
 				pit_draw_scene(g, 46);
@@ -518,6 +520,8 @@ pit_tavern(struct game *g)
 					pit_menu_text(&g->screen, 14 + advice, i, 69, y[i], 501, i ? 14 : 15);
 				pit_input(g, NULL, true);
 			}
+			else
+				message = "You don't have any tip money!";
 		}
 		else {
 			static const unsigned cost[] = {1, 2, 5, 10}, odds[] = {3, 4, 7, 12};
@@ -528,8 +532,10 @@ pit_tavern(struct game *g)
 				threshold += odds[i];
 				draw = true;
 			}
+			else
+				message = "You can't afford that!";
 		}
-		tavern_menu(g, last);
+		tavern_menu(g, message);
 		pit_page_check(g);
 		if (!draw)
 			continue;
@@ -543,12 +549,14 @@ pit_tavern(struct game *g)
 		}
 		unsigned band = alcohol >= 20 ? 4 : alcohol >= 10 ? 3 : alcohol >= 5 ? 2 : 1;
 		draw          = band != last;
-		last          = band;
-		tavern_menu(g, last);
+		if (draw)
+			message = warnings[band];
+		last = band;
+		tavern_menu(g, message);
 		if (pit_number(g, 2) < threshold) {
 			threshold = 0;
 			encounter(g, pit_number(g, 1));
-			tavern_menu(g, last);
+			tavern_menu(g, message);
 			pit_page_check(g);
 		}
 	}

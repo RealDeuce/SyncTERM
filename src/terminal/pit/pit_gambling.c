@@ -210,7 +210,11 @@ blackjack(struct game *g)
 			}
 			continue;
 		}
-		if (key == 'i' && offer && !insurance && g->cash >= bet + bet / 2) {
+		if (key == 'i' && offer && !insurance) {
+			if (g->cash < bet + bet / 2) {
+				detail = "CAN'T AFFORD 1.5X BET!";
+				continue;
+			}
 			detail    = "YOU'RE INSURED!";
 			insurance = true;
 			offer     = false;
@@ -238,8 +242,10 @@ blackjack(struct game *g)
 			continue;
 		uint32_t amount = key == 's' ? bet : bet * (insurance ? 3 : 2);
 		if (key == 'd') {
-			if (g->cash < amount)
+			if (g->cash < amount) {
+				detail = insurance ? "NO GOLD FOR 3X BET!" : "NO GOLD FOR 2X BET!";
 				continue;
+			}
 			detail = "DOUBLED DOWN...";
 			game_result(&g->screen, 0, "", detail);
 			deal_card(g, 255 + 77 * (int)np, 53, player[np]);

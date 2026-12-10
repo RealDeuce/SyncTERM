@@ -12,9 +12,10 @@ from replay import write_capture
 
 
 # These wire captures end at an input wait or a transport disconnect.
-INTERRUPTED = {"arena-melee", "arena-mercy", "carrier-loss", "page-node1", "page-node2",
+INTERRUPTED = {"arena-melee", "arena-mercy", "blackjack-refusal", "carrier-loss", "page-node1", "page-node2",
                "arena-projectile-style-1", "arena-projectile-beam-diagonal", "arena-magic-aimed",
-               "audio-arena-defeat-entrance", "arena-enemy-salvo-defeat", "multiline-magic-aimed-trace-node2"}
+               "audio-arena-defeat-entrance", "arena-enemy-salvo-defeat", "arena-enemy-retreat-notice",
+               "multiline-magic-aimed-trace-node2"}
 
 
 # First local second change, indexed by the last acknowledged byte at the
@@ -94,6 +95,32 @@ def check_card_pacing(executable, root, directory):
             paced = [event for event in events if event.startswith("sound ") or not event.endswith(" 0")]
             stamp = ["sound 49", "page 0 188"] if effects else ["page 0 8"]
             assert paced == stamp * stamps, (capture, boundary, paced)
+
+
+def check_blackjack_refusals(executable, root, directory):
+    # The recorded player wagers 11. Keep the same deal and ACKs, with an
+    # ace face up and just enough cash to take or decline insurance.
+    serial = directory / "blackjack-refusal.bin"
+    write_capture(root / "display-gambling-draw-sequence.jsonl", serial, timed=True)
+    original = serial.read_bytes()
+    assert original[2*1477+1:2*1487:2] == bytes.fromhex("18040010270000c92c04")
+    assert original[2*1691+1:2*1707:2] == bytes.fromhex("180a000f001c00020016000500de9704")
+    for cash, actions, expected in (
+        ("1804000b000000c5a704", "d", "898a6c52c0b5af7ffabdb2bd5fd93c3fbce2757dd763ac788c7e73c00e30930a"),
+        ("1804000b000000c5a704", "i", "361ccfb91ec918ff9eca8b0b8940195dd17948fa78a3b2c0861e2f31d14b3c9e"),
+        ("180400100000004c7804", "id", "eac6eeb2d844867b4b53e181445b06b0b7578e84eb490f9ce968f2cde108c173"),
+    ):
+        end = 1709 + 10 * len(actions)
+        data = bytearray(original[:2*end])
+        data[2*1477+1:2*1487:2] = bytes.fromhex(cash)
+        data[2*1691+1:2*1707:2] = bytes.fromhex("180a000d001c00020016000500781804")
+        for i, key in enumerate(actions):
+            start = 1709 + 10 * i
+            packet = "0518010069661e040606" if key == "i" else "05180100646b1e040606"
+            data[2*start+1:2*(start+10):2] = bytes.fromhex(packet)
+        serial.write_bytes(data)
+        check([(serial.stem, actions, str(end), expected, "6,63,157,72")],
+              *presentations(executable, directory, serial, str(end)))
 
 
 def check_arena_entrance_sound(executable, root, directory):
@@ -310,11 +337,55 @@ def check_peer_attacks(executable, root, directory):
         assert (hit > 4 if ranged else hit == 4) and len(paced) - hit - 1 == 8, (capture, boundary, events)
         assert all(event.startswith("page 1 ") for event in paced[1:hit] + paced[hit+1:]), events
 
+    # Receiving PTERM's peer-magic descriptor (#MEM_10), defense roll
+    # (#MPD_30), and next local turn. Each uses the player field in CHG9.
+    serial = directory / "multiline-magic-aimed-trace-node2.bin"
+    for boundary, notice, digest in (
+        ("2895", "Opponent uses Magic Item...",
+         "598d121c4da7d9059417148debec0b6d56d6dc0ff7bb7ce347d1742f475dd03b"),
+        ("2947", "YOU ARE PARALYZED!",
+         "f742376d972ef108af21615e858bdb39616588becca489c24b1684dfd050bee1"),
+        ("2966", "You are PARALYZED...",
+         "059a902f21a308fe857f65a012c3280ff6cd6cdcfc8c52b53e9480c5a9fe45bc"),
+    ):
+        check([(serial.stem, notice, boundary, digest, "9,175,317,184")],
+              *presentations(executable, directory, serial, boundary))
+
 
 def check_notices(executable, root, directory):
     # Original fonts and text from PTERM's duplicate-alias scene (10),
     # rank rejections (0x1c49e), and challenge status dialogs (0x22b1d).
-    for capture, boundary, region, digest in (
+    notices = (
+        # PTERM's loot and retreat summaries, the last Immortals row, and
+        # the two panes after the sysop and caller each type one line.
+        ("arena-loot-growth", "3030", "192,68,412,77",
+         "2b20a1dcf6dbad8bd11feac035f9231c4c928cd7d93b029816101e41d51819e2"),
+        ("arena-loot-growth", "3030", "192,78,412,87",
+         "1b2b762d4abb987b62de30dcc93a5a512b21d90b2b12e9dd491b6858bc84bdfd"),
+        ("arena-loot-growth", "3030", "192,88,412,97",
+         "fc0765ebcd78855915b5aeb4a34a13da03e1b03fcc90b80636b9614f3261e9a7"),
+        ("arena-loot-growth", "3030", "192,118,412,127",
+         "45fb3af67807855d526d2d966db5d8b5db5eec7527cf1580e536375918a569ce"),
+        ("arena-loot-growth", "2391", "192,68,412,77",
+         "8add2f607c8d18eb0cb86e4a4d77c3d58866739d88d35b1b4716732d9641664f"),
+        ("arena-enemy-retreat", "2245", "192,87,412,96",
+         "4159ad68e2697e6986b40365101ec7e0d9b8ec0f3b83cc2373565316a1e158e5"),
+        ("arena-enemy-retreat", "2245", "192,99,412,108",
+         "3a53c94892cf7e780c1807ea5919df51b934e760b8b614fe298a53ce4475ec3c"),
+        ("returning-login-probe-ten", "2150", "387,146,422,155",
+         "a551a6c18c6753546f6c251fb0cdb008c05d0297c2cc926ee42608ab9fb92766"),
+        ("returning-login-probe-ten", "2150", "556,146,603,155",
+         "8e70a4a58f2fb36a486881064e9db49814516588e06ed3c264be468a4205bb51"),
+        ("sysop-framed", "1668", "242,62,352,71",
+         "1ae43f6534c9bd38ba95e7a40aa6341dc8d9c4512bd7d92cd4cb952d1dbfa65c"),
+        ("sysop-framed", "1717", "335,84,366,93",
+         "baec4cb240a899a533a1a80dc5b9b22c675771f98bfeaabd1a816f48d1f7caef"),
+        ("sysop-framed", "1717", "335,97,366,106",
+         "baec4cb240a899a533a1a80dc5b9b22c675771f98bfeaabd1a816f48d1f7caef"),
+        ("raw-amount-clock-chat", "1701", "5,21,32,30",
+         "52b99f749f78591d2c7cd42835f3dc7911788e8345919f8e98950aa777a1edc8"),
+        ("raw-amount-clock-chat", "1701", "5,97,32,106",
+         "b312c468b1084fe2d8ebd08ee108ac45b1270094c0b73040e12cd4ccc085d532"),
         ("new-player-probe-duplicate", "1229", "255,95,382,117",
          "87b3b00c40f57c7d2468f739448039558000009773e0acb5a4ea7d74370bdbba"),
         ("offline-probe-guards", "1843", "218,77,420,98",
@@ -339,11 +410,34 @@ def check_notices(executable, root, directory):
          "582bef42e258fee0f0335cbacb14a030f221def02715487188133221fe2451ff"),
         ("multiline-challenge-control-node2", "2004", "244,91,470,111",
          "8add4a71595406a8c4b78303af22a503033314db3c6b86884d258e42c601b5c1"),
-    ):
+    )
+    for (capture, boundary), group in itertools.groupby(notices, key=lambda row: row[:2]):
         serial = directory / (capture + "-notice.bin")
         if not serial.exists():
             write_capture(root / (capture + ".jsonl"), serial, timed=True)
-        check([(capture, "notice", boundary, digest, region)], *presentations(executable, directory, serial, boundary))
+        events, pixels = presentations(executable, directory, serial, boundary)
+        fields = list(group)
+        if len(fields) > 1:
+            # Related fields must coexist in the same displayed frame.
+            events = [next(e for e in reversed(events) if e.startswith("page "))]
+            pixels = pixels[-640*200:]
+        for _, _, region, digest in fields:
+            check([(capture, "notice", boundary, digest, region)], events, pixels)
+
+    # Single-line login retains either busy state through an ordinary exit.
+    serial = directory / "closing-state.bin"
+    write_capture(root / "returning-login-probe-ten.jsonl", serial, timed=True)
+    data = bytearray(serial.read_bytes())
+    state = slice(2*2179+1, 2*2186, 2)
+    assert data[state] == bytes.fromhex("180100010e1e04")
+    for packet, region, digest in (
+        ("180100030c1e04", "235,63,403,72", "7ec1da875cddd8c7e01ca7fc4699e0315ac071e513943e19b2dcac86af9c5fa3"),
+        ("180100040b1e04", "246,63,393,72", "f8699cc775bd78fec9451fb5b85a90888af6ace152d646ee2cc56f1212f2bc55"),
+    ):
+        data[state] = bytes.fromhex(packet)
+        serial.write_bytes(data)
+        check([(serial.stem, "closing state", "2234", digest, region)],
+              *presentations(executable, directory, serial, "2234"))
 
     # PTERM returns straight to rankings after the stale selection refresh.
     # Skip the recorded Return so Quit is the first key after the new rows.
@@ -373,6 +467,7 @@ def main(executable):
                 check(group, *presentations(executable, directory, serial, boundary))
         check_roulette_motion(executable, directory)
         check_card_pacing(executable, root, directory)
+        check_blackjack_refusals(executable, root, directory)
         check_arena_entrance_sound(executable, root, directory)
         check_closing_sound(executable, root, directory)
         check_projectile_motion(executable, root, directory)

@@ -173,6 +173,12 @@ pit_present_dialog(struct game *g)
 void
 pit_closing_status(struct game *g, const char *title)
 {
+	static const char *const states[] = {"YOU WERE KILLED IN COMBAT", "YOU ARE EXITING NORMALLY",
+	    "BATTLE TO BE RESUMED...", "ERROR: YOU ARE IN COMBAT", "ERROR: YOU ARE ONLINE"};
+	if (!title) {
+		unsigned state = g->player[0x4a];
+		title = state < sizeof(states) / sizeof(*states) ? states[state] : "";
+	}
 	struct pit_screen *s = &g->screen;
 	if (s->visible != 1)
 		pit_copy_page(s, s->visible, 1);
@@ -387,10 +393,20 @@ sysop_dialog(struct game *g, unsigned event)
 	if (!g->saved_dialog)
 		pit_leave(g, IO_ERROR_OUT_OF_MEMORY);
 	memcpy(g->saved_dialog, &g->screen, sizeof(g->screen));
+	pit_copy_page(&g->screen, g->screen.visible, 0);
+	g->screen.visible = 0;
 	pit_draw_scene(g, event == 13 ? 29 : event == 8 ? 28 : 27);
+	if (event == 9) {
+		/* The DOS terminal reported its conventional-memory heap here. */
+		pit_put(&g->screen, 0, 335, 84, "N/A", 14);
+		pit_put(&g->screen, 0, 335, 97, "N/A", 14);
+	}
 	show(g);
-	bool     help_open = true;
-	int      x[2] = {0, 0}, y[2] = {26, 115};
+	bool help_open = true;
+	int  column[2] = {0, 0}, row[2] = {0, 0};
+	int  stride = 1 + ((g->screen.font.data[0] + 0x60u) & 255);
+	if (event == 13)
+		g->screen.text_mode = 0;
 	g->sysop_chat = event == 13;
 	while (event == 13 ? g->sysop_chat : help_open) {
 		int key = g->host->next(g->host->wire.context, &g->screen, false, UINT64_MAX);
@@ -417,20 +433,27 @@ sysop_dialog(struct game *g, unsigned event)
 		if (!remote)
 			raw(g, (uint8_t)key);
 		int pane = remote ? 0 : 1;
-		if (key == '\r' || x[pane] > 620) {
-			x[pane] = 0;
-			y[pane] += 10;
-			if (y[pane] > (pane ? 180 : 90))
-				y[pane] = pane ? 115 : 26;
+		int top = pane ? 97 : 21;
+		if (key == '\b' && column[pane]) {
+			--column[pane];
+			int x = 5 + column[pane] * stride, y = top + row[pane] * 11;
+			pit_fill(&g->screen, 0, x, y, x + stride - 1, y + 8, 0);
 		}
-		else if (key == '\b') {
-			if (x[pane] >= 8)
-				x[pane] -= 8;
-		}
-		else if (key >= 32) {
+		else if (key >= 32 && key <= 126) {
 			uint8_t glyph = (uint8_t)key;
-			pit_text(&g->screen, 1, x[pane], y[pane], &glyph, 1, 15, 0);
-			x[pane] += 8;
+			pit_text(&g->screen, 0, 5 + column[pane] * stride, top + row[pane] * 11,
+			    &glyph, 1, pane ? 11 : 14, 0);
+			++column[pane];
+		}
+		if (key == '\r' || column[pane] == 70) {
+			column[pane] = 0;
+			if (++row[pane] == 6) {
+				/* PTERM retains the last two lines when the pane fills. */
+				for (int y = top; y < top + 22; ++y)
+					memcpy(&g->screen.pixels[0][y][3], &g->screen.pixels[0][y + 44][3], 634);
+				pit_fill(&g->screen, 0, 3, top + 22, 636, top + 64, 0);
+				row[pane] = 2;
+			}
 		}
 		show(g);
 	}
@@ -534,7 +557,8 @@ pit_immortal_promotion(struct game *g)
 		pit_present_dialog(g);
 		pit_input(g, NULL, true);
 	}
-	pit_closing_status(g, "YOU ARE EXITING NORMALLY");
+	g->player[0x4a] = 1;
+	pit_closing_status(g, NULL);
 	pit_leave(g, 0);
 }
 
@@ -685,7 +709,10 @@ login(struct game *g, const char **exit_notice)
 		player(g);
 		if (!pit_number(g, 2)) {
 			pit_draw_scene(g, 89);
+			pit_present_dialog(g);
 			pit_input(g, NULL, true);
+			if (exit_notice)
+				*exit_notice = "\033[0m\033[2J\033[H[ERROR]: CORRUPTION - Player's BBS Game Data File Is Corrupt!\r\n";
 			pit_leave(g, 0);
 		}
 		pit_equipment(g);
@@ -746,11 +773,22 @@ login(struct game *g, const char **exit_notice)
 			pit_draw_scene(g, count ? 16 : 17);
 			for (unsigned i = 0; i < count; ++i) {
 				const uint8_t *entry = pit_read(g, 48);
-				if (i < 10)
-					pit_text(&g->screen, 1, 90, 34 + (int)i * 13, entry, 36, 15, 0);
+				if (i < 10) {
+					int y = 38 + 12 * (int)i;
+					char value[32];
+					uint32_t wins = pit_dword(entry + 40), losses = pit_dword(entry + 44);
+					uint64_t fights = (uint64_t)wins + losses;
+					pit_text(s, 1, 65, y, entry, 27, 11, 255);
+					snprintf(value, sizeof(value), "%ld", (long)(int32_t)pit_dword(entry + 36));
+					pit_put(s, 1, 387, y, value, 11);
+					snprintf(value, sizeof(value), "%6.2f%%", fights ? 100.0 * wins / fights : 0.0);
+					pit_put(s, 1, 556, y, value, 11);
+				}
 			}
+			pit_present_dialog(g);
 			pit_input(g, NULL, true);
 		}
+		s->visible = 1;
 		pit_draw_scene(g, 18);
 		pit_input(g, NULL, true);
 	}
@@ -768,6 +806,7 @@ login(struct game *g, const char **exit_notice)
 			village_notice(g, "YOU HAVE A BATTLE TO CONTINUE");
 			pit_arena(g, true);
 		}
+		g->player[0x4a] = 1;
 		return;
 	}
 	if (pit_number(g, 1))
@@ -1001,7 +1040,7 @@ village(struct game *g)
 		g->screen.visible = 1;
 		switch (key) {
 			case 'x':
-				pit_closing_status(g, "YOU ARE EXITING NORMALLY");
+				pit_closing_status(g, NULL);
 				return;
 			case 'c':
 				pit_rankings(g);

@@ -229,6 +229,12 @@ if(BUILD_TESTING)
 				--capture magic-shop-native-wrap --capture multiline-page-boundaries)
 			set_tests_properties(syncterm_pit_menu_boundaries PROPERTIES TIMEOUT 30 LABELS "terminal;conformance")
 			foreach(encoding CP437 UTF-8)
+				add_test(NAME syncterm_pit_messages_${encoding}
+					COMMAND Python3::Interpreter -B ${CMAKE_CURRENT_SOURCE_DIR}/tests/st_pit_test.py
+					$<TARGET_FILE:syncterm_app> --reports ${CMAKE_BINARY_DIR}/reports/test-control
+					--encoding ${encoding} --capture multiline-checkpoints-tavern-poor --capture multiline-page-unavailable
+					--capture returning-login-probe-ten --capture returning-login-probe-corrupt)
+				set_tests_properties(syncterm_pit_messages_${encoding} PROPERTIES TIMEOUT 40 LABELS "terminal;conformance")
 				add_test(NAME syncterm_pit_class_names_${encoding}
 					COMMAND Python3::Interpreter -B ${CMAKE_CURRENT_SOURCE_DIR}/tests/st_pit_test.py
 					$<TARGET_FILE:syncterm_app> --reports ${CMAKE_BINARY_DIR}/reports/test-control

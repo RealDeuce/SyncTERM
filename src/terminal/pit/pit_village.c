@@ -342,7 +342,7 @@ sell_equipment(struct game *g, unsigned type)
 				static const unsigned troll[] = {56, 57, 26, 20, 28};
 				for (size_t i = 0; i < sizeof(troll) / sizeof(*troll); ++i)
 					pit_sound(g, troll[i], true);
-				pit_closing_status(g, "YOU ARE EXITING NORMALLY");
+				pit_closing_status(g, NULL);
 				pit_leave(g, 0);
 			}
 			pit_equipment(g);
