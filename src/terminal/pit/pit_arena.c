@@ -27,7 +27,7 @@ struct battle {
 	int          initiative, attacks, hp, max_hp, best_health, best_level;
 	int          pending_turn;
 	unsigned     pose, step, confusion, paralysis;
-	bool         fear, mercy;
+	bool         fear, mercy, optional_closing_decision;
 
 	struct {
 		struct tile pos;
@@ -639,6 +639,7 @@ status_notice(struct game *g, struct battle *b, const char *text, const char *pr
 static void
 defeat(struct game *g, const struct battle *b)
 {
+	g->closing_battle = NULL;
 	struct pit_screen *s = &g->screen;
 	s->menu              = pit_number(g, 1);
 	/* No actions remain available at the lethal-hit wait. */
@@ -1419,6 +1420,12 @@ actor_award(const struct actor *actor)
 void
 pit_arena_closing(struct game *g)
 {
+	if (g->closing_battle->optional_closing_decision) {
+		bool present;
+		pit_check(g, pit_record_follows(&g->host->wire, &present));
+		if (!present)
+			return;
+	}
 	struct pit_screen *s     = &g->screen;
 	bool               saved = pit_number(g, 1) != 0;
 	if (s->visible != 1)
@@ -1466,9 +1473,9 @@ pit_arena(struct game *g, enum pit_arena_entry entry)
 {
 	struct battle b = {.pending_turn = -1};
 	g->in_arena     = true;
-	/* DOS sends a save/forfeit record only for ordinary and resumed arena
-	 * fights. Native 4.18 also sends it for ambushes and offline rivals. */
-	g->closing_battle = entry != PIT_ARENA_SPECIAL || g->door_version == 418 ? &b : NULL;
+	/* The released 4.18 door also sends a decision for special fights. */
+	b.optional_closing_decision = entry == PIT_ARENA_SPECIAL && g->door_version == 418;
+	g->closing_battle = entry != PIT_ARENA_SPECIAL || b.optional_closing_decision ? &b : NULL;
 	enter_combat(g, &b, entry == PIT_ARENA_RESUME);
 	bool retry = false;
 	while (b.count) {
@@ -1505,6 +1512,8 @@ pit_arena(struct game *g, enum pit_arena_entry entry)
 			if (!b.mercy)
 				retry = true;
 			else if ((int16_t)pit_number(g, 2) < 6) {
+				/* Tagged 4.18 settles mercy before waiting for dismissal. */
+				b.optional_closing_decision = g->door_version == 418;
 				player_message(g, &b, "Your Opponent(s) let you go...<Any Key>", 4);
 				pit_input(g, NULL, true);
 				break;

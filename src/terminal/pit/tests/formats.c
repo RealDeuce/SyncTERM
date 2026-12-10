@@ -14,13 +14,15 @@ struct serial {
 };
 
 static int
-read_byte(void *context, uint8_t *value, uint64_t deadline)
+read_byte(void *context, uint8_t *value, uint64_t deadline, bool consume)
 {
 	struct serial *s = context;
 	(void)deadline;
 	if (s->pos == s->size)
 		return IO_ERROR_NOT_CONNECTED;
-	*value = s->input[s->pos++];
+	*value = s->input[s->pos];
+	if (consume)
+		++s->pos;
 	return 0;
 }
 

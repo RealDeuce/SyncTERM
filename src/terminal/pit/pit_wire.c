@@ -46,7 +46,7 @@ read_reply(const struct pit_wire *wire, enum pit_key_mode mode)
 	uint64_t deadline = until.end_ms;
 	for (;;) {
 		uint8_t first, second;
-		int     status = wire->read(wire->context, &first, deadline);
+		int     status = wire->read(wire->context, &first, deadline, true);
 		if (status)
 			return status;
 		if (mode == PIT_KEY_EVENTS_OR_TURN && first == START)
@@ -55,7 +55,7 @@ read_reply(const struct pit_wire *wire, enum pit_key_mode mode)
 			return PIT_KEY_INTERRUPTED;
 		if (first != ACK && first != NAK)
 			continue;
-		status = wire->read(wire->context, &second, deadline);
+		status = wire->read(wire->context, &second, deadline, true);
 		if (status)
 			return status;
 		if (mode == PIT_KEY_EVENTS_OR_TURN && second == START)
@@ -116,7 +116,7 @@ find_byte(const struct pit_wire *wire, uint8_t marker)
 	uint64_t deadline = until.end_ms;
 	uint8_t  byte;
 	do {
-		int status = wire->read(wire->context, &byte, deadline);
+		int status = wire->read(wire->context, &byte, deadline, true);
 		if (status)
 			return status;
 	} while (byte != marker);
@@ -139,9 +139,9 @@ pit_receive_record(const struct pit_wire *wire, size_t expected, struct pit_reco
 			return clock_status;
 		uint64_t deadline = until.end_ms;
 		if (!status)
-			status = wire->read(wire->context, &lo, deadline);
+			status = wire->read(wire->context, &lo, deadline, true);
 		if (!status)
-			status = wire->read(wire->context, &hi, deadline);
+			status = wire->read(wire->context, &hi, deadline, true);
 		size_t size = lo | ((unsigned)hi << 8);
 		if ((!status || status == IO_ERROR_TIMED_OUT)
 		    && (size > PIT_MAX_RECORD || (expected && size != expected))) {
@@ -151,9 +151,9 @@ pit_receive_record(const struct pit_wire *wire, size_t expected, struct pit_reco
 		}
 		else {
 			for (size_t i = 0; !status && i < size; ++i)
-				status = wire->read(wire->context, &rec->bytes[i], deadline);
+				status = wire->read(wire->context, &rec->bytes[i], deadline, true);
 			for (size_t i = 0; !status && i < sizeof(tail); ++i)
-				status = wire->read(wire->context, &tail[i], deadline);
+				status = wire->read(wire->context, &tail[i], deadline, true);
 			if (!status && tail[2] == END
 			    && checksum(rec->bytes, size) == (tail[0] | ((unsigned)tail[1] << 8))) {
 				status = reply(wire, ACK);
@@ -169,6 +169,21 @@ pit_receive_record(const struct pit_wire *wire, size_t expected, struct pit_reco
 			return status;
 	}
 	return IO_ERROR_PROTOCOL;
+}
+
+/* Both 4.18 ambush endings have a definite next byte: START for the
+ * released door's decision, or ESC for the current door's ANSI reset. */
+int
+pit_record_follows(const struct pit_wire *wire, bool *present)
+{
+	struct st_deadline until;
+	int status = st_deadline_start(&until, TIMEOUT);
+	if (status)
+		return status;
+	uint8_t byte;
+	status = wire->read(wire->context, &byte, until.end_ms, false);
+	*present = !status && byte == START;
+	return status;
 }
 
 int

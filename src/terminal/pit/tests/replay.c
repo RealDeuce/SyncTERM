@@ -17,7 +17,7 @@ struct replay {
 };
 
 static int
-read_byte(void *ctx, uint8_t *v, uint64_t deadline)
+read_byte(void *ctx, uint8_t *v, uint64_t deadline, bool consume)
 {
 	struct replay *r = ctx;
 	(void)deadline;
@@ -26,7 +26,8 @@ read_byte(void *ctx, uint8_t *v, uint64_t deadline)
 	if (r->data[r->pos] != 'H')
 		return IO_ERROR_PROTOCOL;
 	*v = r->data[r->pos + 1];
-	r->pos += 2;
+	if (consume)
+		r->pos += 2;
 	return 0;
 }
 

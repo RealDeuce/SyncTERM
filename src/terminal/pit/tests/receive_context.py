@@ -79,3 +79,21 @@ if __name__ == "__main__":
         check(sys.argv[1], "multiline-challenge-control-node1", [
             (event(19), event(13) + event(15) + event(19) + answer(ord("?")) + event(19) + answer(ord("R")) + event(19)),
         ], tmp)
+
+        # On defeat the battle has already ended. At an accepted mercy
+        # prompt, DOS and current PIT still settle an interrupted fight.
+        dismissal = local_key(13)
+        prompt = wire(b"H", b"\x1b[0mBBS>")
+        for capture, decision in (("display-arena-defeat", b""),
+                                  ("arena-exit-native-mercy", answer(1))):
+            serial = tmp / "combat-exit.bin"
+            write_capture(Path(__file__).with_name(capture + ".jsonl"), serial)
+            before, _, _ = serial.read_bytes().rpartition(dismissal)
+            assert before
+            dos_version = wire(b"H", bytes.fromhex("180200a101015d04"))
+            native_version = wire(b"H", bytes.fromhex("180200a201015e04"))
+            assert dos_version in before
+            native = before.replace(dos_version, native_version, 1)
+            for prefix, ending in ((before, decision), (native, decision), (native, b"")):
+                serial.write_bytes(prefix + event(6) + ending + prompt)
+                subprocess.run([sys.argv[1], serial], check=True)

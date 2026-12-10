@@ -223,14 +223,14 @@ wait_ready(struct pit_session *p, uint64_t end)
 }
 
 static int
-read_byte(void *ctx, uint8_t *byte, uint64_t end)
+read_byte(void *ctx, uint8_t *byte, uint64_t end, bool consume)
 {
 	struct pit_session *p = ctx;
 	for (;;) {
 		int status = events(p);
 		if (status)
 			return status;
-		ssize_t n = st_term_session_read_wire(p->session, p, byte, 1, true);
+		ssize_t n = st_term_session_read_wire(p->session, p, byte, 1, consume);
 		if (n == 1)
 			return 0;
 		if (!n)

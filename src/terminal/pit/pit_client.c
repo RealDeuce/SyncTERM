@@ -218,7 +218,7 @@ pit_read_byte(struct game *g)
 	struct st_deadline until;
 	pit_check(g, st_deadline_start(&until, 10000));
 	uint8_t byte;
-	pit_check(g, g->host->wire.read(g->host->wire.context, &byte, until.end_ms));
+	pit_check(g, g->host->wire.read(g->host->wire.context, &byte, until.end_ms, true));
 	return byte;
 }
 
