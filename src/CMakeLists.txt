@@ -250,8 +250,8 @@ if(BUILD_TESTING)
 					COMMAND Python3::Interpreter -B ${CMAKE_CURRENT_SOURCE_DIR}/tests/st_pit_test.py
 					$<TARGET_FILE:syncterm_app> --reports ${CMAKE_BINARY_DIR}/reports/test-control
 					--encoding ${encoding} --capture returning-dark-avenger --capture returning-consecutive-ambushes
-					--capture player-state-three-multiline)
-				set_tests_properties(syncterm_pit_boxed_notices_${encoding} PROPERTIES TIMEOUT 30 LABELS "terminal;conformance")
+					--capture player-state-three-multiline --capture avenger-expiry-417 --capture avenger-expiry-418)
+				set_tests_properties(syncterm_pit_boxed_notices_${encoding} PROPERTIES TIMEOUT 50 LABELS "terminal;conformance")
 			endforeach()
 			add_test(NAME syncterm_thieves_guild
 				COMMAND Python3::Interpreter -B ${CMAKE_CURRENT_SOURCE_DIR}/tests/st_thieves_guild_test.py

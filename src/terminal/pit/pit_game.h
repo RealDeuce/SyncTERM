@@ -9,7 +9,7 @@
 struct battle;
 
 struct game {
-	struct battle         *battle;
+	struct battle         *closing_battle;
 	const struct pit_host *host;
 	struct pit_screen      screen;
 	struct pit_record      record;
@@ -76,7 +76,8 @@ void    pit_message_event(struct game *, unsigned);
 void    pit_duel(struct game *, bool);
 void    pit_options(struct game *);
 void    pit_arena_menu(struct game *);
-bool    pit_arena(struct game *, bool resume);
+enum pit_arena_entry { PIT_ARENA_FRESH, PIT_ARENA_RESUME, PIT_ARENA_SPECIAL };
+bool    pit_arena(struct game *, enum pit_arena_entry);
 void    pit_ammo_text(const struct game *, char *, size_t);
 void    pit_hero(struct game *, int x, int y, bool healthy);
 void    pit_village_screen(struct game *, unsigned scene);

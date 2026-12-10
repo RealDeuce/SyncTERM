@@ -339,7 +339,7 @@ rank_menu(struct game *g, bool assassin, const uint32_t *prices)
 				unsigned state = pit_number(g, 1), profile = pit_number(g, 1);
 				if (state != 4 && profile != 2 && profile != 3) {
 					++g->player[0xc6];
-					if (pit_arena(g, false)) {
+					if (pit_arena(g, PIT_ARENA_SPECIAL)) {
 						char comment[31] = "";
 						pit_draw_scene(g, 102);
 						pit_present_dialog(g);

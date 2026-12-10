@@ -1432,8 +1432,8 @@ pit_arena_closing(struct game *g)
 	}
 	else {
 		uint32_t award = 0;
-		for (unsigned i = 0; i < g->battle->count; ++i)
-			award += actor_award(&g->battle->actors[i]);
+		for (unsigned i = 0; i < g->closing_battle->count; ++i)
+			award += actor_award(&g->closing_battle->actors[i]);
 		int32_t total = (int32_t)(pit_dword(g->player + 0x67) + award);
 		if (total > 999999999)
 			total = 999999999;
@@ -1462,12 +1462,14 @@ pit_arena_closing(struct game *g)
 }
 
 bool
-pit_arena(struct game *g, bool resume)
+pit_arena(struct game *g, enum pit_arena_entry entry)
 {
 	struct battle b = {.pending_turn = -1};
 	g->in_arena     = true;
-	g->battle       = &b;
-	enter_combat(g, &b, resume);
+	/* DOS sends a save/forfeit record only for ordinary and resumed arena
+	 * fights. Native 4.18 also sends it for ambushes and offline rivals. */
+	g->closing_battle = entry != PIT_ARENA_SPECIAL || g->door_version == 418 ? &b : NULL;
+	enter_combat(g, &b, entry == PIT_ARENA_RESUME);
 	bool retry = false;
 	while (b.count) {
 		if (battle_turn(g, &b))
@@ -1557,7 +1559,7 @@ pit_arena(struct game *g, bool resume)
 	}
 	/* Mercy and escape both count the opponents still in the arena as losses. */
 	pit_set_dword(g->player + 0x6f, pit_dword(g->player + 0x6f) + b.count);
-	g->battle                = NULL;
+	g->closing_battle = NULL;
 	g->in_arena = false;
 	g->screen.pointer_hidden = false;
 	pit_set_word(g->player + 0x4d, b.max_hp);
@@ -1586,7 +1588,7 @@ pit_arena_menu(struct game *g)
 		else if (key == '+' || key == '-')
 			pit_bank(g, key == '+');
 		else
-			pit_arena(g, false);
+			pit_arena(g, PIT_ARENA_FRESH);
 	}
 }
 

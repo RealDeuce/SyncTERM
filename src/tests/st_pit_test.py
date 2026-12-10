@@ -270,6 +270,7 @@ MESSAGE_CAPTURES = ("multiline-checkpoints-tavern-poor", "multiline-page-unavail
                     "returning-login-probe-ten", "returning-login-probe-corrupt")
 BOUNDARY_CAPTURES = (*MESSAGE_CAPTURES, *CLASS_CAPTURES, *ARENA_CAPTURES, "equipment-shop-native-projectile-wrap", "magic-shop-native-wrap",
                      "multiline-page-boundaries", "returning-dark-avenger", "returning-consecutive-ambushes",
+                     "avenger-expiry-417", "avenger-expiry-418",
                      "player-state-three-multiline", "multiline-no-weapon-417", "multiline-no-weapon-418",
                      "multiline-no-weapon-418-cancel", "multiline-no-weapon-418-aim")
 
@@ -317,6 +318,8 @@ SCREEN_CHECKS = {
     "custom-arena-classes": {2: BANDITS_OPTION, 4: BANDITS_OPTION, 6: BANDITS_OPTION},
     "player-state-three-multiline": {0: BUSY_NOTICE},
     "returning-dark-avenger": {1: AVENGER_NOTICE},
+    "avenger-expiry-417": {1: AVENGER_NOTICE},
+    "avenger-expiry-418": {1: AVENGER_NOTICE},
     "returning-consecutive-ambushes": {1: AVENGER_NOTICE, 5: ASSASSIN_NOTICE},
     "mouse-registration": {
         0: ((225, 110, 415, 121), "46c752cd20579430a11fd899bb918fa8ad179b2cbabafd7185956798114add8a"),
@@ -648,6 +651,26 @@ def duel_no_weapon(root, capture):
     return rows
 
 
+def avenger_expiry(root, native):
+    rows = []
+    for timestamp, side, data in map(json.loads, (root / "returning-dark-avenger.jsonl").read_text().splitlines()):
+        if side == "client" and data == "05180100757a1e04":  # First combat command (Use Item).
+            break
+        if native and side == "host" and data == "180200a101015d04":
+            data = "180200a201015e04"  # Registration version word from the 4.18 door.
+        rows.append((timestamp, side, data))
+    else:
+        raise AssertionError("Missing Dark Avenger combat command")
+    # Expiry announcement and selector from bbs-handoff-arena-save. Only
+    # the native door also sends a save/forfeit decision during an ambush.
+    rows.extend([(0, "host", "0518010006091e04"), (0, "client", "0606"),
+                 (0, "host", "18010006091e04"), (0, "client", "0606")])
+    if native:
+        rows.extend([(0, "host", "180100000f1e04"), (0, "client", "0606")])
+    rows.append((0, "host", b"\x1b[0m\r\nBBS-PROMPT>".hex()))
+    return rows
+
+
 def run(args, encoding, manual=False, capture="bbs-handoff-village-exit", zero_time=False):
     checks = SCREEN_CHECKS.get(capture, {}).copy()
     keys = 0
@@ -668,8 +691,13 @@ def run(args, encoding, manual=False, capture="bbs-handoff-village-exit", zero_t
         ("X", (185, 178), village_menu),
     ]
     no_weapon_duel = capture.startswith("multiline-no-weapon-")
-    rows = (duel_no_weapon(root, capture) if no_weapon_duel
-            else [json.loads(line) for line in path.read_text().splitlines()])
+    expiry = capture in ("avenger-expiry-417", "avenger-expiry-418")
+    if expiry:
+        rows = avenger_expiry(root, capture == "avenger-expiry-418")
+    elif no_weapon_duel:
+        rows = duel_no_weapon(root, capture)
+    else:
+        rows = [json.loads(line) for line in path.read_text().splitlines()]
     with socket.socket() as listener:
         listener.bind(("127.0.0.1", 0))
         listener.listen()
@@ -859,7 +887,7 @@ def run(args, encoding, manual=False, capture="bbs-handoff-village-exit", zero_t
                 if manual:
                     assert prompt.lines[7][12:15] == "BBS"
                     assert prompt.lines[8].startswith("BBS-PROMPT>")
-                if (no_weapon_duel or zero_time or capture in LOCAL_DISMISSALS
+                if (expiry or no_weapon_duel or zero_time or capture in LOCAL_DISMISSALS
                         or capture in ("roulette-wager-reedit", "bbs-handoff-arena-save")):
                     client.text("z")
                     receive(peer, b"z")

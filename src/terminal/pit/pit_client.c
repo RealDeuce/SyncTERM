@@ -247,7 +247,7 @@ announced_key(struct game *g, int waiting_for)
 			pit_closing_status(g, event == 5   ? "PLAYER HUNGUP..."
 					      : event == 6 ? "YOU RAN OUT OF TIME..."
 							   : "THE GAME TIMED OUT...");
-			if (g->battle)
+			if (g->closing_battle)
 				pit_arena_closing(g);
 			pit_leave(g, 0);
 			break;
@@ -532,7 +532,7 @@ pit_equipment(struct game *g)
 void
 pit_immortal_promotion(struct game *g)
 {
-	g->battle = NULL;
+	g->closing_battle = NULL;
 	g->in_arena = false;
 	const uint8_t *record = pit_read(g, 0);
 	if (g->record.size == 2) {
@@ -804,7 +804,7 @@ login(struct game *g, const char **exit_notice)
 	if (g->player[0x4a] == 2) {
 		if (pit_number(g, 1)) {
 			village_notice(g, "YOU HAVE A BATTLE TO CONTINUE");
-			pit_arena(g, true);
+			pit_arena(g, PIT_ARENA_RESUME);
 		}
 		g->player[0x4a] = 1;
 		return;
@@ -1026,7 +1026,7 @@ village(struct game *g)
 	for (size_t i = 0; i < sizeof(ambushes) / sizeof(*ambushes); ++i) {
 		if (pit_number(g, 1)) {
 			village_notice(g, ambushes[i]);
-			pit_arena(g, false);
+			pit_arena(g, PIT_ARENA_SPECIAL);
 		}
 	}
 	int key = 0;
