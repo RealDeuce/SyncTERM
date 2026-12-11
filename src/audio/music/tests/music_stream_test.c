@@ -324,7 +324,7 @@ software(void)
 	CHECK(st_music_queue_midi(m, on, sizeof(on)) == 0);
 	acknowledge(m, runtime);
 	buffered(m);
-	/* Files retain their usual reset, release tail and completion ordering
+	/* Files retain their usual reset and completion ordering
 	 * when the FIFO changes from live bytes to a file and back again. */
 	static const uint8_t song[] = {
 	    'M',

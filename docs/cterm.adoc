@@ -3643,8 +3643,9 @@ queueing never replaces earlier music. Use `Flush;C=0` for replacement.
 The FIFO accepts at most 128 requests. Invalid or full requests are rejected
 without cancelling accepted music. The active parser/message arena is bounded
 to 64 MiB and internal synthesis renders at most 4096 PCM frames ahead.
-MIDI files release sustained notes at their end and allow two seconds for their
-tails; that interval remains busy. ANSI retains its existing articulation.
+MIDI files play through the final End of Track event, including any rest after
+the last note. At that point SyncTERM silences any remaining voices and the
+next queued item can start immediately. ANSI retains its existing articulation.
 
 All channel 0 controls (`Flush`, including its fade, `Volume`, `Wait`, state
 queries and `Update`) address logical music even when no PCM stream exists.

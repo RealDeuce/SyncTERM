@@ -415,11 +415,8 @@ play(struct playback *p, struct request *r)
 		if (result == 0)
 			result = advance(p, ns_frames(event.time_ns), -1, 0, 0);
 		st_midi_file_close(file);
-		st_midi_sink_release(&m->sink, result != 0);
 		if (result == 0)
-			result = advance(p, ns_frames(event.time_ns) + 2U * AUDIO_SAMPLE_RATE, -1, 0, 0);
-		/* Native destinations keep sounding without further PCM pulls.
-		 * Bound long releases and held voices to the advertised tail. */
+			st_midi_sink_release(&m->sink, false);
 		st_midi_sink_release(&m->sink, true);
 	}
 	else {

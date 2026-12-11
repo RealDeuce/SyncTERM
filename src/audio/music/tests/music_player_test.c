@@ -397,7 +397,7 @@ files(void)
 	    0x80,
 	    60,
 	    0,
-	    0,
+	    96, /* One more quarter note before End of Track. */
 	    0xff,
 	    0x2f,
 	    0,
@@ -424,8 +424,8 @@ files(void)
 	CHECK(r.on == 2 && r.off == 2 && r.sysex == 1);
 	CHECK(r.note_programs[0] == 11 && r.note_programs[1] == 81);
 	CHECK(!r.note_ansi[0] && r.note_ansi[1]);
-	CHECK(r.keys[0] == 60 && r.keys[1] == 69 && r.positions[1] == 110250);
-	CHECK(r.frames == 110378);
+	CHECK(r.keys[0] == 60 && r.keys[1] == 69 && r.positions[1] == AUDIO_SAMPLE_RATE);
+	CHECK(r.frames == AUDIO_SAMPLE_RATE + 128);
 	/* A file with no Program Change must start at its ordinary GM default,
 	 * without inheriting the preceding ANSI synth voice. */
 	static const uint8_t default_song[] = {
@@ -450,15 +450,11 @@ files(void)
 	    0,
 	    0,
 	    0,
-	    12,
+	    8,
 	    0,
 	    0x90,
 	    61,
 	    100,
-	    0,
-	    0x80,
-	    61,
-	    0,
 	    0,
 	    0xff,
 	    0x2f,
@@ -470,6 +466,7 @@ files(void)
 	CHECK(st_music_queue_file(m, file) == 0);
 	pull_until_idle(m, runtime);
 	CHECK(r.on == 3 && r.note_programs[2] == 0 && !r.note_ansi[2]);
+	CHECK(!r.sounding && r.frames == AUDIO_SAMPLE_RATE + 128);
 	st_music_destroy(m);
 	st_audio_runtime_destroy(runtime);
 	st_mutex_destroy(&r.mutex);
