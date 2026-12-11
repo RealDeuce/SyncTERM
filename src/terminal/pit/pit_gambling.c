@@ -5,16 +5,6 @@
 
 #include "pit_game.h"
 
-static void
-present(struct game *g, unsigned page, unsigned milliseconds)
-{
-	g->screen.visible = page;
-	if (milliseconds && g->host->frame)
-		pit_check(g, g->host->frame(g->host->wire.context, &g->screen, milliseconds));
-	else
-		pit_check(g, g->host->draw(g->host->wire.context, &g->screen));
-}
-
 static bool
 stake(struct game *g, uint32_t *wager, bool change)
 {
@@ -119,7 +109,7 @@ deal_card(struct game *g, int x, int y, unsigned card)
 	/* Stamp intervals in the stock PC-speaker and effects-off DOS captures. */
 	card_image(g, 0, x, y, card);
 	pit_sound(g, 0x31, false);
-	present(g, 0, g->player[0xd2] ? 188 : 8);
+	pit_present_page(g, 0, g->player[0xd2] ? 188 : 8);
 }
 
 static unsigned
@@ -164,8 +154,7 @@ blackjack(struct game *g)
 		}
 		else
 			pit_fill(&g->screen, 1, 5, 129, 277, 172, 7);
-		pit_copy_page(&g->screen, 1, 0);
-		g->screen.visible = 0;
+		pit_present_dialog(g);
 		if (first) {
 			deal_card(g, 255, 3, 52);
 			deal_card(g, 255, 53, 52);
@@ -365,7 +354,7 @@ roll_dice(struct game *g, uint8_t dice[2], char *detail, size_t size)
 			pit_leave(g, IO_ERROR_PROTOCOL);
 		pit_copy_page(s, 0, 3);
 		dice_pose(g, 3, true);
-		present(g, 3, point ? 31 : 42);
+		pit_present_page(g, 3, point ? 31 : 42);
 		unsigned sum = dice[0] + dice[1];
 		if (!point) {
 			if (sum != 7 && sum != 11)
@@ -376,9 +365,9 @@ roll_dice(struct game *g, uint8_t dice[2], char *detail, size_t size)
 		}
 		pit_copy_page(s, 1, 2);
 		mask_dice(s, 2, dice);
-		present(g, 2, 11);
+		pit_present_page(g, 2, 11);
 		pit_copy_page(s, 2, 0);
-		present(g, 0, 18);
+		pit_present_page(g, 0, 18);
 		if (!point) {
 			if (sum == 7 || sum == 11)
 				return true;
@@ -413,18 +402,18 @@ pull_handle(struct game *g, unsigned reels[3])
 	pit_check(g, pit_image(s, 1, 493, 20, pit_entry(pit_PITPCX_NDF, "BANDIT2.PCC"), 0));
 	reel_image(g, 1, 2, "BUSY.PCC");
 	/* The traced center and left stamps finish 24 and 30 ms after the flip. */
-	present(g, 1, 24);
+	pit_present_page(g, 1, 24);
 	for (int i = 2; i >= 0; --i) {
 		reel_image(g, 1, i, "BUSY.PCC");
 		reel_image(g, 0, i, "BUSY.PCC");
 		if (i < 2)
-			present(g, 1, 6);
+			pit_present_page(g, 1, 6);
 	}
-	present(g, 0, 0);
+	pit_present_page(g, 0, 0);
 	for (int i = 0; i < 3; ++i) {
 		reels[i] = pit_number(g, 1);
 		reel_symbol(g, 0, i, reels[i]);
-		present(g, 0, 0);
+		pit_present_page(g, 0, 0);
 	}
 }
 
@@ -473,7 +462,7 @@ static void
 spin_wheel(struct game *g, unsigned *ball, unsigned *pocket)
 {
 	wheel_ball(g, 0, wheel_position(*ball), true);
-	present(g, 0, 0);
+	pit_present_page(g, 0, 0);
 	unsigned steps = pit_number(g, 1);
 	unsigned stamps = 3 * steps;
 	uint64_t start;
@@ -506,7 +495,7 @@ spin_wheel(struct game *g, unsigned *ball, unsigned *pocket)
 		if (g->host->frame_until)
 			pit_check(g, g->host->frame_until(g->host->wire.context, &g->screen, start + until));
 		else
-			present(g, 0, until - (f * 1000 + 30) / 60);
+			pit_present_page(g, 0, until - (f * 1000 + 30) / 60);
 		wheel_ball(g, 0, pos, true);
 		if (f + 1 == wheel_frame(3 * (pockets + 1))) {
 			++pockets;
@@ -516,7 +505,7 @@ spin_wheel(struct game *g, unsigned *ball, unsigned *pocket)
 	}
 	*ball = (*ball + stamps) % 24;
 	wheel_ball(g, 0, wheel_position(*ball), false);
-	present(g, 0, 0);
+	pit_present_page(g, 0, 0);
 }
 
 static void
@@ -561,8 +550,7 @@ machine(struct game *g, unsigned scene, int action)
 				reel_symbol(g, 1, i, reels[i]);
 		game_result(&g->screen, 1, outcome, scene == 74 ? hand_name : detail);
 		balance(g, bet);
-		pit_copy_page(&g->screen, 1, 0);
-		g->screen.visible = 0;
+		pit_present_dialog(g);
 		int k = pit_input(g,
 		    scene == 75   ? "cnoesq"
 		    : scene == 74 ? "cdq"
@@ -673,6 +661,42 @@ machine(struct game *g, unsigned scene, int action)
 	}
 }
 
+static void
+slide_lobby(struct game *g, bool alternate)
+{
+	struct pit_screen *s = &g->screen;
+	unsigned strip = alternate ? 80 : 160;
+	bool hidden = s->pointer_hidden;
+	s->pointer_hidden = true;
+	for (unsigned offset = 0; offset < PIT_WIDTH; offset += strip) {
+		/* PTERM displays the previous position on page 3 while updating page 0.
+		 * Each display call waits for one Mode 0Eh vertical retrace (~14 ms). */
+		memcpy(s->pixels[3], s->pixels[0], 101 * PIT_WIDTH);
+		pit_present_page(g, 3, 14);
+		for (int y = 0; y <= 100; ++y) {
+			uint8_t *row = s->pixels[0][y];
+			uint8_t *next = s->pixels[1][y];
+			uint8_t *saved = s->pixels[2][y];
+			if (alternate) {
+				memcpy(saved, row, strip);
+				memmove(row, row + strip, PIT_WIDTH - strip);
+				memcpy(row + PIT_WIDTH - strip, next, strip);
+				memmove(next, next + strip, PIT_WIDTH - strip);
+				memcpy(next + PIT_WIDTH - strip, saved, strip);
+			}
+			else {
+				memcpy(saved, row + PIT_WIDTH - strip, strip);
+				memmove(row + strip, row, PIT_WIDTH - strip);
+				memcpy(row, next + PIT_WIDTH - strip, strip);
+				memmove(next + strip, next, PIT_WIDTH - strip);
+				memcpy(next, saved, strip);
+			}
+		}
+		pit_present_page(g, 0, 14);
+	}
+	s->pointer_hidden = hidden;
+}
+
 void
 pit_gambling(struct game *g)
 {
@@ -683,14 +707,20 @@ pit_gambling(struct game *g)
 		pit_check(g, pit_image(&g->screen, 1, 0, 0,
 				 pit_entry(pit_PITPCX_NDF, alternate ? "GAMBLE2.PCC" : "GAMBLE1.PCC"), 0));
 		pit_present_dialog(g);
+		pit_check(g, pit_image(&g->screen, 1, 0, 0,
+				 pit_entry(pit_PITPCX_NDF, alternate ? "GAMBLE1.PCC" : "GAMBLE2.PCC"), 0));
+		pit_copy_page(&g->screen, 0, 3);
 		if (check_page)
 			pit_page_check(g);
-		int k = pit_input(g, "bf rco+-q", true);
-		check_page = k != ' ' && k != '+' && k != '-';
+		int k;
+		while ((k = pit_input(g, "bf rco+-q", true)) == ' ') {
+			alternate = !alternate;
+			g->screen.menu = alternate ? 45 : 44;
+			slide_lobby(g, alternate);
+		}
+		pit_copy_page(&g->screen, 0, 1);
+		check_page = k != '+' && k != '-';
 		switch (k) {
-			case ' ':
-				alternate = !alternate;
-				break;
 			case 'q':
 				return;
 			case '+':

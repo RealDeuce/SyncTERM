@@ -8,7 +8,10 @@
 void
 pit_page_check(struct game *g)
 {
-	if (g->multiline && pit_number(g, 1) == 'P') {
+	if (!g->multiline)
+		return;
+	pit_present_page(g, g->screen.visible, 0);
+	if (pit_number(g, 1) == 'P') {
 		char body[100], from[64];
 		pit_string(g, body, sizeof(body));
 		pit_string(g, from, sizeof(from));
@@ -25,6 +28,7 @@ pit_page_check(struct game *g)
 		g->screen = *g->saved_page;
 		free(g->saved_page);
 		g->saved_page = NULL;
+		pit_present_page(g, g->screen.visible, 0);
 	}
 }
 

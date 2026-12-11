@@ -140,6 +140,9 @@ sound(void *ctx, unsigned index, bool wait)
 int
 main(int argc, char **argv)
 {
+	bool no_audio = argc > 2 && !strcmp(argv[argc - 1], "--no-audio");
+	if (no_audio)
+		--argc;
 	bool trace_sounds = (argc == 3 || argc == 4) && !strcmp(argv[2], "--sounds");
 	bool allow_eof = ((trace_sounds && argc == 4) || argc == 6)
 	    && !strcmp(argv[argc - 1], "--allow-eof");
@@ -178,7 +181,7 @@ main(int argc, char **argv)
 	    .draw         = draw,
 	    .frame        = frame,
 	    .frame_until  = frame_until,
-	    .sound        = sound,
+	    .sound        = no_audio ? NULL : sound,
 	    .next         = key,
 	    .milliseconds = milliseconds
         };

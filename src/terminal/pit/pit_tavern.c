@@ -255,8 +255,7 @@ select_rank(struct game *g, unsigned total, int key, bool assassin)
 		unsigned rank = (unsigned)strtoul(value, NULL, 10);
 		enum rank_rejection reason = rank ? rank_rejection(g, rank, total, key, assassin) : RANK_ALLOWED;
 		if (reason == RANK_ALLOWED) {
-			pit_copy_page(s, 2, 1);
-			s->visible = 1;
+			pit_restore_dialog(g, 2);
 			return rank != 0;
 		}
 		show_rank_rejection(g, reason, key, assassin);
@@ -284,6 +283,7 @@ hire(struct game *g, const uint32_t *prices)
 		pit_put(&g->screen, 1, x + 157, y + 15, line, 14);
 		pit_option_caption(&g->screen, 1, i, (const uint8_t *)name, strlen(name));
 	}
+	pit_present_dialog(g);
 	for (;;) {
 		int key = pit_input(g, "1234c", true);
 		if (key == 'c')
@@ -294,7 +294,7 @@ hire(struct game *g, const uint32_t *prices)
 			break;
 		}
 	}
-	pit_copy_page(&g->screen, 2, 1);
+	pit_restore_dialog(g, 2);
 }
 
 static void
@@ -303,6 +303,7 @@ rank_menu(struct game *g, bool assassin, const uint32_t *prices)
 	struct ranking r;
 	if (!assassin) {
 		pit_draw_scene(g, 80);
+		pit_present_dialog(g);
 		pit_page_check(g);
 	}
 	ranks(g, &r, assassin);
@@ -339,13 +340,7 @@ rank_menu(struct game *g, bool assassin, const uint32_t *prices)
 				unsigned state = pit_number(g, 1), profile = pit_number(g, 1);
 				if (state != 4 && profile != 2 && profile != 3) {
 					++g->player[0xc6];
-					if (pit_arena(g, PIT_ARENA_SPECIAL)) {
-						char comment[31] = "";
-						pit_draw_scene(g, 102);
-						pit_present_dialog(g);
-						pit_edit_text(g, 250, 95, comment, sizeof(comment), 14, 9, false);
-						g->screen.visible = 1;
-					}
+					pit_arena(g, PIT_ARENA_OFFLINE);
 					ranks(g, &r, false);
 				}
 			}
@@ -411,22 +406,31 @@ encounter(struct game *g, unsigned event)
 			int width = dy == 3 ? 0 : dy;
 			pit_fill(s, 1, target - width, 143 + dy, target + width + 1, 143 + dy, 14);
 		}
+		s->pointer_hidden = true;
 		pit_present_dialog(g);
+		pit_present_page(g, 0, 1500);
+		if (g->host->flush_keys)
+			pit_check(g, g->host->flush_keys(g->host->wire.context));
+		s->dismiss_on_click = true;
+		s->pointer_hidden = false;
+		pit_present_page(g, 0, 0);
 		pit_number(g, 1);
+		unsigned hold = 0;
+		bool mouse_stop = false;
 		for (unsigned step = 1; step < 31; ++step) {
 			uint64_t now;
 			pit_check(g, pit_milliseconds(g, &now));
+			if (pit_poll_stop(g, now, &hold, &mouse_stop))
+				break;
 			pit_fill(s, 0, 277, 136, 278 + 6 * (int)step, 142, 4);
-			pit_check(g, g->host->draw(g->host->wire.context, s));
-			int key = g->host->next(g->host->wire.context, s, g->mouse, now + 50);
-			if (key == IO_ERROR_TIMED_OUT)
-				continue;
-			if (key < 0)
-				pit_leave(g, key);
-			if (key != PIT_REMOTE)
-				pit_check(g, pit_key(&g->host->wire, (uint8_t)key, PIT_KEY_PLAIN));
-			break;
+			if (g->host->frame_until)
+				pit_check(g, g->host->frame_until(g->host->wire.context, s, now + 50));
+			else
+				pit_present_page(g, 0, 50);
 		}
+		const struct pit_button_outline timer = {173, 158, 466, 168, 4};
+		pit_flash_option(g, &timer, hold, mouse_stop);
+		s->pointer_hidden = true;
 		bool lost = pit_number(g, 2) > 2;
 		if (lost) {
 			if (event == 1)
@@ -438,6 +442,7 @@ encounter(struct game *g, unsigned event)
 		}
 		pit_fill(s, 1, 171, 135, 468, 148, 7);
 		pit_menu_text(s, 11 + event, lost ? 3 : 2, 167, 138, 306, 11);
+		s->pointer_hidden = false;
 		pit_present_dialog(g);
 		pit_input(g, NULL, true);
 		s->visible = 1;
@@ -483,6 +488,8 @@ tavern_menu(struct game *g, const char *message)
 		pit_put(&g->screen, 1, i < 2 ? 110 : 248, 141 + 11 * (int)(i % 2), label, 14);
 	}
 	pit_center(&g->screen, 1, 9, 122, 267, message, 15);
+	pit_present_dialog(g);
+	g->screen.visible = 1;
 }
 
 void

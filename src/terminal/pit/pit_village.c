@@ -87,8 +87,7 @@ pit_healer(struct game *g, bool alternate)
 	for (;;) {
 		int key = pit_input(g, "aspdbhq", true);
 		if (key == 'q') {
-			pit_copy_page(s, 3, 1);
-			s->visible = 1;
+			pit_restore_dialog(g, 3);
 			return;
 		}
 		const char *message;
@@ -191,9 +190,12 @@ discount(struct pit_shop_item *item, uint32_t original)
 static void
 purchase_refused(struct game *g, const char *reason)
 {
+	pit_copy_page(&g->screen, 1, 3);
 	pit_draw_scene(g, 33);
 	pit_aligned_text(&g->screen, 1, 141, 42, 356, false, (const uint8_t *)reason, strlen(reason), 14, 255);
+	pit_present_dialog(g);
 	pit_input(g, NULL, true);
+	pit_restore_dialog(g, 3);
 }
 
 static void
@@ -364,8 +366,10 @@ pit_weapons(struct game *g)
 {
 	for (;;) {
 		pit_village_screen(g, 31);
+		pit_present_dialog(g);
 		pit_page_check(g);
 		int k = pit_input(g, "hrapsmd+-q", true);
+		g->screen.visible = 1;
 		switch (k) {
 			case 'q':
 				return;
@@ -404,7 +408,7 @@ magic_notice(struct game *g, const char *text)
 	pit_draw_scene(g, 54);
 	pit_center(&g->screen, 1, 141, 84, 356, text, 14);
 	magic_input(g, NULL);
-	pit_copy_page(&g->screen, 3, 1);
+	pit_restore_dialog(g, 3);
 }
 
 static void
@@ -434,9 +438,11 @@ buy_magic(struct game *g)
 	pit_copy_page(&g->screen, 1, 2);
 	pit_draw_scene(g, 52);
 	int key = magic_input(g, "12345c");
-	pit_copy_page(&g->screen, 2, 1);
-	if (key == 'c')
+	if (key == 'c') {
+		pit_restore_dialog(g, 2);
 		return;
+	}
+	pit_copy_page(&g->screen, 2, 1);
 	unsigned cat = (unsigned)(key - '1'), count = pit_number(g, 1), row = 0;
 	if (count > 4 || !count)
 		pit_leave(g, IO_ERROR_PROTOCOL);
@@ -497,9 +503,11 @@ trade_magic(struct game *g, bool identify)
 	pit_copy_page(&g->screen, 1, 2);
 	pit_draw_scene(g, identify ? 61 : 55);
 	int k = magic_input(g, "123456c");
-	pit_copy_page(&g->screen, 2, 1);
-	if (k == 'c')
+	if (k == 'c') {
+		pit_restore_dialog(g, 2);
 		return;
+	}
+	pit_copy_page(&g->screen, 2, 1);
 	unsigned category = (unsigned)(k - '1');
 	if (!pit_word(g->player + 0x5b + 2 * category)) {
 		magic_notice(g, "YOU DO NOT HAVE ANY OF THOSE!");
@@ -518,11 +526,14 @@ trade_magic(struct game *g, bool identify)
 	}
 	for (;;) {
 		k = magic_input(g, "abcdefghijklmnopq");
-		if (k == 'q')
+		if (k == 'q') {
+			pit_restore_dialog(g, 2);
 			return;
+		}
 		unsigned id = base + (unsigned)(k - 'a');
 		if (!owns(g, id))
 			continue;
+		pit_restore_dialog(g, 2);
 		char     name[80];
 		uint8_t  description[102] = {0};
 		uint32_t price;
@@ -581,8 +592,10 @@ pit_magic_shop(struct game *g)
 {
 	for (;;) {
 		pit_village_screen(g, 51);
+		pit_present_dialog(g);
 		pit_page_check(g);
 		int k = pit_input(g, "bsihra+-q", true);
+		g->screen.visible = 1;
 		switch (k) {
 			case 'q':
 				return;

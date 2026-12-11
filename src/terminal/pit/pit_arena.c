@@ -179,18 +179,27 @@ receive_combatants(struct game *g, struct battle *b, bool resume)
 
 /* PTERM polls the BIOS clock at 0040:006c for both its 2.5 and 25 ms
  * delays. Either delay expires on the next 54.9254 ms tick. */
-enum { BIOS_TICK_US = 54925, PROJECTILE_FPS = 60 };
+enum { PROJECTILE_FPS = 60 };
 
 static unsigned
 tick_ms(unsigned ticks)
 {
-	return (ticks * BIOS_TICK_US + 500) / 1000;
+	return (ticks * PIT_BIOS_TICK_US + 500) / 1000;
 }
 
 static unsigned
 tick_frame(unsigned ticks)
 {
-	return (ticks * BIOS_TICK_US * PROJECTILE_FPS + 500000) / 1000000;
+	return (ticks * PIT_BIOS_TICK_US * PROJECTILE_FPS + 500000) / 1000000;
+}
+
+static uint64_t
+next_bios_tick(struct game *g)
+{
+	uint64_t now;
+	pit_check(g, pit_milliseconds(g, &now));
+	unsigned phase_us = (unsigned)(now % PIT_BIOS_TICK_US) * 1000 % PIT_BIOS_TICK_US;
+	return now + (PIT_BIOS_TICK_US - phase_us + 999) / 1000;
 }
 
 static bool
@@ -259,10 +268,7 @@ actor_animation(struct game *g, struct tile t, unsigned id, unsigned first, bool
 	struct patch original, base;
 	save_tile(g, 1, x, y, &original);
 	save_tile(g, hit ? 1 : 2, x, y, &base);
-	uint64_t now;
-	pit_check(g, pit_milliseconds(g, &now));
-	unsigned phase_us = (unsigned)(now % BIOS_TICK_US) * 1000 % BIOS_TICK_US;
-	uint64_t first_tick = now + (BIOS_TICK_US - phase_us + 999) / 1000;
+	uint64_t first_tick = next_bios_tick(g);
 	for (unsigned i = 0; i < (hit ? 8u : 3u); ++i) {
 		if (!defeated || i)
 			restore_tile(g, &base, x, y);
@@ -582,6 +588,24 @@ combat_player(struct game *g, const struct battle *b)
 }
 
 static void
+clear_arena(struct game *g, const struct battle *b)
+{
+	struct pit_screen *s = &g->screen;
+	pit_copy_page(s, s->visible, 2);
+	pit_check(g, pit_image(s, 2, 0, 0, pit_entry(pit_PITPCX_NDF, "ARENA.PCC"), 0));
+	pit_present_page(g, 2, 0);
+	pit_copy_page(s, 2, 0);
+	pit_present_page(g, 0, 0);
+	/* SyncTERM composes subsequent actor updates on page 1. */
+	pit_copy_page(s, 0, 1);
+	s->visible = 1;
+	if (b) {
+		combat_player(g, b);
+		pit_present_page(g, 1, 0);
+	}
+}
+
+static void
 draw_combat(struct game *g, const struct battle *b)
 {
 	combat_scene(g);
@@ -610,7 +634,8 @@ combat_entrance(struct game *g, const struct battle *b)
 	combat_status(g, b);
 	g->screen.visible = 1;
 	memcpy(g->screen.pixels[2], g->screen.pixels[1], 101 * PIT_WIDTH);
-	pit_check(g, g->host->draw(g->host->wire.context, &g->screen));
+	pit_present_dialog(g);
+	g->screen.visible = 1;
 	pit_sound(g, 52, false);
 }
 
@@ -814,9 +839,7 @@ reward(struct game *g, struct battle *b, struct actor *a, bool retreat)
 		if (retreat)
 			pit_present_dialog(g);
 		pit_input(g, NULL, true);
-		pit_copy_page(s, 3, 1);
-		pit_copy_page(s, 1, 0);
-		s->visible = 1;
+		pit_restore_dialog(g, 3);
 	}
 	size_t index = (size_t)(a - b->actors);
 	--b->count;
@@ -864,6 +887,7 @@ damage(struct game *g, struct battle *b, struct actor *enemy)
 	if (!enemy && d[9] && !g->player[0x7d] && failed_defense(g, mod, 0xe)) {
 		g->player[0x7d] = 1;
 		status_notice(g, b, "YOU ARE BLINDED!", " <Press Any Key>");
+		clear_arena(g, b);
 	}
 	if (d[10] && (enemy ? !enemy->descriptor[0x2c] : !b->fear) && failed_defense(g, mod, 0x16) && !enemy)
 		b->fear = true;
@@ -1052,6 +1076,9 @@ attack(struct game *g, struct battle *b, bool ranged)
 			    : blocked ? "The Enemy BLOCKED your shot..."
 				      : "You MISSED by a mile...",
 			    4);
+			/* Both short duel result waits expire on the next BIOS tick. */
+			if (g->duel && !ranged && g->host->frame_until)
+				pit_check(g, g->host->frame_until(g->host->wire.context, &g->screen, next_bios_tick(g)));
 			continue;
 		}
 		b->displayed_actor = (unsigned)target;
@@ -1062,6 +1089,8 @@ attack(struct game *g, struct battle *b, bool ranged)
 			struct actor *a = b->actors + target;
 			int amount = damage(g, b, a);
 			hit_message(g, b, amount);
+			if (g->duel && ranged && g->host->frame_until)
+				pit_check(g, g->host->frame_until(g->host->wire.context, &g->screen, next_bios_tick(g)));
 			if (!g->duel && a->hp <= 0) {
 				reward(g, b, a, false);
 				break;
@@ -1169,6 +1198,8 @@ spell(struct game *g, struct battle *b, const uint8_t *item)
 		case 19:
 			g->player[0x7d] = effect == 18;
 			status_notice(g, b, effect == 18 ? "YOU ARE BLINDED!" : "BLINDNESS CURED!", " <Press Any Key>");
+			if (effect == 18)
+				clear_arena(g, b);
 			break;
 		case 22:
 		case 23:
@@ -1394,8 +1425,7 @@ select_arena_item(struct game *g, struct battle *b)
 		}
 	}
 restore:
-	pit_copy_page(s, 3, 0);
-	pit_copy_page(s, 3, 1);
+	pit_restore_dialog(g, 3);
 	s->visible = arena_page;
 	s->pointer_hidden = pointer_hidden;
 	return selected;
@@ -1509,14 +1539,15 @@ pit_arena_closing(struct game *g)
 		pit_check(g, g->host->local_wait(g->host->wire.context, s, g->mouse, 3000));
 }
 
-bool
+void
 pit_arena(struct game *g, enum pit_arena_entry entry)
 {
 	struct battle b = {.pending_turn = -1};
 	g->in_arena     = true;
 	/* The released 4.18 door also sends a decision for special fights. */
-	b.optional_closing_decision = entry == PIT_ARENA_SPECIAL && g->door_version == 418;
-	g->closing_battle = entry != PIT_ARENA_SPECIAL || b.optional_closing_decision ? &b : NULL;
+	bool special = entry == PIT_ARENA_SPECIAL || entry == PIT_ARENA_OFFLINE;
+	b.optional_closing_decision = special && g->door_version == 418;
+	g->closing_battle = !special || b.optional_closing_decision ? &b : NULL;
 	enter_combat(g, &b, entry == PIT_ARENA_RESUME);
 	bool retry = false;
 	while (b.count) {
@@ -1613,6 +1644,16 @@ pit_arena(struct game *g, enum pit_arena_entry entry)
 		if (g->player[0x7d])
 			player_message(g, &b, "You are BLIND...", 4);
 	}
+	if (entry == PIT_ARENA_OFFLINE && !b.count) {
+		char comment[36] = "";
+		pit_copy_page(&g->screen, g->screen.visible, 1);
+		pit_copy_page(&g->screen, 1, 2);
+		pit_draw_scene(g, 102);
+		pit_present_dialog(g);
+		pit_edit_text(g, 250, 95, comment, sizeof(comment), 14, 9, false);
+		pit_restore_dialog(g, 2);
+	}
+	clear_arena(g, NULL);
 	/* Mercy and escape both count the opponents still in the arena as losses. */
 	pit_set_dword(g->player + 0x6f, pit_dword(g->player + 0x6f) + b.count);
 	g->closing_battle = NULL;
@@ -1620,7 +1661,6 @@ pit_arena(struct game *g, enum pit_arena_entry entry)
 	g->screen.pointer_hidden = false;
 	pit_set_word(g->player + 0x4d, b.max_hp);
 	pit_set_word(g->player + 0x4f, b.hp);
-	return b.count == 0;
 }
 
 void
@@ -1630,8 +1670,7 @@ pit_arena_menu(struct game *g)
 	for (;;) {
 		g->screen.menu = 36;
 		pit_village_screen(g, 64);
-		if (key == 'o' || key == '*')
-			pit_present_dialog(g);
+		pit_present_dialog(g);
 		pit_page_check(g);
 		key = pit_input(g, "abcdefghijkl*o+-q", true);
 		g->screen.visible = 1;
@@ -1699,6 +1738,7 @@ peer_damage(struct game *g, struct battle *b)
 	if (d[9] && !g->player[0x7d] && failed_defense(g, m, 14)) {
 		g->player[0x7d] = 1;
 		player_message(g, b, "YOU ARE BLINDED!", 14);
+		clear_arena(g, b);
 	}
 	if (d[10] && !b->fear && failed_defense(g, m, 22))
 		b->fear = true;

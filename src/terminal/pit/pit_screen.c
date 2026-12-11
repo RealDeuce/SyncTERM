@@ -325,6 +325,60 @@ shape(struct pit_screen *s, unsigned op, unsigned p, int x, int y, int r, int b,
 	}
 }
 
+bool
+pit_find_outline(const struct pit_screen *s, unsigned key, bool any_key, struct pit_button_outline *out)
+{
+	const uint8_t *button = NULL;
+	if (any_key)
+		button = s->dismiss_button;
+	else if (s->choices) {
+		for (size_t i = 0; i < s->choice_count; ++i) {
+			const struct pit_choice *c = &s->choices[i];
+			if (c->key == key) {
+				*out = (struct pit_button_outline){c->left, s->choice_top, c->right, s->choice_top + 10, c->style};
+				return true;
+			}
+		}
+	}
+	else {
+		for (unsigned i = 0; i < s->button_count; ++i)
+			if (s->buttons[i][9] == key) {
+				button = s->buttons[i];
+				break;
+			}
+		if (!button && (s->menu_hits || !s->button_count)) {
+			for (unsigned i = 0;; ++i) {
+				struct pit_data row = menu_row(s->menu, i, true);
+				if (!row.size)
+					break;
+				if (row.data[10] != key)
+					continue;
+				unsigned ordinal = pit_word(row.data);
+				if (!ordinal)
+					break;
+				row = menu_row(s->menu, ordinal - 1, true);
+				if (!row.size)
+					break;
+				const uint8_t *r = row.data;
+				*out = (struct pit_button_outline){coord(r + 2), coord(r + 4), coord(r + 6),
+				    coord(r + 8), pit_word(r + 39)};
+				return true;
+			}
+		}
+	}
+	if (!button)
+		return false;
+	*out = (struct pit_button_outline){coord(button + 1), coord(button + 3), coord(button + 5),
+	    coord(button + 7), button[14]};
+	return true;
+}
+
+void
+pit_draw_outline(struct pit_screen *s, const struct pit_button_outline *b, bool pressed)
+{
+	shape(s, pressed ? 0x1a : 0x19, s->visible, b->left, b->top, b->right, b->bottom, 0, b->style);
+}
+
 static void
 button(struct pit_screen *s, unsigned p, int x, int y, int r, int b, unsigned key, unsigned hi, unsigned fg,
     unsigned style, const uint8_t *text, size_t length)
@@ -635,6 +689,7 @@ pit_scene(struct pit_screen *s, struct pit_data lib, unsigned scene)
 	s->choices          = NULL;
 	s->dismiss_on_click = false;
 	s->button_count     = 0;
+	s->dismiss_button   = NULL;
 	s->menu_hits        = false;
 	return pit_scene_layer(s, lib, scene);
 }
@@ -690,8 +745,14 @@ pit_scene_layer(struct pit_screen *s, struct pit_data lib, unsigned scene)
 			memset(s->pixels[p], a[1] & 15, sizeof(s->pixels[p]));
 		else if (op == 6)
 			s->drawing = p;
-		else if (op == 7)
+		else if (op == 7) {
 			s->visible = p;
+			if (s->display) {
+				int status = s->display(s->display_context, s);
+				if (status)
+					return status;
+			}
+		}
 		else if (op == 8 && p != (a[1] & 3))
 			memcpy(s->pixels[a[1] & 3], s->pixels[p], sizeof(s->pixels[p]));
 		else if (op == 0x0b && n) {
@@ -730,6 +791,8 @@ pit_scene_layer(struct pit_screen *s, struct pit_data lib, unsigned scene)
 		else if (op == 0x16 || (op >= 0x18 && op <= 0x1a))
 			shape(s, op, p, x, y, r, b, 0, a[9]);
 		else if (op == 0x17) {
+			if (n == sizeof("PRESS ANY KEY") && !memcmp(t, "PRESS ANY KEY", n))
+				s->dismiss_button = a;
 			if (a[9]) {
 				if (s->button_count == sizeof(s->buttons) / sizeof(s->buttons[0]))
 					return IO_ERROR_INVALID_FORMAT;

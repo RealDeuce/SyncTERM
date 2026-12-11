@@ -1,0 +1,197 @@
+= The PIT! 4.17 display and delay reference
+
+The addresses below are offsets in the unpacked DOS PTERM image.
+The reference executable has SHA-256 `223c490159ad04e3949be8ab44e0d3b1c26b07df4d0f51f725e81c1fc3970c63`.
+The PIT disassembly provides `docs/pit417/pterm/generated/edges.tsv`,
+`instructions.tsv`, and a function description for each entry offset.
+
+== Page selection
+
+PTERM programs the VGA start address in `00e15` and waits for the next vertical
+retrace. Of its 431 direct call sites, 213 select page 0, 198 select page 1,
+five select page 2, thirteen select page 3, and two take the page from a GLF
+instruction. None of the 107 shipped PIT scenes or 49 instruction scenes uses
+that GLF opcode (07). The interpreter publishes it immediately.
+A synthetic multiframe scene in `st_pit_formats` exercises both rewriting a
+page and selecting it again.
+
+195 pairs of sites show the completed work page (1), copy it to page 0 with
+`00e5a`, and select page 0. The copy is the only intervening call. Both
+selections show the same picture. SyncTERM composes these scenes on its working page. `pit_present_dialog` implements the pair.
+Some paths draw the working page directly and retain it for subsequent edits.
+The bitmap session paces page changes at approximately one VGA refresh and
+credits time already spent in a scripted hold or waiting on the door.
+
+[cols="2,5",options="header"]
+|===
+|Distinct sequences |SyncTERM handling
+|Arena background (`0f163`) |Clear the top 101 rows on page 2, show it, copy it to page 0 and show that. The panel below the arena survives. Blindness callers redraw the player. On an offline victory the message editor precedes the clear.
+|Craps (`20744`) |Show the moving dice on 3, the masked result on 2 and its copy on 0. Come-out and point rolls have separate call sites.
+|Slots (`20da7`) |Show the lowered handle and stamp busy reels while 1 is visible, flip to 0, then settle the reels as each door value arrives.
+|Gambling lobby (`211c3`) |Alternate 3 and 0 while rotating the two pictures through 80-pixel strips on the way out and 160-pixel strips on the way back. Page 2 holds the displaced strip.
+|Sysop RAM, help, chat and duplicate alias |Show the saved page 3 while painting the overlay on 0. Select 3 again before restoring 0. The native build supplies its own RAM-status text.
+|Instructions (`2903f`, `290cd`, `2932c`) |Show 1 before masking unavailable navigation buttons on 0. On return show the saved index on 3 or underlying screen on 2 before restoring 0.
+|Promotion (`295bd`) |Show PITWIN1 on 2 for two seconds, then PITWIN2 on 1 and 0. Flush early local keys at each prompt. The next key opens scene 92, which has its own dismissal.
+|===
+
+The ordinary pairs fall into the following source areas. `pit_client.c`
+handles activation, login, banking, options and instruction navigation.
+`pit_village.c` handles equipment, magic, the healer and the battle log.
+`pit_tavern.c` handles encounters, rankings and hiring. The corresponding
+gambling, chat and arena routines live in `pit_gambling.c`, `pit_chat.c`
+and `pit_arena.c`.
+
+=== All display call sites
+
+Each cell groups the hexadecimal call offsets by their page operand. An empty
+cell means that routine has no direct call for that page. The two script
+dispatchers share the GLF implementation in `pit_screen.c`.
+
+[cols="4,3,3,1,2,1",options="header"]
+|===
+|DOS routine |Page 0 |Page 1 |Page 2 |Page 3 |GLF
+|`087fd` exit with session status |089bd |089a3 | | |
+|`08de0` run new player signup |08e38, 08ee1, 09060, 091ff, 092af, 09356, 09409 |08e1e, 08ec7, 09046, 091e5, 09295, 0933c, 093ef | | |
+|`0943a` run village menu |0947d, 0951f |09463, 09505 | | |
+|`0bd9d` execute pit glf scene | | | | |0c04f
+|`0c67f` execute instruction glf scene | | | | |0c931
+|`0f163` clear arena region to background |0f1ad | |0f193 | |
+|`11455` receive enemy retreat score |11591, 115e8 |11577, 115ce | | |
+|`118c9` present and apply loot offer |11b4d, 11e25, 12070, 121c1 |11b33, 11e0b, 12056, 121a7 | | |
+|`121d7` receive single line victory rewards |1228e, 12519 |12274, 124ff | | |
+|`1295f` show arena defeat and exit |129ba |129a0 | | |
+|`138e8` choose single line item category |139a2, 139f0, 13a2c |13988, 139d6, 13a12 | | |
+|`13bb8` choose single line item slot |13c78, 13cce, 13d19 |13c5e, 13cb4, 13cff | | |
+|`14c80` run arena lobby |14cf3, 14d80 |14cd9, 14d66 | | |
+|`14f83` run single line arena |15030 |15016 | | |
+|`1544f` run weapon shop menu |1548f |15475 | | |
+|`15746` run equipment catalog |15d3d, 15ff4 |15d23, 15fda | | |
+|`1633c` run projectile catalog |1685d, 16b5e |16843, 16b44 | | |
+|`16ea6` show shop purchase rejection |16f83, 16fe4 |16f69, 16fca | | |
+|`16fff` show purchase haggle exhausted |17031, 170ad |17017, 17093 | | |
+|`170bc` run equipment sale |17286, 1736c, 17457, 1749b |1726c, 17352, 1743d, 17481 | | |
+|`174b1` show sale haggle exhausted |174f3, 17560 |174d9, 17546 | | |
+|`1756f` show hands sale confirmation |175c9, 17666 |175af, 1764c | | |
+|`17675` run bank transfer |177ce, 17953, 17a74, 17ad6 |177b4, 17939, 17a5a, 17abc | | |
+|`17bac` run healer menu |17df8, 17e74, 17fa6, 184fb |17dde, 17e5a, 17f8c, 184e1 | | |
+|`18572` run tavern menu |1862b |18611 | | |
+|`18c1d` run tavern salesman |18e05, 18eb2, 18f7b, 18fbd |18deb, 18e98, 18f61, 18fa3 | | |
+|`19350` run tavern cash theft |193e6, 1949f |193cc, 19485 | | |
+|`194b0` run tavern ranged theft |19546, 1960d |1952c, 195f3 | | |
+|`1961e` run tavern melee theft |196b4, 1976b |1969a, 19751 | | |
+|`1977c` show tavern tip advice |19887, 198e8 |1986d, 198ce | | |
+|`198f9` run tavern stranger encounter |1994d, 19a1f, 19a68 |19933, 19a05, 19a4e | | |
+|`19a7e` show tavern alley exit |19ac0 |19aa6 | | |
+|`19af5` show tavern assassin invitation |19b37, 19b98 |19b1d, 19b7e | | |
+|`19ba7` apply tavern blackout |19c18, 19cd9 |19bfe, 19cbf | | |
+|`19e40` run magic shop menu |19e75 |19e5b | | |
+|`1a02b` select magic buy category |1a0bc, 1a12f |1a0a2, 1a115 | | |
+|`1a2a9` show magic shop notice |1a372, 1a3d3 |1a358, 1a3b9 | | |
+|`1a3ec` run magic purchase catalog |1a639, 1a773 |1a61f, 1a759 | | |
+|`1a95a` select magic sell category |1a9eb, 1aa5e |1a9d1, 1aa44 | | |
+|`1abee` select magic sell item |1ac48, 1aca8, 1acfd |1ac2e, 1ac8e, 1ace3 | | |
+|`1ad38` offer magic item sale |1aec4, 1af51, 1af93 |1aeaa, 1af37, 1af79 | | |
+|`1afa9` show magic shop melee view |1b104, 1b165 |1b0ea, 1b14b | | |
+|`1b176` show magic shop ranged view |1b30a, 1b36b |1b2f0, 1b351 | | |
+|`1b37c` show magic shop armor view |1b4c1, 1b522 |1b4a7, 1b508 | | |
+|`1b533` select magic identify category |1b5c4, 1b637 |1b5aa, 1b61d | | |
+|`1b65e` select magic identify item |1b715, 1b775, 1b7ca |1b6fb, 1b75b, 1b7b0 | | |
+|`1b805` offer magic identification |1b956, 1bb03, 1bb74, 1bbb6 |1b93c, 1bae9, 1bb5a, 1bb9c | | |
+|`1be5c` run battle log menu |1bea9 |1be8f | | |
+|`1c49e` show rank selection rejection |1c84b, 1c8a7 |1c831, 1c88d | | |
+|`1c8d4` run ordinary rank menu |1c909 |1c8ef | | |
+|`1ca6d` select rank to view |1cac1, 1cb39, 1cbf6 |1caa7, 1cb1f, 1cbdc | | |
+|`1cc0c` offer paid rival view |1ccb1, 1cd49 |1cc97, 1cd2f | | |
+|`1cd66` show paid rival statistics |1d04b |1d031 | | |
+|`1d07d` select offline challenge |1d0e8, 1d160, 1d2a0, 1d3bd |1d0ce, 1d146, 1d286, 1d3a3 | | |
+|`1d7fb` run assassination rank menu |1d86a |1d850 | | |
+|`1d99e` select assassination target |1d9f2, 1da6a, 1db77 |1d9d8, 1da50, 1db5d | | |
+|`1dbcc` show assassin hiring offers |1de7f, 1df25 |1de65, 1df0b | | |
+|`1e735` play blackjack |1e77d, 1e977 |1e763, 1e95d | | |
+|`1f96d` play five card stud |1f9b5 |1f99b | | |
+|`20004` play roulette |2004c |20032 | | |
+|`20744` receive craps round |208c5, 20988 | |208ab, 2096e |207a6, 20932 |
+|`209bf` play craps |20a40 |20a26 | | |
+|`20da7` play slot machine |20e31, 21028 |20e17, 20fd4 | | |
+|`211c3` run gambling lobby |21236, 21304, 2155b, 216bf |2121c, 212ea | |21483, 215c0 |
+|`2173f` edit gambling wager |21792, 2189f |21778, 21885 | | |
+|`218fa` show no bets notice |2194a, 219ab |21930, 21991 | | |
+|`21e13` receive multiline chat notice |22330 |22316 | | |
+|`2236c` run multiline chat menu |223b5, 22410 |2239b, 223f6 | | |
+|`227fc` show single line multiline notice |2283e, 2289f |22824, 22885 | | |
+|`228ae` issue multiline challenge |228f3 |228d9 | | |
+|`22b1d` show multiline challenge failure |22d1f |22d05 | | |
+|`22d51` confirm multiline challenge target |22ebf |22ea5 | | |
+|`22ee0` wait in multiline challenge dialog |23106 |230ec | | |
+|`232a1` restore chat from page two |232d7 |232bd | | |
+|`232e6` answer incoming challenge |23378 |2335e | | |
+|`233c4` rebuild chat after multiline battle |23400 |233e6 | | |
+|`235d5` run multiline battle |2364f |23635 | | |
+|`24d1b` choose multiline magic category |24da7, 24e01, 24e3d |24d8d, 24de7, 24e23 | | |
+|`24e5f` choose multiline magic item slot |24f20, 24f82, 24fcd |24f06, 24f68, 24fb3 | | |
+|`2633d` draw page user node list |264b1 |26497 | | |
+|`264c2` draw page user highlight |266d7 |266bd | | |
+|`266e8` run page user dialog |267b1, 2694d |26797, 26933 | | |
+|`26973` compose multiline page |26a09, 26a5f |269ef, 26a45 | | |
+|`26a75` show page user unavailable |26ab7, 26b18 |26a9d, 26afe | | |
+|`26b27` check for multiline page |26bef, 26c50 |26bd5, 26c36 | | |
+|`2704f` negotiate door session |27083, 270c3, 27126, 27167 |27069, 270a9, 2710c, 2714d | | |
+|`27243` receive registration and choose fast login |273a1 |27387 | | |
+|`27425` show num lock prompt |27456 |2743c | | |
+|`2747b` apply demo level cap |274ca |274b0 | | |
+|`2750c` resurrect or heal player |2764d |27633 | | |
+|`276f6` draw pterm ram status |277d1, 27817 | | |27727, 277fd |
+|`27838` draw pterm sysop help |27880, 278c6 | | |27869, 278ac |
+|`278e7` edit offline victory message |27938, 27999 |2791e, 2797f | | |
+|`279a8` handle arena save result |27b5f |27b45 | | |
+|`27cdd` receive duplicate alias result |27d25, 27d78 | | |27d0e, 27d5e |
+|`27d9e` show boxed notice and wait |27e47, 27eb3 |27e2d, 27e99 | | |
+|`27fb5` check profile validation word |28010 |27ff6 | | |
+|`2805d` handle hangup penalty |281c2 |281a8 | | |
+|`2820c` confirm village player reset |28260, 282fb |28246, 282e1 | | |
+|`2861c` read binary player option |287a2, 288d7 |28788, 288bd | | |
+|`28926` read ansi menu preference |28b04, 28c3d |28aea, 28c23 | | |
+|`28ca3` run player options menu |28d35, 28fc5 |28d1b, 28fab | | |
+|`2903f` redraw instruction chapter page |290be |29056 | | |
+|`290cd` browse instruction chapter |2920f, 292f2 |291a7 | |292c8 |
+|`2932c` run instruction index |29370, 294d5 |29356 |294ab | |
+|`295bd` show promotion reset and exit |29625, 2967c |2960b, 29662 |295e9 | |
+|`296d4` offer immortals table |29708, 29923, 29976 |296ee, 29909, 2995c | | |
+|`29e3a` run sysop chat overlay |29eef, 29f7d | | |29ed3, 29f63 |
+|`2b1e2` send activation frames |2b20f |2b1f5 | | |
+|===
+
+== Explicit delays
+
+The disassembly has 26 calls to the BIOS delay and three to the millisecond
+timer. `05f7d` polls the BIOS tick counter (about 54.925 ms per tick).
+The nominal arguments below are in milliseconds. For short animation delays
+the next BIOS tick can determine the whole visible interval. `0323f` is a
+separate millisecond timer.
+
+[cols="2,2,4",options="header"]
+|===
+|DOS calls |Nominal delay |SyncTERM behavior
+|089ed, 08a17 |50 per gauge step, 1000 on silent exit |Fill 31 gauge steps, then play the closing voices or hold the completed gauge when voice output is disabled.
+|0989c, 098bb |Tone and articulation rest |The signup tune has seven 250 ms notes with normal articulation. Each tone lasts five BIOS ticks and each rest lasts one. Hold the cleared screen until the tune ends.
+|0bd32, 0bd51 |50 for door input, 100 for local keys |Flash the selected option. A left-only mouse hold ends on release or a change in the button mask.
+|0e75a, 0e99b, 0eb12, 0ed23, 0eec0 |25 per pose |Advance opponent and local melee, firing and defeat poses on BIOS ticks.
+|0f255, 0f35b, 0f44d, 0f562 |2.5 per step |Pace hit flashes and single, spinning or directional missiles with the arena animation clock.
+|0f694, 0f720, 0f7d9, 0f87f |2.5 per step |Draw and restore both the full and half-tile positions of a beam.
+|17e4e |500 |Hold the healer's waiting message before repainting prices.
+|1920b, 192a0 |1500 before enabling Stop, 50 per step |Show the theft challenge, discard early local input, then poll before each of up to 30 gauge steps. The result has a separate dismissal.
+|2101d |25 |The slots handle and busy stamps use timings from the DOS capture, including the wait before showing page 0.
+|218d1, 218e2, 218f0 |9 + 9 or 18 |The DOS speaker-on and silent branches have the same nominal total. Roulette and craps use measured animation timings.
+|244d3, 24801 |25 and 0.01 |Hold the empty melee miss and successful ranged hit in a two-node battle until the next BIOS tick.
+|295ff |2000 |Hold the first promotion picture before accepting dismissal on the second.
+|===
+
+== Verification
+
+`st_pit_display` replays original door exchanges at recorded byte offsets.
+Its reference images, EGA regions and timing expectations cover representative
+executions of these routines. The connected bitmap tests exercise live page
+presentation, elapsed promotion and silent-exit times, held mouse input and
+ANSI handoff. The
+call-site table is static coverage. A DOS branch can have a known page operand
+even when there is no recorded session that exercises it.

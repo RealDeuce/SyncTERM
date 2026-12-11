@@ -1,6 +1,5 @@
 /* Own the decoded channel and a temporary EGA page for one PIT session.
  * Copyright (c) 2026 Stephen Hurd; SPDX-License-Identifier: BSD-2-Clause */
-#include <errno.h>
 #include <stdlib.h>
 #include <string.h>
 
@@ -18,7 +17,8 @@ struct pit_session {
 	const bool                        *stop_requested;
 	const struct pit_screen          *screen;
 	int                               keys[64];
-	unsigned                          head, count;
+	unsigned                          head, count, displayed_page;
+	uint64_t                          next_draw_ms;
 	bool                              close, mouse, wait_mouse_release;
 	int                               pointer_x, pointer_y;
 	struct st_mouse_paint             pointer_paint;
@@ -73,41 +73,27 @@ static int
 draw(void *ctx, const struct pit_screen *screen)
 {
 	struct pit_session *p = ctx;
-	p->screen             = screen;
-	int status            = update_pointer(p, NULL);
-	if (!status)
-		status = st_console_modify_pixels(p->config->console, paint, p);
-	return status ? status : st_console_present(p->config->console);
-}
-
-static int
-display_frame(void *ctx, const struct pit_screen *s, unsigned milliseconds)
-{
-	int status = draw(ctx, s);
-	if (status)
-		return status;
-	struct timespec delay = {(time_t)(milliseconds / 1000), (long)(milliseconds % 1000) * 1000000L};
-	while (st_thread_sleep(&delay, &delay) != 0) {
-		if (errno != EINTR)
-			return IO_ERROR_IO;
-	}
-	return 0;
-}
-
-static int
-display_frame_until(void *ctx, const struct pit_screen *screen, uint64_t deadline)
-{
+	/* The DOS page-select routine returns on the next VGA retrace. A
+	 * scripted hold or a wire wait can already have covered that interval. */
 	uint64_t now;
 	int status = st_time_monotonic_ms(&now);
-	if (status || now >= deadline)
-		return status;
-	status = draw(ctx, screen);
-	while (!status) {
+	while (!status && now < p->next_draw_ms) {
+		st_thread_sleep(&(struct timespec){0, (long)(p->next_draw_ms - now) * 1000000L}, NULL);
 		status = st_time_monotonic_ms(&now);
-		if (status || now >= deadline)
-			break;
-		uint64_t delay = deadline - now;
-		st_thread_sleep(&(struct timespec) {(time_t)(delay / 1000), (long)(delay % 1000) * 1000000L}, NULL);
+	}
+	if (status)
+		return status;
+	bool flip = !p->next_draw_ms || p->displayed_page != screen->visible;
+	p->screen = screen;
+	status = update_pointer(p, NULL);
+	if (!status)
+		status = st_console_modify_pixels(p->config->console, paint, p);
+	if (!status)
+		status = st_console_present(p->config->console);
+	if (!status && flip) {
+		status = st_time_monotonic_ms(&now);
+		p->displayed_page = screen->visible;
+		p->next_draw_ms = now + 14;
 	}
 	return status;
 }
@@ -181,6 +167,17 @@ event_key(struct pit_session *p, const struct st_console_event *e)
 }
 
 static int
+queue_event(struct pit_session *p, const struct st_console_event *event)
+{
+	int key = event_key(p, event);
+	if (key < 0)
+		return key;
+	if (key && p->count < 64)
+		p->keys[(p->head + p->count++) % 64] = key;
+	return 0;
+}
+
+static int
 events(struct pit_session *p)
 {
 	struct st_console_event e;
@@ -189,11 +186,50 @@ events(struct pit_session *p)
 		int status = st_console_event_try(p->config->console, &e);
 		if (status)
 			return status == IO_ERROR_WOULD_BLOCK ? 0 : status;
-		int key = event_key(p, &e);
+		status = queue_event(p, &e);
+		if (status)
+			return status;
+	}
+	return 0;
+}
+
+static int
+flush_keys(void *ctx)
+{
+	struct pit_session *p = ctx;
+	p->count = 0;
+	for (;;) {
+		struct st_console_event event;
+		int status = st_console_event_try(p->config->console, &event);
+		if (status)
+			return status == IO_ERROR_WOULD_BLOCK ? 0 : status;
+		int key = event_key(p, &event);
 		if (key < 0)
 			return key;
-		if (key && p->count < 64)
-			p->keys[(p->head + p->count++) % 64] = key;
+	}
+}
+
+static int
+wait_release(void *ctx)
+{
+	struct pit_session *p = ctx;
+	while (p->wait_mouse_release) {
+		if (*p->stop_requested)
+			return IO_ERROR_CANCELLED;
+		if (!st_connection_is_connected(p->config->connection))
+			return IO_ERROR_NOT_CONNECTED;
+		struct timespec deadline;
+		int status = st_time_utc_deadline_after_ms(&deadline, 100);
+		struct st_console_event event;
+		if (!status)
+			status = st_console_event_timedwait(p->config->console, &event, &deadline);
+		if (status == IO_ERROR_TIMED_OUT)
+			continue;
+		if (status)
+			return status;
+		status = queue_event(p, &event);
+		if (status)
+			return status;
 	}
 	return 0;
 }
@@ -209,6 +245,50 @@ wait_deadline(struct pit_session *p, uint64_t end, unsigned max_wait_ms, struct 
 		return status ? status : IO_ERROR_TIMED_OUT;
 	uint64_t delay = wake > now ? wake - now : 0;
 	return st_time_utc_deadline_after_ms(deadline, delay > max_wait_ms ? max_wait_ms : (int64_t)delay);
+}
+
+/* The frame has already been submitted. Keep the owner thread available
+ * for console events and queue game keys until the scripted hold ends. */
+static int
+hold_until(struct pit_session *p, uint64_t end)
+{
+	for (;;) {
+		if (*p->stop_requested)
+			return IO_ERROR_CANCELLED;
+		struct timespec deadline;
+		int status = wait_deadline(p, end, 100, &deadline);
+		if (status)
+			return status == IO_ERROR_TIMED_OUT ? 0 : status;
+		struct st_console_event event;
+		status = st_console_event_timedwait(p->config->console, &event, &deadline);
+		if (status == IO_ERROR_TIMED_OUT)
+			continue;
+		if (!status)
+			status = queue_event(p, &event);
+		if (status)
+			return status;
+	}
+}
+
+static int
+display_frame(void *ctx, const struct pit_screen *s, unsigned milliseconds)
+{
+	int status = draw(ctx, s);
+	struct st_deadline stop;
+	if (!status)
+		status = st_deadline_start(&stop, milliseconds);
+	return status ? status : hold_until(ctx, stop.end_ms);
+}
+
+static int
+display_frame_until(void *ctx, const struct pit_screen *s, uint64_t deadline)
+{
+	uint64_t now;
+	int status = st_time_monotonic_ms(&now);
+	if (status || now >= deadline)
+		return status;
+	status = draw(ctx, s);
+	return status ? status : hold_until(ctx, deadline);
 }
 
 static int
@@ -394,6 +474,13 @@ st_term_pit_free_effects(array_list_t *channels)
 	array_list_free(channels);
 }
 
+static bool
+sound_configured(void *ctx)
+{
+	const struct pit_session *p = ctx;
+	return st_audio_runtime_is_pull(p->config->audio) || st_audio_runtime_allowed(p->config->audio) != 0;
+}
+
 static void
 sound(void *ctx, unsigned index, bool wait)
 {
@@ -424,6 +511,11 @@ play(void *ctx, const uint8_t *track, size_t size)
 	struct st_ansi_music_state state;
 	st_ansi_music_init(&state);
 	if (!st_ansi_music_parse(text, true, &state, &notes, &count, &foreground)) {
+		/* Signup plays track 1 with DOS normal articulation at BIOS tick resolution. */
+		for (size_t i = 0; i < count; ++i) {
+			notes[i].sound_frames = (uint64_t)5 * PIT_BIOS_TICK_US * AUDIO_SAMPLE_RATE / 1000000;
+			notes[i].pause_frames = (uint64_t)PIT_BIOS_TICK_US * AUDIO_SAMPLE_RATE / 1000000;
+		}
 		if (!count || st_music_queue_notes(music, notes, count))
 			free(notes);
 	}
@@ -488,6 +580,9 @@ st_term_pit_run(st_term_session_t *session, const struct st_term_config *config,
 		    .draw        = draw,
 		    .next        = next,
 		    .sound       = sound,
+		    .sound_configured = sound_configured,
+		    .flush_keys  = flush_keys,
+		    .wait_release = wait_release,
 		    .music       = play,
 		    .local_wait  = local_wait
                 };

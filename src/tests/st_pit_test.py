@@ -551,10 +551,6 @@ def screen_reply(client, peer, chunk, keys, checks, clicks, capture):
             point(client, frame, x + 1, y, 0, 1)
             client.wait_for(lambda f: f.metadata["events_dequeued"] >= frame.metadata["events_dequeued"] + 2)
             return keys + 1
-        if capture == "mouse-registration" and keys == 1:
-            # Keep holding through the screen change and drag onto Music Yes.
-            point(client, frame, 300, 47, 0, 1)
-            point(client, frame, 300, 47, 1, 0)
         if capture == "mouse-registration" and keys == 2:
             click(client, frame, 522, 47)  # The previous music buttons have gone.
         if keys in clicks:
@@ -725,15 +721,39 @@ def run(args, encoding, manual=False, capture="bbs-handoff-village-exit", zero_t
                 for index, (side, group) in enumerate(itertools.groupby(rows, key=lambda r: r[1])):
                     chunk = b"".join(bytes.fromhex(r[2]) for r in group)
                     if side == "host":
+                        if capture == "mouse-registration" and keys == 1 and chunk.startswith(b"\x06\x06"):
+                            peer.sendall(chunk)
+                            # PTERM 0bcee holds the gray Color Yes border until release.
+                            held = client.wait_for(lambda f: region(f, (226, 110, 314, 111),
+                                hashlib.sha256(bytes([7]) * 88).hexdigest()))
+                            point(client, held, 300, 47, 0, 1)
+                            point(client, held, 300, 47, 1, 0)
+                            host_bytes += len(chunk)
+                            continue
                         if capture == "arena-level-cutoff-native-terminate-missing" and host_bytes == 2309:
                             # The final equipment record starts scene 91. Withhold the
                             # first recorded Space until the timed picture gives way to PITWIN2.
                             assert chunk.startswith(b"\x18\x20\x00Loin Cloth")
                             started = time.monotonic()
                             peer.sendall(chunk)
+                            client.wait_for(lambda f: region(f, (10, 5, 629, 162),
+                                "4feab0a8a9187eda0daa3bf04627761d64228afc95dd22b9b9ad108ff7ec2750"))
+                            if encoding == "UTF-8":
+                                # 29632 flushes this early key. The next client
+                                # frame must still be the recorded Space.
+                                client.text("z")
                             client.wait_for(lambda f: region(f, (210, 45, 370, 105),
                                 "d8a8874c5c94acb6114ff281985c08a7906b50bddd66b19df5e045a69b9bb7ac"))
                             assert time.monotonic() - started >= 2
+                            host_bytes += len(chunk)
+                            continue
+                        if capture == "arena-level-cutoff-native-terminate-missing" and chunk.startswith(b"\x06\x06\x1b[0m"):
+                            # The fixture disables voice output. PTERM fills its exit
+                            # gauge and holds it one more second before handing off.
+                            started = time.monotonic()
+                            peer.sendall(chunk)
+                            client.wait_text("BBS-PROMPT>")
+                            assert time.monotonic() - started >= 2.55
                             host_bytes += len(chunk)
                             continue
                         # Replace the first fixed-width name and its frame checksum.

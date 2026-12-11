@@ -146,6 +146,38 @@ option_hits(void)
 	return ok;
 }
 
+static int
+glf_display(void *context, const struct pit_screen *s)
+{
+	unsigned *count = context;
+	static const unsigned pages[] = {2, 1, 2};
+	static const uint8_t colours[] = {4, 9, 7};
+	if (*count >= 3 || s->visible != pages[*count] || s->pixels[s->visible][0][0] != colours[*count])
+		return IO_ERROR_PROTOCOL;
+	++*count;
+	return 0;
+}
+
+static bool
+glf_flips(void)
+{
+	/* One scene plus its end offset. Drawing into page 2 a second time
+	 * distinguishes presenting each opcode from presenting the final page. */
+	static const uint8_t glf[] = {
+	    2, 0, 6, 0, 14, 0, 0, 0, 0, 0, 29, 0, 0, 0,
+	    5, 2, 4, 7, 2, 5, 1, 9, 7, 1, 5, 2, 7, 7, 2
+	};
+	struct pit_screen *s = calloc(1, sizeof(*s));
+	if (!s)
+		return false;
+	unsigned count = 0;
+	s->display_context = &count;
+	s->display = glf_display;
+	bool ok = !pit_scene(s, (struct pit_data){glf, sizeof(glf)}, 0) && count == 3;
+	free(s);
+	return ok;
+}
+
 static bool
 voices(void)
 {
@@ -180,5 +212,5 @@ voices(void)
 int
 main(void)
 {
-	return wire_test() && arena_image() && option_hits() && voices() ? EXIT_SUCCESS : EXIT_FAILURE;
+	return wire_test() && arena_image() && option_hits() && glf_flips() && voices() ? EXIT_SUCCESS : EXIT_FAILURE;
 }

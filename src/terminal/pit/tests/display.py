@@ -29,11 +29,13 @@ FIRST_TICK_AFTER = {
 }
 
 
-def presentations(executable, directory, serial, boundary):
+def presentations(executable, directory, serial, boundary, no_audio=False):
     output = directory / "frames.ega"
     args = [executable, str(serial), boundary, str(output), str(serial.with_suffix(".clock"))]
     if serial.stem in INTERRUPTED:
         args.append("--allow-eof")
+    if no_audio:
+        args.append("--no-audio")
     events = subprocess.check_output(args, text=True).splitlines()
     return events, output.read_bytes()
 
@@ -139,6 +141,118 @@ def check_arena_entrance_sound(executable, root, directory):
                 assert "page 1 0" in events[:events.index("sound 52")], (capture, boundary, events)
 
 
+def check_lobby_slides(executable, root, directory):
+    # Add a second recorded Space exchange to the multiplayer lobby session.
+    # Each toggle operates locally, before the next door poll.
+    serial = directory / "lobby.bin"
+    write_capture(root / "multiline-checkpoints-gambling.jsonl", serial, timed=True)
+    wire = serial.read_bytes()
+    toggle = wire[2*1658:2*1668]
+    assert toggle[1::2] == bytes.fromhex("05 18 01 00 20 2f 1e 04 06 06")
+    serial.write_bytes(wire[:2*1668] + toggle + wire[2*1668:])
+    clock = serial.with_suffix(".clock")
+    stamps = clock.read_bytes()
+    clock.write_bytes(stamps[:8*1668] + stamps[8*1667:8*1668] * 10 + stamps[8*1668:])
+    # Independent original GAMBLE1/2.PCC hashes for the complete top 101 rows.
+    pictures = []
+    for boundary, strip in (("1668", 80), ("1678", 160)):
+        events, pixels = presentations(executable, directory, serial, boundary)
+        pages = [e for e in events if e.startswith("page ")]
+        indices = [i for i, e in enumerate(pages) if e in ("page 3 14", "page 0 14")]
+        assert [pages[i] for i in indices] == ["page 3 14", "page 0 14"] * (640 // strip)
+        frames = [pixels[i*128000:i*128000 + 640*101] for i in indices]
+        pictures.append(frames)
+    # The outgoing image includes the restored style-4 border of option 9
+    # at (0, 91)..(639, 100). PTERM rotates that image into the backing page.
+    a, b = pictures[0][0], pictures[0][-1]
+    marked_b = pictures[1][0]
+    for picture, digest in ((a, "268faae97c2213384a47edd92e23e3cb3ab1a0722d043124d67e32c16c5eb02a"),
+                            (b, "b9d1e4ad9729e7ef9600f0863ac0d467d90950da94e3ab00dd3a254339dd4295"),
+                            (marked_b, "3bcadaffc3a256654fb1655596bb45a2d16079124b137e37a1bcb5a25e3dcbcc")):
+        assert hashlib.sha256(picture).hexdigest() == digest
+    for frames, step, right in ((pictures[0], 80, b), (pictures[1], -160, marked_b)):
+        left = a
+        for i, frame in enumerate(frames):
+            cut = (0 if step > 0 else 640) + ((i + 1) // 2) * step
+            expected = b"".join(left[y*640+cut:(y+1)*640] + right[y*640:y*640+cut] for y in range(101))
+            assert frame == expected, (step, i)
+
+
+def check_theft_timer(executable, root, directory):
+    for capture in ("tavern-theft-timeout", "display-tavern-theft-key"):
+        serial = directory / (capture + ".bin")
+        write_capture(root / (capture + ".jsonl"), serial, timed=True)
+        events, _ = presentations(executable, directory, serial, "1762")
+        assert events == ["page 1 0", "page 0 0", "page 0 1500", "page 0 0"]
+        events, pixels = presentations(executable, directory, serial, "1771")
+        steps = events.count("page 0 50")
+        if capture == "tavern-theft-timeout":
+            assert steps == 30
+        else:
+            assert 0 < steps < 30
+        for i in range(steps):
+            width = 6 * (i + 1) + 2
+            row = i * 128000 + 136 * 640 + 277
+            assert pixels[row:row+width] == bytes([4]) * width
+            assert pixels[row+width] != 4
+        if capture == "display-tavern-theft-key":
+            events, _ = presentations(executable, directory, serial, "1781")
+            assert events == ["page 0 100", "page 0 0"]
+            # Give the door the recorded Space and the client its ACK instead.
+            data = bytearray(serial.read_bytes())
+            assert data[2*1771+1:2*1781:2] == bytes.fromhex("05 18 01 00 20 2f 1e 04 06 06")
+            data[2*1771:2*1781:2] = b"H" * 8 + b"CC"
+            serial.write_bytes(data)
+            events, _ = presentations(executable, directory, serial, "1781")
+            assert events[-2:] == ["page 0 50", "page 0 0"]
+
+
+def check_offline_arena_restore(executable, root, directory):
+    serial = directory / "offline-victory.bin"
+    write_capture(root / "display-challenge-offline-victory.jsonl", serial, timed=True)
+    events, pixels = presentations(executable, directory, serial, "2926")
+    # Return from the raw victory comment. First restore the battle, then
+    # replace the arena with ARENA.PCC. Exclude the eight cursor scanlines.
+    assert events[:4] == ["page 1 0", "page 0 0", "page 2 0", "page 0 0"]
+    frames = [pixels[i*128000:(i+1)*128000] for i in range(4)]
+    assert frames[0] == frames[1] and frames[2] == frames[3]
+    assert frames[0][64640:] == frames[2][64640:]
+    assert frames[0][5120:64640] != frames[2][5120:64640]
+    assert hashlib.sha256(frames[2][5120:64640]).hexdigest() == "c4974e3c186e4e402158679212b501bea422a0345163335c96f443381bf4c8aa"
+
+
+def check_signup_tune(executable, root, directory):
+    serial = directory / "signup.bin"
+    write_capture(root / "mouse-registration.jsonl", serial, timed=True)
+    events, pixels = presentations(executable, directory, serial, "1143")
+    # DOS track 01 has seven normal-articulation eighth notes at tempo 120.
+    # Each uses five BIOS ticks for sound and one for the rest.
+    hold = events.index("page 0 2307")
+    frame = pixels[hold*128000:(hold+1)*128000]
+    assert frame[8*640:188*640] == bytes(180*640)
+    assert events[hold+1:hold+3] == ["page 1 0", "page 0 0"]
+
+
+def check_instruction_flips(executable, root, directory):
+    serial = directory / "book.bin"
+    write_capture(root / "display-battle-log-instructions.jsonl", serial, timed=True)
+    for boundary, sequence in (("2703", ["page 1 0", "page 0 0"]),
+                               ("2733", ["page 3 0", "page 0 0"]),
+                               ("2743", ["page 2 0", "page 0 0"])):
+        events, pixels = presentations(executable, directory, serial, boundary)
+        first = events.index(sequence[0])
+        assert events[first:first+2] == sequence
+        before, after = (pixels[i*128000:(i+1)*128000] for i in (first, first+1))
+        if boundary == "2703":
+            # Only page zero greys Previous on the first Arena chapter page.
+            for y in range(153, 164):
+                area = slice(y*640+235, y*640+405)
+                assert after[area] == bytes([7]) * 170
+            assert before[153*640+236] != 7
+        else:
+            assert before == after
+
+
 def check_promotion(executable, root, directory):
     serial = directory / "promotion.bin"
     write_capture(root / "arena-level-cutoff-native-terminate-missing.jsonl", serial, timed=True)
@@ -159,7 +273,9 @@ def check_closing_sound(executable, root, directory):
         serial = directory / (capture + ".bin")
         events, _ = presentations(executable, directory, serial, "2011")
         events = [event for event in events if not event.endswith(" 0")]
-        assert events == ["page 0 50"] * 31 + cues, (capture, events)
+        assert events == ["page 0 100"] + ["page 0 50"] * 31 + cues, (capture, events)
+        events, _ = presentations(executable, directory, serial, "2011", no_audio=True)
+        assert [e for e in events if not e.endswith(" 0")] == ["page 0 100"] + ["page 0 50"] * 31 + ["page 0 1000"]
 
     for capture, boundary, before in (
         ("equipment-shop-native-hands", "1689", [56, 57, 26, 20, 28]),
@@ -171,7 +287,8 @@ def check_closing_sound(executable, root, directory):
         enable_effects(serial)
         events, _ = presentations(executable, directory, serial, boundary)
         events = [event for event in events if not event.endswith(" 0")]
-        assert events == [f"sound {cue}" for cue in before] + ["page 0 50"] * 31 + [
+        page = 0 if boundary == "2563" else 1
+        assert events == [f"page {page} 100"] + [f"sound {cue}" for cue in before] + ["page 0 50"] * 31 + [
             "sound 63", "sound 64"], (capture, events)
 
 
@@ -505,6 +622,11 @@ def main(executable):
         check_card_pacing(executable, root, directory)
         check_blackjack_refusals(executable, root, directory)
         check_arena_entrance_sound(executable, root, directory)
+        check_lobby_slides(executable, root, directory)
+        check_instruction_flips(executable, root, directory)
+        check_theft_timer(executable, root, directory)
+        check_signup_tune(executable, root, directory)
+        check_offline_arena_restore(executable, root, directory)
         check_promotion(executable, root, directory)
         check_closing_sound(executable, root, directory)
         check_projectile_motion(executable, root, directory)

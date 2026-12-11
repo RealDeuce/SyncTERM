@@ -160,14 +160,31 @@ show(struct game *g)
 }
 
 void
+pit_present_page(struct game *g, unsigned page, unsigned milliseconds)
+{
+	g->screen.visible = page;
+	if (milliseconds && g->host->frame)
+		pit_check(g, g->host->frame(g->host->wire.context, &g->screen, milliseconds));
+	else
+		show(g);
+}
+
+void
 pit_present_dialog(struct game *g)
 {
 	struct pit_screen *s = &g->screen;
-	s->visible           = 1;
-	show(g);
+	pit_present_page(g, 1, 0);
 	pit_copy_page(s, 1, 0);
-	s->visible = 0;
-	show(g);
+	pit_present_page(g, 0, 0);
+}
+
+void
+pit_restore_dialog(struct game *g, unsigned saved_page)
+{
+	pit_copy_page(&g->screen, saved_page, 1);
+	pit_present_dialog(g);
+	/* The caller resumes composing on its working page. */
+	g->screen.visible = 1;
 }
 
 void
@@ -191,10 +208,14 @@ pit_closing_status(struct game *g, const char *title)
 	for (int step = 1; step < 32; ++step) {
 		/* PTERM truncates 6.46 pixels per step into the 200-pixel gauge. */
 		pit_fill(s, 0, 220, 122, 220 + 646 * step / 100, 128, 4);
-		if (g->host->frame)
-			pit_check(g, g->host->frame(g->host->wire.context, s, 50));
+		pit_present_page(g, 0, 50);
 	}
-	/* PTERM 4.17 plays both voices in order before restoring text mode. */
+	/* The one-second fallback is selected by the VOC driver configuration,
+	 * independently of the player's effects preference. */
+	if (!g->host->sound || (g->host->sound_configured && !g->host->sound_configured(g->host->wire.context))) {
+		pit_present_page(g, 0, 1000);
+		return;
+	}
 	pit_sound(g, 63, true); /* EXIT01.VOC */
 	pit_sound(g, 64, true); /* EXIT02.VOC */
 }
@@ -325,6 +346,56 @@ remote_key(struct game *g, bool raw_keys, int waiting_for)
 	return raw_keys ? (int)byte : -1;
 }
 
+/* PTERM's timed theft gauge polls once before painting each step. The door
+ * may already have sent the result word when no stop key was pressed. */
+bool
+pit_poll_stop(struct game *g, uint64_t now, unsigned *hold, bool *mouse)
+{
+	int key = g->host->next(g->host->wire.context, &g->screen, g->mouse, now);
+	if (key == IO_ERROR_TIMED_OUT)
+		return false;
+	if (key < 0)
+		pit_leave(g, key);
+	if (key == PIT_REMOTE) {
+		bool result;
+		pit_check(g, pit_record_follows(&g->host->wire, &result));
+		if (result)
+			return true;
+		if (remote_key(g, false, 0) <= 0)
+			return false;
+		*hold = 50;
+	}
+	else {
+		int status = pit_key(&g->host->wire, (uint8_t)key, PIT_KEY_EVENTS);
+		if (status == PIT_KEY_INTERRUPTED) {
+			if (announced_key(g, 0) <= 0)
+				return false;
+			*hold = 50;
+		}
+		else {
+			pit_check(g, status);
+			*mouse = (key & PIT_MOUSE_KEY) != 0;
+			*hold = *mouse ? 0 : 100;
+		}
+	}
+	return true;
+}
+
+void
+pit_flash_option(struct game *g, const struct pit_button_outline *outline, unsigned milliseconds, bool mouse)
+{
+	struct pit_screen *s = &g->screen;
+	bool hidden = s->pointer_hidden;
+	s->pointer_hidden = true;
+	pit_draw_outline(s, outline, true);
+	pit_present_page(g, s->visible, milliseconds);
+	if (mouse && g->host->wait_release)
+		pit_check(g, g->host->wait_release(g->host->wire.context));
+	pit_draw_outline(s, outline, false);
+	s->pointer_hidden = hidden;
+	show(g);
+}
+
 static int
 read_input(struct game *g, const char *allowed, bool framed, int event)
 {
@@ -339,11 +410,12 @@ read_input(struct game *g, const char *allowed, bool framed, int event)
 			pit_closing_status(g, "PLAYER HUNGUP...");
 		if (key < 0)
 			pit_leave(g, key);
-		if (key == PIT_REMOTE)
+		bool remote = key == PIT_REMOTE;
+		bool mouse_key = !remote && (key & PIT_MOUSE_KEY) != 0;
+		if (remote)
 			key = remote_key(g, !framed && !g->editor_framed, event);
 		else {
 			g->pending_help = 0;
-			bool mouse_key = (key & PIT_MOUSE_KEY) != 0;
 			key &= ~PIT_MOUSE_KEY;
 			if (key <= 0 || key > 255 || g->suspended)
 				continue;
@@ -351,8 +423,11 @@ read_input(struct game *g, const char *allowed, bool framed, int event)
 			if (mouse_key || framed || (g->screen.editing && g->editor_framed)) {
 				int status = pit_key(&g->host->wire, (uint8_t)key,
 				    event == PIT_FIRE_TURN ? PIT_KEY_EVENTS_OR_TURN : PIT_KEY_EVENTS);
-				if (status == PIT_KEY_INTERRUPTED)
+				if (status == PIT_KEY_INTERRUPTED) {
+					remote = true;
+					mouse_key = false;
 					key = announced_key(g, event);
+				}
 				else if (status == PIT_TURN_STARTED)
 					key = remote_frame(g, event);
 				else
@@ -368,6 +443,13 @@ read_input(struct game *g, const char *allowed, bool framed, int event)
 		int lower = key >= 'A' && key <= 'Z' ? key - 'A' + 'a' : key;
 		if (allowed && !strchr(allowed, lower))
 			continue;
+		struct pit_screen *s = &g->screen;
+		struct pit_button_outline outline;
+		unsigned hotkey = lower >= 'a' && lower <= 'z' ? (unsigned)(lower - 'a' + 'A') : (unsigned)lower;
+		if (framed && !event && !s->editing && (allowed || s->dismiss_button)
+		    && pit_find_outline(s, hotkey, !allowed, &outline)) {
+			pit_flash_option(g, &outline, mouse_key ? 0 : remote ? 50 : 100, mouse_key);
+		}
 		return framed ? lower : key;
 	}
 }
@@ -394,14 +476,15 @@ sysop_dialog(struct game *g, unsigned event)
 		pit_leave(g, IO_ERROR_OUT_OF_MEMORY);
 	memcpy(g->saved_dialog, &g->screen, sizeof(g->screen));
 	pit_copy_page(&g->screen, g->screen.visible, 0);
-	g->screen.visible = 0;
+	pit_copy_page(&g->screen, 0, 3);
+	pit_present_page(g, 3, 0);
 	pit_draw_scene(g, event == 13 ? 29 : event == 8 ? 28 : 27);
 	if (event == 9) {
 		/* The DOS terminal reported its conventional-memory heap here. */
 		pit_put(&g->screen, 0, 335, 84, "N/A", 14);
 		pit_put(&g->screen, 0, 335, 97, "N/A", 14);
 	}
-	show(g);
+	pit_present_page(g, 0, 0);
 	bool help_open = true;
 	int  column[2] = {0, 0}, row[2] = {0, 0};
 	int  stride = 1 + ((g->screen.font.data[0] + 0x60u) & 255);
@@ -459,6 +542,9 @@ sysop_dialog(struct game *g, unsigned event)
 	}
 	if (event == 13 && g->screen.editing)
 		g->editor_framed = true;
+	pit_present_page(g, 3, 0);
+	pit_copy_page(&g->screen, 3, 0);
+	pit_present_page(g, 0, 0);
 	memcpy(&g->screen, g->saved_dialog, sizeof(g->screen));
 	free(g->saved_dialog);
 	g->saved_dialog = NULL;
@@ -556,13 +642,12 @@ pit_immortal_promotion(struct game *g)
 		pit_draw_scene(g, scene);
 		if (scene == 91) {
 			/* Scene 91 saves PITWIN1 on page 2 before drawing PITWIN2 on page 1. */
-			s->visible = 2;
 			s->pointer_hidden = true;
-			if (g->host->frame)
-				pit_check(g, g->host->frame(g->host->wire.context, s, 2000));
-			else
-				show(g);
+			pit_present_page(g, 2, 2000);
 		}
+		/* DOS clears staged typeahead before both full-screen dismissals. */
+		if (g->host->flush_keys)
+			pit_check(g, g->host->flush_keys(g->host->wire.context));
 		s->pointer_hidden = false;
 		s->dismiss_on_click = true;
 		pit_present_dialog(g);
@@ -608,8 +693,9 @@ alias_rejected(struct game *g)
 	g->suspended = true;
 	pit_input(g, "\xfe", true);
 	bool duplicate = pit_number(g, 2) != 0;
+	pit_present_page(g, 3, 0);
 	pit_copy_page(s, 3, 0);
-	show(g);
+	pit_present_page(g, 0, 0);
 	return duplicate;
 }
 
@@ -622,9 +708,13 @@ new_player(struct game *g)
 	pit_draw_scene(g, 8);
 	pit_present_dialog(g);
 	pit_input(g, "yn", true);
+	pit_fill(s, 1, 0, 0, PIT_WIDTH - 1, 187, 0);
+	pit_fill(s, 0, 0, 0, PIT_WIDTH - 1, 187, 0);
 	if (g->host->music)
 		pit_check(g, g->host->music(g->host->wire.context, pit_01_ans.data, pit_01_ans.size));
-	pit_fill(s, 1, 0, 0, PIT_WIDTH - 1, 187, 0);
+	/* PTERM track 1 plays seven eighth notes before it asks about music.
+	 * Each tone takes five BIOS ticks, followed by one tick of silence. */
+	pit_present_page(g, 0, (7 * 6 * PIT_BIOS_TICK_US + 500) / 1000);
 	pit_draw_scene(g, 9);
 	pit_present_dialog(g);
 	int music = pit_input(g, "yn", true);
@@ -698,9 +788,7 @@ boxed_notice(struct game *g, const char *text)
 	s->dismiss_on_click = true;
 	pit_present_dialog(g);
 	pit_input(g, NULL, true);
-	pit_copy_page(s, 2, 1);
-	pit_copy_page(s, 1, 0);
-	s->visible = 1;
+	pit_restore_dialog(g, 2);
 }
 
 static void
@@ -786,6 +874,7 @@ login(struct game *g, const char **exit_notice)
 	s->visible = 1;
 	if (fast == 'n') {
 		pit_draw_scene(g, 15);
+		pit_present_dialog(g);
 		if (pit_input(g, "yn", true) == 'y') {
 			unsigned count = pit_number(g, 2);
 			pit_draw_scene(g, count ? 16 : 17);
@@ -808,10 +897,12 @@ login(struct game *g, const char **exit_notice)
 		}
 		s->visible = 1;
 		pit_draw_scene(g, 18);
+		pit_present_dialog(g);
 		pit_input(g, NULL, true);
 	}
 	if (pit_number(g, 1) && pit_word(g->player + 0x4b) >= 8) {
 		pit_draw_scene(g, 19);
+		pit_present_dialog(g);
 		pit_input(g, NULL, true);
 		reset_character(g);
 	}
@@ -870,10 +961,75 @@ login(struct game *g, const char **exit_notice)
 		memset(g->screen.pixels[1], 0, 188 * PIT_WIDTH);
 		pit_draw_scene(g, 26);
 		pit_recovery_dialog(&g->screen, title, taunt, resurrect);
-		g->screen.visible = 1;
+		pit_present_dialog(g);
 		pit_sound(g, 54, false);
 		pit_input(g, NULL, true);
 	}
+}
+
+static void
+restore_instruction_page(struct game *g, unsigned page)
+{
+	pit_present_page(g, page, 0);
+	pit_copy_page(&g->screen, page, 1);
+	pit_copy_page(&g->screen, page, 0);
+	pit_present_page(g, 0, 0);
+}
+
+static void
+instructions(struct game *g)
+{
+	static const unsigned starts[] = {2, 8, 16, 23, 27, 30, 31, 32, 41, 43, 44, 45, 46, 47, 48, 49};
+	struct pit_screen *s = &g->screen;
+	pit_copy_page(s, 1, 2);
+	pit_check(g, pit_scene(s, pit_INSTRUCT_GLF, 0));
+	pit_present_dialog(g);
+	for (;;) {
+		int key = pit_input(g, "abcdefghijklmnoq", true);
+		if (key == 'q')
+			break;
+		unsigned first = starts[key - 'a'], last = starts[key - 'a' + 1] - 1, page = first;
+		pit_copy_page(s, 1, 3);
+		pit_check(g, pit_scene(s, pit_INSTRUCT_GLF, 1));
+		for (;;) {
+			pit_check(g, pit_scene_layer(s, pit_INSTRUCT_GLF, page));
+			pit_present_page(g, 1, 0);
+			pit_copy_page(s, 1, 0);
+			if (page == first)
+				pit_fill(s, 0, 235, 153, 404, 163, 7);
+			if (page == last)
+				pit_fill(s, 0, 58, 153, 227, 163, 7);
+			pit_present_page(g, 0, 0);
+			const char *allowed = first == last ? "c" : page == first ? "nc" : page == last ? "pc" : "npc";
+			key = pit_input(g, allowed, true);
+			if (key == 'c')
+				break;
+			if (key == 'n')
+				++page;
+			else
+				--page;
+		}
+		/* Reinstall the index hitboxes before returning to its saved image. */
+		pit_check(g, pit_scene(s, pit_INSTRUCT_GLF, 0));
+		restore_instruction_page(g, 3);
+	}
+	restore_instruction_page(g, 2);
+}
+
+/* PTERM thickens a status glyph with a one-pixel shadow in the ink colour. */
+static void
+status_text(struct pit_screen *s, int x, int y, unsigned color, const char *text)
+{
+	s->shadow_fg = color;
+	pit_text(s, 1, x, y, (const uint8_t *)text, strlen(text), color, 255);
+}
+
+static void
+status_number(struct pit_screen *s, int x, int y, unsigned color, int digits, uint32_t value)
+{
+	char text[16];
+	snprintf(text, sizeof(text), "%*u", digits, (unsigned)value);
+	status_text(s, x, y, color, text);
 }
 
 void
@@ -896,8 +1052,10 @@ pit_bank(struct game *g, bool deposit)
 	for (;;) {
 		int      key    = pit_input(g, "asc", true);
 		uint32_t amount = limit;
-		if (key == 'c')
-			break;
+		if (key == 'c') {
+			pit_restore_dialog(g, 3);
+			return;
+		}
 		if (key == 's') {
 			char value[9] = "";
 			pit_fill(s, 0, 334, 113, 414, 121, 9);
@@ -913,52 +1071,19 @@ pit_bank(struct game *g, bool deposit)
 		break;
 	}
 	pit_copy_page(s, 3, 1);
+	struct pit_data font = s->font;
+	unsigned mode = s->text_mode, fg = s->shadow_fg;
+	s->font = pit_entry(pit_PITFNT_NDF, "CHG9.FNT");
+	s->text_mode = 1;
+	pit_field(s, 1, 438, 174, 497, 183, 0);
+	pit_field(s, 1, 575, 174, 634, 183, 0);
+	status_number(s, 441, 175, 14, 1, g->cash);
+	status_number(s, 578, 175, 14, 1, g->bank);
+	s->font = font;
+	s->text_mode = mode;
+	s->shadow_fg = fg;
+	pit_present_dialog(g);
 	s->visible = 1;
-}
-
-static void
-instructions(struct game *g)
-{
-	static const unsigned starts[] = {2, 8, 16, 23, 27, 30, 31, 32, 41, 43, 44, 45, 46, 47, 48, 49};
-	struct pit_screen *s = &g->screen;
-	for (;;) {
-		pit_check(g, pit_scene(s, pit_INSTRUCT_GLF, 0));
-		int key = pit_input(g, "abcdefghijklmnoq", true);
-		if (key == 'q')
-			return;
-		unsigned first = starts[key - 'a'], last = starts[key - 'a' + 1] - 1, page = first;
-		for (;;) {
-			pit_check(g, pit_scene(s, pit_INSTRUCT_GLF, 1));
-			pit_check(g, pit_scene_layer(s, pit_INSTRUCT_GLF, page));
-			if (page == first)
-				pit_fill(s, 1, 235, 153, 404, 163, 7);
-			if (page == last)
-				pit_fill(s, 1, 58, 153, 227, 163, 7);
-			key = pit_input(g, "npc", true);
-			if (key == 'c')
-				break;
-			if (key == 'n' && page < last)
-				++page;
-			if (key == 'p' && page > first)
-				--page;
-		}
-	}
-}
-
-/* PTERM thickens a status glyph with a one-pixel shadow in the ink colour. */
-static void
-status_text(struct pit_screen *s, int x, int y, unsigned color, const char *text)
-{
-	s->shadow_fg = color;
-	pit_text(s, 1, x, y, (const uint8_t *)text, strlen(text), color, 255);
-}
-
-static void
-status_number(struct pit_screen *s, int x, int y, unsigned color, int digits, uint32_t value)
-{
-	char text[16];
-	snprintf(text, sizeof(text), "%*u", digits, (unsigned)value);
-	status_text(s, x, y, color, text);
 }
 
 void
@@ -1048,8 +1173,7 @@ village(struct game *g)
 	int key = 0;
 	for (;;) {
 		pit_village_screen(g, 30);
-		if (key == 'o' || key == '*' || key == 's' || key == 'g')
-			pit_present_dialog(g);
+		pit_present_dialog(g);
 		if (key)
 			pit_page_check(g);
 		key = pit_input(g, "x+-iwm*lgaos!ct", true);
@@ -1124,7 +1248,9 @@ pit_client_run(const struct pit_host *host, const char **exit_notice)
 	g->host                    = &session;
 	if (!setjmp(g->exit)) {
 		g->screen.visible = 1;
-		g->mouse          = true; /* New players have no profile until registration finishes. */
+		g->screen.display_context = host->wire.context;
+		g->screen.display = host->draw;
+		g->mouse = true; /* New players have no profile until registration finishes. */
 		pit_draw_scene(g, 0);
 		pit_draw_scene(g, 7);
 		pit_put(&g->screen, 1, 7, 188, "PIT Term v4.17 - Copyright 1995 by Midas Touch Software", 14);
@@ -1132,8 +1258,9 @@ pit_client_run(const struct pit_host *host, const char **exit_notice)
 		g->displayed_minutes = -1;
 		footer(g, "- IDLE STATE -");
 		pit_draw_scene(g, 3);
+		pit_present_dialog(g);
 		pit_draw_scene(g, 4);
-		show(g);
+		pit_present_dialog(g);
 		int activation = pit_activate(&g->host->wire, &g->record);
 		if (activation == PIT_ACTIVATION_REJECTED) {
 			pit_draw_scene(g, 6);
@@ -1143,7 +1270,7 @@ pit_client_run(const struct pit_host *host, const char **exit_notice)
 		}
 		pit_check(g, activation);
 		pit_draw_scene(g, 5);
-		show(g);
+		pit_present_dialog(g);
 		login(g, exit_notice);
 		village(g);
 	}
@@ -1198,8 +1325,7 @@ pit_options(struct game *g)
 		int y   = 34 + 11 * (int)row;
 		int key = pit_input(g, "82eq\r", true);
 		if (key == 'q') {
-			pit_copy_page(s, 2, 1);
-			s->visible = 1;
+			pit_restore_dialog(g, 2);
 			return;
 		}
 		if (key == '8' || key == '2') {

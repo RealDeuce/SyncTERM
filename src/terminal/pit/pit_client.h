@@ -12,6 +12,8 @@ enum {
 	PIT_MOUSE_KEY = 512
 };
 
+enum { PIT_BIOS_TICK_US = 54925 };
+
 struct pit_host {
 	struct pit_wire wire;
 	/* The replay host supplies the recording clock for display timers. */
@@ -19,6 +21,9 @@ struct pit_host {
 	int             (*frame)(void *, const struct pit_screen *, unsigned milliseconds);
 	/* Present until this monotonic deadline. An expired frame may be skipped. */
 	int             (*frame_until)(void *, const struct pit_screen *, uint64_t deadline);
+	int             (*flush_keys)(void *);
+	int             (*wait_release)(void *);
+	bool            (*sound_configured)(void *);
 	int             (*draw)(void *, const struct pit_screen *);
 	int             (*next)(void *, const struct pit_screen *, bool mouse, uint64_t deadline);
 	/* Wait for this sample to finish when requested by a scripted sequence. */
