@@ -166,9 +166,11 @@ voices(void)
 		}
 		free(pcm);
 	}
-	/* FNV-1a of the independently extracted PITVOC WAVs in archive order.
-	 * Each little-endian rate and frame count precedes the mono PCM. */
-	if (hash != UINT32_C(0xed2906db)) {
+	/* FNV-1a over all original PITVOC entries in archive order using the
+	 * DOSBox-X scaleMap_ADPCM4 and adjustMap_ADPCM4 tables. Include the
+	 * little-endian rate and frame count, then the reference sample and
+	 * decoded mono samples at 128 PCM units per unsigned 8-bit step. */
+	if (hash != UINT32_C(0x0fe95f34)) {
 		fprintf(stderr, "PIT voice digest %08x\n", (unsigned)hash);
 		return false;
 	}

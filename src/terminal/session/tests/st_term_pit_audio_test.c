@@ -8,13 +8,14 @@
 static int
 check_voices(array_list_t *channels, audio_engine_t *engine)
 {
-	/* Frame counts and samples at 0 and 30 ms from the extracted WAVs,
-	 * resampled to the mixer rate and run through its unity-gain soft clip. */
+	/* Reference samples from the DOSBox-X Sound Blaster delta tables,
+	 * resampled and mixed at unity gain. Slot 5 is the Mud Man death cue. */
 	static const struct {
 		unsigned index;
 		size_t   frames;
 		int      first, at_30_ms;
-	} expected[] = {{65, 85317, 0, -767}, {63, 42390, -511, 511}, {64, 41955, 4074, -6319}};
+	} expected[] = {
+	    {5, 13489, 0, -2936}, {65, 85317, 0, -767}, {63, 42390, -511, 0}, {64, 41955, 4073, 1789}};
 	for (size_t i = 0; i < sizeof(expected) / sizeof(*expected); ++i) {
 		int16_t pcm[AUDIO_SAMPLE_RATE * 3 / 100 * AUDIO_CHANNELS];
 		audio_stream_t *stream = st_term_pit_play_effect(channels, engine, expected[i].index);
@@ -41,13 +42,12 @@ check_voices(array_list_t *channels, audio_engine_t *engine)
 int
 st_term_pit_audio_test_main(void)
 {
-	/* First stereo frame at each marked time, from the independently extracted
-	 * PITVOC WAVs at unity gain through the mixer's soft clip. At 20 ms the
-	 * source samples are 3200 (HIT01), -3712 (first MOVE01), 1536 (second). */
+	/* First mixed frame at each marked time. At 20 ms the Sound Blaster
+	 * reference gives 2816 (HIT01), -1280 (first MOVE01), 1536 (second). */
 	static const struct {
 		unsigned tick;
 		int      sample;
-	} expected[] = {{0, 7904}, {1, -6320}, {2, 1021}, {3, 254}, {4, 894}, {22, -6072}, {23, 0}};
+	} expected[] = {{0, 7904}, {1, -4578}, {2, 3061}, {3, 4451}, {4, 2299}, {22, 766}, {23, 0}};
 	audio_engine_t *engine;
 	if (audio_engine_create_pull(&engine))
 		return EXIT_FAILURE;

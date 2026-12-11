@@ -21,25 +21,24 @@ pit_decode_voice(unsigned id, size_t *count, unsigned *rate)
 	int16_t *pcm     = malloc(samples * sizeof(*pcm));
 	if (!pcm)
 		return NULL;
-	/* The reference byte is the first output sample. The packed
-	 * deltas start with a centered predictor and minimum step. */
-	int predictor = 0, shift = 0;
-	pcm[0] = (int16_t)(((int)v[32] - 128) * 128);
+	/* The reference byte seeds the unsigned 8-bit predictor. */
+	int predictor = v[32], step = 1;
+	pcm[0] = (int16_t)((predictor - 128) * 128);
 	for (size_t i = 1; i < samples; ++i) {
 		unsigned packed    = v[33 + (i - 1) / 2];
 		unsigned nibble    = i % 2 ? packed >> 4 : packed & 15;
 		int      magnitude = (int)(nibble & 7);
-		int      delta     = magnitude << (7 + shift);
+		int      delta     = magnitude * step + step / 2;
 		predictor += (nibble & 8) ? -delta : delta;
-		if (predictor > 16256)
-			predictor = 16256;
-		if (predictor < -16384)
-			predictor = -16384;
-		pcm[i] = (int16_t)predictor;
-		if (magnitude >= 5 && shift < 3)
-			++shift;
-		else if (!magnitude && shift)
-			--shift;
+		if (predictor > 255)
+			predictor = 255;
+		if (predictor < 0)
+			predictor = 0;
+		pcm[i] = (int16_t)((predictor - 128) * 128);
+		if (magnitude >= 5 && step < 8)
+			step *= 2;
+		else if (!magnitude && step > 1)
+			step /= 2;
 	}
 	*count = samples;
 	*rate  = 1000000u / (256u - v[30]);
