@@ -550,10 +550,21 @@ pit_immortal_promotion(struct game *g)
 	else
 		pit_leave(g, IO_ERROR_PROTOCOL);
 
-	g->screen.pointer_hidden = false;
+	struct pit_screen *s = &g->screen;
+	pit_copy_page(s, 0, 1);
 	for (unsigned scene = 91; scene <= 92; ++scene) {
 		pit_draw_scene(g, scene);
-		g->screen.dismiss_on_click = true;
+		if (scene == 91) {
+			/* Scene 91 saves PITWIN1 on page 2 before drawing PITWIN2 on page 1. */
+			s->visible = 2;
+			s->pointer_hidden = true;
+			if (g->host->frame)
+				pit_check(g, g->host->frame(g->host->wire.context, s, 2000));
+			else
+				show(g);
+		}
+		s->pointer_hidden = false;
+		s->dismiss_on_click = true;
 		pit_present_dialog(g);
 		pit_input(g, NULL, true);
 	}

@@ -266,7 +266,7 @@ CLASS_CAPTURES = {"custom-magic-classes": "display-magic-shop",
                   "custom-arena-classes": "display-healer-options-arena"}
 ARENA_CAPTURES = ("audio-arena-defeat", "arena-walk", "arena-ranged-native-depletion",
                   "display-arena-save", "display-arena-forfeit", "bbs-handoff-arena-save", "arena-enemy-retreat-typed",
-                  "arena-level-50-attacks")
+                  "arena-level-50-attacks", "arena-level-cutoff-native-terminate-missing")
 MESSAGE_CAPTURES = ("multiline-checkpoints-tavern-poor", "multiline-page-unavailable",
                     "returning-login-probe-ten", "returning-login-probe-corrupt")
 BOUNDARY_CAPTURES = (*MESSAGE_CAPTURES, *CLASS_CAPTURES, *ARENA_CAPTURES, "equipment-shop-native-projectile-wrap", "magic-shop-native-wrap",
@@ -294,6 +294,10 @@ BANDITS_OPTION = ((7, 119, 92, 128), "04f78d7a582ea774989438539ae35f762376eeada7
 # The page fixture uses multiline-page-native-node1 through the first rejected
 # page and its dismissal, then the recorded Quit sequence from multiline-page-boundaries.
 SCREEN_CHECKS = {
+    "arena-level-cutoff-native-terminate-missing": {
+        # First line of scene 92's announcement, drawn with the original MENU9.FNT.
+        7: ((135, 51, 438, 60), "f2e4277fc65100c40059604b5cad3b0ccebb5fc334b6d335386e1734cc95a74b"),
+    },
     "multiline-page-unavailable": {
         4: ((194, 76, 429, 85), "af1054f897d290756dcb84a4621401221e66217c1515596608182b4a4dbea7ae"),
         5: ((149, 71, 191, 121), "8465830825be485d6332b62c4262faa0335d76185fc5d6868edf17ea13789fc6"),
@@ -721,6 +725,17 @@ def run(args, encoding, manual=False, capture="bbs-handoff-village-exit", zero_t
                 for index, (side, group) in enumerate(itertools.groupby(rows, key=lambda r: r[1])):
                     chunk = b"".join(bytes.fromhex(r[2]) for r in group)
                     if side == "host":
+                        if capture == "arena-level-cutoff-native-terminate-missing" and host_bytes == 2309:
+                            # The final equipment record starts scene 91. Withhold the
+                            # first recorded Space until the timed picture gives way to PITWIN2.
+                            assert chunk.startswith(b"\x18\x20\x00Loin Cloth")
+                            started = time.monotonic()
+                            peer.sendall(chunk)
+                            client.wait_for(lambda f: region(f, (210, 45, 370, 105),
+                                "d8a8874c5c94acb6114ff281985c08a7906b50bddd66b19df5e045a69b9bb7ac"))
+                            assert time.monotonic() - started >= 2
+                            host_bytes += len(chunk)
+                            continue
                         # Replace the first fixed-width name and its frame checksum.
                         if capture == "custom-magic-classes" and chunk.startswith(b"\x18\x66\x00Ring"):
                             assert len(chunk) == 108 and chunk.endswith(bytes.fromhex("e7 95 04"))

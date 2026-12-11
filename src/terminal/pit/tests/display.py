@@ -139,6 +139,19 @@ def check_arena_entrance_sound(executable, root, directory):
                 assert "page 1 0" in events[:events.index("sound 52")], (capture, boundary, events)
 
 
+def check_promotion(executable, root, directory):
+    serial = directory / "promotion.bin"
+    write_capture(root / "arena-level-cutoff-native-terminate-missing.jsonl", serial, timed=True)
+    events, pixels = presentations(executable, directory, serial, "2543")
+    assert events[:3] == ["page 2 2000", "page 1 0", "page 0 0"], events
+    # Scene 91 at PTERM 295e9. The full first picture and second picture
+    # interior are EGA indices from the original PITWIN1/2.PCC artwork.
+    check([("promotion", "PITWIN1", "2543", "4feab0a8a9187eda0daa3bf04627761d64228afc95dd22b9b9ad108ff7ec2750",
+            "10,5,629,162", "2"),
+           ("promotion", "PITWIN2", "2543", "d8a8874c5c94acb6114ff281985c08a7906b50bddd66b19df5e045a69b9bb7ac",
+            "210,45,370,105", "1")], events, pixels)
+
+
 def check_closing_sound(executable, root, directory):
     # PTERM's closing routine fills the gauge before it plays either voice.
     for capture, cues in (("gambling-effects-timing", ["sound 63", "sound 64"]),
@@ -492,6 +505,7 @@ def main(executable):
         check_card_pacing(executable, root, directory)
         check_blackjack_refusals(executable, root, directory)
         check_arena_entrance_sound(executable, root, directory)
+        check_promotion(executable, root, directory)
         check_closing_sound(executable, root, directory)
         check_projectile_motion(executable, root, directory)
         check_ranged_bursts(executable, root, directory)

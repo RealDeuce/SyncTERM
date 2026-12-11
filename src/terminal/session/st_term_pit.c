@@ -1,5 +1,6 @@
 /* Own the decoded channel and a temporary EGA page for one PIT session.
  * Copyright (c) 2026 Stephen Hurd; SPDX-License-Identifier: BSD-2-Clause */
+#include <errno.h>
 #include <stdlib.h>
 #include <string.h>
 
@@ -83,9 +84,14 @@ static int
 display_frame(void *ctx, const struct pit_screen *s, unsigned milliseconds)
 {
 	int status = draw(ctx, s);
-	if (!status)
-		st_thread_sleep(&(struct timespec) {0, (long)milliseconds * 1000000L}, NULL);
-	return status;
+	if (status)
+		return status;
+	struct timespec delay = {(time_t)(milliseconds / 1000), (long)(milliseconds % 1000) * 1000000L};
+	while (st_thread_sleep(&delay, &delay) != 0) {
+		if (errno != EINTR)
+			return IO_ERROR_IO;
+	}
+	return 0;
 }
 
 static int
