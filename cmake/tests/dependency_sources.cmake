@@ -147,10 +147,46 @@ if(TEST_BASE_URL)
 		${common} -DSYNCTERM_DEPENDENCY_DOWNLOADS=OFF)
 	run(cached-build TRUE "${CMAKE_COMMAND}" --build "${TEST_ROOT}/cached-offline" --config Debug --parallel 2)
 endif()
-run(local-offline TRUE "${CMAKE_COMMAND}" -S "${TEST_ROOT}/consumer" -B "${TEST_ROOT}/local"
-	${common} -DSYNCTERM_DEPENDENCY_DOWNLOADS=OFF "-DST_DEP_FIXTURE_ARCHIVE=${TEST_ROOT}/fixture.tar"
-	"-DST_DEP_CHILD_ARCHIVE=${TEST_ROOT}/child.tar")
-run(local-build TRUE "${CMAKE_COMMAND}" --build "${TEST_ROOT}/local" --config Debug --parallel 2)
+# GitLab restores only installed packages into a fresh build at the same path.
+set(local "${TEST_ROOT}/local")
+file(REMOVE_RECURSE "${local}" "${TEST_ROOT}/restored-installs")
+set(install_config "${CMAKE_COMMAND}" -S "${TEST_ROOT}/consumer" -B "${local}"
+	"-DMODULES=${TEST_ROOT}/modules" "-DSYNCTERM_DEPENDENCY_CACHE=${local}/downloads"
+	-DCMAKE_CONFIGURATION_TYPES=Debug -DCMAKE_BUILD_TYPE=Debug -DSYNCTERM_DEPENDENCY_DOWNLOADS=OFF
+	"-DST_DEP_FIXTURE_ARCHIVE=${TEST_ROOT}/fixture.tar" "-DST_DEP_CHILD_ARCHIVE=${TEST_ROOT}/child.tar")
+set(install_build "${CMAKE_COMMAND}" --build "${local}" --config Debug)
+
+run(local-offline TRUE ${install_config} -DSYNCTERM_CI_DEPENDENCY_KEY=first)
+run(local-build TRUE ${install_build})
+foreach(package child-1 fixture-1)
+	file(COPY "${local}/dependencies/${package}" DESTINATION "${TEST_ROOT}/restored-installs")
+endforeach()
+file(REMOVE_RECURSE "${local}")
+file(MAKE_DIRECTORY "${local}")
+file(RENAME "${TEST_ROOT}/restored-installs" "${local}/dependencies")
+run(install-reuse TRUE ${install_config} -DSYNCTERM_CI_DEPENDENCY_KEY=first
+	-DST_DEP_FIXTURE_ARCHIVE= -DST_DEP_CHILD_ARCHIVE=)
+run(install-reuse-build TRUE ${install_build})
+foreach(package child-1 fixture-1)
+	if(EXISTS "${local}/dependencies/build/${package}/work/Debug/CMakeCache.txt")
+		message(FATAL_ERROR "Restored ${package} was rebuilt")
+	endif()
+endforeach()
+# An incomplete child and a changed recipe/toolchain key must both recover.
+file(REMOVE "${local}/dependencies/child-1/Debug/include/child.h")
+run(incomplete-install TRUE ${install_config})
+run(incomplete-install-build TRUE ${install_build})
+if(NOT EXISTS "${local}/dependencies/child-1/Debug/include/child.h")
+	message(FATAL_ERROR "Incomplete installed dependency was reused")
+endif()
+run(install-change TRUE ${install_config} -DSYNCTERM_CI_DEPENDENCY_KEY=second)
+if(EXISTS "${local}/dependencies/fixture-1/Debug/include/fixture.h")
+	message(FATAL_ERROR "Changing the CI cache key reused a previous install")
+endif()
+run(install-flags TRUE ${install_config} -DCMAKE_C_FLAGS=-DFIXTURE_RECONFIGURED=1)
+run(install-change-build TRUE ${install_build})
+string(REPLACE "${TEST_ROOT}/build/" "${local}/" local_executable "${executable}")
+run(install-change-execute TRUE "${local_executable}")
 run(offline-missing FALSE "${CMAKE_COMMAND}" -S "${TEST_ROOT}/consumer" -B "${TEST_ROOT}/offline"
 	"-DMODULES=${TEST_ROOT}/modules" -DSYNCTERM_DEPENDENCY_DOWNLOADS=OFF)
 file(WRITE "${TEST_ROOT}/corrupt.tar" "corrupt archive")

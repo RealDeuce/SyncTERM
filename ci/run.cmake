@@ -155,6 +155,19 @@ if(CI_PROFILE STREQUAL libdosbox OR _dos_toolchain)
 	ci_command(libdosbox-build "${CMAKE_COMMAND}" --build "${_dos_build}" --config MinSizeRel)
 	set(_dos_options -DST_LIBDOSBOX=ON "-Dlibdosbox_DIR=${_dos_prefix}/lib/cmake/libdosbox" -DST_LIBZIP=ON)
 	if(CMAKE_HOST_WIN32)
+		if("$ENV{CI_CACHE_DEPENDENCY_INSTALLS}" STREQUAL "1")
+			# GitLab restores before CMake detects the actual compiler and SDK.
+			# The libdosbox prefix already fingerprints both and the workspace.
+			execute_process(COMMAND git ls-files --stage -- cmake/dependencies
+				"cmake/SynctermDepend*.cmake" ci/mingw-toolchains.json ci/windows.ps1 ci/run.cmake
+				WORKING_DIRECTORY "${CI_SOURCE_DIR}" OUTPUT_VARIABLE _inputs
+				COMMAND_ERROR_IS_FATAL ANY)
+			string(SHA256 _key "${_inputs}|${_dos_prefix}|${CMAKE_VERSION}|${CI_BUILD_TYPE}|$ENV{CI_EXTRA_CMAKE_ARGS}|$ENV{CL}|$ENV{_CL_}|$ENV{LINK}|$ENV{RUSTFLAGS}")
+			list(APPEND _options "-DSYNCTERM_CI_DEPENDENCY_KEY=${_key}")
+			if("$ENV{CMAKE_GENERATOR}" MATCHES "^Visual Studio")
+				list(APPEND _options "-DCMAKE_CONFIGURATION_TYPES=${CI_BUILD_TYPE}")
+			endif()
+		endif()
 		# The installed release archives use the release MSVC runtime.
 		list(APPEND _dos_options "-DCMAKE_TRY_COMPILE_CONFIGURATION=${CI_BUILD_TYPE}")
 	endif()

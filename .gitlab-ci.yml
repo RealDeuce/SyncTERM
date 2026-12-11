@@ -124,8 +124,21 @@ openbsd:
 netbsd:
   extends: .libdosbox-native
 
+windows-msvc:
+  cache:
+    - key: &windows-dependency-key
+        prefix: "windows-deps-$CI_WINDOWS_COMPILER-$CI_WINDOWS_ARCH-$CI_BUILD_TYPE"
+        files: [cmake/dependencies/lock.json, cmake/dependencies/Recipes.cmake]
+      paths:
+        - &windows-installs build-ci/dependencies/*-*/
+        # Static MSVC objects can reference compiler PDBs at their build paths.
+        - build-ci/dependencies/build/**/*.pdb
+    - *libdosbox-cache
+
 windows-mingw:
   cache:
+    - key: *windows-dependency-key
+      paths: [*windows-installs]
     - key:
         prefix: "mingw-$CI_WINDOWS_ARCH"
         files: [ci/mingw-toolchains.json]

@@ -12,6 +12,7 @@
     - when: on_success
   variables:
     CI_PROFILE: libdosbox
+    CI_CACHE_DEPENDENCY_INSTALLS: "1"
     MSBUILDDISABLENODEREUSE: "1"
   script:
     - |

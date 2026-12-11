@@ -198,6 +198,13 @@ workspace. Native tests use the toolchain runtime DLLs on PATH. MinGW
 artifacts include the compiler runtime DLLs imported by the DOS-enabled
 application core.
 
+The Windows GitLab jobs cache installed packages from the pinned dependency
+recipes by compiler, architecture and build configuration. MSVC also caches
+the compiler PDBs referenced by static libraries. Configure logs
+report each reused package. Changes to the toolchain, workspace path, build
+recipes or dependency settings invalidate the affected installs. The MinGW
+toolchain archive and libdosbox package retain their own caches.
+
 FreeBSD cross-builds use `/home/admin/mingw-w32` and
 `/home/admin/mingw-w64`; `CI_MINGW_ROOT` can override the selected root.
 They explicitly select `CRYPTO_BACKEND=none` unless overridden, constrain

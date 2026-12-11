@@ -48,9 +48,6 @@ function(syncterm_dependency_source name mode requested_libraries)
 		set(source_url "${ST_DEP_${name}_ARCHIVE}")
 	elseif(NOT SYNCTERM_DEPENDENCY_DOWNLOADS)
 		set(source_url "${SYNCTERM_DEPENDENCY_CACHE}/${lock_name}-${version}.tar")
-		if(NOT EXISTS "${source_url}")
-			message(FATAL_ERROR "Offline ${name} build needs ${source_url} or ST_DEP_${name}_ARCHIVE")
-		endif()
 	endif()
 	set(dep_targets)
 	set(dep_prefixes)
@@ -125,6 +122,8 @@ function(syncterm_dependency_source name mode requested_libraries)
 			set(dep_job_server TRUE)
 		endif()
 	endif()
+	list(LENGTH configurations config_count)
+	set(cached_install FALSE)
 	foreach(config IN LISTS configurations)
 		set(prefix "${CMAKE_BINARY_DIR}/dependencies/${lower}-${version}/${config}")
 		set_property(TARGET ${target} PROPERTY ST_DEP_PREFIX_${config} "${prefix}")
@@ -157,10 +156,6 @@ function(syncterm_dependency_source name mode requested_libraries)
 		endif()
 		set(binary "${binary_root}/work/${config}")
 		set(config_file "${binary_root}/settings/${config}.cmake")
-		file(MAKE_DIRECTORY "${binary}" "${binary_root}/settings" "${prefix}/include" "${prefix}/syncterm")
-		if(include_suffix)
-			file(MAKE_DIRECTORY "${prefix}/include/${include_suffix}")
-		endif()
 		set(settings "# Generated dependency toolchain/configuration.\n")
 		if(CMAKE_TOOLCHAIN_FILE AND NOT IS_ABSOLUTE "${CMAKE_TOOLCHAIN_FILE}")
 			if(EXISTS "${CMAKE_BINARY_DIR}/${CMAKE_TOOLCHAIN_FILE}")
@@ -185,6 +180,35 @@ function(syncterm_dependency_source name mode requested_libraries)
 			SYNCTERM_DEPENDENCY_DOWNLOADS SYNCTERM_DEPENDENCY_CACHE ST_DEP_LIBRASHADER_RUST_TARGET)
 			string(APPEND settings "set(${key} [==[${${key}}]==])\n")
 		endforeach()
+		# The Windows jobs configure one architecture and configuration per cache.
+		if(SYNCTERM_CI_DEPENDENCY_KEY AND config_count EQUAL 1)
+			set(prerequisites)
+			foreach(dep_target IN LISTS dep_targets)
+				foreach(property ST_DEP_INSTALL_KEY ST_DEP_VERSION ST_DEP_PATH)
+					get_property(value TARGET ${dep_target} PROPERTY ${property})
+					list(APPEND prerequisites "${dep_target}.${property}=${value}")
+				endforeach()
+			endforeach()
+			string(SHA256 install_key "${SYNCTERM_CI_DEPENDENCY_KEY}|${sha256}|${settings}|${prerequisites}")
+			set_property(TARGET ${target} PROPERTY ST_DEP_INSTALL_KEY "${install_key}")
+			string(APPEND settings "set(install_key ${install_key})\n")
+			if(EXISTS "${prefix}/syncterm-install.key")
+				include("${CMAKE_CURRENT_FUNCTION_LIST_DIR}/dependencies/InstallStamp.cmake")
+				syncterm_dependency_install_stamp(stamp "${prefix}" "${install_key}")
+				file(READ "${prefix}/syncterm-install.key" previous_stamp)
+				if(stamp STREQUAL previous_stamp)
+					set(cached_install TRUE)
+				endif()
+			endif()
+			if(NOT cached_install AND IS_DIRECTORY "${prefix}")
+				# Rebuild without stale headers, package metadata or completion stamps.
+				file(REMOVE_RECURSE "${prefix}" "${binary_root}/external" "${binary_root}/work")
+			endif()
+		endif()
+		file(MAKE_DIRECTORY "${binary}" "${binary_root}/settings" "${prefix}/include" "${prefix}/syncterm")
+		if(include_suffix)
+			file(MAKE_DIRECTORY "${prefix}/include/${include_suffix}")
+		endif()
 		if(CMAKE_CONFIGURATION_TYPES)
 			file(GENERATE OUTPUT "${config_file}" CONTENT "${settings}" CONDITION "$<CONFIG:${config}>")
 		else()
@@ -269,59 +293,7 @@ function(syncterm_dependency_source name mode requested_libraries)
 			target_link_libraries(${target} INTERFACE ${config_target})
 		endif()
 	endforeach()
-	# One build target follows the generator's active configuration. Separate
-	# per-config utility targets can order compilation after the wrong install.
-	if(CMAKE_CONFIGURATION_TYPES)
-		set(active_config "$<CONFIG>")
-	else()
-		list(GET configurations 0 active_config)
-	endif()
-	set(active_settings "${binary_root}/settings/${active_config}.cmake")
-	set(active_source "${binary_root}/source/${active_config}")
-	set(active_work "${binary_root}/work/${active_config}")
-	list(REMOVE_DUPLICATES build_deps)
-	ExternalProject_Add(${build_target}
-		DOWNLOAD_COMMAND "${CMAKE_COMMAND}" "-DSOURCE_URL=${source_url}" "-DSHA256=${sha256}"
-			"-DCACHE_FILE=${SYNCTERM_DEPENDENCY_CACHE}/${lock_name}-${version}.tar"
-			"-DDOWNLOADS=${SYNCTERM_DEPENDENCY_DOWNLOADS}" "-DDESTINATION=${active_source}"
-			-P "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/dependencies/Fetch.cmake"
-		PREFIX "${binary_root}/external" SOURCE_DIR "${binary_root}/source"
-		BINARY_DIR "${binary_root}/work" INSTALL_DIR "${CMAKE_BINARY_DIR}/dependencies/${lower}-${version}"
-		PATCH_COMMAND "${CMAKE_COMMAND}" "-DSOURCE=${active_source}" "-DNAME=${name}" "-DMODE=${mode}"
-			"-DHAVE_ECHRNG=${ST_DEP_PIPEWIRE_HAVE_ECHRNG}"
-			"-DHAVE_EBADFD=${ST_DEP_PIPEWIRE_HAVE_EBADFD}"
-			-P "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/dependencies/Patch.cmake"
-		CONFIGURE_COMMAND "${CMAKE_COMMAND}" "-DSETTINGS=${active_settings}" "-DSOURCE=${active_source}"
-			"-DWORK=${active_work}" -DSTEP=configure -P "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/dependencies/Build.cmake"
-		BUILD_COMMAND "${CMAKE_COMMAND}" "-DSETTINGS=${active_settings}" "-DSOURCE=${active_source}"
-			"-DWORK=${active_work}" -DSTEP=build -P "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/dependencies/Build.cmake"
-		INSTALL_COMMAND "${CMAKE_COMMAND}" "-DSETTINGS=${active_settings}" "-DSOURCE=${active_source}"
-			"-DWORK=${active_work}" -DSTEP=install -P "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/dependencies/Build.cmake"
-		BUILD_BYPRODUCTS ${build_products} DEPENDS ${build_deps}
-		${job_server_options}
-		LOG_DOWNLOAD ON LOG_CONFIGURE ON LOG_BUILD ON LOG_INSTALL ON
-		LOG_OUTPUT_ON_FAILURE ON EXCLUDE_FROM_ALL TRUE)
-	set(recipe_inputs)
-	if(kind STREQUAL "cargo")
-		list(APPEND recipe_inputs "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/dependencies/Librashader.cmake")
-	elseif(name STREQUAL "OPENMPT")
-		list(APPEND recipe_inputs "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/dependencies/openmpt/CMakeLists.txt")
-	endif()
-	ExternalProject_Add_Step(${build_target} configuration_inputs
-		COMMAND "${CMAKE_COMMAND}" -E true DEPENDEES patch DEPENDERS configure
-		DEPENDS ${recipe_inputs} "${active_settings}" "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/dependencies/Build.cmake"
-			"${CMAKE_CURRENT_FUNCTION_LIST_DIR}/dependencies/Recipes.cmake"
-			"${CMAKE_CURRENT_FUNCTION_LIST_DIR}/dependencies/Parallel.cmake"
-			"${CMAKE_CURRENT_FUNCTION_LIST_DIR}/dependencies/Patch.cmake"
-			"${CMAKE_CURRENT_FUNCTION_LIST_DIR}/dependencies/lock.json")
-	ExternalProject_Add_Step(${build_target} patch_inputs
-		COMMAND "${CMAKE_COMMAND}" -E true DEPENDEES update DEPENDERS patch
-		INDEPENDENT TRUE
-		DEPENDS "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/dependencies/Patch.cmake")
-	ExternalProject_Add_Step(${build_target} fetch_inputs
-		COMMAND "${CMAKE_COMMAND}" -E true DEPENDEES mkdir DEPENDERS download
-		INDEPENDENT TRUE
-		DEPENDS "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/dependencies/Fetch.cmake")
+	syncterm_dependency_build_target()
 	set_target_properties(${target} PROPERTIES ST_DEP_LINKAGE "${mode}"
 		ST_DEP_SOURCE BUNDLED ST_DEP_VERSION "${version}" ST_DEP_PATH "${prefix}"
 		ST_DEP_INCLUDE "${include_dirs}" ST_DEP_PREFIX "${prefix}" ST_DEP_PENDING TRUE
@@ -402,4 +374,71 @@ function(syncterm_dependency_source name mode requested_libraries)
 		set_property(TARGET ${config_target} PROPERTY INTERFACE_LINK_LIBRARIES "")
 		syncterm_dependency_link_libraries(${config_target} ${mode} ${link_language} ${config_links} ${native_links})
 	endforeach()
+endfunction()
+
+function(syncterm_dependency_build_target)
+	if(cached_install)
+		message(STATUS "Using cached ${name} from ${prefix}")
+		add_custom_target(${build_target})
+		if(build_deps)
+			add_dependencies(${build_target} ${build_deps})
+		endif()
+		return()
+	endif()
+	if(NOT SYNCTERM_DEPENDENCY_DOWNLOADS AND NOT ST_DEP_${name}_ARCHIVE AND NOT EXISTS "${source_url}")
+		message(FATAL_ERROR "Offline ${name} build needs ${source_url} or ST_DEP_${name}_ARCHIVE")
+	endif()
+	# One build target follows the generator's active configuration. Separate
+	# per-config utility targets can order compilation after the wrong install.
+	if(CMAKE_CONFIGURATION_TYPES)
+		set(active_config "$<CONFIG>")
+	else()
+		list(GET configurations 0 active_config)
+	endif()
+	set(active_settings "${binary_root}/settings/${active_config}.cmake")
+	set(active_source "${binary_root}/source/${active_config}")
+	set(active_work "${binary_root}/work/${active_config}")
+	list(REMOVE_DUPLICATES build_deps)
+	ExternalProject_Add(${build_target}
+		DOWNLOAD_COMMAND "${CMAKE_COMMAND}" "-DSOURCE_URL=${source_url}" "-DSHA256=${sha256}"
+			"-DCACHE_FILE=${SYNCTERM_DEPENDENCY_CACHE}/${lock_name}-${version}.tar"
+			"-DDOWNLOADS=${SYNCTERM_DEPENDENCY_DOWNLOADS}" "-DDESTINATION=${active_source}"
+			-P "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/dependencies/Fetch.cmake"
+		PREFIX "${binary_root}/external" SOURCE_DIR "${binary_root}/source"
+		BINARY_DIR "${binary_root}/work" INSTALL_DIR "${CMAKE_BINARY_DIR}/dependencies/${lower}-${version}"
+		PATCH_COMMAND "${CMAKE_COMMAND}" "-DSOURCE=${active_source}" "-DNAME=${name}" "-DMODE=${mode}"
+			"-DHAVE_ECHRNG=${ST_DEP_PIPEWIRE_HAVE_ECHRNG}"
+			"-DHAVE_EBADFD=${ST_DEP_PIPEWIRE_HAVE_EBADFD}"
+			-P "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/dependencies/Patch.cmake"
+		CONFIGURE_COMMAND "${CMAKE_COMMAND}" "-DSETTINGS=${active_settings}" "-DSOURCE=${active_source}"
+			"-DWORK=${active_work}" -DSTEP=configure -P "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/dependencies/Build.cmake"
+		BUILD_COMMAND "${CMAKE_COMMAND}" "-DSETTINGS=${active_settings}" "-DSOURCE=${active_source}"
+			"-DWORK=${active_work}" -DSTEP=build -P "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/dependencies/Build.cmake"
+		INSTALL_COMMAND "${CMAKE_COMMAND}" "-DSETTINGS=${active_settings}" "-DSOURCE=${active_source}"
+			"-DWORK=${active_work}" -DSTEP=install -P "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/dependencies/Build.cmake"
+		BUILD_BYPRODUCTS ${build_products} DEPENDS ${build_deps}
+		${job_server_options}
+		LOG_DOWNLOAD ON LOG_CONFIGURE ON LOG_BUILD ON LOG_INSTALL ON
+		LOG_OUTPUT_ON_FAILURE ON EXCLUDE_FROM_ALL TRUE)
+	set(recipe_inputs)
+	if(kind STREQUAL "cargo")
+		list(APPEND recipe_inputs "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/dependencies/Librashader.cmake")
+	elseif(name STREQUAL "OPENMPT")
+		list(APPEND recipe_inputs "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/dependencies/openmpt/CMakeLists.txt")
+	endif()
+	ExternalProject_Add_Step(${build_target} configuration_inputs
+		COMMAND "${CMAKE_COMMAND}" -E true DEPENDEES patch DEPENDERS configure
+		DEPENDS ${recipe_inputs} "${active_settings}" "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/dependencies/Build.cmake"
+			"${CMAKE_CURRENT_FUNCTION_LIST_DIR}/dependencies/Recipes.cmake"
+			"${CMAKE_CURRENT_FUNCTION_LIST_DIR}/dependencies/Parallel.cmake"
+			"${CMAKE_CURRENT_FUNCTION_LIST_DIR}/dependencies/Patch.cmake"
+			"${CMAKE_CURRENT_FUNCTION_LIST_DIR}/dependencies/lock.json")
+	ExternalProject_Add_Step(${build_target} patch_inputs
+		COMMAND "${CMAKE_COMMAND}" -E true DEPENDEES update DEPENDERS patch
+		INDEPENDENT TRUE
+		DEPENDS "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/dependencies/Patch.cmake")
+	ExternalProject_Add_Step(${build_target} fetch_inputs
+		COMMAND "${CMAKE_COMMAND}" -E true DEPENDEES mkdir DEPENDERS download
+		INDEPENDENT TRUE
+		DEPENDS "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/dependencies/Fetch.cmake")
 endfunction()
