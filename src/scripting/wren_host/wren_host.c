@@ -404,13 +404,23 @@ st_wren_host_connected_screen_mode(void *context, const struct st_screen_mode_de
 	host->current_mode = *mode;
 }
 
+/* Retained text cells address the final session palette, including CTerm's
+ * shadow entries and colours redefined by the remote host. */
+struct st_wren_history_mode {
+	struct st_screen_mode_descriptor mode;
+	uint32_t                         palette[UINT16_MAX + 1U];
+};
+
 int
 st_wren_host_capture_history_mode(st_wren_host_t *host)
 {
 	if (host == NULL || !host->session_mode_active)
 		return IO_ERROR_INVALID_ARGUMENT;
-	struct st_screen_mode_descriptor mode   = host->current_mode;
-	struct st_console_config        *config = &mode.console;
+	struct st_wren_history_mode *history = malloc(sizeof(*history));
+	if (history == NULL)
+		return IO_ERROR_OUT_OF_MEMORY;
+	history->mode = host->current_mode;
+	struct st_console_config *config = &history->mode.console;
 	int status = st_console_size(host->menu.console, &config->columns, &config->rows);
 	if (status == 0)
 		status = st_console_cell_pixel_size(host->menu.console, &config->cell_width, &config->cell_height);
@@ -419,17 +429,21 @@ st_wren_host_capture_history_mode(st_wren_host_t *host)
 	if (status == 0)
 		status =
 		    st_console_get_aspect_ratio(host->menu.console, &config->aspect_width, &config->aspect_height);
-	if (status == 0) {
-		host->history_mode       = mode;
-		host->history_mode_valid = true;
+	if (status == 0)
+		status = st_console_get_palette(host->menu.console, 0, history->palette, UINT16_MAX + 1U);
+	if (status != 0) {
+		free(history);
+		return status;
 	}
-	return status;
+	free(host->history_mode);
+	host->history_mode = history;
+	return 0;
 }
 
 void
 st_wren_host_publish_history(st_wren_host_t *destination, st_wren_host_t *source)
 {
-	if (!source->history_mode_valid)
+	if (!source->history_mode)
 		return;
 	st_session_history_t *target = destination->config.session_history;
 	int                   status = 0;
@@ -448,26 +462,28 @@ st_wren_host_publish_history(st_wren_host_t *destination, st_wren_host_t *source
 		fprintf(stderr, "SyncTERM: cannot retain offline scrollback (%d)\n", status);
 		return;
 	}
+	struct st_wren_history_mode **mode = &destination->history_mode;
 	if (destination->offline_history_mode_active) {
-		destination->pending_history      = target;
-		destination->pending_history_mode = source->history_mode;
+		destination->pending_history = target;
+		mode = &destination->pending_history_mode;
 	}
-	else {
-		destination->history_mode       = source->history_mode;
-		destination->history_mode_valid = true;
-	}
+	free(*mode);
+	*mode = source->history_mode;
+	source->history_mode = NULL;
 }
 
 int
 st_wren_host_prepare_history_mode(struct st_wren_host *host)
 {
-	if (host == NULL || !host->history_mode_valid)
+	if (host == NULL || !host->history_mode)
 		return IO_ERROR_NOT_FOUND;
-	int status = install_mode_state(&host->menu, &host->history_mode, true);
+	int status = install_mode_state(&host->menu, &host->history_mode->mode, true);
 	if (status == 0 && host->picker.console != host->menu.console)
-		status = install_mode_state(&host->picker, &host->history_mode, true);
+		status = install_mode_state(&host->picker, &host->history_mode->mode, true);
 	else if (status == 0)
 		host->picker.fonts = host->menu.fonts;
+	if (status == 0)
+		status = st_console_set_palette(host->menu.console, 0, host->history_mode->palette, UINT16_MAX + 1U);
 	return status;
 }
 
@@ -2308,6 +2324,8 @@ st_wren_host_destroy(st_wren_host_t *host)
 		host->hyperlink_root_registered = false;
 	}
 	st_session_history_destroy(host->pending_history);
+	free(host->pending_history_mode);
+	free(host->history_mode);
 	st_console_snapshot_destroy(host->connection_backdrop);
 	st_wren_picker_host_dispose(host);
 	st_packages_close(host->packages);

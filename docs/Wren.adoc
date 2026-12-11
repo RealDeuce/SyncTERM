@@ -4971,7 +4971,8 @@ available in a connected VM.
 
 | Menu.prepareOfflineScrollback()
 | Select the completed session's text mode, restore its mode-specific fonts
-  and palette, and draw the terminal background.  Returns `false` when no
+  and final console palette, and draw the terminal background. This includes
+  indexed colours changed during the session. Returns `false` when no
   scrollback exists, `true` on preparation success, or `ScreenError` on an
   operational failure.  This changes global
   console state. Save the screen first, then call `finishOfflineScrollback()`

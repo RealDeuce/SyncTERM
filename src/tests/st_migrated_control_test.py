@@ -800,6 +800,20 @@ def scrollback_petscii(executable, reports):
 
 
 def scrollback(executable, encoding, reports):
+    def check_text_colours(frame, label, expected):
+        y = next(i for i, line in enumerate(frame.lines) if label in line)
+        x = frame.lines[y].index(label)
+        cell = cell_at(frame, x, y)
+        colours = frame.palette[cell.foreground], frame.palette[cell.background]
+        assert colours == expected, (label, colours)
+        cw, ch = frame.metadata["cell_width"], frame.metadata["cell_height"]
+        for plane in (frame.primary, frame.alternate):
+            indices = set()
+            for row in range(y * ch, (y + 1) * ch):
+                start = row * frame.metadata["plane_width"] + x * cw
+                indices.update(plane[start:start + cw])
+            assert indices == {cell.foreground, cell.background}
+
     def check_viewer_row(frame, has_status=True):
         width = frame.metadata["columns"]
         if has_status:
@@ -835,7 +849,9 @@ def scrollback(executable, encoding, reports):
             send(b"\x1b[2J\x1b[H" + b"\r\n".join(rows))
             client.wait_text("row 44")
             # RIS preserves the existing history instead of rotating it.
-            send(b"\x1bc\x1b[2J\x1b[HAFTER-RESET\r\nSUMMARY\x1b[25;1HTAIL-ROW")
+            send(b"\x1bc\x1b[2J\x1b[HAFTER-RESET\r\n"
+                 b"\x1b]4;1;rgb:12/34/56\x1b\\\x1b]4;200;rgb:78/9a/bc\x1b\\"
+                 b"\x1b[31;48;5;200mSUMMARY\x1b[0m\x1b[25;1HTAIL-ROW")
             client.wait_text("SUMMARY")
             client.command_key(48)
             client.wait_text("Scrollback")
@@ -853,6 +869,7 @@ def scrollback(executable, encoding, reports):
             client.wait_text("AFTER-RESET")
             client.key("escape")
             completed = client.wait_text("TAIL-ROW")
+            check_text_colours(completed, "SUMMARY", (0x123456, 0x789abc))
             peer.shutdown(socket.SHUT_RDWR)
             if not hide_popups:
                 notice = client.wait_text("Disconnected: Enter exits, F1 details")
@@ -863,6 +880,7 @@ def scrollback(executable, encoding, reports):
                 viewer = client.wait_text("Scrollback")
                 check_terminal_unchanged(notice, viewer)
                 check_completed_screen(completed, viewer)
+                check_text_colours(viewer, "SUMMARY", (0x123456, 0x789abc))
                 # NoStatus sessions retain all 25 rows in the viewer.
                 check_viewer_row(viewer, has_status=False)
                 assert "TAIL-ROW" in viewer.lines[-1]
@@ -884,16 +902,18 @@ def scrollback(executable, encoding, reports):
                 client.key("escape")
                 client.wait_text("Disconnected: Enter exits, F1 details")
                 client.key("enter")
-            client.wait_text("Directory: Name")
+            directory = client.wait_text("Directory: Name")
             # The offline viewer must retain the same ordering and final screen.
             client.command_key(48)
             client.wait_text("Scrollback")
             newest = client.wait_text("SUMMARY")
+            check_text_colours(newest, "SUMMARY", (0x123456, 0x789abc))
             assert "TAIL-ROW" in newest.text
             assert "Disconnected:" not in newest.text
             client.key("home")
-            client.wait_text("row 00")
+            check_text_colours(client.wait_text("row 00"), "row 00", (0xa8a8a8, 0))
             client.key("escape")
+            assert client.wait_text("Directory: Name").palette == directory.palette
 
     # A host close must unwind the standalone viewer and the notice. Also
     # exercise a session with the ordinary status row enabled.

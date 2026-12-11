@@ -1644,7 +1644,7 @@ fn_menu_prepare_offline_scrollback(WrenVM *vm)
 				host->offline_history_mode_active = true;
 		}
 		if (status == 0)
-			status = host->history_mode_valid         ? st_wren_host_prepare_history_mode(host)
+			status = host->history_mode               ? st_wren_host_prepare_history_mode(host)
 			         : mode == ST_SCREEN_MODE_CURRENT ? 0
 			                                          : st_wren_host_set_screen_mode(host, mode);
 		if (!st_wren_screen_status(vm, status, "Menu.prepareOfflineScrollback"))
@@ -1666,8 +1666,9 @@ fn_menu_finish_offline_scrollback(WrenVM *vm)
 			status = st_session_history_move(host->config.session_history, host->menu.console,
 			    host->pending_history, host->menu.console);
 			if (!status) {
+				free(host->history_mode);
 				host->history_mode = host->pending_history_mode;
-				host->history_mode_valid = true;
+				host->pending_history_mode = NULL;
 				st_session_history_destroy(host->pending_history);
 				host->pending_history = NULL;
 			}

@@ -169,10 +169,10 @@ int  st_wren_host_set_screen_mode(st_wren_host_t *host, enum st_screen_mode sele
 bool st_wren_host_mode_has_square_pixels(st_wren_host_t *host, enum st_screen_mode mode,
     const struct st_custom_screen_mode *custom_mode);
 int  st_wren_host_get_screen_mode(const st_wren_host_t *host, enum st_screen_mode *result);
-/* Capture the actual session grid for detached history presentation. */
 struct st_screen_mode_descriptor;
 /* Session owner notification after the connected display commits a change. */
 void st_wren_host_connected_screen_mode(void *context, const struct st_screen_mode_descriptor *mode);
+/* Capture the actual session grid and palette for detached history presentation. */
 int st_wren_host_capture_history_mode(st_wren_host_t *host);
 /* Bracket the entire connection attempt, including dialogs and teardown.
  * Begin saves the menu's current mode/geometry before applying selected;

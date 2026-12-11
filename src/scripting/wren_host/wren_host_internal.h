@@ -308,9 +308,8 @@ struct st_wren_host {
 	enum st_screen_mode              current_screen_mode;
 	struct st_screen_mode_descriptor current_mode;
 	struct st_screen_mode_descriptor menu_mode;
-	struct st_screen_mode_descriptor history_mode, pending_history_mode;
+	struct st_wren_history_mode     *history_mode, *pending_history_mode;
 	struct st_session_history       *pending_history;
-	bool                             history_mode_valid;
 	enum st_screen_mode              menu_mode_identity;
 	struct st_custom_screen_mode     session_custom_mode;
 	bool                             session_mode_active;
