@@ -183,6 +183,7 @@ def check(frame, resolution, status, seeded, token, loop_state=None, scaling=0, 
 
 def run(executable, reports, resolution, encoding, status, screen=None):
     mode = PROFILES[resolution - 1][0] if screen is None else screen
+    print(f"BIG input: {mode}, {encoding}, status={status}", flush=True)
     with socket.socket() as listener:
         listener.bind(("127.0.0.1", 0)); listener.listen(2); listener.settimeout(15)
         entries = ("[BIG input]\nConnectionType=Raw\nAddress=127.0.0.1\n"

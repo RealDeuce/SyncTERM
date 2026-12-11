@@ -108,7 +108,9 @@ MainMenu.registerCommand(121, Mod.control, "Ctrl-Y", "Capture selection", Fn.new
                     peer = stack.enter_context(server.accept()[0])
                     peer.settimeout(5)
                     peer.sendall(label.encode() + b"\x1b[0m")
-                    wait(label)
+                    # Each marker ends in a unique printable cell. The backend may
+                    # deliver the rest of the label in several partial redraws.
+                    wait(label[-1])
                     return peer
 
                 def show_connections():
@@ -117,12 +119,12 @@ MainMenu.registerCommand(121, Mod.control, "Ctrl-Y", "Capture selection", Fn.new
                     send(down + b"\r")
                     wait("New connection...")
 
-                first = dial("PTY-FIRST")
+                first = dial("PTY-FIRST~")
                 show_connections()
                 send(up + b"\r")
                 wait("Directory: Name")
-                second = dial("PTY-SECOND")
-                first.sendall(b"\r\nPTY-BACKGROUND\x1b[5n")
+                second = dial("PTY-SECOND^")
+                first.sendall(b"\r\nPTY-BACKGROUND@\x1b[5n")
                 reply = b""
                 while b"\x1b[0n" not in reply:
                     chunk = first.recv(64)
@@ -130,8 +132,15 @@ MainMenu.registerCommand(121, Mod.control, "Ctrl-Y", "Capture selection", Fn.new
                     reply += chunk
                 show_connections()
                 send(up + b"\r")
-                wait("PTY-BACKGROUND")
-                for returned in ("PTY-SECOND", "Directory: Name"):
+                wait("@")
+                for peer, label, returned in ((first, "FIRST-READY{", "^"),
+                                              (second, "SECOND-READY}", "Directory: Name")):
+                    # Switching consoles can repaint saved contents before the
+                    # session resumes. Wait for fresh output from that peer.
+                    peer.sendall(b"\r\n" + label.encode())
+                    wait(label[-1])
+                    send(b".")
+                    assert peer.recv(1) == b".", label
                     send(b"\x11")
                     wait("Are you sure?")
                     send(b"y")

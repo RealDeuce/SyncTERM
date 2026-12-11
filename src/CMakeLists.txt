@@ -293,8 +293,9 @@ if(BUILD_TESTING)
 					COMMAND ${Python3_EXECUTABLE} -B ${CMAKE_CURRENT_SOURCE_DIR}/tests/st_rip3_connected_test.py
 					$<TARGET_FILE:syncterm_app> ${_encoding}
 					--reports ${CMAKE_BINARY_DIR}/reports/test-control)
+				# Each encoding exercises five canvases and a separate persistence session.
 				set_tests_properties(syncterm_rip3_connected_${_encoding}
-					PROPERTIES TIMEOUT 90 LABELS "terminal;conformance;rip3")
+					PROPERTIES TIMEOUT 240 LABELS "terminal;conformance;rip3")
 				add_test(NAME syncterm_rip3_transfer_${_encoding}
 					COMMAND ${Python3_EXECUTABLE} -B ${CMAKE_CURRENT_SOURCE_DIR}/tests/st_rip3_transfer_connected_test.py
 					$<TARGET_FILE:syncterm_app> ${_encoding}
@@ -610,8 +611,9 @@ if(BUILD_TESTING)
 			add_test(NAME syncterm_big_input
 				COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/st_big_input_test.py
 					$<TARGET_FILE:syncterm_app> --reports ${CMAKE_BINARY_DIR}/reports/test-control)
+			# Includes two connections per profile, encoding and status-line case.
 			set_tests_properties(syncterm_big_input PROPERTIES
-				TIMEOUT 240 LABELS "terminal;conformance;big")
+				TIMEOUT 600 LABELS "terminal;conformance;big")
 			add_test(NAME syncterm_big_opl2_license
 				COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/st_big_opl2_license_test.py
 					$<TARGET_FILE:syncterm_app> --reports ${CMAKE_BINARY_DIR}/reports/test-control)

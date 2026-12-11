@@ -26,6 +26,11 @@ cmake --build build
 ctest --test-dir build --output-on-failure
 ----
 
+For local graphical tests, clear the inherited display and session variables
+and use private test displays. On FreeBSD, Cage's Xwayland can claim the
+display number selected by Xvfb. Run the Wayland tests under headless Cage,
+stop Cage, then start Xvfb for the X11 tests and `app_scaling`.
+
 Compiler warnings are enabled in all configurations and treated as errors only
 in `Debug`. `Release`, `RelWithDebInfo`, and `MinSizeRel` builds report warnings
 without making them fatal.
