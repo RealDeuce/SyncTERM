@@ -428,6 +428,31 @@ combat_actions(struct game *g, const struct battle *b)
 }
 
 static void
+combat_number(struct pit_screen *s, int x, int width, int value, unsigned colour)
+{
+	char text[16];
+	snprintf(text, sizeof(text), "%*d", width, value);
+	s->shadow_fg = colour;
+	pit_put(s, 1, x, 163, text, colour);
+}
+
+static void
+combat_health_stats(struct game *g, const struct battle *b)
+{
+	struct pit_screen *s = &g->screen;
+	struct pit_data font = s->font;
+	unsigned shadow = s->shadow_fg;
+	s->font = pit_entry(pit_PITFNT_NDF, "CHG9.FNT");
+	pit_field(s, 1, 59, 162, 91, 171, 0);
+	pit_field(s, 1, 93, 162, 125, 171, 0);
+	combat_number(s, 62, 4, b->hp > 0 ? b->hp : 0, 12);
+	combat_number(s, 96, 4, b->max_hp, 14);
+	s->font = font;
+	s->shadow_fg = shadow;
+	pit_hero(g, 209, 107, b->hp == b->max_hp);
+}
+
+static void
 combat_status(struct game *g, const struct battle *b)
 {
 	struct pit_screen  *s = &g->screen;
@@ -447,17 +472,10 @@ combat_status(struct game *g, const struct battle *b)
 	char text[32];
 	pit_ammo_text(g, text, sizeof(text));
 	pit_text(s, 1, 62, 152, (const uint8_t *)text, strlen(text), 11, 255);
-	const int values[] = {b->hp, b->max_hp, pit_word(g->player + 0x4b)};
-	const int x[] = {62, 96, 174};
-	const unsigned color[] = {12, 14, 15};
-	for (unsigned i = 0; i < 3; ++i) {
-		snprintf(text, sizeof(text), "%*d", i == 2 ? 3 : 4, values[i]);
-		s->shadow_fg = color[i];
-		pit_text(s, 1, x[i], 163, (const uint8_t *)text, strlen(text), color[i], 255);
-	}
+	combat_number(s, 174, 3, pit_word(g->player + 0x4b), 15);
 	s->font = font;
 	s->shadow_fg = shadow;
-	pit_hero(g, 209, 107, b->hp == b->max_hp);
+	combat_health_stats(g, b);
 	snprintf(text, sizeof(text), "FACE%02u.PCC", a->descriptor[0x88]);
 	struct pit_data face = pit_entry(pit_PITFAC_NDF, text);
 	if (face.size)
@@ -465,19 +483,30 @@ combat_status(struct game *g, const struct battle *b)
 }
 
 static void
-combat_gauges(struct game *g, const struct battle *b)
+combat_gauge(struct game *g, const struct battle *b, const struct actor *a)
 {
-	struct pit_screen  *s = &g->screen;
-	const struct actor *a = &b->actors[b->displayed_actor];
+	struct pit_screen *s = &g->screen;
 	int maximum = b->max_hp > 0 ? b->max_hp : 1;
 	for (unsigned i = 0; i < b->count; ++i) {
 		int actor_max = (int16_t)pit_word(b->actors[i].descriptor + 0x18);
 		if (actor_max > maximum)
 			maximum = actor_max;
 	}
-	health_bar(s, 313, b->hp, maximum, 14);
+	if (!a) {
+		health_bar(s, 313, b->hp, maximum, 14);
+		return;
+	}
 	unsigned ink = a->descriptor[0x85] & 15;
 	health_bar(s, 322, a->hp, maximum, ink == 3 ? 11 : ink);
+}
+
+static void
+present_health(struct game *g, const struct battle *b, const struct actor *a)
+{
+	if (!a)
+		combat_health_stats(g, b);
+	combat_gauge(g, b, a);
+	pit_check(g, g->host->draw(g->host->wire.context, &g->screen));
 }
 
 static void
@@ -568,7 +597,8 @@ draw_combat(struct game *g, const struct battle *b)
 	combat_player(g, b);
 	combat_actions(g, b);
 	combat_status(g, b);
-	combat_gauges(g, b);
+	combat_gauge(g, b, NULL);
+	combat_gauge(g, b, &b->actors[b->displayed_actor]);
 	if (b->message[0])
 		arena_message(&g->screen, false, b->message, b->message_colour);
 }
@@ -609,7 +639,8 @@ enter_combat(struct game *g, struct battle *b, bool resume)
 	}
 	if (!resume)
 		refresh(g, b);
-	combat_gauges(g, b);
+	combat_gauge(g, b, NULL);
+	combat_gauge(g, b, &b->actors[b->displayed_actor]);
 	pit_check(g, g->host->draw(g->host->wire.context, &g->screen));
 }
 
@@ -645,19 +676,7 @@ defeat(struct game *g, const struct battle *b)
 	/* No actions remain available at the lethal-hit wait. */
 	pit_fill(s, 1, 211, 148, 318, 169, 7);
 	pit_fill(s, 1, 322, 148, 426, 169, 7);
-	struct pit_data font   = s->font;
-	unsigned        shadow = s->shadow_fg;
-	s->font                = pit_entry(pit_PITFNT_NDF, "CHG9.FNT");
-	pit_field(s, 1, 59, 162, 91, 171, 0);
-	pit_field(s, 1, 93, 162, 125, 171, 0);
-	s->shadow_fg = 12;
-	pit_put(s, 1, 62, 163, "   0", 12);
-	s->shadow_fg = 14;
-	char maximum[16];
-	snprintf(maximum, sizeof(maximum), "%4d", b->max_hp);
-	pit_put(s, 1, 96, 163, maximum, 14);
-	s->font      = font;
-	s->shadow_fg = shadow;
+	combat_health_stats(g, b);
 	pit_draw_scene(g, 70);
 	pit_present_dialog(g);
 	g->screen.pointer_hidden = false;
@@ -697,6 +716,9 @@ take_offer(struct game *g, enum pit_offer_type type, const uint8_t *found, const
 static void
 reward(struct game *g, struct battle *b, struct actor *a, bool retreat)
 {
+	/* PTERM refreshes a departing actor when initiative equals its movement rate. */
+	if (!g->duel && a->initiative == a->descriptor[0x2d])
+		combat_gauge(g, b, a);
 	char phrase[40];
 	snprintf(phrase, sizeof(phrase), "\"%.36s\"", (const char *)a->descriptor + 0x5e);
 	arena_message(&g->screen, true, phrase, 15);
@@ -873,9 +895,14 @@ damage(struct game *g, struct battle *b, struct actor *enemy)
 		if (!enemy)
 			status_notice(g, b, "INSTANT KILL...", " <Press Any Key>");
 	}
+	/* In a duel the peer health record supplies the opponent's new total. */
+	if (enemy && g->duel)
+		return amount;
 	*hp -= amount;
 	if (*hp < 0)
 		*hp = 0;
+	if (!enemy)
+		present_health(g, b, NULL);
 	return amount;
 }
 
@@ -914,7 +941,13 @@ enemy_turns(struct game *g, struct battle *b)
 		struct actor *a = b->actors + idx;
 		if (a->initiative <= 0 || a->initiative <= b->initiative)
 			return;
-		b->displayed_actor = idx;
+		if (idx != b->displayed_actor) {
+			b->displayed_actor = idx;
+			draw_combat(g, b);
+		}
+		else
+			combat_gauge(g, b, a);
+		pit_check(g, g->host->draw(g->host->wire.context, &g->screen));
 		unsigned strategy = a->descriptor[0x2c];
 		int      tenth    = (int)pit_word(a->descriptor + 0x18) / 10;
 		bool     retreat  = !strategy || (strategy <= 7 && (strategy & 1) && a->hp <= (tenth ? tenth : 1));
@@ -1029,11 +1062,12 @@ attack(struct game *g, struct battle *b, bool ranged)
 			struct actor *a = b->actors + target;
 			int amount = damage(g, b, a);
 			hit_message(g, b, amount);
-			if (a->hp <= 0) {
-				if (!g->duel)
-					reward(g, b, a, false);
+			if (!g->duel && a->hp <= 0) {
+				reward(g, b, a, false);
 				break;
 			}
+			if (!g->duel)
+				present_health(g, b, a);
 		}
 		else
 			player_message(g, b, "You MISSED...", 4);
@@ -1054,8 +1088,12 @@ spell_hit(struct game *g, struct battle *b, unsigned target, bool aimed)
 	int amount = damage(g, b, &b->actors[target]);
 	if (aimed || amount != 0)
 		hit_message(g, b, amount);
-	if (!g->duel && b->actors[target].hp <= 0)
-		reward(g, b, &b->actors[target], false);
+	if (!g->duel) {
+		if (b->actors[target].hp <= 0)
+			reward(g, b, &b->actors[target], false);
+		if (target < b->count)
+			present_health(g, b, &b->actors[target]);
+	}
 }
 
 static void
@@ -1269,6 +1307,8 @@ spell(struct game *g, struct battle *b, const uint8_t *item)
 	}
 	if (b->hp > b->max_hp)
 		b->hp = b->max_hp;
+	if (effect == 56 || effect == 58)
+		present_health(g, b, NULL);
 	if (!g->duel && b->hp <= 0)
 		defeat(g, b);
 }
@@ -1554,13 +1594,19 @@ pit_arena(struct game *g, enum pit_arena_entry entry)
 		b.hp += regeneration;
 		if (b.hp > b.max_hp)
 			b.hp = b.max_hp;
+		if (regeneration && b.hp > 0)
+			present_health(g, &b, NULL);
 		if (g->player[0x7b] && b.hp > 0) {
 			player_message(g, &b, "You are POISONED...", 4);
 			b.hp -= g->player[0x7b];
+			if (b.hp > 0)
+				present_health(g, &b, NULL);
 		}
 		if (g->player[0x7c] && b.hp > 0) {
 			player_message(g, &b, "You have a DISEASE...", 4);
 			--b.hp;
+			if (b.hp > 0)
+				present_health(g, &b, NULL);
 		}
 		if (b.hp <= 0)
 			defeat(g, &b);
@@ -1666,6 +1712,9 @@ peer_damage(struct game *g, struct battle *b)
 	if (d[21] && !m[32])
 		player_message(g, b, "INSTANT KILL...", 14);
 	b->hp -= (int16_t)pit_number(g, 2);
+	if (b->hp < 0)
+		b->hp = 0;
+	present_health(g, b, NULL);
 }
 
 static void
@@ -1731,7 +1780,11 @@ peer_turn(struct game *g, struct battle *b)
 	if (!peer_ready(g))
 		return false;
 	struct actor *a = b->actors;
-	a->hp           = (int16_t)pit_number(g, 2);
+	int hp = (int16_t)pit_number(g, 2);
+	if (a->hp != hp) {
+		a->hp = hp;
+		present_health(g, b, a);
+	}
 	unsigned status = pit_number(g, 1);
 	if (status == 'P' || status == 'H' || status == 'T')
 		return false;
@@ -1834,7 +1887,11 @@ pit_duel(struct game *g, bool incoming)
 					break;
 			}
 		}
-		b.hp -= (g->player[0x7b] != 0) + (g->player[0x7c] != 0);
+		int loss = (g->player[0x7b] != 0) + (g->player[0x7c] != 0);
+		if (loss) {
+			b.hp -= loss;
+			present_health(g, &b, NULL);
+		}
 	}
 	pit_set_word(g->player + 0x4f, b.hp);
 	pit_set_word(g->player + 0x4d, b.max_hp);

@@ -774,6 +774,17 @@ def run(args, encoding, manual=False, capture="bbs-handoff-village-exit", zero_t
                             assert time.monotonic() - shot_start >= 0.65
                             client.wait_for(lambda f: region(f, (340, 50, 360, 60),
                                 "409be187730d36a163523383a7f8edb48935b871b62086cb397b5d61d92dcdb8"))
+                        if capture == "arena-projectile-style-1" and host_bytes == 2109:
+                            # Hold the next turn. The 2-point hit takes the Thief from
+                            # 400 to 398 HP, leaving the top row black at PTERM's 0x109d5.
+                            assert chunk == bytes.fromhex("18 01 00 00 0f 1e 04")
+                            bar = hashlib.sha256(bytes(6) + bytes([9]) * (37 * 6)).hexdigest()
+                            client.wait_for(lambda f: region(f, (322, 106, 328, 144), bar))
+                        if capture == "audio-arena-defeat" and host_bytes == 2131:
+                            # Before the defeat selector, PTERM has painted zero HP.
+                            # Its inclusive fill leaves one yellow scanline at the base.
+                            bar = hashlib.sha256(bytes(37 * 6) + bytes([14]) * 6).hexdigest()
+                            client.wait_for(lambda f: region(f, (313, 106, 319, 144), bar))
                         if zero_time and host_bytes == 0x585:
                             # Replace CHECK_TIME_LEFT in the original login. The live door
                             # returns to ANSI immediately after the zero record's ACK.

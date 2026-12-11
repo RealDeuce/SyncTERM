@@ -244,7 +244,7 @@ def check_ranged_bursts(executable, root, directory):
         serial = directory / (capture + ".bin")
         write_capture(root / (capture + ".jsonl"), serial, timed=True)
         enable_effects(serial)
-        for offset in offsets:
+        for shot, offset in enumerate(offsets):
             events, pixels = presentations(executable, directory, serial, str(offset))
             timed = [event for event in events if not event.endswith(" 0")]
             assert len(timed) >= 5 and timed[0] == "sound 13", (capture, offset, events)
@@ -261,6 +261,14 @@ def check_ranged_bursts(executable, root, directory):
             def tile(frame, x):
                 start = frame * 128000
                 return b"".join(pixels[start + 640*y + x:start + 640*y + x + 20] for y in range(70, 80))
+
+            if capture == "arena-enemy-salvo-defeat":
+                # PTERM 0xfe99 refreshes the player bar inside the shot loop.
+                # At 1/150 HP it has two yellow rows. At zero only the baseline remains.
+                rows = 2 if shot == 0 else 1
+                frame = memoryview(pixels)[active[0]*128000:(active[0]+1)*128000]
+                bar = b"".join(frame[y*640+313:y*640+319] for y in range(106, 144))
+                assert bar == bytes(6 * (38 - rows)) + bytes([14]) * (6 * rows), (capture, shot)
 
             standing = tile(restored, shooter)
             assert any(tile(frame, shooter) != standing for frame in active[:3]), (capture, offset)
@@ -336,6 +344,21 @@ def check_peer_attacks(executable, root, directory):
         hit = paced.index("sound 18")
         assert (hit > 4 if ranged else hit == 4) and len(paced) - hit - 1 == 8, (capture, boundary, events)
         assert all(event.startswith("page 1 ") for event in paced[1:hit] + paced[hit+1:]), events
+
+    # Both duelists start at 100/100. A two-point hit changes the
+    # defender's yellow bar on the final damage word. The attacker sees
+    # the blue bar change only when #UMC_10 reports 98 HP (PTERM 0x23ec5).
+    for node, boundary, x, ink, rows in (
+        (2, "2754", 313, 14, 37),
+        (1, "2745", 322, 1, 38),
+        (1, "2792", 322, 1, 37),
+    ):
+        serial = directory / f"multiline-combat-node{node}.bin"
+        write_capture(root / (serial.stem + ".jsonl"), serial, timed=True)
+        _, pixels = presentations(executable, directory, serial, boundary)
+        frame = memoryview(pixels)[-128000:]
+        bar = b"".join(frame[y*640+x:y*640+x+6] for y in range(106, 144))
+        assert bar == bytes(6 * (38 - rows)) + bytes([ink]) * (6 * rows), (node, boundary)
 
     # Receiving PTERM's peer-magic descriptor (#MEM_10), defense roll
     # (#MPD_30), and next local turn. Each uses the player field in CHG9.
