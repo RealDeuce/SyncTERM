@@ -265,7 +265,8 @@ SLOT_SPIN = {
 CLASS_CAPTURES = {"custom-magic-classes": "display-magic-shop",
                   "custom-arena-classes": "display-healer-options-arena"}
 ARENA_CAPTURES = ("audio-arena-defeat", "arena-walk", "arena-ranged-native-depletion",
-                  "display-arena-save", "display-arena-forfeit", "bbs-handoff-arena-save", "arena-enemy-retreat-typed")
+                  "display-arena-save", "display-arena-forfeit", "bbs-handoff-arena-save", "arena-enemy-retreat-typed",
+                  "arena-level-50-attacks")
 MESSAGE_CAPTURES = ("multiline-checkpoints-tavern-poor", "multiline-page-unavailable",
                     "returning-login-probe-ten", "returning-login-probe-corrupt")
 BOUNDARY_CAPTURES = (*MESSAGE_CAPTURES, *CLASS_CAPTURES, *ARENA_CAPTURES, "equipment-shop-native-projectile-wrap", "magic-shop-native-wrap",
@@ -406,6 +407,10 @@ SCREEN_CHECKS = {
         ))
     },
     "arena-enemy-retreat-typed": {2: ((160, 0, 240, 100), VILLAGE)},
+    # Variant of pit418-arena-kill-promotion. The last attack in the saved
+    # round earns level 50. The door accepts A without a direction until
+    # the refresh, then expects three A/1 pairs and a pass on the next turn.
+    "arena-level-50-attacks": {7: ARENA_DIRECTIONS, 9: ARENA_DIRECTIONS, 11: ARENA_DIRECTIONS},
     "arena-exit-native-retreat": {8: WITHDRAWAL_PANEL},
     "arena-projectile-style-1": {},
     "multiline-no-weapon-417": {6: ARENA_ATTACK_ONLY, 7: ARENA_DIRECTIONS},

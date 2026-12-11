@@ -676,6 +676,7 @@ level(struct game *g, struct battle *b, unsigned next)
 	b->max_hp += delta;
 	b->hp += delta;
 	pit_set_word(g->player + 0x4b, next);
+	pit_update_allowances(g);
 }
 
 static bool

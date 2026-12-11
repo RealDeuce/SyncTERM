@@ -60,6 +60,7 @@ void           pit_immortal_promotion(struct game *);
 void           pit_sound(struct game *, unsigned, bool wait);
 int            pit_input(struct game *, const char *, bool);
 void           pit_equipment(struct game *);
+void           pit_update_allowances(struct game *);
 
 enum {
 	PIT_CHALLENGE = 257,

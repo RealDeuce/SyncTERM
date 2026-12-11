@@ -648,6 +648,14 @@ new_player(struct game *g)
 	player(g);
 }
 
+void
+pit_update_allowances(struct game *g)
+{
+	unsigned level = pit_word(g->player + 0x4b);
+	g->player[0x51] = level < 10 ? 1 : level < 50 ? 2 : level < 200 ? 3 : 4;
+	g->player[0x52] = level < 50 ? 2 : g->player[0x51];
+}
+
 static void
 reset_character(struct game *g)
 {
@@ -656,8 +664,7 @@ reset_character(struct game *g)
 	pit_set_word(g->player + 0x4b, 1);
 	pit_set_word(g->player + 0x4d, 10);
 	pit_set_word(g->player + 0x4f, 10);
-	g->player[0x51] = 1;
-	g->player[0x52] = 2;
+	pit_update_allowances(g);
 	memset(g->player + 0x53, 0, 0x7e - 0x53); /* Equipment, inventory, balances and ailments. */
 	g->cash = g->starting_cash;
 	g->bank = 0;
@@ -797,9 +804,7 @@ login(struct game *g, const char **exit_notice)
 		pit_input(g, NULL, true);
 		reset_character(g);
 	}
-	unsigned level  = pit_word(g->player + 0x4b);
-	g->player[0x51] = level < 10 ? 1 : level < 50 ? 2 : level < 200 ? 3 : 4;
-	g->player[0x52] = level < 50 ? 2 : g->player[0x51];
+	pit_update_allowances(g);
 	g->player[0x4a] = (uint8_t)pit_number(g, 1);
 	if (g->player[0x4a] == 2) {
 		if (pit_number(g, 1)) {

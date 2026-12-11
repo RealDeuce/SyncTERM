@@ -212,7 +212,7 @@ if(BUILD_TESTING)
 					$<TARGET_FILE:syncterm_app> --reports ${CMAKE_BINARY_DIR}/reports/test-control
 					--capture audio-arena-defeat --capture arena-walk --capture arena-ranged-native-depletion
 					--capture display-arena-save --capture display-arena-forfeit --capture bbs-handoff-arena-save
-					--capture arena-enemy-retreat-typed)
+					--capture arena-enemy-retreat-typed --capture arena-level-50-attacks)
 			set_tests_properties(syncterm_pit_arena PROPERTIES TIMEOUT 90 LABELS "terminal;conformance")
 			add_test(NAME syncterm_pit_recovery
 				COMMAND Python3::Interpreter -B ${CMAKE_CURRENT_SOURCE_DIR}/tests/st_pit_test.py
