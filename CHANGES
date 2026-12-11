@@ -38,7 +38,6 @@ Add a session log viewer (Alt+V)
 Support synchronized ANSI screen updates and text-area resizing
 Add ANSI strikethrough, overline and double underline
 Add a DOS-style dialing directory and settings screen
-Add an optional Modern UI with a searchable dialing directory
 Remember the directory search across connections so Ctrl+G can find the next match
 Show which screen mode, encoding or font will change when selecting graphics
 Add kiosk mode (-K) for fullscreen operation with in-app quit actions disabled

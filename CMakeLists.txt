@@ -166,7 +166,6 @@ if(CXX IN_LIST _syncterm_languages)
 endif()
 unset(_syncterm_languages)
 add_subdirectory(src)
-add_subdirectory(addons/modern_ui)
 
 syncterm_print_configuration()
 if(BUILD_TESTING)

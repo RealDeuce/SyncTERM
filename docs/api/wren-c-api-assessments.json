@@ -4197,16 +4197,6 @@
       "aspect": "Find/repeat-find match logical Control-letter chords; modified text passes through typeahead to application commands."
     },
     {
-      "path": "addons/modern_ui/scripts/modern_ui_model.wren",
-      "anchor": "status.code == IOErr.passwordRequired",
-      "aspect": "Independent Modern UI frontend uses null/MenuError load results, typed password reasons and typed copy failures."
-    },
-    {
-      "path": "addons/modern_ui/scripts/modern_ui.wren",
-      "anchor": "var error = entry.save()",
-      "aspect": "Independent Modern UI frontend checks DirectoryEntry/MenuError creation/copy and null/MenuError save/delete results."
-    },
-    {
       "path": "scripts/ui_app.wren",
       "anchor": "if (f.error is ScreenError) Fiber.abort(f.error)",
       "aspect": "Unhandled drawing failure stops UI while ordinary handler errors retain existing isolation."
@@ -4220,11 +4210,6 @@
       "path": "scripts/auto/menu/main_menu.wren",
       "anchor": "_clipboardSource == BBSListSource.personal",
       "aspect": "Directory provenance replaces the removed type classification without changing personal/system copy-paste prompts; editing uses readOnly."
-    },
-    {
-      "path": "addons/modern_ui/scripts/modern_ui.wren",
-      "anchor": "entry.source == BBSListSource.personal",
-      "aspect": "Preserves existing Personal/Shared labels and edit/delete behavior while migrating the removed type getter."
     },
     {
       "path": "scripts/menu_settings_ui.wren",
@@ -4497,11 +4482,6 @@
       "path": "src/console/tests/st_console_ncurses_test.c",
       "anchor": "shortcuts[] = {6, 19, 4, 7, 17}",
       "aspect": "Native curses PTY Control-letter identities, standalone Escape expiry, complete arrow sequences, split UTF-8 scalar/decomposed text, invalid-byte recovery, resize/window replacement and worker shutdown with an unfinished scalar; normal, CP437/C-locale and absent-wide-output configurations."
-    },
-    {
-      "path": "addons/modern_ui/tests/test_frontend.py",
-      "anchor": "def directory(executable, reports):",
-      "aspect": "Installed external frontend with runtime Unifont/encryption capability probes; exact ten/eleven-category geometry above the status row, including opening/returning from Amiga Font Management; width-matched ASCII wrapping without Unifont, retained Unicode/emoji coverage, persistence, minimum-size recovery and web lists."
     },
     {
       "path": "src/scripting/wren_host/tests/st_wren_host_test.c",
