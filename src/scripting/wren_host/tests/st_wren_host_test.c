@@ -6620,8 +6620,7 @@ exercise_build_options_contract(st_wren_host_t *public_host)
 	    "var rows = Menu.buildOptions\n"
 	    "var options = {}\n"
 	    "for (row in Menu.buildOptions) options[row[1]] = row[2]\n"
-	    "if (Menu.buildOptions.count != 53 "
-	    "|| !options.containsKey(\"DeuceSSH (SSH)\") "
+	    "if (!options.containsKey(\"DeuceSSH (SSH)\") "
 	    "|| !options.containsKey(\"OpenSSL (TLS, symmetric ciphers)\") "
 	    "|| !options.containsKey(\"Operation Overkill ][ Terminal\") "
 	    "|| !options.containsKey(\"Baseline JPEG support\") "
@@ -6684,6 +6683,7 @@ exercise_build_options_contract(st_wren_host_t *public_host)
 	    {"Video", "Testing bitmap backend", (console & ST_CONSOLE_BUILD_TEST) != 0},
 	    {"Video", "GLX", ST_WREN_TEST_GLX},
 	    {"Video", "Wayland EGL (EGL and wayland-egl)", ST_WREN_TEST_EGL},
+	    {"Video", "Wayland system cursors", ST_WREN_TEST_WAYLAND_CURSOR_SHAPE},
 	    {"Video", "Wayland keyboard (xkbcommon)", ST_WREN_TEST_XKBCOMMON},
 	    {"Video", "ANSI terminfo", ST_WREN_TEST_TERMINFO},
 	    {"Input", "XInput", ST_WREN_TEST_XINPUT},

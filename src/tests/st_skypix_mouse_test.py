@@ -154,8 +154,12 @@ def run(executable, reports, kick, encoding, status):
                 assert read_to(b'!') == b'\x1b[21;1;317;143!'
                 mouse(317, 143, 0)
                 if status:
+                    # A click on the BBS name opens Connections without a SkyPix report.
                     mouse(10, 192, 1)
                     mouse(10, 192, 0)
+                    client.wait_text('New connection...')
+                    client.key('escape')
+                    client.wait_for(lambda f: 'New connection...' not in f.text)
                 exchange()
                 client.command_key(44)  # Alt/Command-Z
                 menu = client.wait_text('SyncTERM Online Menu')

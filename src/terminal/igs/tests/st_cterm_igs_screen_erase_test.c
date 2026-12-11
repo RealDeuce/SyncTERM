@@ -134,7 +134,9 @@ reset_string(unsigned resolution, bool reserved, unsigned state)
 	feed(&f, "G#s 5:");
 	const bool scrolled = state == 0 || state == 2;
 	CHECK(st_cterm_scrollback_size(t, &columns, &after) == 0);
-	CHECK(after == before + (size_t)t->height + scrolled);
+	/* A literal q wraps the last cell, then ESC E archives that page.
+	 * In the other parser states the reset clears a uniform blank page. */
+	CHECK(after == before + (scrolled ? (size_t)t->height + 1 : 0));
 	if (scrolled) {
 		struct st_console_cell row[80];
 		CHECK(st_cterm_copy_scrollback_rows(t, row, columns, 1, after - 2, 1, 0) == 1);

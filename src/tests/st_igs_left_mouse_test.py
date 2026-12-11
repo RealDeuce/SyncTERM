@@ -123,7 +123,12 @@ def run(executable, reports, resolution, encoding, status):
                 client.command_key(24); probe(peer)
                 if status:
                     py = 399 if resolution == 2 else 199
-                    mouse(1, py=py); mouse(0, py=py); scene(peer); probe(peer)
+                    # The BBS name opens Connections locally. X6 must send no release bytes.
+                    mouse(1, py=py); mouse(0, py=py)
+                    client.wait_text('New connection...')
+                    client.key('escape')
+                    client.wait_for(lambda f: 'New connection...' not in f.text)
+                    scene(peer); probe(peer)
                 mouse(0, action=2, wheel_y=1)
                 client.wait_text('Scrollback'); client.key('escape'); scene(peer); probe(peer)
                 # EOF cancels a pending click without synthesizing a release CR.
