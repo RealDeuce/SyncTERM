@@ -486,8 +486,10 @@ st_cterm_create(st_cterm_t **result, const struct st_cterm_config *config)
 	    || st_font_catalog_console(config->fonts) != config->console || config->emulation < ST_CTERM_ANSI_BBS
 	    || config->emulation > ST_CTERM_PROTERM || config->encoding < ST_CTERM_ENCODING_UTF8
 	    || config->encoding > ST_CTERM_ENCODING_CODEPAGE
-	    || (config->graphics_mode != ST_CTERM_GRAPHICS_OFF && config->graphics_mode != ST_CTERM_GRAPHICS_RIP_3)
-	    || (config->graphics_mode != ST_CTERM_GRAPHICS_OFF && config->emulation != ST_CTERM_ANSI_BBS)
+	    || (config->graphics_mode != ST_CTERM_GRAPHICS_OFF && config->graphics_mode != ST_CTERM_GRAPHICS_RIP_3
+	        && config->graphics_mode != ST_CTERM_GRAPHICS_TURBO56K)
+	    || (config->graphics_mode == ST_CTERM_GRAPHICS_RIP_3 && config->emulation != ST_CTERM_ANSI_BBS)
+	    || (config->graphics_mode == ST_CTERM_GRAPHICS_TURBO56K && config->emulation != ST_CTERM_PETSCII)
 	    || config->codepage >= ST_CODEPAGE_COUNT
 	    || (config->encoding == ST_CTERM_ENCODING_UTF8 && !utf8_supported(config->emulation))
 	    || !st_font_catalog_identifier(config->fonts, config->font_selector, &normal)

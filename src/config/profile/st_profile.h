@@ -109,6 +109,7 @@ enum st_graphics_mode {
 	ST_GRAPHICS_IGS_221,
 	ST_GRAPHICS_BIG_103,
 	ST_GRAPHICS_DDOFX_20,
+	ST_GRAPHICS_TURBO56K,
 };
 
 enum st_door_detection {

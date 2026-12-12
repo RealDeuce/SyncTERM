@@ -16,6 +16,7 @@ ordinary text; it does not translate command bytes or binary payloads.
 |link:cterm.adoc[CTerm] |Ordinary PC screen modes |ANSI-BBS, ECMA-48, private modes, replies, fonts and music
 |link:VT52.adoc[VT52 / Atari ST] |Atari ST screen modes |VT52 escapes, TOS extensions and the native IGS console
 |link:PETSCII.adoc[PETSCII] |C64, C128 40/80-column |Commodore text, colors, character sets and editing
+|link:PETSCII.adoc#turbo56k[Turbo56K] |Turbo56K (C64) |RetroBBS bitmap graphics, PCM and SID audio, memory loads and file transfers
 |link:ATASCII.adoc[ATASCII] |Atari, Atari XEP80 |Atari 8-bit text, quoting, editing and tabs
 |link:Prestel.adoc[Prestel / BBC Mode 7] |Prestel, BBC Micro |Serial attributes, mosaics, double height and programmable replies
 |link:ProTERM.adoc[ProTERM Special Emulation] |ProTERM (Apple IIc), ProTERM (Apple IIgs) |Apple II text, MouseText, editing, identification and speaker commands

@@ -29,6 +29,8 @@ st_profile_custom_screen_mode(struct st_custom_screen_mode *result, const int64_
 int
 st_profile_effective_encoding(const struct st_profile *profile)
 {
+	if (profile->graphics_mode == ST_GRAPHICS_TURBO56K)
+		return ST_CODEPAGE_PETSCII_UPPER;
 	/* These graphics modes use the selected screen as a canvas. */
 	if (profile->graphics_mode != ST_GRAPHICS_SKYPIX_13 && profile->graphics_mode != ST_GRAPHICS_SKYPIX_31
 	    && profile->graphics_mode != ST_GRAPHICS_BIG_103) {

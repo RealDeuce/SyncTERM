@@ -48,6 +48,7 @@ enum st_cterm_graphics_mode {
 	ST_CTERM_GRAPHICS_SKYPIX_31 = 4,
 	ST_CTERM_GRAPHICS_IGS_221 = 5,
 	ST_CTERM_GRAPHICS_BIG_103 = 6,
+	ST_CTERM_GRAPHICS_TURBO56K = 8,
 };
 
 enum st_cterm_petscii_machine {

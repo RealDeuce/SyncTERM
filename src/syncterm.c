@@ -784,6 +784,9 @@ static int
 connection_pick_save_path(void *context, const char *name, char **path, bool *overwrite)
 {
 	struct connection_ui *ui = context;
+	if (ui->profile->graphics_mode == ST_GRAPHICS_TURBO56K)
+		return st_wren_host_pick_save_path(ui->host, "Save Turbo56K file", ui->profile->download_directory,
+		    name, path, overwrite);
 	/* The DDO command carries a DOS 8.3 filename in CP437. */
 	char utf8[12 * 4 + 1];
 	size_t used;
@@ -1114,7 +1117,7 @@ run_session(st_wren_host_t *host, st_console_display_t *display, st_console_t *c
 		selector = 0;
 		status   = st_font_catalog_create(&fonts, console);
 	}
-	else if (session_mode == ST_SCREEN_MODE_PROTERM_IIC || session_mode == ST_SCREEN_MODE_PROTERM_IIGS)
+	else if (profile->graphics_mode == ST_GRAPHICS_TURBO56K || session_mode == ST_SCREEN_MODE_PROTERM_IIC || session_mode == ST_SCREEN_MODE_PROTERM_IIGS)
 		status = st_font_catalog_create(&fonts, console);
 	else
 		status = prepare_session_fonts(&fonts, console, profile, selector, &selector);
@@ -1208,11 +1211,12 @@ run_session(st_wren_host_t *host, st_console_display_t *display, st_console_t *c
 	    .application_version     = application_title,
 	    .screen_mode_changed     = st_wren_host_connected_screen_mode,
 	    .screen_mode_context     = host,
-	    .codepage = profile->graphics_mode == ST_GRAPHICS_BIG_103   ? ST_CODEPAGE_CP437
+	    .codepage = profile->graphics_mode == ST_GRAPHICS_TURBO56K ? ST_CODEPAGE_PETSCII_UPPER
+	                : profile->graphics_mode == ST_GRAPHICS_BIG_103   ? ST_CODEPAGE_CP437
 	                : profile->encoding == ST_PROFILE_ENCODING_UTF8 ? st_font_catalog_codepage(fonts, selector)
 	                                                                : (enum st_codepage)profile->encoding,
 	    .font_selector            = selector,
-	    .hide_status              = profile->hide_status,
+	    .hide_status              = profile->hide_status || profile->graphics_mode == ST_GRAPHICS_TURBO56K,
 	    .expand_lf                = profile->expand_lf,
 	    .proterm_destructive_backspace = profile->proterm_destructive_backspace,
 	    .force_lcf                = profile->force_lcf,

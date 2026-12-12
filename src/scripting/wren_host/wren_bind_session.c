@@ -1500,6 +1500,26 @@ fn_cterm_reset(WrenVM *vm)
 		wrenSetSlotNull(vm, 0);
 }
 
+/* Snapshot the payload with its address so a later transfer cannot change
+ * the file while the caller is in the save dialog. */
+static void
+fn_cterm_turbo_load(WrenVM *vm)
+{
+	uint16_t address;
+	size_t size;
+	const uint8_t *bytes = st_term_session_turbo_load(st_wren_context_from_vm(vm)->session, &address, &size);
+	if (!bytes) {
+		wrenSetSlotNull(vm, 0);
+		return;
+	}
+	wrenEnsureSlots(vm, 2);
+	wrenSetSlotNewList(vm, 0);
+	wrenSetSlotDouble(vm, 1, address);
+	wrenInsertInList(vm, 0, -1, 1);
+	wrenSetSlotBytes(vm, 1, (const char *)bytes, size);
+	wrenInsertInList(vm, 0, -1, 1);
+}
+
 static void
 fn_cterm_save_screenshot(WrenVM *vm)
 {
@@ -1857,6 +1877,7 @@ static const struct session_binding bindings[] = {
     {"CTerm",      "sendKey(_)",          fn_cterm_send_key            },
     {"CTerm",      "write(_)",            fn_cterm_write               },
     {"CTerm",      "reset()",             fn_cterm_reset               },
+    {"CTerm",      "turboLoad",           fn_cterm_turbo_load          },
     {"CTerm",      "saveScreenshot(_,_)", fn_cterm_save_screenshot     },
     {"CTerm",      "mouseDisabled",       fn_cterm_mouse_disabled      },
     {"CTerm",      "mouseDisabled=(_)",   fn_cterm_mouse_disabled_set  },

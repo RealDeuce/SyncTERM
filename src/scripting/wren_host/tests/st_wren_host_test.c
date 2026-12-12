@@ -6064,7 +6064,7 @@ exercise_menu_contract(st_wren_host_t *public_host)
 	    wrenInterpret(host->vm, "amiga_font_contract",
 		"import \"syncterm_menu\" for Menu, MenuError, AmigaFontFamily\n"
 		"import \"syncterm\" for GraphicsMode\n"
-		"if (GraphicsMode.skypix13 != 3 || GraphicsMode.skypix31 != 4 || GraphicsMode.igs221 != 5 || GraphicsMode.big103 != 6 || GraphicsMode.ddofx20 != 7 || Menu.graphicsModes.count != 8) Fiber.abort(\"graphics modes\")\n"
+		"if (GraphicsMode.skypix13 != 3 || GraphicsMode.skypix31 != 4 || GraphicsMode.igs221 != 5 || GraphicsMode.big103 != 6 || GraphicsMode.ddofx20 != 7 || GraphicsMode.turbo56k != 8 || Menu.graphicsModes.count != 9) Fiber.abort(\"graphics modes\")\n"
 		"var catalog = Menu.amigaFonts\n"
 		"if (catalog.count != 11) Fiber.abort(\"compiled Amiga families\")\n"
 		"var strikes = 0\n"
@@ -6090,7 +6090,7 @@ exercise_menu_contract(st_wren_host_t *public_host)
 		"profile.graphics = GraphicsMode.big103\n"
 		"if (profile.graphics != 6) Fiber.abort(\"BIG property\")\n"
 		"profile.graphics = GraphicsMode.ddofx20\n"
-		"var bad = Fiber.new { profile.graphics = 8 }\n"
+		"var bad = Fiber.new { profile.graphics = 9 }\n"
 		"bad.try()\n"
 		"if (bad.error == null || profile.graphics != 7) Fiber.abort(\"BIG property bounds\")\n"
 		"profile.graphics = saved\n")

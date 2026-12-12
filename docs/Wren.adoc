@@ -4504,6 +4504,9 @@ canvas, which retains the entry's configured video mode. `CTerm.write` and
   / OOTerm1 / OOTerm2).  Streaming-log state moved to the
   <<capture,`Capture`>> class.
 
+| Commodore memory transfer
+| `turboLoad` returns a snapshot `[loadAddress, payloadBytes]` for the most recent completed raw-address Turbo56K transfer, or null.
+
 | Screenshot
 | `saveScreenshot(file, withSauce)` — write the cterm area (status
   bar excluded) as IBM-CGA / BinaryText to `file` (a write-consent
@@ -6268,6 +6271,7 @@ character).
 | `igs221` | 5 | IGS 2.21 Atari ST graphics; see link:IGS.adoc[the IGS manual].
 | `big103` | 6 | BIG 1.03 terminal graphics; see link:BIG.adoc[the BIG manual].
 | `ddofx20` | 7 | DDO F/X 2.0. See link:Emulations.adoc#ddofx[DDO F/X setup].
+| `turbo56k` | 8 | C64 Turbo56K v0.8. See link:PETSCII.adoc#turbo56k[Turbo56K].
 |===
 
 Selecting IGS presets Atari ST 40x25 (320x200), Atari ST encoding and font.

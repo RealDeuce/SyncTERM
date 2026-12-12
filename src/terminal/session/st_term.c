@@ -19,6 +19,7 @@
 #include "cterm_rip_asset.h"
 #include "cterm_rip_asset_lookup.h"
 #include "cterm_skypix.h"
+#include "st_turbo56k.h"
 #include "filesystem.h"
 #include "io_error.h"
 #include "path.h"
@@ -61,6 +62,7 @@ struct deferred_event {
 };
 
 struct graphics_engines {
+	struct st_turbo56k *turbo;
 	struct cterm_big      *big;
 	struct cterm_skypix   *skypix;
 	struct cterm_igs      *igs;
@@ -162,7 +164,8 @@ bool
 st_term_session_device_paused(st_term_session_t *session)
 {
 	return session != NULL
-	       && (cterm_proterm_wait_ms(session->cterm) || st_tg_waiting(session->guild) || st_ddofx_busy(&session->ddofx)
+	       && (st_turbo56k_paused(session->engines.turbo) || cterm_proterm_wait_ms(session->cterm)
+	           || st_tg_waiting(session->guild) || st_ddofx_busy(&session->ddofx)
 	           || cterm_big_paused(session->engines.big)
 	           || (session->engines.skypix != NULL && cterm_skypix_paused(session->engines.skypix))
 	           || cterm_igs_paused(session->engines.igs));
@@ -229,6 +232,7 @@ st_term_session_poll_display(st_term_session_t *session)
 		st_musicomm_poll(session->musicomm);
 		return 0;
 	}
+	st_turbo56k_poll(session->engines.turbo);
 	int status = session->ddofx.sleeper.warning ? 0 : st_cterm_poll(st_term_session_cterm(session));
 	if (!status && !session->suspended)
 		status = st_tg_poll(session->guild);
@@ -338,6 +342,7 @@ st_term_session_finish_display(st_term_session_t *session)
 		return pending;
 	if (session->config.graphics_mode == ST_GRAPHICS_DDOFX_20)
 		st_ddofx_reset(&session->ddofx);
+	st_turbo56k_finish(session->engines.turbo);
 	if (session->engines.rip154 != NULL) {
 		int status = st_rip154_finish(session->engines.rip154);
 		if (status != 0)
@@ -368,6 +373,8 @@ st_term_session_reset_display(st_term_session_t *session)
 		st_ddofx_reset(&session->ddofx);
 		ddofx_lite_layout(session, 0, false);
 	}
+	if (session->engines.turbo)
+		return st_turbo56k_reset(session->engines.turbo);
 	if (session->engines.rip154 != NULL)
 		return st_rip154_reset(session->engines.rip154);
 	if (session->engines.igs != NULL)
@@ -533,7 +540,7 @@ enum st_graphics_mode
 st_term_profile_graphics_mode(const struct st_profile *profile)
 {
 	if (profile == NULL || profile->graphics_mode < ST_GRAPHICS_NONE
-	    || profile->graphics_mode > ST_GRAPHICS_DDOFX_20)
+	    || profile->graphics_mode > ST_GRAPHICS_TURBO56K)
 		return ST_GRAPHICS_NONE;
 	return (enum st_graphics_mode)profile->graphics_mode;
 }
@@ -542,6 +549,8 @@ static enum st_cterm_graphics_mode
 cterm_graphics_mode(enum st_graphics_mode mode)
 {
 	switch (mode) {
+		case ST_GRAPHICS_TURBO56K:
+			return ST_CTERM_GRAPHICS_TURBO56K;
 		case ST_GRAPHICS_RIP_1:
 			return ST_CTERM_GRAPHICS_RIP_1;
 		case ST_GRAPHICS_RIP_3:
@@ -564,6 +573,8 @@ st_term_profile_screen_mode(const struct st_profile *profile)
 {
 	if (profile == NULL)
 		return ST_SCREEN_MODE_CURRENT;
+	if (profile->graphics_mode == ST_GRAPHICS_TURBO56K)
+		return ST_SCREEN_MODE_C64;
 	enum st_screen_mode mode = (enum st_screen_mode)profile->screen_mode;
 	if (profile->graphics_mode != ST_GRAPHICS_BIG_103)
 		return mode;
@@ -845,6 +856,8 @@ st_term_connect_profile(st_connection_t **result, const struct st_profile *profi
 		return IO_ERROR_INVALID_ARGUMENT;
 	struct st_profile effective = *profile;
 	effective.encoding = st_profile_effective_encoding(profile);
+	if (profile->graphics_mode == ST_GRAPHICS_TURBO56K)
+		effective.screen_mode = ST_SCREEN_MODE_C64;
 	if (profile->graphics_mode == ST_GRAPHICS_SKYPIX_13 || profile->graphics_mode == ST_GRAPHICS_SKYPIX_31
 	    || profile->graphics_mode == ST_GRAPHICS_BIG_103) {
 		/* Advertise the active mode's system grid. Native graphics text
@@ -966,6 +979,15 @@ open_engine(st_term_session_t *session, enum st_graphics_mode mode, struct graph
 			.transfer_context               = config->skypix_transfer_context});
 	else
 		status = st_cterm_create(text, &cterm_config);
+	if (!status && mode == ST_GRAPHICS_TURBO56K) {
+		status = st_turbo56k_create(&engines->turbo, &(struct st_turbo56k_config){
+		    .text = *text, .console = config->console, .audio = config->audio,
+		    .reply = protocol_reply, .context = session,
+		    .pick_save = config->suppress_responses ? NULL : config->graphics_pick_save_path,
+		    .alert = config->graphics_alert, .ui_context = config->graphics_ui_context});
+		if (status)
+			st_cterm_destroy(text);
+	}
 	if (status == 0 && mode == ST_GRAPHICS_RIP_3) {
 		status = st_term_rip3_create(&engines->rip3, config, *text, &cterm_config, session);
 		if (status != 0)
@@ -981,11 +1003,13 @@ open_engine(st_term_session_t *session, enum st_graphics_mode mode, struct graph
 static void
 close_engines(struct graphics_engines *engines)
 {
+	st_turbo56k_destroy(engines->turbo);
 	st_term_rip3_destroy(engines->rip3);
 	st_rip154_destroy(engines->rip154);
 	cterm_igs_destroy(engines->igs);
 	cterm_skypix_destroy(engines->skypix);
 	cterm_big_destroy(engines->big);
+	engines->turbo  = NULL;
 	engines->rip3   = NULL;
 	engines->rip154 = NULL;
 	engines->igs    = NULL;
@@ -1627,6 +1651,12 @@ st_term_session_destroy(st_term_session_t **session)
 	}
 	free(*session);
 	*session = NULL;
+}
+
+const uint8_t *
+st_term_session_turbo_load(const st_term_session_t *session, uint16_t *address, size_t *size)
+{
+	return st_turbo56k_load(session ? session->engines.turbo : NULL, address, size);
 }
 
 enum st_graphics_mode
@@ -2519,6 +2549,8 @@ write_malformed(st_term_session_t *session, const struct st_utf8_decode_event *e
 static int
 write_graphics(st_term_session_t *session, const uint8_t *bytes, size_t size)
 {
+	if (session->engines.turbo)
+		return st_turbo56k_feed(session->engines.turbo, bytes, size);
 	while (size != 0) {
 		bool utf8  = session->config.encoding == ST_CTERM_ENCODING_UTF8;
 		bool split = st_utf8_decoder_incomplete(&session->wire_decoder);
@@ -2601,6 +2633,8 @@ write_wire_filtered(st_term_session_t *session, const uint8_t *bytes, size_t siz
 		if (status != 0)
 			return status;
 	}
+	if (st_turbo56k_binary_span(session->engines.turbo, bytes, size))
+		return st_turbo56k_feed(session->engines.turbo, bytes, size);
 	if (session->config.wire_filter == NULL
 	    || (session->config.wire_filter_active != NULL
 	        && !session->config.wire_filter_active(session->config.wire_filter_context)))
@@ -2662,13 +2696,13 @@ st_term_session_keyboard_locked(const st_term_session_t *session)
 }
 
 static bool
-musicomm_stop_key(st_term_session_t *session, const struct st_console_event *event)
+audio_stop_key(st_term_session_t *session, const struct st_console_event *event)
 {
-	return session->musicomm != NULL
-	       && (event->type == ST_CONSOLE_EVENT_CODEPAGE_BYTE || event->type == ST_CONSOLE_EVENT_TEXT
+	return (event->type == ST_CONSOLE_EVENT_CODEPAGE_BYTE || event->type == ST_CONSOLE_EVENT_TEXT
 	           || event->type == ST_CONSOLE_EVENT_KEY_CODE || event->type == ST_CONSOLE_EVENT_DOORWAY_KEY
 	           || (event->type == ST_CONSOLE_EVENT_PHYSICAL_KEY && event->data.physical_key.pressed))
-	       && st_musicomm_stop(session->musicomm);
+	       && (st_turbo56k_stop_audio(session->engines.turbo)
+	           || (session->musicomm && st_musicomm_stop(session->musicomm)));
 }
 
 static int
@@ -2923,7 +2957,7 @@ st_term_session_send_key(st_term_session_t *session, const struct st_console_eve
 	}
 	if (session->wire_owner != NULL)
 		return 0;
-	if (musicomm_stop_key(session, event)) {
+	if (audio_stop_key(session, event)) {
 		*handled = true;
 		return session->output_error;
 	}
@@ -2973,7 +3007,7 @@ handle_event(st_term_session_t *session, const struct local_input *input, enum s
 				   ? st_term_session_sync_mouse_buttons(session, result.mouse_buttons)
 				   : 0;
 	}
-	if (musicomm_stop_key(session, event))
+	if (audio_stop_key(session, event))
 		return session->output_error;
 	if (local_command(session->config.console, event, disposition)) {
 		*finished = true;
@@ -3271,12 +3305,21 @@ st_term_session_service(st_term_session_t *session, enum st_term_disposition *di
 			session->throttle_credit -= UINT64_C(10000);
 		}
 		size_t count = 1;
-		bool watch_punter = session->config.punter_batch_intro != NULL
+		bool watch_punter = !session->engines.turbo && session->config.punter_batch_intro != NULL
 		                   && session->text_config.emulation == ST_CTERM_PETSCII && session->transfer == NULL;
 		bool   filtering = session->config.wire_filter != NULL
 		                   && (session->config.wire_filter_active == NULL
 		                       || session->config.wire_filter_active(session->config.wire_filter_context));
-		if (session->text_config.emulation == ST_CTERM_PROTERM && session->config.graphics_mode == ST_GRAPHICS_NONE
+		if (session->engines.turbo && !session->throttle_bps) {
+			size_t binary = st_turbo56k_binary_span(session->engines.turbo, bytes + *position, size - *position);
+			if (binary)
+				count = binary;
+			else if (!filtering) {
+				while (count < size - *position && bytes[*position + count] < 0xfe)
+					++count;
+			}
+		}
+		else if (session->text_config.emulation == ST_CTERM_PROTERM && session->config.graphics_mode == ST_GRAPHICS_NONE
 		    && !filtering && !session->throttle_bps && !st_ooii_mode(session->ooii))
 			count = cterm_proterm_receive_span(session->cterm, bytes + *position, size - *position);
 		else if (!watch_punter && !session->guild && !filtering && !session->config.throttle_supported
@@ -3297,7 +3340,7 @@ st_term_session_service(st_term_session_t *session, enum st_term_disposition *di
 		 * last byte through the hooks before the next byte enters OO][ mode. */
 		bool banner = false;
 		unsigned disabled = session->config.disabled_door_detection;
-		if ((disabled & ST_DOOR_DETECT_OOII) == 0 && st_ooii_mode(session->ooii) == 0) {
+		if (!session->engines.turbo && (disabled & ST_DOOR_DETECT_OOII) == 0 && st_ooii_mode(session->ooii) == 0) {
 			for (size_t i = 0; i < count; ++i) {
 				if (st_ooii_detect(session->ooii, bytes[*position + i])) {
 					count  = i + 1;

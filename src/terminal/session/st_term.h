@@ -39,6 +39,8 @@ void st_term_session_set_rip3_transfer_protocols(st_term_session_t *session, uin
 int  st_term_session_rip3_receive_asset(st_term_session_t *session, const char *directory, const char *cache_root,
     const char *name, unsigned file_type);
 
+const uint8_t *st_term_session_turbo_load(const st_term_session_t *, uint16_t *, size_t *);
+
 enum st_term_disposition {
 	ST_TERM_RETURN_TO_PICKER,
 	ST_TERM_EXIT_APPLICATION,

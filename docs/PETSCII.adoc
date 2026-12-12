@@ -114,3 +114,33 @@ control and both color tables. The link:../src/terminal/cterm/tests/st_cterm_tex
 cover byte dispatch, retained cells, encoding
 and input partitions. See link:Manual.txt[the user manual] for local keyboard
 translation and connection setup.
+
+[[turbo56k]]
+== Turbo56K
+
+Choose *Turbo56K (C64)* under *Graphics* for a RetroBBS entry. The preset uses
+40 columns, 25 rows and C64 PETSCII. Use a raw connection for a raw TCP BBS.
+On Telnet connections the peer must use Telnet binary framing. Bitmap drawing
+requires a graphical display backend.
+
+The emulated terminal identifies as SYNCTERM, Turbo56K 0.8, with PAL timing,
+one MOS 6581 SID and 4-bit mono PCM at 11520 samples/second. Press a key to
+request that the BBS stop an audio stream. The SID core comes from floooh/chips
+revision 5daf3ead. The hardware speech synthesizer is unavailable.
+
+The terminal supports text, hi-res and multicolor bitmaps, pen colours and
+drawing primitives, split screens, cursor positioning and queries, text windows
+and scrolling. Bitmap data uses C64 cell order. Screen codes at $0400, the
+bitmap at $2000 and colour RAM at $D800 share a session-local 64 KiB memory
+image. The display shows the 320-by-200 active picture and omits the overscan border.
+Other addresses store data only. A memory transfer never runs a program.
+
+The BBS can offer a named PRG or SEQ download. Choose a local destination in
+the save dialog. To save an anonymous program loaded into memory, open the
+online menu and choose *Save last load as PRG*. Its address and byte count
+identify the transfer. The saved file begins with the two-byte little-endian
+load address. Preset bitmap transfers leave the last raw load available.
+
+
+The wire format is documented in the
+link:https://github.com/retrocomputacion/retroterm/blob/0d5479b28126868fcc5ac716855790625d7c2b38/docs/turbo56k.md[Turbo56K 0.8 command reference].

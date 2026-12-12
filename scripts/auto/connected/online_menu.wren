@@ -1,7 +1,7 @@
 // Copyright (c) 2026 Stephen Hurd
 // SPDX-License-Identifier: BSD-2-Clause
 
-import "syncterm" for Conn, CTerm, Emulation, Error, Hook, Host, Input, Key, Screen, Emoji, Mod
+import "syncterm" for Conn, CTerm, Emulation, Error, FilePickerOptions, GraphicsMode, Hook, Host, Input, Key, Screen, Emoji, Mod
 import "ui_app" for App
 import "ui_picker" for ListPicker
 import "ui_popup" for Alert
@@ -47,6 +47,23 @@ class OnlineMenu {
     if (picked >= 0) CTerm.throttleSpeed = rates[picked]
   }
 
+  static saveTurbo_(load) {
+    var file = Host.pickSavePath(null, "*.prg", FilePickerOptions.none)
+    if (file == null) return
+    var result = file.open()
+    if (!(result is Error)) {
+      var address = load[0]
+      result = file.writeBytes(String.fromByte(address & 255) + String.fromByte(address >> 8) + load[1])
+      var closed = file.close()
+      if (!(result is Error)) result = closed
+    }
+    if (result is Error) {
+      Screen.checked_(Screen.modalRun(Fn.new {
+        Alert.runStandalone(App.new(), "Save last load as PRG", result.toString)
+      }))
+    }
+  }
+
   static entries_() {
     var entries = [
       ["Scrollback", Fn.new { ScrollbackView.run() }],
@@ -80,6 +97,13 @@ class OnlineMenu {
         entries.insert(6, ["Stop The PIT! Terminal", Fn.new { CTerm.stopPit_() }])
       } else {
         entries.insert(6, ["Start The PIT! Terminal", Fn.new { startPit_() }])
+      }
+    }
+    if (CTerm.graphicsMode == GraphicsMode.turbo56k) {
+      var load = CTerm.turboLoad
+      if (load != null) {
+        entries.insert(5, ["Save last load as PRG (address %(load[0]), %(load[1].bytes.count) bytes)",
+            Fn.new { saveTurbo_(load) }])
       }
     }
     if (CTerm.emulation == Emulation.atariVt52) {

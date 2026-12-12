@@ -992,7 +992,7 @@ class BbsEditor {
         "and UTF-8 encoding are also available. BIG 1.03 starts with EGA 640x350, " +
         "CP437 and the original IBM console font. CGA 640x200, 640x480 and UTF-8 " +
         "are also available. Commands are being implemented; see BIG conformance coverage. " +
-        "DDO F/X 2.0 recognizes DDO commands within the selected terminal emulation."
+        "DDO F/X 2.0 recognizes DDO commands within the selected terminal emulation. Turbo56K uses C64 PETSCII, bitmap graphics and sound."
   }
 
   static logFileHelp_() {
@@ -1118,6 +1118,7 @@ class BbsEditor {
 
   static changeEncoding_(d, encoding) {
     if (encoding == d["encoding"]) return
+    if (d["graphics"] == GraphicsMode.turbo56k) d["graphics"] = GraphicsMode.none
     if (skyPix_(d["graphics"])) {
       d["encoding"] = encoding
       return
@@ -1203,6 +1204,10 @@ class BbsEditor {
   }
 
   static changeScreen_(d, mode) {
+    if (d["graphics"] == GraphicsMode.turbo56k) {
+      if (mode == ScreenMode.c64) return
+      d["graphics"] = GraphicsMode.none
+    }
     if (d["graphics"] == 2 && !Menu.rip3ScreenModeChoices(d["customScreenMode"]).any {|row| row[0] == mode }) {
       d["graphics"] = 0
     }
@@ -1295,7 +1300,12 @@ class BbsEditor {
       d["screenMode"] = 30
       d["encoding"] = 17
     }
-    if (version == 6) {
+    if (version == GraphicsMode.turbo56k) {
+      d["screenMode"] = ScreenMode.c64
+      d["encoding"] = Codepage.petsciiUpper
+      selectFont_(d, Font.commodore64Upper)
+      d["noStatus"] = true
+    } else if (version == 6) {
       d["screenMode"] = 23
       d["encoding"] = 0
       selectFont_(d, 0)
@@ -1436,7 +1446,7 @@ class BbsEditor {
     var pair = field == "font" ? pairedFontNames_(d) : []
     var preferred = []
     var width = 0
-    var mode = ["", "RIPv1", "RIPv3", "", "", "IGS", "BIG", "DDO F/X"][graphics]
+    var mode = ["", "RIPv1", "RIPv3", "", "", "IGS", "BIG", "DDO F/X", "Turbo56K"][graphics]
     var compatible = []
     var changesEncoding = []
     var turnsOff = []

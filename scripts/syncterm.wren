@@ -1357,6 +1357,7 @@ class CTerm {
   foreign static startMusicomm()
   foreign static started
   foreign static graphicsMode
+  foreign static turboLoad
   foreign static skypix
   // Save the cterm area (status bar excluded) as IBM-CGA / BinaryText
   // to the given write-consent File, optionally with a SAUCE block.
@@ -1648,6 +1649,7 @@ class GraphicsMode {
   static igs221 { 5 }
   static big103 { 6 }
   static ddofx20 { 7 }
+  static turbo56k { 8 }
 }
 class DoorDetection {
   static ooii { 1 }

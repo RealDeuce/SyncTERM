@@ -28,6 +28,9 @@ Open Font License 1.1. See `src/fonts/unifont/UPSTREAM.md` and
 `src/fonts/unifont/LICENSE.OFL-1.1` for its copyright notices and full license.
 Bundled notices are available in the program under SyncTERM Settings > Licenses.
 
+The built-in MOS 6581 sound chip uses floooh/chips under the zlib/libpng license.
+See src/audio/sid/UPSTREAM.md and src/audio/sid/LICENSE.m6581.
+
 The protocol-checksum component in src/base/md5/ is derived from the RSA Data
 Security, Inc. MD5 Message-Digest Algorithm and retains that component's
 separate notice in src/base/md5/LICENSE.
