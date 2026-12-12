@@ -230,9 +230,9 @@ matrix builds for ordinary changes.
 
 `CHANGES` summarizes what users and sysops will notice when upgrading from
 the previous release. For the 2.0 section, compare the resulting behaviour
-with v1.10. When a change affects that upgrade summary, add or revise the
-relevant entry in the same commit. Describe each feature once at the level
-an upgrader needs.
+with v1.9, since v1.10 was a development version of v2.0. When a change
+affects that upgrade summary, add or revise the relevant entry in the same
+commit. Describe each feature once at the level an upgrader needs.
 
 Keep intermediate development history in Git. Omit fixes for regressions
 introduced during the current release cycle, including corrections made

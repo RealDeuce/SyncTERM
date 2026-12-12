@@ -1,28 +1,57 @@
 Version 2.0
 -----------
+Version 1.10 was a development version of 2.0. Changes since version 1.9 follow.
+
 Add UTF-8 connections and per-BBS character encoding
 Display wide characters, combining marks and colour emoji
 Include GNU Unifont glyphs in the default 8x16 Unicode font
 Add a searchable emoji picker (Alt+P)
 Select UTF-8 (-iAU, also -iA) or CP437 (-iAC) for ANSI output to stdout
+Rework ANSI parsing and keystroke handling
+Support synchronized ANSI screen updates and text-area resizing
+Add ANSI strikethrough, overline and double underline
+Let BBSs hide, show, write to and query the terminal status line
+Support Prestel cursor-on mode as described in the Acorn manual
+
 Add Telnet over WebSocket and Secure WebSocket
 Add a Happy Eyeballs option for IPv4 and IPv6 connections
 Keep multiple BBS connections open and switch between them with Alt+J
 Configure initial local echo per BBS and negotiate echo on Telnet connections
 Allow modem entries to override the global serial-port baud rate
+Switch SSH connections to DeuceSSH with OpenSSL or Botan
+Add an SFTP file browser (Alt+S) and transfer queue (Alt+Q)
+Support out-of-band data in RLogin modes
+Request 1 MiB send and receive buffers for TCP connections
 Add Punter C1 and Multi-Punter uploads and downloads for C64 and C128 entries
 Allow automatic Multi-Punter downloads to be disabled per entry
+Use portable per-BBS cache keys and rename or delete caches with their entries (#297)
+
 Add IGS 2.21 and BIG 1.03 graphics support
 Add Apple IIc and IIgs ProTERM modes with 7×8 ROM fonts and MouseText
 Add DDO F/X 2.0 graphics, sound and Professional client support
+Support RIP_COPY_REGION (1G), including overlapping regions and RIPv1 alignment
+Match RIPterm 1.54 command parsing, including signed base-36 fields, delimiters and restarts
+Recognize RIP commands across packet boundaries and resume interrupted ANSI sequences
+Accept zero-padded RIP autosense parameters and the level-0 block-mode alias
+Preserve keyboard and button input and session callbacks after RIP screen resets
 Expand RIPscrip 3.0 support for fonts, forms, hyperlinks, JPEGs and sound
-Add SkyPix Kickstart 1.3 and 3.1 profiles and an Amiga 640x400 mode
+Add a SkyPix graphics setting with Kickstart 1.3 and 3.1 profiles, native Amiga fonts and a 640x400 mode
+Fix SkyPix font handling and drawing order, and support area fills (#299)
 Add graphics terminals for The PIT!, Land of Devastation and Metal Knights
 Select which door terminals SyncTERM detects automatically for each BBS entry
 Add Thieves' Guild graphics and sound in Atari ST modes
 Add a DOS shell and support for running DOS door terminals
+Let BBSs select screen modes with the ScreenMode APC and query or switch graphics engines
+Add scaling, mirroring and clipping to graphics APC draws
+Blend JPEG XL transparency in CTerm image draws and buffered pastes
+Correct PPM colours when converting BT.709 samples for display
+
+Switch to 16-bit 44.1 kHz stereo audio and add APC commands for playback and mixing
 Play seven-octave ANSI music through MIDI
 Add playback of MIDI files, tracker modules and Musicomm streams
+Add PipeWire support and remove support for PortAudio v1.8
+Stop session audio before disconnect notices and audio-device teardown
+
 Add a libretro core for running SyncTERM in RetroArch
 On Windows, syncterm.com and syncterm.exe now require syncterm.dll alongside them
 Support USB gamepads and libretro RetroPads in BBS sessions
@@ -30,68 +59,32 @@ Scale SyncTERM-drawn mouse pointers with the terminal window
 Use the desktop mouse pointer theme and size on Wayland when the compositor supports it
 Add OpenGL scaling with support for RetroArch Slang shaders
 Allow custom screen sizes and square pixels per BBS
-Let BBSs select screen modes with the ScreenMode APC and query or switch graphics engines
-Blend JPEG XL transparency in CTerm image draws and buffered pastes
-Correct PPM colours when converting BT.709 samples for display
+Hold Alt while dragging to copy a rectangular selection
 Preserve graphics and different screen widths in scrollback
 Add a session log viewer (Alt+V)
-Support synchronized ANSI screen updates and text-area resizing
-Add ANSI strikethrough, overline and double underline
-Add a DOS-style dialing directory and settings screen
+
+Move the dialing directory and settings to Wren, with Classic and DOS-style Retro interfaces
 Remember the directory search across connections so Ctrl+G can find the next match
 Show which screen mode, encoding or font will change when selecting graphics
+Move the file picker to Wren and place Wren UI scrollbars on the right
+Add INI themes with preview and selection in SyncTERM Settings
+Group the built-in menu and picker colour settings under Classic Theme Colours
+Add a theme editor with cascade inspection, import and undo/redo
+Add a web theme catalog with validated caching and automatic updates
+Replace the palette-entry editor with an RGB/HSV colour picker
 Add kiosk mode (-K) for fullscreen operation with in-app quit actions disabled
 Report unsupported -L line counts as a command-line error
-Add a package manager to browse, install and update add-ons
-Allow Wren scripts to create, read and extract ZIP files
-Pass decoded text to Wren input and match hooks. Use Hook.onWire for protocol bytes
-Show bundled software and font licenses in SyncTERM Settings
-Switch to a standalone CMake build
-
-Version 1.10
-------------
-Implement RIP_COPY_REGION (1G), including overlap and RIPv1 alignment behavior
-Match RIPv1 signed base-36 words, field limits and safe handler conversions
-Allow RIPv1 SOH/STX commands to interrupt and resume unfinished ANSI sequences
-Accept zero-padded RIP autosense parameters and the level-0 block-mode alias
-Match RIPterm 1.54 backslash delimiters, byte history, and bare-pipe restarts
-Suppress a post-command ESC before starting RIP's ANSI accumulator
-Fix lost keyboard/button input and session callbacks after RIP screen resets
-Fix packet-dependent RIP command recognition after ordinary text
-Fix SkyPix font strings, drawing order and font reset; implement area fill (#299)
-Add a dedicated SkyPix graphics setting and install native Amiga fonts
-BBS cache directories are now deleted/renamed with the entry
-Use portable per-BBS cache keys compatible with v2.0 (ticket #297)
-Stop session audio before disconnect notices and audio-device teardown
-ANSI parser overhaul
-Keystroke handling overhaul
-Add DECRQSS support to show/hide/customize the status line
-Removed support for PortAudio v1.8
-Switched to 16-bit 44.1kHz stereo audio
-Add new APC commands to do audio and audio mixing
-Switch to DeuceSSH + OpenSSL | Botan
-Fully support OOB data in RLogin modes
-Hold Alt during drag-select to copy a rectangular region
-Prototype SFTP client (Alt+S, Alt+B)
-Add Wren scripting engine, REPL console with Ctrl+`
-Make the Wren REPL and error indicator available in the main menu
-Replace the dialing directory and settings UI with a persistent Wren menu
-Isolate trusted menu scripts from per-connection Wren scripts
-Replace the native file picker with an isolated persistent Wren VM
-Remove SyncTERM's UIFC dependency
-Rename the menu and picker colour settings to Classic Theme
-Add process-wide INI themes with preview and selection in SyncTERM Settings
-Add a full theme editor with cascade inspection, import, and undo/redo
-Add a web theme catalog with validated caching and automatic updates
-Add ordered per-connection Wren script loading to directory entries
-Replace the palette-entry editor with an RGB/HSV colour picker
 Remove the nonfunctional -e escape-delay option
-Place Wren UI scrollbars on the right
-Pin SO_SNDBUF and SO_RCVBUF to 1 MiB on all TCP connections
-Add PipeWire support
-Add support for "cursor on mode" to Prestel (ala Acorn manual)
-Add scaling, mirroring, and clipping support to graphics APC draws
-Add Wren pixel buffers, masks, image decoding, capture, and integer blitting
+
+Add Wren scripting with per-BBS script loading in a configurable order
+Keep the persistent menu and file picker isolated from per-connection scripts
+Open the Wren REPL with Ctrl+` and access the REPL and error indicator from the main menu
+Pass decoded text to Wren input and match hooks. Use Hook.onWire for protocol bytes
+Add Wren pixel buffers, masks, image decoding, capture and integer blitting
+Allow Wren scripts to create, read and extract ZIP files
+Add a package manager to browse, install and update add-ons
+Show bundled software and font licenses in SyncTERM Settings
+Switch to a standalone CMake build and remove the UIFC dependency
 
 Version 1.9
 -----------
