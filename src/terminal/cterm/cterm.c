@@ -1918,16 +1918,7 @@ cterm_reset(struct cterminal *cterm)
 	cterm->negative        = false;
 	cterm->faint           = false;
 	cterm->c64reversemode  = false;
-	switch (cterm->screen.mode) {
-		case CTERM_MODE_C64_40:
-		case CTERM_MODE_C128_40:
-		case CTERM_MODE_C128_80:
-			cterm->attr = 15;
-			break;
-		default:
-			cterm->attr = cterm->screen.default_attribute;
-			break;
-	}
+	cterm->attr = cterm->screen.default_attribute;
 	cterm_vt52_reset_console(cterm);
 	cterm_render_attribute_colours(cterm, cterm->attr, &cterm->fg_color, &cterm->bg_color);
 	if (cterm->last_column_flag & CTERM_LCF_FORCED)
@@ -2053,6 +2044,13 @@ cterm_init(int height, int width, int xpos, int ypos, int backlines, int emulati
 			    sizeof(cterm->palette_override));
 		}
 	}
+	if (screen->mode == CTERM_MODE_VIC20) {
+		/* The startup ink is C64 light gray (#b2b2b2). Keep the VIC's
+		 * native background colours and its eight selectable inks. */
+		unsigned ink = screen->default_attribute & 15;
+		cterm->screen.mode_palette[ink] = 249; /* Grayscale ramp, #b2b2b2. */
+		cterm->palette_override[ink] = cterm_default_colour(249, false);
+	}
 	cterm->music_stream = NULL;
 	cterm->fx_stream    = NULL;
 	/* Install the per-emulation dispatcher and its dispatch table.
@@ -2146,16 +2144,7 @@ void
 cterm_start(struct cterminal *cterm)
 {
 	if (!cterm->started) {
-		switch (cterm->screen.mode) {
-			case CTERM_MODE_C64_40:
-			case CTERM_MODE_C128_40:
-			case CTERM_MODE_C128_80:
-				cterm->attr = 15;
-				break;
-			default:
-				cterm->attr = cterm->screen.default_attribute;
-				break;
-		}
+		cterm->attr = cterm->screen.default_attribute;
 		cterm_render_attribute_colours(cterm, cterm->attr, &cterm->fg_color, &cterm->bg_color);
 		CTERM_FREE_AND_CLEAR(cterm->fg_tc_str);
 		CTERM_FREE_AND_CLEAR(cterm->bg_tc_str);

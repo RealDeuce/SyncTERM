@@ -4871,7 +4871,7 @@ updating another entry's statistics.
 | Presentation
 | `music`, `graphics`, `termName`, `screenMode`, `customScreenMode`, `font`, `amigaFont`, `amigaFontSize`, `encoding`,
   `palette`, `noAspectCorrection`, `noStatus`, `hidePopups`, `autoDetectMultiPunter`, `yellowIsYellow`, `forceLcf`, `lfExpand`, `protermDestructiveBackspace`,
-  `disabledDoorDetection`
+  `disabledDoorDetection`, `commodoreBackground`
 
 | Files and logging
 | `dlDir`, `ulDir`, `logFile`, `appendLogFile`,
@@ -4888,6 +4888,9 @@ updating another entry's statistics.
 
 Connection strings, credentials, paths, and comments use the normal strict
 UTF-8/NFC text boundary without NUL, with field-specific size limits.
+`commodoreBackground` is the entry’s background palette index (0 through 15)
+for standard PETSCII connections. Its BBS-list key is `CommodoreBackground`
+and the default is black (0).
 `localEcho` defaults to 2 (off). Assigning the legacy value 0 also selects off.
 `disabledDoorDetection` is a bitmask from `DoorDetection` in the `syncterm`
 module. Combine `ooii` (1), `pit` (2), `mk` (4), and `lod` (8) to suppress

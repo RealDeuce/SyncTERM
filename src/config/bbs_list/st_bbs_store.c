@@ -20,7 +20,7 @@
 #include "st_hex.h"
 
 static const char *profile_keys[] = {"Address", "Port", "Added", "LastConnected", "TotalCalls", "UserName",
-    "Password", "SystemPassword", "ConnectionType", "FlowControl", "ScreenMode", "CustomScreenMode", "NoStatus", "DownloadPath",
+    "Password", "SystemPassword", "ConnectionType", "FlowControl", "ScreenMode", "CustomScreenMode", "CommodoreBackground", "NoStatus", "DownloadPath",
     "UploadPath", "LogFile", "TransferLogLevel", "ProtocolLogLevel", "CTermLogLevel", "AppendLogFile", "BPSRate",
     "ANSIMusic", "AddressFamily", "Font", "Encoding", "HidePopups", "Graphics", "Comment", "AmigaFont",
     "DetectOOII", "DetectPIT", "DetectMK", "DetectLoD",

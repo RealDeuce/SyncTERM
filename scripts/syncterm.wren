@@ -1552,6 +1552,8 @@ foreign class Profile {
   foreign wrenScripts=(value)
   foreign lfExpand
   foreign lfExpand=(value)
+  foreign commodoreBackground
+  foreign commodoreBackground=(value)
   foreign protermDestructiveBackspace
   foreign protermDestructiveBackspace=(value)
 }

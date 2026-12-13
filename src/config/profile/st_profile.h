@@ -245,6 +245,7 @@ struct st_profile {
 	bool     local_echo;
 	bool     tls_trust_web_pki;
 	bool     expand_lf;
+	uint8_t commodore_background; /* PETSCII background palette index, 0..15. */
 	bool proterm_destructive_backspace;
 	bool auto_detect_multi_punter;
 };

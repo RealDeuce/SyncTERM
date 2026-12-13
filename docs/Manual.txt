@@ -912,13 +912,15 @@ These are:
 +
 --
 VIC-20:::
-Select this mode for a 22-column, 23-row PETSCII BBS. It starts with blue
-text on white, uses the VIC-20 character ROM, and supports eight text colours.
+Select this mode for a 22-column, 23-row PETSCII BBS. It starts with light gray
+text on black, uses the VIC-20 character ROM, and supports eight text colours.
 Select the lower font bank for a BBS that starts in lowercase.
+Use Background Colour to choose the screen background for this entry.
 
 C64, C128 (40col), and C128 (80col):::
 These modes use PETSCII controls and do not support ANSI-BBS.
-With a PETSCII encoding, letter keys follow CGTerm in either character bank.
+For standard PETSCII connections, Background Colour selects the background
+for the entry. With a PETSCII encoding, letter keys follow CGTerm in either character bank.
 For example, kbd:[A] sends `$41` and kbd:[Shift+A] sends `$C1`.
 
 Atari, Atari XEP80:::

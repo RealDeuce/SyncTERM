@@ -25,6 +25,7 @@ Add Amiga 640x400 mode and SkyPix area fills
 Add Thieves' Guild graphics and sound in Atari ST modes
 Support USB gamepads and libretro RetroPads in BBS sessions
 Add a 22-column VIC-20 PETSCII mode with both original character banks
+Allow a per-BBS background colour for standard Commodore PETSCII connections
 Add Punter C1 and Multi-Punter file transfers for VIC-20, C64 and C128 entries
 Send CGTerm-compatible letter-key bytes in C64 and C128 PETSCII sessions
 Add playback of MIDI files, tracker modules and Musicomm streams

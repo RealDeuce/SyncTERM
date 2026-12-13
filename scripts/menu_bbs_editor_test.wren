@@ -1,6 +1,6 @@
 // Menu-VM self-tests for per-entry Wren script configuration.
 
-import "syncterm" for Key, KeyEvent, TLSVersion
+import "syncterm" for Key, KeyEvent, TLSVersion, ScreenMode, GraphicsMode
 import "syncterm_menu" for Menu
 import "menu_bbs_editor" for BbsEditor, EditorPane, ScriptListPane
 
@@ -210,6 +210,20 @@ class MenuTest {
     var scriptRows = rows.where {|row| row[0].startsWith("Wren Scripts") }.toList
     check_(scriptRows.count == 0, "defaults editor: scripts are omitted")
 
+    for (mode in [ScreenMode.vic20, ScreenMode.c64, ScreenMode.c128_40, ScreenMode.c128_80]) {
+      BbsEditor.changeScreen_(draft, mode)
+      rows = BbsEditor.rows_(app, defaults, draft, true)
+      var labels = rows.map {|row| row[3][0] }.toList
+      var bg = rows[labels.indexOf("Background Colour")][3]
+      var name = mode == ScreenMode.vic20 ? "Light Orange" : mode == ScreenMode.c128_80 ? "Light Blue" : "Brown"
+      check_(bg[5] == "Black" && bg[6].count == 16 && bg[6][9] == name,
+          "Commodore background choices match screen mode %(mode)")
+      check_(labels.contains("Detect Multi-Punter"), "Multi-Punter label fits the entry editor")
+    }
+    BbsEditor.changeGraphics_(draft, GraphicsMode.turbo56k)
+    rows = BbsEditor.rows_(app, defaults, draft, true)
+    check_(!rows.any {|row| row[3][0] == "Background Colour" }, "Turbo56K controls its own background")
+
     var entry = Menu.create("Empty Scripts Test")
     var profile = entry.profile
     draft = BbsEditor.draft_(entry)
@@ -233,6 +247,7 @@ class MenuTest {
     var saved = false
     if (created) {
       entry.profile.wrenScripts = ["ui_list", "menu_bbs_editor", "ui_list"]
+      entry.profile.commodoreBackground = 15
       entry.profile.tlsTrustWebPki = false
       entry.profile.tlsTrustedCert = "/tls/bbs.pem"
       entry.profile.tlsClientCert = "/tls/client.pem"
@@ -262,6 +277,7 @@ class MenuTest {
     }
     var retained = found != null && same_(found.profile.wrenScripts,
         ["ui_list", "menu_bbs_editor"]) && !found.profile.tlsTrustWebPki &&
+        found.profile.commodoreBackground == 15 &&
         found.profile.tlsTrustedCert == "/tls/bbs.pem" &&
         found.profile.tlsClientCert == "/tls/client.pem" &&
         found.profile.tlsClientKey == "/tls/client.key" &&

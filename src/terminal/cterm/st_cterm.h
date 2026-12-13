@@ -150,6 +150,7 @@ struct st_cterm_config {
 	uint32_t terminal_rows;
 	/* Initially reserve one available row for the DEC indicator status line. */
 	bool   status_line;
+	uint8_t commodore_background; /* PETSCII background palette index, 0..15. */
 	bool proterm_destructive_backspace;
 	size_t scrollback_lines;
 	/* Borrow the display terminal's pixel history for a raster view at the display origin. */

@@ -27,7 +27,7 @@ The preset provides 22 columns by 23 rows, with the status line hidden by
 default, and advertises PETSCII to the host. It uses the two 8×8 glyph banks
 from Commodore ROM 901460-03. The 176×184 text area uses North American NTSC pixel proportions
 and fills a rectangle approximately 1.439 times as wide as it is tall.
-The default is blue text on white in the upper/graphics bank.
+Connections start with light gray text on black in the upper/graphics bank.
 The Font field selects the initial bank, and the BBS can switch banks using
 `0E` and `8E`. Letter keys use the same PETSCII values as the C64.
 
@@ -67,6 +67,11 @@ screen editor's quoted-control entry and multi-row logical lines are outside
 this terminal mode. A bank change affects subsequently received text.
 
 == Foreground colors
+
+Use *Background Colour* in the BBS entry to select one of the 16 screen colours
+for VIC-20, C64, or either C128 mode. The picker shows the names for that
+machine and previews the entry's palette. Black is the default.
+Turbo56K lets the BBS control the background directly.
 
 Color controls retain the current background. The hardware palette numbering
 differs between 40-column and 80-column video, so identical wire bytes have

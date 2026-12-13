@@ -106,6 +106,7 @@ struct st_term_config {
 	bool                                hide_status;
 	/* Pass the entry's LF Expand setting through to CTerm. */
 	bool            expand_lf;
+	uint8_t commodore_background; /* PETSCII background palette index, 0..15. */
 	bool proterm_destructive_backspace;
 	bool            force_lcf;
 	bool            yellow_is_yellow;

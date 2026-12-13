@@ -7,9 +7,29 @@ import "syncterm" for Color, Key, KeyEvent, Mouse, MouseEvent, Mod
 import "ui_widget" for Container, Rect, Widget
 import "ui_pane" for Pane
 import "ui_button" for Button
+import "ui_list" for ListView
 import "ui_draw" for Painter
 import "ui_style" for Style
 import "ui_color_picker" for ColorModel, ColorPicker
+
+class PaletteSwatchList is ListView {
+  construct new(colors) {
+    super()
+    _colors = colors
+  }
+
+  onPaint_() {
+    super.onPaint_()
+    if (innerWidth < 3) return
+    var x = contentX_ + innerWidth - 2
+    for (y in 0...bounds.h.min(count - scrollTop)) {
+      var color = _colors[(scrollTop + y) % _colors.count]
+      var sample = Style.new(style("default").font,
+          Screen.checked_(Color.toLegacyAttr(color, color)), color, color)
+      Painter.fill(surface, Rect.new(x, y, 2, 1), " ", sample)
+    }
+  }
+}
 
 class PaletteContrastPreview is Widget {
   construct new(colors, entry, color) {

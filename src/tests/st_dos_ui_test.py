@@ -767,6 +767,24 @@ def dropdowns(executable, reports):
             saved = (root / "syncterm.lst").read_text()
             assert f"ScreenMode={new_mode}" in saved and f"Encoding={new_encoding}" in saved and f"Font={partner}" in saved, saved
 
+    entries = "[VIC]\nAddress=example.invalid\nConnectionType=Raw\nPort=23\nScreenMode=VIC-20\n"
+    with fixture(executable, entries=entries, settings="MainUI=Retro\n", reports=reports) as (client, root):
+        client.wait_text("Directory:")
+        client.key("f2")
+        click_text(client, client.wait_text("Edit Directory Entry"), "Terminal")
+        shot = client.wait_text("Background Colour")
+        assert any("Background Colour" in line and "Black" in line for line in shot.lines), shot.text
+        click_text(client, shot, "Background Colour")
+        client.key("end")
+        shot = client.wait_text("Light Yellow")
+        assert any("Light Orange" in line for line in shot.lines), shot.text
+        client.key("enter")
+        client.wait_for(lambda s: any("Background Colour" in line and "Light Yellow" in line for line in s.lines))
+        client.key("f10")
+        client.wait_text("Directory:")
+        saved = (root / "syncterm.lst").read_text()
+        assert "CommodoreBackground=15" in saved, saved
+
     entries = "[Paced]\nAddress=example.invalid\nConnectionType=Raw\nPort=23\nBPSRate=230400\n"
     with fixture(executable, entries=entries, settings="MainUI=Retro\n", reports=reports) as (client, root):
         client.wait_text("Directory:")

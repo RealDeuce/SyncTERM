@@ -257,6 +257,10 @@ install_mode_state(struct st_wren_context *context, const struct st_screen_mode_
 		style.flags |= ST_CONSOLE_CELL_BRIGHT;
 	if ((attribute & UINT8_C(0x80)) != 0)
 		style.flags |= ST_CONSOLE_CELL_BLINK;
+	if (mode->mode == ST_SCREEN_MODE_VIC20) {
+		style.foreground = ST_CONSOLE_COLOR_RGB_VALUE(0xb2, 0xb2, 0xb2);
+		style.flags &= ~(ST_CONSOLE_CELL_LEGACY_FOREGROUND | ST_CONSOLE_CELL_BRIGHT);
+	}
 	status = st_console_set_style(context->console, &style);
 	if (status != 0 || !reconfigure)
 		return status;

@@ -6,7 +6,7 @@ import "ui_app" for App
 import "ui_pane" for Pane
 import "ui_list" for ListView
 import "ui_popup" for Alert, Confirm
-import "menu_palette_picker" for PaletteColorPicker
+import "menu_palette_picker" for PaletteColorPicker, PaletteSwatchList
 
 class EditorPane is Pane {
   construct new() {
@@ -467,6 +467,7 @@ class BbsEditor {
       "yellowIsYellow": p.yellowIsYellow,
       "forceLcf": p.forceLcf,
       "lfExpand": p.lfExpand,
+      "commodoreBackground": p.commodoreBackground,
       "protermDestructiveBackspace": p.protermDestructiveBackspace,
       "dlDir": p.dlDir,
       "ulDir": p.ulDir,
@@ -711,6 +712,9 @@ class BbsEditor {
           "Exact TLS version used for PSK authentication")
     }
     text = text + helpItem_("Screen Mode", "The display mode to use")
+    if (family_(d["screenMode"]) == 1 && d["graphics"] != GraphicsMode.turbo56k) {
+      text = text + helpItem_("Background Colour", "Choose the PETSCII screen background")
+    }
     text = text + helpItem_("Use Square Pixels", "Display this BBS with square pixels")
     if (d["screenMode"] == ScreenMode.custom) {
       text = text + helpItem_("Custom Screen Mode", "Edit this profile's geometry or use Program Settings")
@@ -741,7 +745,7 @@ class BbsEditor {
           "Use yellow instead of IBM CGA brown")
     }
     if (defaults || family_(d["screenMode"]) == 1) {
-      text = text + helpItem_("Auto-detect Multi-Punter", "Start a Commodore batch download after 16 incoming TABs")
+      text = text + helpItem_("Detect Multi-Punter", "Start a Commodore batch download after 16 incoming TABs")
     }
     text = text + helpItem_("Hide Status Line",
         "Use the status row as an additional display row") +
@@ -772,6 +776,7 @@ class BbsEditor {
       if (telnet_(d["connType"])) return "Off (the default) asks the server to echo typed keys and starts with local echo disabled. On displays typed keys locally and skips the initial echo request."
       return "Off (the default) starts with local echo disabled. On displays typed keys locally as they are sent."
     }
+    if (key == "commodoreBackground") return "# Background Colour\n\nChoose the background for this PETSCII connection. Incoming colour controls select the text colour."
     if (key == "noAspectCorrection") return "# Use Square Pixels\n\nDisable aspect ratio correction for this BBS, including when a door changes the screen mode."
     if (key == "name") return nameHelp_()
     if (key == "addr") return addressHelp_()
@@ -1018,6 +1023,42 @@ class BbsEditor {
         "detected invalid or unsupported sequences and parameters. Debug " +
         "also identifies missing glyphs by Unicode code point and font. " +
         "Records use the Log Filename configured above."
+  }
+
+  static backgroundNames_(mode) {
+    if (mode == ScreenMode.c128_80) {
+      return ["Black", "Dark Blue", "Dark Green", "Dark Cyan", "Dark Red",
+          "Dark Purple", "Dark Yellow", "Light Gray", "Medium Gray", "Light Blue",
+          "Light Green", "Light Cyan", "Light Red", "Light Purple", "Light Yellow", "White"]
+    }
+    var names = ["Black", "White", "Red", "Cyan", "Purple", "Green", "Blue", "Yellow"]
+    if (mode == ScreenMode.vic20) {
+      names.addAll(["Orange", "Light Orange", "Pink", "Light Cyan", "Light Purple",
+          "Light Green", "Light Blue", "Light Yellow"])
+    } else {
+      names.addAll(["Orange", "Brown", "Light Red", "Dark Gray", "Medium Gray",
+          "Light Green", "Light Blue", "Light Gray"])
+    }
+    return names
+  }
+
+  static backgroundRow_(app, d) {
+    var mode = d["screenMode"]
+    var names = backgroundNames_(mode)
+    var current = d["commodoreBackground"]
+    var row = row_("Background Colour", names[current], names, Fn.new {
+      var colors = d["palette"]
+      if (colors.count == 0) {
+        colors = Menu.paletteDefaults(mode)[1]
+        if (mode == ScreenMode.c128_80 && d["yellowIsYellow"]) colors[6] = 0xa8a800
+      }
+      var value = MenuUi.choice(app, "Background Colour", names, current,
+          fieldHelp_("commodoreBackground", d), null, PaletteSwatchList.new(colors), 20)
+      if (value != null) d["commodoreBackground"] = value
+    })
+    row[3][1] = "enum"
+    row[3][2] = "commodoreBackground"
+    return row
   }
 
   static paletteHelp_() {
@@ -1749,6 +1790,9 @@ class BbsEditor {
           Fn.new {|draft, value| changeScreen_(draft, value) })
     }))
     if (d["screenMode"] == ScreenMode.custom) rows.add(customModeRow_(app, d))
+    if (family_(d["screenMode"]) == 1 && d["graphics"] != GraphicsMode.turbo56k) {
+      rows.add(backgroundRow_(app, d))
+    }
     rows.add(boolRow_(d, "noAspectCorrection", "Use Square Pixels"))
     var encodingChoices = Menu.encodings
     rows.add(row_("Encoding", MenuUi.rowName(encodingChoices, d["encoding"]), encodingChoices,
@@ -1807,7 +1851,7 @@ class BbsEditor {
       rows.add(boolRow_(d, "yellowIsYellow", "Yellow is Yellow"))
     }
     rows.add(boolRow_(d, "noStatus", "Hide Status Line"))
-    if (defaults || family_(d["screenMode"]) == 1) rows.add(boolRow_(d, "autoDetectMultiPunter", "Auto-detect Multi-Punter"))
+    if (defaults || family_(d["screenMode"]) == 1) rows.add(boolRow_(d, "autoDetectMultiPunter", "Detect Multi-Punter"))
     rows.add(textRow_(app, d, "dlDir", "Download Path",
         Menu.maxPathLength, false))
     rows.add(textRow_(app, d, "ulDir", "Upload Path",
@@ -1950,6 +1994,7 @@ class BbsEditor {
     p.yellowIsYellow = d["yellowIsYellow"]
     p.forceLcf = d["forceLcf"]
     p.lfExpand = d["lfExpand"]
+    p.commodoreBackground = d["commodoreBackground"]
     p.protermDestructiveBackspace = d["protermDestructiveBackspace"]
     p.dlDir = d["dlDir"]
     p.ulDir = d["ulDir"]

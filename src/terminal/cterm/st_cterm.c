@@ -437,10 +437,16 @@ initialize_render_state(struct cterm_render_state *screen, const struct st_cterm
 	if (status != 0)
 		return status;
 	if (config->emulation == ST_CTERM_PETSCII) {
+		if (config->commodore_background > 15)
+			return IO_ERROR_INVALID_ARGUMENT;
+		default_attribute |= config->commodore_background << 4;
 		switch (config->petscii_machine) {
 			case ST_CTERM_PETSCII_VIC20:
 				mode = CTERM_MODE_VIC20;
-				default_attribute = 0x16; /* Blue on white at power-on. */
+				/* VIC text uses slots 0..7. Leave the chosen background slot
+				 * available, including light yellow (15), when assigning gray. */
+				if (config->commodore_background == 15)
+					default_attribute = 0xfe;
 				break;
 			case ST_CTERM_PETSCII_C64:
 				mode = CTERM_MODE_C64_40;

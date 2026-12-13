@@ -78,7 +78,7 @@ main(void)
 	CHECK(st_screen_mode_at(st_screen_mode_count()) == NULL);
 	CHECK(st_screen_mode_get((enum st_screen_mode) - 1) == NULL);
 	mode = st_screen_mode_get(ST_SCREEN_MODE_VIC20);
-	CHECK(strcmp(mode->ini_name, "VIC-20") == 0 && mode->default_attribute == 0x16);
+	CHECK(strcmp(mode->ini_name, "VIC-20") == 0 && mode->default_attribute == 0x0f);
 	CHECK(mode->console.columns == 22 && mode->console.rows == 23);
 	CHECK(mode->console.aspect_width == 223 && mode->console.aspect_height == 155);
 	mode = st_screen_mode_get(ST_SCREEN_MODE_PROTERM_IIC);

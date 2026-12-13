@@ -1218,6 +1218,7 @@ run_session(st_wren_host_t *host, st_console_display_t *display, st_console_t *c
 	    .font_selector            = selector,
 	    .hide_status              = profile->hide_status || profile->graphics_mode == ST_GRAPHICS_TURBO56K,
 	    .expand_lf                = profile->expand_lf,
+	    .commodore_background = profile->commodore_background,
 	    .proterm_destructive_backspace = profile->proterm_destructive_backspace,
 	    .force_lcf                = profile->force_lcf,
 	    .yellow_is_yellow         = profile->yellow_is_yellow,

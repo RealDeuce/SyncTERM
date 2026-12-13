@@ -565,12 +565,17 @@ Hook.onKey(Key.f10) {|event|
                                       ("C128-40col", "Font=Commodore 128 (Lower)\n", True),
                                       ("C128-80col", "Font=Commodore 128 (Lower)\n", True)):
         options = f"ScreenMode={mode}\n" + bank_options
+        background = 0
+        if bank_options:
+            options += "CommodoreBackground=13\n"
+            background = 0xff54ff if mode == "C128-80col" else 0xa9ff9f
         with connection(executable, reports, options=options, encoding=None,
                         script=reset) as (client, root, peer, send):
             initial = "aO" if lower else "A" + graphics[0]
             send(b"A\xcf1")
             frame = client.wait_text("1")
             assert frame.lines[0].startswith(initial + "1"), (options, frame.lines[0])
+            assert frame.palette[cell_at(frame, 0, 0).background] == background
             assert frame.application["cterm.codepage"] == (25 if lower else 24)
             # CGTerm's unshifted and shifted letter tables are independent of the font.
             client.text("azAZ£~1")
@@ -599,7 +604,8 @@ Hook.onKey(Key.f10) {|event|
             for x, left in ((0, True), (2, False)):
                 cell = cell_at(frame, x, 1)
                 assert cell.font == cell.glyph_font
-                assert frame.palette[cell.foreground] == 0xffffff and cell.foreground != cell.background
+                assert frame.palette[cell.foreground] == 0xffffff
+                assert frame.palette[cell.background] == background
                 for y in range(8):
                     pixels = [cell.foreground if y < 2 or (i < 2 if left else i >= 6)
                               else cell.background for i in range(8)]
@@ -620,6 +626,7 @@ Hook.onKey(Key.f10) {|event|
             send(b"A\xcf4")
             frame = client.wait_text("4")
             assert frame.lines[0].startswith(initial + "4")
+            assert frame.palette[cell_at(frame, 0, 0).background] == background
             assert frame.application["cterm.codepage"] == (25 if lower else 24)
 
             # Select the adjacent Commodore font in the actual Alt+F picker.
@@ -664,8 +671,8 @@ def vic20(executable, reports):
         assert abs(m["destination_width"] - m["destination_height"] * (176 / 184) * 1.50411479) <= 1.5
         for x, glyph in enumerate(("1824427e42424200", "000038043c443a00", "ff80808080808080")):
             cell = cell_at(frame, x, 0)
-            assert frame.palette[cell.foreground] == 0x0f57f7
-            assert frame.palette[cell.background] == 0xffffff
+            assert frame.palette[cell.foreground] == 0xb2b2b2
+            assert frame.palette[cell.background] == 0
             for y, row in enumerate(bytes.fromhex(glyph)):
                 pixels = [cell.foreground if row & (128 >> bit) else cell.background for bit in range(8)]
                 check_pixel_planes(frame, pixels, start=y * 176 + 8 * x, context=("VIC-20", x, y))
@@ -681,6 +688,7 @@ def vic20(executable, reports):
         frame = client.wait_text("ABCDEFGH")
         expected = (0x000000, 0xffffff, 0xf91137, 0x35f9f6, 0xff3cc6, 0x3ceda9, 0x0f57f7, 0xfee963)
         assert tuple(frame.palette[cell_at(frame, i, 0).foreground] for i in range(8)) == expected
+        assert all(frame.palette[cell_at(frame, i, 0).background] == 0 for i in range(8))
         # The VIC editor sends both return codes through NXT1, clearing reverse.
         send(b"\x93\x12R\x8dS!")
         frame = client.wait_text("S!")
@@ -705,19 +713,21 @@ Hook.onKey(Key.f10) {|event|
   return true
 }
 '''
-    with connection(executable, reports, options="ScreenMode=VIC-20\nFont=VIC-20 (Lower)\n",
+    with connection(executable, reports, options="ScreenMode=VIC-20\nFont=VIC-20 (Lower)\nCommodoreBackground=15\n",
                     encoding=None, script=reset, transport="Telnet") as (client, root, peer, send):
         send(bytes.fromhex("ff fd 1f"))
         receive(peer, bytes.fromhex("ff fa 1f 00 16 00 17 ff f0"))
         send(bytes.fromhex("ff fd 18 ff fa 18 01 ff f0"))
         receive(peer, b"\xff\xfa\x18\x00PETSCII\xff\xf0")
-        send(b"A1\x8eA2")
+        send(b"\x1cA1\x8eA2")
         client.wait_text("a1A2")
         client.key("f10")
         receive(peer, b"RESET")
         send(b"\x93A3")
         frame = client.wait_text("a3")
         assert frame.lines[0].startswith("a3")
+        cell = cell_at(frame, 0, 0)
+        assert (frame.palette[cell.foreground], frame.palette[cell.background]) == (0xb2b2b2, 0xf7daa5)
         assert frame.application["cterm.codepage"] == 25
 
 

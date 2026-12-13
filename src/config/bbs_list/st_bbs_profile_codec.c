@@ -175,6 +175,7 @@ st_bbs_decode_profile(struct st_profile *profile, const ini_section_t *section, 
 	profile->force_lcf        = ini_section_get_bool(section, "ForceLCF", false);
 	profile->yellow_is_yellow = ini_section_get_bool(section, "YellowIsYellow", false);
 	profile->auto_detect_multi_punter = ini_section_get_bool(section, "AutoDetectMultiPunter", true);
+	profile->commodore_background = (uint8_t)bounded_int(section, "CommodoreBackground", 0, 0, 15);
 	profile->proterm_destructive_backspace = ini_section_get_bool(section, "ProTERMDestructiveBackspace", false);
 	profile->expand_lf        = ini_section_get_bool(section, "LFExpand", false);
 	profile->sftp_public_key          = ini_section_get_bool(section, "SFTPPublicKey", false);
@@ -308,7 +309,8 @@ st_bbs_encode_profile(ini_section_t *section, const struct st_profile *profile, 
 	size_t  i;
 	int     status;
 
-	if (section == NULL || profile == NULL || !st_profile_encoding_valid(profile->encoding))
+	if (section == NULL || profile == NULL || !st_profile_encoding_valid(profile->encoding)
+	    || profile->commodore_background > 15)
 		return IO_ERROR_INVALID_ARGUMENT;
 	if (!defaults)
 		ENCODE(ini_section_set_string(section, "Address", profile->address, &ini_default_style));
@@ -360,6 +362,8 @@ st_bbs_encode_profile(ini_section_t *section, const struct st_profile *profile, 
 	ENCODE(ini_section_set_string(section, "TerminalType", profile->terminal_name, &ini_default_style));
 	ENCODE(ini_section_set_bool(section, "AutoDetectMultiPunter", profile->auto_detect_multi_punter,
 	    &ini_default_style));
+	if (profile->commodore_background || ini_section_has_key(section, "CommodoreBackground"))
+		ENCODE(ini_section_set_uint64(section, "CommodoreBackground", profile->commodore_background, &ini_default_style));
 	if (profile->proterm_destructive_backspace || ini_section_has_key(section, "ProTERMDestructiveBackspace"))
 		ENCODE(ini_section_set_bool(section, "ProTERMDestructiveBackspace", profile->proterm_destructive_backspace, &ini_default_style));
 	ENCODE(ini_section_set_bool(section, "LFExpand", profile->expand_lf, &ini_default_style));

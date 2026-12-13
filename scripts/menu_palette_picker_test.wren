@@ -3,13 +3,14 @@
 import "syncterm" for Key, KeyEvent, Mouse, MouseEvent
 import "ui_widget" for Rect
 import "ui_color_picker" for ColorPicker
-import "menu_palette_picker" for PaletteContrastPreview,
+import "menu_palette_picker" for PaletteSwatchList, PaletteContrastPreview,
     PalettePickerContent, PalettePickerPane
 
 class MenuPalettePickerTest {
   static runAudit() {
     __pass = 0
     __fail = 0
+    auditCase_("background swatches", Fn.new { testSwatches_() })
     auditCase_("repetition", Fn.new { testShortPaletteRepetition_() })
     auditCase_("contrast", Fn.new { testContrastDirections_() })
     auditCase_("legacy attributes", Fn.new { testContrastLegacyAttributes_() })
@@ -38,6 +39,7 @@ class MenuPalettePickerTest {
     __fail = 0
     System.print("=== menu_palette_picker self-test starting ===")
 
+    testSwatches_()
     testShortPaletteRepetition_()
     testContrastDirections_()
     testContrastLegacyAttributes_()
@@ -63,6 +65,16 @@ class MenuPalettePickerTest {
       __fail = __fail + 1
       System.print("  FAIL %(label)")
     }
+  }
+
+  static testSwatches_() {
+    var list = PaletteSwatchList.new([0, 0xabdda4])
+    list.items = ["Black", "Light Green"]
+    list.bounds = Rect.new(0, 0, 22, 2)
+    var surface = list.draw()
+    var x = list.contentX_ + list.innerWidth - 2
+    check_(surface.cellAt(x, 0).bgRgb == 0 && surface.cellAt(x, 1).bgRgb == 0xabdda4,
+        "background picker shows both the selected and unselected swatches")
   }
 
   static testShortPaletteRepetition_() {

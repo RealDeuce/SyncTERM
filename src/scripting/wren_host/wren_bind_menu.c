@@ -5097,6 +5097,7 @@ BBS_BOOL_PROPERTY(sftp_public_key, sftp_public_key)
 BBS_BOOL_PROPERTY(ssh_allow_aes128_cbc, ssh_allow_aes128_cbc)
 BBS_BOOL_PROPERTY(ssh_accept_early_data, ssh_accept_early_data)
 BBS_BOOL_PROPERTY(lf_expand, expand_lf)
+BBS_NUM_PROPERTY(commodore_background, commodore_background, uint8_t, 0, 15)
 BBS_BOOL_PROPERTY(proterm_destructive_backspace, proterm_destructive_backspace)
 
 static void
@@ -6053,6 +6054,7 @@ static const struct binding bindings[] = {
     BIND_GETSET("Profile", "sshAcceptEarlyData", bbs_ssh_accept_early_data),
     BIND_GETSET("DirectoryEntry", "sortOrder", bbs_sort_order),
     BIND_GETSET("Profile", "lfExpand", bbs_lf_expand),
+    BIND_GETSET("Profile", "commodoreBackground", bbs_commodore_background),
     BIND_GETSET("Profile", "protermDestructiveBackspace", bbs_proterm_destructive_backspace),
 };
 

@@ -353,7 +353,7 @@ class ModalPane is MenuPanel {
 
 // A titleless choice list joined to a form field's value rectangle.
 class AttachedChoice is ModalPane {
-  construct new(app, owner, labels, selected, helpText, minimumWidth) {
+  construct new(app, owner, list, labels, selected, helpText, minimumWidth) {
     super(Fn.new { app.popModal() })
     _app = app
     _owner = owner
@@ -369,7 +369,7 @@ class AttachedChoice is ModalPane {
     helpable = false
     this.helpText = helpText
     keyHints = [["Up/Down", "Choose"], ["Enter", "Accept"], ["Esc", "Cancel"]]
-    _list = ListView.new()
+    _list = list
     _list.items = labels
     _list.selected = selected
     _list.onSelect = Fn.new {|index, item| accept_(index) }
@@ -505,6 +505,7 @@ class MenuUi {
   }
 
   static choiceList_(viewState) {
+    if (viewState is ListView) return viewState
     return viewState == null ? ListView.new() : viewState.list
   }
 
@@ -668,11 +669,11 @@ class MenuUi {
   }
 
   static choice(app, title, rows, current, helpText, onSelect, viewState, minimumWidth) {
-    if (app is App && onSelect == null && viewState == null && app.modalTop.choiceAnchor_ != null) {
+    if (app is App && onSelect == null && (viewState == null || viewState is ListView) && app.modalTop.choiceAnchor_ != null) {
       if (rows.count == 0) return null
       var labels = rows.map {|row| row is List ? row[1] : row }.toList
       var selected = current == null ? 0 : rows[0] is List ? rowIndex(rows, current) : current
-      var pane = AttachedChoice.new(app, app.modalTop, labels, selected, helpText, minimumWidth)
+      var pane = AttachedChoice.new(app, app.modalTop, choiceList_(viewState), labels, selected, helpText, minimumWidth)
       app.modal(pane)
       return pane.result == null ? null : rowValue_(rows, pane.result)
     }

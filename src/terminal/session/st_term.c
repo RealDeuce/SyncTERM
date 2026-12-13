@@ -925,6 +925,8 @@ open_engine(st_term_session_t *session, enum st_graphics_mode mode, struct graph
 	struct st_cterm_config       cterm_config = session->text_config;
 	uint16_t                     live_palette[16];
 	cterm_config.graphics_mode = cterm_graphics_mode(mode);
+	if (mode == ST_GRAPHICS_TURBO56K)
+		cterm_config.commodore_background = 0;
 	cterm_config.status_line   = session->text_config.status_line && mode != ST_GRAPHICS_RIP_3;
 	if (session->cterm != NULL) {
 		/* The outgoing parser supplies the retained ring after the handoff. */
@@ -1272,7 +1274,8 @@ switch_screen(st_term_session_t *s)
 	if (!status) {
 		st_screen_mode_palette_mapping(mode, mapping);
 		text.palette_mapping    = mapping;
-		text.palette_override   = text.emulation == ST_CTERM_PROTERM ? mode->palette_rgb : NULL;
+		text.palette_override   = text.emulation == ST_CTERM_PROTERM || mode->mode == ST_SCREEN_MODE_VIC20
+		    ? mode->palette_rgb : NULL;
 		text.fonts              = *fonts;
 		s->text_config          = text;
 		s->config.screen_mode   = mode->mode;
@@ -1513,6 +1516,7 @@ st_term_session_create(st_term_session_t **result, const struct st_term_config *
 	    .font_selector        = session->config.font_selector,
 	    .status_line          = !config->hide_status,
 	    .expand_lf            = config->expand_lf,
+	    .commodore_background = config->commodore_background,
 	    .proterm_destructive_backspace = config->proterm_destructive_backspace,
 	    .force_lcf            = config->force_lcf,
 	    .yellow_is_yellow     = config->yellow_is_yellow,
