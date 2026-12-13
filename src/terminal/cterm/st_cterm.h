@@ -361,7 +361,7 @@ int st_cterm_save_binary(st_cterm_t *terminal, FILE *stream, bool with_sauce, co
 
 enum st_cterm_encoding st_cterm_encoding(const st_cterm_t *terminal);
 enum st_codepage       st_cterm_codepage(const st_cterm_t *terminal);
-/* Ordinary PETSCII uses the local bank for input. Turbo56K follows the active display bank. */
+/* For glyph conversion. Turbo56K letter keys use the C64 KERNAL keyboard codes. */
 enum st_codepage st_cterm_keyboard_codepage(const st_cterm_t *terminal);
 /* Live state consumed by the connected-session status script. */
 int  st_cterm_status_display(const st_cterm_t *terminal);

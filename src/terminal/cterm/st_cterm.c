@@ -2304,8 +2304,12 @@ st_cterm_handle_key(st_cterm_t *terminal, uint16_t key_code, uint32_t modifiers)
 		return cterm_handle_key(terminal, key) == CTERM_KEY_HANDLED;
 	}
 	if (terminal->emulation == CTERM_EMULATION_PETASCII && key_code >= ' ' && key_code <= '~'
-	    && !(modifiers & (ST_CONSOLE_MODIFIER_CONTROL | ST_CONSOLE_MODIFIER_ALT | ST_CONSOLE_MODIFIER_GUI)))
+	    && !(modifiers & (ST_CONSOLE_MODIFIER_CONTROL | ST_CONSOLE_MODIFIER_ALT | ST_CONSOLE_MODIFIER_GUI))) {
+		if (terminal->graphics_mode == ST_CTERM_GRAPHICS_TURBO56K && (modifiers & ST_CONSOLE_MODIFIER_SHIFT)
+		    && key_code >= 'a' && key_code <= 'z')
+			key_code = 'A' + (key_code - 'a');
 		return st_cterm_handle_text_key(terminal, key_code);
+	}
 	doorway_key = cterm_mapped_key(key_code, modifiers);
 	if (doorway_key >= 0 && doorway_key < 32
 	    && (modifiers & (ST_CONSOLE_MODIFIER_CONTROL | ST_CONSOLE_MODIFIER_ALT | ST_CONSOLE_MODIFIER_GUI)) == 0
@@ -2347,6 +2351,11 @@ st_cterm_handle_text_key(st_cterm_t *terminal, uint32_t codepoint)
 			return false;
 		byte = (uint8_t)codepoint;
 	}
+	/* Retroterm sends C64 KERNAL letter keys in either display bank. */
+	else if (terminal->graphics_mode == ST_CTERM_GRAPHICS_TURBO56K && codepoint >= 'a' && codepoint <= 'z')
+		byte = (uint8_t)(0x41 + (codepoint - 'a'));
+	else if (terminal->graphics_mode == ST_CTERM_GRAPHICS_TURBO56K && codepoint >= 'A' && codepoint <= 'Z')
+		byte = (uint8_t)(0xc1 + (codepoint - 'A'));
 	else if (!st_codepage_from_unicode(&byte, st_cterm_keyboard_codepage(terminal), codepoint)) {
 		/* SyncTERM 1.9 used the typed ASCII byte when the PETSCII font had no mapping. */
 		if (terminal->emulation != CTERM_EMULATION_PETASCII || codepoint == 0 || codepoint >= 128)

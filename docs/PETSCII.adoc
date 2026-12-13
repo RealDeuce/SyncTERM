@@ -123,8 +123,10 @@ Choose *Turbo56K (C64)* under *Graphics* for a RetroBBS entry. The preset uses
 On Telnet connections the peer must use Telnet binary framing. Bitmap drawing
 requires a graphical display backend.
 
-Typed letters follow the active PETSCII bank, including when the BBS selects
-lowercase text mode. At a RetroBBS `← to exit` prompt, type `_` to send the
+As in Retroterm, the A key sends PETSCII `$41` and Shift+A sends `$C1` in
+either display bank. In the lowercase bank these echo as `a` and `A`.
+Pasted text uses the active bank to encode each character.
+At a RetroBBS `← to exit` prompt, type `_` to send the
 C64 left-arrow character (`5F`). On a C64 this key sits just left of `1`.
 The PC Left key sends cursor-left (`9D`), Backspace sends delete (`14`),
 and Escape sends `1B`.
