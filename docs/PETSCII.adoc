@@ -80,10 +80,15 @@ Reverse video is a printing flag independent of the selected foreground.
 
 == Outgoing keyboard bytes
 
-Typed characters use the locally selected font's character mapping. A typed ASCII
-character with no mapping sends its original byte. For example, typing `aA`
-sends `61 41` with the upper/graphics font and `41 61` with the lower/upper
-font. Both a typed `a` and an explicit `♠` send `61` with the upper font.
+With a PETSCII encoding selected, the C64 and C128 modes follow CGTerm's
+letter-key tables. Unshifted A through Z send `41`–`5A`, and Shift+A
+through Shift+Z send `C1`–`DA` in either character bank. Typing `aA`
+therefore sends `41 C1`. These bytes display as `aA` in the lower/upper
+bank and as `A♠` in the upper/graphics bank.
+
+Pasted text and explicit graphic characters use the locally selected encoding.
+For example, an explicit `♠` sends `61` with the upper/graphics font.
+A typed ASCII character with no mapping sends its original byte.
 
 Selecting a font with Alt+F switches the session's text encoding and sets the
 font and encoding restored by a local reset. The BBS can still

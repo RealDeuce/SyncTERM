@@ -913,6 +913,8 @@ These are:
 --
 C64, C128 (40col), and C128 (80col):::
 These modes use PETSCII controls and do not support ANSI-BBS.
+With a PETSCII encoding, letter keys follow CGTerm in either character bank.
+For example, kbd:[A] sends `$41` and kbd:[Shift+A] sends `$C1`.
 
 Atari, Atari XEP80:::
 These modes use ATASCII controls and do not support ANSI-BBS.
@@ -1528,8 +1530,8 @@ kbd:[Alt+F]::
 Allows selecting a different font.  In some output modes, the
 selected font will change text that is already on the screen.
 In most modes however, only newly displayed text will be in the
-new font. In C64 and C128 modes, choosing a font also selects that font's
-encoding for typed input.
+new font. In C64 and C128 modes, choosing a font also selects its encoding
+for text. Both Commodore banks use the same PETSCII letter-key mapping.
 
 kbd:[Alt+F5]::
 Requests a screen refresh on an RIPv3 connection when the BBS has

@@ -2290,6 +2290,16 @@ st_cterm_keyboard_codepage(const st_cterm_t *terminal)
 	return st_cterm_codepage(terminal);
 }
 
+/* CGTerm and Retroterm both use the C64 KERNAL letter-key tables. */
+static bool
+uses_petscii_letter_keys(const st_cterm_t *terminal)
+{
+	return terminal->graphics_mode == ST_CTERM_GRAPHICS_TURBO56K
+	       || (terminal->emulation == CTERM_EMULATION_PETASCII
+	           && (terminal->petscii_connection_codepage == ST_CODEPAGE_PETSCII_UPPER
+	               || terminal->petscii_connection_codepage == ST_CODEPAGE_PETSCII_LOWER));
+}
+
 bool
 st_cterm_handle_key(st_cterm_t *terminal, uint16_t key_code, uint32_t modifiers)
 {
@@ -2305,8 +2315,8 @@ st_cterm_handle_key(st_cterm_t *terminal, uint16_t key_code, uint32_t modifiers)
 	}
 	if (terminal->emulation == CTERM_EMULATION_PETASCII && key_code >= ' ' && key_code <= '~'
 	    && !(modifiers & (ST_CONSOLE_MODIFIER_CONTROL | ST_CONSOLE_MODIFIER_ALT | ST_CONSOLE_MODIFIER_GUI))) {
-		if (terminal->graphics_mode == ST_CTERM_GRAPHICS_TURBO56K && (modifiers & ST_CONSOLE_MODIFIER_SHIFT)
-		    && key_code >= 'a' && key_code <= 'z')
+		if ((modifiers & ST_CONSOLE_MODIFIER_SHIFT) && key_code >= 'a' && key_code <= 'z'
+		    && uses_petscii_letter_keys(terminal))
 			key_code = 'A' + (key_code - 'a');
 		return st_cterm_handle_text_key(terminal, key_code);
 	}
@@ -2351,10 +2361,9 @@ st_cterm_handle_text_key(st_cterm_t *terminal, uint32_t codepoint)
 			return false;
 		byte = (uint8_t)codepoint;
 	}
-	/* Retroterm sends C64 KERNAL letter keys in either display bank. */
-	else if (terminal->graphics_mode == ST_CTERM_GRAPHICS_TURBO56K && codepoint >= 'a' && codepoint <= 'z')
+	else if (codepoint >= 'a' && codepoint <= 'z' && uses_petscii_letter_keys(terminal))
 		byte = (uint8_t)(0x41 + (codepoint - 'a'));
-	else if (terminal->graphics_mode == ST_CTERM_GRAPHICS_TURBO56K && codepoint >= 'A' && codepoint <= 'Z')
+	else if (codepoint >= 'A' && codepoint <= 'Z' && uses_petscii_letter_keys(terminal))
 		byte = (uint8_t)(0xc1 + (codepoint - 'A'));
 	else if (!st_codepage_from_unicode(&byte, st_cterm_keyboard_codepage(terminal), codepoint)) {
 		/* SyncTERM 1.9 used the typed ASCII byte when the PETSCII font had no mapping. */

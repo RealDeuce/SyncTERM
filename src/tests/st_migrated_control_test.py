@@ -15,7 +15,7 @@ from pathlib import Path
 import sys
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "tools" / "testing"))
-from syncterm_control import ProtocolError, COMMAND
+from syncterm_control import ProtocolError, COMMAND, SHIFT
 from syncterm_fixture import (SOURCE, application, cell_at, check_pixel_planes, click_text, fixture,
                               environment, install_suite, listener, receive, write_script)
 
@@ -572,14 +572,18 @@ Hook.onKey(Key.f10) {|event|
             frame = client.wait_text("1")
             assert frame.lines[0].startswith(initial + "1"), (options, frame.lines[0])
             assert frame.application["cterm.codepage"] == (25 if lower else 24)
-            # v1.9 tries the font's mapping, then passes unmapped typed ASCII verbatim.
-            letters = b"AZaz" if lower else b"azAZ"
+            # CGTerm's unshifted and shifted letter tables are independent of the font.
             client.text("azAZ£~1")
-            assert receive(peer, b"1") == letters + bytes.fromhex("5c 7e 31")
+            assert receive(peer, b"1") == bytes.fromhex("41 5a c1 da 5c 7e 31")
             client.key(ord("a"))
-            client.text("A", modifiers=1)
+            client.key(ord("z"), SHIFT)
+            client.text("A", modifiers=SHIFT)
+            client.key("escape")
+            client.key("left")
+            client.key("backspace")
+            client.text("_")
             client.text("1")
-            assert receive(peer, b"1") == (b"Aa1" if lower else b"aA1")
+            assert receive(peer, b"1") == bytes.fromhex("41 da c1 1b 9d 14 5f 31")
             if not lower:
                 client.text("♠1")
                 assert receive(peer, b"1") == bytes.fromhex("61 31")
@@ -607,6 +611,9 @@ Hook.onKey(Key.f10) {|event|
             frame = client.wait_text("3")
             assert frame.application["cterm.codepage"] == (24 if lower else 25)
             client.text("A1")
+            assert receive(peer, b"1") == bytes.fromhex("c1 31")
+            client.clipboard("A1")
+            client.key("insert", SHIFT)
             assert receive(peer, b"1") == (b"a1" if lower else b"A1")
             client.key("f10")
             receive(peer, b"1")
@@ -626,7 +633,7 @@ Hook.onKey(Key.f10) {|event|
             glyphs = "A♠" if lower else "aA"
             assert client.wait_text(glyphs + "5").lines[0].startswith(glyphs + "5")
             client.text("aA1")
-            assert receive(peer, b"1") == (b"aA1" if lower else b"Aa1")
+            assert receive(peer, b"1") == bytes.fromhex("41 c1 31")
             client.key("f9")
             encoded_a = b"A" if lower else b"a"
             assert receive(peer, encoded_a) == encoded_a
