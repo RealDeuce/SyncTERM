@@ -55,6 +55,7 @@ enum st_cterm_petscii_machine {
 	ST_CTERM_PETSCII_C64,
 	ST_CTERM_PETSCII_C128_40,
 	ST_CTERM_PETSCII_C128_80,
+	ST_CTERM_PETSCII_VIC20,
 };
 
 enum st_cterm_output_origin {

@@ -31,9 +31,9 @@ main(void)
 	CHECK(ST_SCREEN_MODE_AMIGA_640X400 == 31);
 	CHECK(ST_SCREEN_MODE_EGA_80X25 == 23 && ST_SCREEN_MODE_VGA_80X25 == 24);
 	CHECK(ST_SCREEN_MODE_CGA_80X25 == 32);
-	CHECK(st_screen_mode_count() == 35);
+	CHECK(st_screen_mode_count() == 36);
 	static const unsigned choices[] = {0, 1, 4, 8, 17, 20, 25, 26, 28, 30, 33, 34, 22,
-	    3, 5, 6, 7, 10, 11, 12, 13, 14, 15, 9, 16, 32, 23, 24, 2, 18, 19, 21, 27, 29, 31};
+	    3, 5, 6, 7, 10, 11, 12, 13, 14, 15, 9, 16, 32, 23, 24, 2, 18, 19, 35, 21, 27, 29, 31};
 	CHECK(sizeof(choices) / sizeof(*choices) == st_screen_mode_count());
 	for (size_t i = 0; i < sizeof(choices) / sizeof(*choices); ++i) {
 		mode = st_screen_mode_choice_at(i);
@@ -77,6 +77,10 @@ main(void)
 	}
 	CHECK(st_screen_mode_at(st_screen_mode_count()) == NULL);
 	CHECK(st_screen_mode_get((enum st_screen_mode) - 1) == NULL);
+	mode = st_screen_mode_get(ST_SCREEN_MODE_VIC20);
+	CHECK(strcmp(mode->ini_name, "VIC-20") == 0 && mode->default_attribute == 0x16);
+	CHECK(mode->console.columns == 22 && mode->console.rows == 23);
+	CHECK(mode->console.aspect_width == 110 && mode->console.aspect_height == 69);
 	mode = st_screen_mode_get(ST_SCREEN_MODE_PROTERM_IIC);
 	CHECK(strcmp(mode->name, "ProTERM (Apple IIc)") == 0 && mode->font_selector == 46);
 	CHECK(mode->palette_count == 2 && mode->palette_rgb[0] == 0 && mode->palette_rgb[1] == 0x00ff7c);

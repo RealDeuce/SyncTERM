@@ -123,7 +123,7 @@ st_wren_text_slot(WrenVM *vm, int slot, const char **text, int *length)
 }
 
 static int
-load_builtin_fonts(struct st_wren_context *context)
+load_builtin_fonts(struct st_wren_context *context, enum st_screen_mode mode)
 {
 	st_font_catalog_t      *catalog = NULL;
 	struct st_console_style style;
@@ -135,7 +135,14 @@ load_builtin_fonts(struct st_wren_context *context)
 		return status;
 	for (size_t selector = 0; selector < st_builtin_font_count(); ++selector) {
 		context->fonts.catalog_valid[selector] = false;
-		if (!st_font_catalog_identifier(catalog, (uint8_t)selector, &identifier))
+		if (mode == ST_SCREEN_MODE_VIC20 && (selector == 32 || selector == 33)) {
+			status = st_font_catalog_vic20_bank(catalog, selector == 33, &identifier);
+			if (status != 0) {
+				st_font_catalog_destroy(catalog);
+				return status;
+			}
+		}
+		else if (!st_font_catalog_identifier(catalog, (uint8_t)selector, &identifier))
 			continue;
 		context->fonts.catalog[selector]       = identifier;
 		context->fonts.catalog_valid[selector] = true;
@@ -225,7 +232,7 @@ install_mode_state(struct st_wren_context *context, const struct st_screen_mode_
 		if (status != 0)
 			return status;
 		memset(&context->fonts, 0, sizeof(context->fonts));
-		status = load_builtin_fonts(context);
+		status = load_builtin_fonts(context, mode->mode);
 		if (status == 0)
 			status = reload_custom_fonts_current(context);
 		if (status != 0)
@@ -676,7 +683,7 @@ st_wren_context_load_fonts(struct st_wren_context *context)
 		/* Slot zero is the system CP437 font for UI, independently of the
 		 * connection font (including remote replacement of terminal slot zero). */
 		if (context->console != context->host->menu.console) {
-			status = load_builtin_fonts(context);
+			status = load_builtin_fonts(context, context->host->current_screen_mode);
 			if (status != 0)
 				return status;
 		}
@@ -703,7 +710,7 @@ st_wren_context_load_fonts(struct st_wren_context *context)
 	}
 
 	memset(&context->fonts, 0, sizeof(context->fonts));
-	status = load_builtin_fonts(context);
+	status = load_builtin_fonts(context, context->host->current_screen_mode);
 	if (status == 0)
 		status = reload_custom_fonts_current(context);
 	return status;
@@ -2192,11 +2199,11 @@ st_wren_host_create(st_wren_host_t **result, const struct st_wren_host_config *c
 		host->current_screen_mode = (enum st_screen_mode)st_settings.startup_mode;
 	st_profile_init(&host->selected);
 	st_wren_bbs_model_init(&host->bbs_model);
-	status = load_builtin_fonts(&host->menu);
+	status = load_builtin_fonts(&host->menu, host->current_screen_mode);
 	if (status == 0)
 		status = reload_custom_fonts_current(&host->menu);
 	if (status == 0 && host->picker.console != host->menu.console) {
-		status = load_builtin_fonts(&host->picker);
+		status = load_builtin_fonts(&host->picker, host->current_screen_mode);
 		if (status == 0)
 			status = reload_custom_fonts_current(&host->picker);
 	}

@@ -83,6 +83,11 @@ static const uint32_t palette_values[][16] = {
 				  0xff5454, 0xff54ff,
 				  0xffff54, 0xffffff,
 				  },
+    /* Colodore PAL VIC palette, in VIC register order. */
+    [ST_SCREEN_PALETTE_VIC20] = {
+	0x000000, 0xffffff, 0x6d2327, 0xa0fef8, 0x8e3c97, 0x7eda75, 0x252390, 0xffff86,
+	0xa4643b, 0xffc8a1, 0xf2a7ab, 0xdbffff, 0xffb4ff, 0xd7ffce, 0x9d9aff, 0xffffc9,
+    },
     [ST_SCREEN_PALETTE_C64] =
 	{
 				  0x000000, 0xffffff,
@@ -203,6 +208,10 @@ static const struct st_screen_mode_descriptor modes[] = {
 	ST_SCREEN_PALETTE_COLOUR, 16, 7, 0),
     MODE(ST_SCREEN_MODE_132X60, "132x60", "132x60", PC_CONFIG(132, 60, 7, 7, 8, 1056, 480, 4, 3),
 	ST_SCREEN_PALETTE_COLOUR, 16, 7, 0),
+    MODE(ST_SCREEN_MODE_VIC20, "VIC-20", "VIC-20",
+	MODE_CONFIG(22, 23, 0, 7, 8, 8, 176, 184, 110, 69, ST_CONSOLE_BLINK_COMMODORE,
+	    ST_CONSOLE_VIDEO_BRIGHT_BACKGROUND | ST_CONSOLE_VIDEO_NO_BLINK),
+	ST_SCREEN_PALETTE_VIC20, 16, 0x16, 32),
     MODE(ST_SCREEN_MODE_C64, "C64", "C64",
 	MODE_CONFIG(40, 25, 0, 7, 8, 8, 320, 200, 6, 5, ST_CONSOLE_BLINK_COMMODORE,
 	    ST_CONSOLE_VIDEO_BRIGHT_BACKGROUND | ST_CONSOLE_VIDEO_NO_BLINK),
@@ -346,6 +355,7 @@ st_screen_mode_choice_at(size_t index)
 
 	    ST_SCREEN_MODE_C128_40,
 	    ST_SCREEN_MODE_C128_80,
+	    ST_SCREEN_MODE_VIC20,
 	    ST_SCREEN_MODE_ATARI_XEP80,
 	    ST_SCREEN_MODE_ATARIST_40X25,
 	    ST_SCREEN_MODE_ATARIST_80X25_MONO,
@@ -534,6 +544,8 @@ st_screen_mode_palette_mapping(const struct st_screen_mode_descriptor *mode, uin
 	enum st_screen_palette palette = mode->palette;
 	if (palette == ST_SCREEN_PALETTE_P31 || palette == ST_SCREEN_PALETTE_APPLE_IIGS)
 		palette = ST_SCREEN_PALETTE_MONO;
+	if (palette == ST_SCREEN_PALETTE_VIC20)
+		palette = ST_SCREEN_PALETTE_C64; /* Private Commodore slots in the terminal palette. */
 	if ((unsigned)palette >= sizeof(mappings) / sizeof(mappings[0]))
 		return;
 	memcpy(result, mappings[palette], sizeof(mappings[0]));

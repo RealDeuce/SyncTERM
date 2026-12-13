@@ -239,6 +239,22 @@ isolated half redraws remain about 2–3% slower. Clang improves about 13–15%
 across these workloads. This supports the contiguous-write layout, but does
 not establish which compiler optimization accounts for the difference.
 
+# VIC-20 character generator
+
+The VIC-20 banks come from Commodore character ROM 901460-03, the 4096-byte
+`chargen-901460-03.bin` shipped with VICE (SHA-256
+`bda280726cfe069ca70ef5e2f2d95a29f69d3950c859a12e6979464963fcf502`).
+The upper/graphics bank starts at offset 0 and lower/upper at 2048.
+`import_vic20_fonts.py` extracts the normal glyph rows in PETSCII byte order.
+SyncTERM renders reverse video through cell colours. These machine-specific
+faces use the two existing PETSCII bank selectors on a VIC-20 screen.
+The palette uses the Colodore PAL values distributed with VICE.
+[VICE VIC-20 data](https://github.com/VICE-Team/svn-mirror/tree/main/vice/data/VIC20)
+
+The 110:69 display aspect gives each native pixel a 5:3 width-to-height ratio,
+rounded from VICE's PAL value of 1.66574035.
+[VICE pixel aspect calculation](https://github.com/VICE-Team/svn-mirror/blob/main/vice/src/vic20/vic.c#L94-L109)
+
 # Legacy built-in fonts
 
 `st_builtin_font_data.c` retains SyncTERM's complete legacy built-in font

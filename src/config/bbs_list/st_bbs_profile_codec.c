@@ -23,7 +23,7 @@ static const char *connection_types[] = {"Unknown", "RLogin", "RLoginReversed", 
 static const char *screen_modes[] = {"Current", "80x25", "LCD80x25", "80x28", "80x30", "80x43", "80x50", "80x60",
     "132x37", "132x52", "132x25", "132x28", "132x30", "132x34", "132x43", "132x50", "132x60", "C64", "C128-40col",
     "C128-80col", "Atari", "Atari-XEP80", "Custom", "EGA80x25", "VGA80x25", "Prestel", "BBCMicro7", "AtariST40x25",
-    "AtariST80x25", "AtariST80x25Mono", "Amiga640x200", "Amiga640x400", "CGA80x25", "ProTERM-IIc", "ProTERM-IIgs", NULL};
+    "AtariST80x25", "AtariST80x25Mono", "Amiga640x200", "Amiga640x400", "CGA80x25", "ProTERM-IIc", "ProTERM-IIgs", "VIC-20", NULL};
 
 static const char *local_echo_modes[] = {"Off", "On", NULL};
 static const char *flow_controls[] = {"RTSCTS", "XONXOFF", "RTSCTS_XONXOFF", "None", NULL};
@@ -114,6 +114,8 @@ decode_fingerprint(struct st_profile *profile, const ini_section_t *section)
 static int
 legacy_encoding(const struct st_profile *profile)
 {
+	if (profile->screen_mode == ST_SCREEN_MODE_VIC20)
+		return strcmp(profile->font, "VIC-20 (Lower)") == 0 ? ST_CODEPAGE_PETSCII_LOWER : ST_CODEPAGE_PETSCII_UPPER;
 	for (size_t i = 0; i < st_builtin_font_count(); ++i) {
 		if (strcmp(profile->font, st_builtin_font_name(i)) == 0)
 			return st_profile_encoding_canonical(st_builtin_font_codepage(i));
@@ -158,7 +160,7 @@ st_bbs_decode_profile(struct st_profile *profile, const ini_section_t *section, 
 	if (status < 0)
 		return status;
 	bool proterm = profile->screen_mode == ST_SCREEN_MODE_PROTERM_IIC || profile->screen_mode == ST_SCREEN_MODE_PROTERM_IIGS;
-	profile->hide_status = ini_section_get_bool(section, "NoStatus", proterm);
+	profile->hide_status = ini_section_get_bool(section, "NoStatus", proterm || profile->screen_mode == ST_SCREEN_MODE_VIC20);
 	profile->hide_popups  = ini_section_get_bool(section, "HidePopups", false);
 	profile->graphics_mode =
 	    (int)ini_section_get_enum_names(section, ini_section_has_key(section, "Graphics") ? "Graphics" : "RIP",
@@ -187,7 +189,10 @@ st_bbs_decode_profile(struct st_profile *profile, const ini_section_t *section, 
 		bool explicit_encoding = st_profile_encoding_parse(ini_section_find(section, "Encoding"), &profile->encoding);
 		const char *default_font = "Codepage 437 English";
 
-		if (profile->screen_mode == ST_SCREEN_MODE_C64) {
+		if (profile->screen_mode == ST_SCREEN_MODE_VIC20)
+			default_font = explicit_encoding && profile->encoding == ST_CODEPAGE_PETSCII_LOWER
+			    ? "VIC-20 (Lower)" : "VIC-20 (UPPER)";
+		else if (profile->screen_mode == ST_SCREEN_MODE_C64) {
 			if (!explicit_encoding || profile->encoding == ST_CODEPAGE_PETSCII_UPPER)
 				default_font = st_builtin_font_name(32);
 			else if (profile->encoding == ST_CODEPAGE_PETSCII_LOWER)

@@ -34,6 +34,8 @@ st_profile_effective_encoding(const struct st_profile *profile)
 	/* These graphics modes use the selected screen as a canvas. */
 	if (profile->graphics_mode != ST_GRAPHICS_SKYPIX_13 && profile->graphics_mode != ST_GRAPHICS_SKYPIX_31
 	    && profile->graphics_mode != ST_GRAPHICS_BIG_103) {
+		if (profile->screen_mode == ST_SCREEN_MODE_VIC20)
+			return profile->encoding == ST_CODEPAGE_PETSCII_LOWER ? ST_CODEPAGE_PETSCII_LOWER : ST_CODEPAGE_PETSCII_UPPER;
 		if (profile->screen_mode == ST_SCREEN_MODE_PROTERM_IIC)
 			return ST_CODEPAGE_APPLE_IIC;
 		if (profile->screen_mode == ST_SCREEN_MODE_PROTERM_IIGS)

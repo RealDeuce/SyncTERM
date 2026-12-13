@@ -32,7 +32,7 @@ class DosTable {
     var mode = profile.screenMode
     var encoding = profile.encoding
     var terminal = "ANSI"
-    if ((mode >= 17 && mode <= 19) || encoding == 24 || encoding == 25) terminal = "PETSCII"
+    if ((mode >= 17 && mode <= 19) || mode == ScreenMode.vic20 || encoding == 24 || encoding == 25) terminal = "PETSCII"
     if (mode == 20 || mode == 21 || encoding == 23) terminal = "ATASCII"
     if (mode == 25 || mode == 26 || encoding == 26) terminal = "Viewdata"
     if ((mode >= 27 && mode <= 29) || encoding == 28) terminal = "VT52"

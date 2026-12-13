@@ -23,6 +23,7 @@ struct st_font_catalog {
 	st_console_t    *console;
 	uint16_t         identifiers[ST_FONT_CATALOG_SELECTOR_COUNT];
 	bool             valid[ST_FONT_CATALOG_SELECTOR_COUNT];
+	uint16_t         vic20_banks[2];
 	enum st_codepage codepages[ST_FONT_CATALOG_SELECTOR_COUNT];
 	uint8_t          selector_by_identifier[UINT16_MAX + 1U];
 	bool             identifier_valid[UINT16_MAX + 1U];
@@ -366,6 +367,27 @@ st_font_catalog_load_custom_codepage(st_font_catalog_t *catalog, uint8_t selecto
 	catalog->codepages[selector]                = codepage;
 	catalog->selector_by_identifier[identifier] = selector;
 	catalog->identifier_valid[identifier]       = true;
+	return 0;
+}
+
+int
+st_font_catalog_vic20_bank(st_font_catalog_t *catalog, bool lower, uint16_t *identifier)
+{
+	if (catalog == NULL || identifier == NULL)
+		return IO_ERROR_INVALID_ARGUMENT;
+	if (catalog->vic20_banks[lower] == 0) {
+		struct st_console_font font;
+		uint16_t id;
+		if (!st_builtin_vic20_font(lower, &font))
+			return IO_ERROR_NOT_SUPPORTED;
+		int status = st_console_register_static_font(catalog->console, &font, &id);
+		if (status != 0)
+			return status;
+		catalog->vic20_banks[lower] = id;
+		catalog->selector_by_identifier[id] = lower ? 33 : 32;
+		catalog->identifier_valid[id] = true;
+	}
+	*identifier = catalog->vic20_banks[lower];
 	return 0;
 }
 

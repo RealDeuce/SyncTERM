@@ -24,7 +24,8 @@ Add SkyPix graphics mode with native Amiga fonts and Kickstart 1.3 and 3.1 profi
 Add Amiga 640x400 mode and SkyPix area fills
 Add Thieves' Guild graphics and sound in Atari ST modes
 Support USB gamepads and libretro RetroPads in BBS sessions
-Add Punter C1 and Multi-Punter file transfers for C64 and C128 entries
+Add a 22-column VIC-20 PETSCII mode with both original character banks
+Add Punter C1 and Multi-Punter file transfers for VIC-20, C64 and C128 entries
 Send CGTerm-compatible letter-key bytes in C64 and C128 PETSCII sessions
 Add playback of MIDI files, tracker modules and Musicomm streams
 Play seven-octave ANSI music through MIDI

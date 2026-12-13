@@ -3,7 +3,7 @@
 
 == Selection, characters and geometry
 
-C64, C128 40-column and C128 80-column screen modes select PETSCII. These
+VIC-20, C64 and both C128 screen modes select PETSCII. These
 are byte-oriented Commodore terminals, with separate upper/graphics and
 lower/upper character banks. Use the corresponding PETSCII encoding and
 bundled font; CP437 and ASCII glyph positions are not interchangeable with
@@ -11,7 +11,7 @@ PETSCII. Text decoding follows control recognition, so a high-bit control
 byte is not a Unicode character.
 
 C64 connections default to the upper/graphics bank. A saved lowercase
-selection sets the starting bank for that entry. On all three Commodore modes,
+selection sets the starting bank for that entry. On all four Commodore modes,
 `8E` and `0E` switch both the decoder and the font for subsequent bytes.
 For example, `41 CF` displays an uppercase A and a corner graphic after
 `8E`, and a lowercase a and an uppercase O after `0E`.
@@ -19,6 +19,20 @@ For example, `41 CF` displays an uppercase A and a corner graphic after
 Printable ranges are `20`–`7F` and `A0`–`FF`. Every byte in `00`–`1F` and
 `80`–`9F` is a control or a reserved byte. Reserved bytes are silently
 discarded. There is no ANSI escape-sequence interpretation in this mode.
+
+== VIC-20
+
+Select *VIC-20* in the entry's *Screen Mode* field (`ScreenMode=VIC-20`).
+The preset provides 22 columns by 23 rows, with the status line hidden by
+default, and advertises PETSCII to the host. It uses the two 8×8 glyph banks
+from Commodore ROM 901460-03. The 176×184 raster uses PAL pixel proportions.
+The default is blue text on white in the upper/graphics bank.
+The Font field selects the initial bank, and the BBS can switch banks using
+`0E` and `8E`. Letter keys use the same PETSCII values as the C64.
+
+The eight text colours are black, white, red, cyan, purple, green, blue and
+yellow. Reverse video exchanges foreground and background for a character.
+The C64's eight additional foreground-colour commands are ignored.
 
 == Movement, editing and character-bank controls
 

@@ -69,6 +69,8 @@ int st_font_catalog_load_bitmap(st_font_catalog_t *catalog, uint8_t selector, co
 int  st_font_catalog_register_custom(st_console_t *console, const char *path, uint16_t *identifier);
 int  st_font_catalog_register_custom_codepage(st_console_t *console, const char *path, enum st_codepage codepage,
     uint16_t *identifier, struct st_font_load_error *error);
+/* Machine-specific faces for PETSCII bank selectors 32 and 33. */
+int st_font_catalog_vic20_bank(st_font_catalog_t *catalog, bool lower, uint16_t *identifier);
 bool st_font_catalog_identifier(const st_font_catalog_t *catalog, uint8_t selector, uint16_t *identifier);
 bool st_font_catalog_selector(const st_font_catalog_t *catalog, uint16_t identifier, uint8_t *selector);
 /* Returns ST_CODEPAGE_COUNT for an unavailable selector. */

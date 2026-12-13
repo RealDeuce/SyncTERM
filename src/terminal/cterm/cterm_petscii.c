@@ -94,10 +94,12 @@ petscii_colour(struct cterminal *cterm, unsigned char byte)
 {
 	uint8_t nibble;
 
-	if (cterm->screen.mode == CTERM_MODE_C64_40 || cterm->screen.mode == CTERM_MODE_C128_40)
-		nibble = petscii_colour_40[byte];
-	else
+	if (cterm->screen.mode == CTERM_MODE_C128_80)
 		nibble = petscii_colour_80[byte];
+	else
+		nibble = petscii_colour_40[byte];
+	if (cterm->screen.mode == CTERM_MODE_VIC20 && nibble >= 8)
+		return; /* VIC character colour RAM provides three foreground bits. */
 	cterm->attr &= 0xf0;
 	cterm->attr |= (nibble & 0x0f);
 	cterm_render_set_attribute(cterm, cterm->attr);
@@ -243,7 +245,7 @@ petscii_down(struct cterminal *cterm) /* 17 — cursor down w/ scroll */
 static void
 petscii_select_bank(struct cterminal *cterm, bool lower)
 {
-	int upper_font = cterm->screen.mode == CTERM_MODE_C64_40 ? 32 : 34;
+	int upper_font = (cterm->screen.mode == CTERM_MODE_C64_40 || cterm->screen.mode == CTERM_MODE_VIC20) ? 32 : 34;
 	int font = lower ? upper_font + 1 : upper_font;
 	cterm->screen.codepage = lower ? ST_CODEPAGE_PETSCII_LOWER : ST_CODEPAGE_PETSCII_UPPER;
 	cterm_render_set_font_selector(cterm, font, false, 1);

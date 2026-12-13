@@ -69,6 +69,7 @@ cterm_sgr_font_position(uint32_t cell_flags)
 #define CTERM_MODE_C64_40      64
 #define CTERM_MODE_C128_40     65
 #define CTERM_MODE_C128_80     66
+#define CTERM_MODE_VIC20       67
 
 #define CTERM_KEY_DOS_HOME        (0x47 << 8)
 #define CTERM_KEY_DOS_UP          (0x48 << 8)

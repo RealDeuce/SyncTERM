@@ -27,6 +27,7 @@ enum st_screen_palette {
 	ST_SCREEN_PALETTE_ATARI_ST_2,
 	ST_SCREEN_PALETTE_P31,
 	ST_SCREEN_PALETTE_APPLE_IIGS,
+	ST_SCREEN_PALETTE_VIC20,
 };
 
 struct st_screen_mode_descriptor {

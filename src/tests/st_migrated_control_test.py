@@ -652,6 +652,53 @@ Hook.onKey(Key.f10) {|event|
                 assert receive(peer, b"1") == bytes.fromhex("61 41 9c 31")
 
 
+def vic20(executable, reports):
+    with connection(executable, reports, options="ScreenMode=VIC-20\n", encoding=None) as (client, root, peer, send):
+        # ROM 901460-03, screen code 1 in each bank and upper/graphics corner $4F.
+        send(b"\x93A\x0eA\x8e\xcf\x1cA\x95A\x12A\x92!")
+        frame = client.wait_text("Aa\U0001fb7dAAA!")
+        assert (frame.metadata["columns"], frame.metadata["rows"]) == (22, 23)
+        assert (frame.metadata["plane_width"], frame.metadata["plane_height"]) == (176, 184)
+        for x, glyph in enumerate(("1824427e42424200", "000038043c443a00", "ff80808080808080")):
+            cell = cell_at(frame, x, 0)
+            assert frame.palette[cell.foreground] == 0x252390
+            assert frame.palette[cell.background] == 0xffffff
+            for y, row in enumerate(bytes.fromhex(glyph)):
+                pixels = [cell.foreground if row & (128 >> bit) else cell.background for bit in range(8)]
+                check_pixel_planes(frame, pixels, start=y * 176 + 8 * x, context=("VIC-20", x, y))
+        assert frame.palette[cell_at(frame, 3, 0).foreground] == 0x6d2327
+        assert cell_at(frame, 3, 0).foreground == cell_at(frame, 4, 0).foreground
+        assert cell_at(frame, 5, 0).background == cell_at(frame, 4, 0).foreground
+        client.text("aA1")
+        assert receive(peer, b"1") == bytes.fromhex("41 c1 31")
+        send(b"\x93" + b"X" * 22 + b"Y")
+        assert client.wait_text("Y").lines[:2] == ["X" * 22, "Y" + " " * 21]
+        send(b"\x93" + b"\r" * 22 + b"B\rC!")
+        assert [line.rstrip() for line in client.wait_text("C!").lines[-2:]] == ["B", "C!"]
+
+    reset = '''import "syncterm" for CTerm, Conn, Hook, Key
+Hook.onKey(Key.f10) {|event|
+  CTerm.reset()
+  Conn.sendBytes("RESET")
+  return true
+}
+'''
+    with connection(executable, reports, options="ScreenMode=VIC-20\nFont=VIC-20 (Lower)\n",
+                    encoding=None, script=reset, transport="Telnet") as (client, root, peer, send):
+        send(bytes.fromhex("ff fd 1f"))
+        receive(peer, bytes.fromhex("ff fa 1f 00 16 00 17 ff f0"))
+        send(bytes.fromhex("ff fd 18 ff fa 18 01 ff f0"))
+        receive(peer, b"\xff\xfa\x18\x00PETSCII\xff\xf0")
+        send(b"A1\x8eA2")
+        client.wait_text("a1A2")
+        client.key("f10")
+        receive(peer, b"RESET")
+        send(b"\x93A3")
+        frame = client.wait_text("a3")
+        assert frame.lines[0].startswith("a3")
+        assert frame.application["cterm.codepage"] == 25
+
+
 def session_modes(executable, reports):
     # All four entries use Custom in the same process. The directory has
     # its own geometry, also used by the entry that inherits Program Settings.
@@ -1546,7 +1593,7 @@ CASES = {"telnet_echo": telnet_echo,
          "scrollback_petscii": scrollback_petscii,
          "scrollback_cp437": lambda e, r: scrollback(e, "CP437", r),
          "scrollback_utf8": lambda e, r: scrollback(e, "UTF-8", r),
-         "profile": profile, "session_modes": session_modes, "petscii_banks": petscii_banks, "picker": picker,
+         "profile": profile, "session_modes": session_modes, "petscii_banks": petscii_banks, "vic20": vic20, "picker": picker,
          "menu_exit": menu_exit, "menu_position": menu_position, "menu_shortcuts": menu_shortcuts,
          "autoload": autoload, "recovery": recovery,
          "recovery_close": lambda e, r: recovery(e, r, True),

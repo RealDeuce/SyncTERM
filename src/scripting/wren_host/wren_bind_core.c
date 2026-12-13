@@ -3395,7 +3395,11 @@ fn_font_name(WrenVM *vm)
 		wrenSetSlotString(vm, 0, runtime_name);
 		return;
 	}
-	if ((size_t)selector < ST_BUILTIN_FONT_COUNT)
+	struct st_cterm_state state;
+	if ((selector == 32 || selector == 33) && context->host->current_screen_mode == ST_SCREEN_MODE_VIC20
+	    && context->cterm && st_cterm_state(context->cterm, &state) == 0 && state.emulation == ST_CTERM_PETSCII)
+		name = selector == 32 ? "VIC-20 (UPPER)" : "VIC-20 (Lower)";
+	else if ((size_t)selector < ST_BUILTIN_FONT_COUNT)
 		name = st_builtin_font_name((size_t)selector);
 	else if ((size_t)selector - ST_BUILTIN_FONT_COUNT < st_settings_font_count())
 		name = st_settings_font_at((size_t)selector - ST_BUILTIN_FONT_COUNT)->name;

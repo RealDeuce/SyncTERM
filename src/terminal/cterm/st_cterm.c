@@ -438,6 +438,10 @@ initialize_render_state(struct cterm_render_state *screen, const struct st_cterm
 		return status;
 	if (config->emulation == ST_CTERM_PETSCII) {
 		switch (config->petscii_machine) {
+			case ST_CTERM_PETSCII_VIC20:
+				mode = CTERM_MODE_VIC20;
+				default_attribute = 0x16; /* Blue on white at power-on. */
+				break;
 			case ST_CTERM_PETSCII_C64:
 				mode = CTERM_MODE_C64_40;
 				break;
@@ -516,12 +520,6 @@ st_cterm_create(st_cterm_t **result, const struct st_cterm_config *config)
 		if (model == ST_CODEPAGE_APPLE_IIC || model == ST_CODEPAGE_APPLE_IIGS)
 			screen.codepage = model;
 	}
-	screen.fonts      = (struct st_console_font_selection) {
-	    .normal       = normal,
-	    .bright       = normal,
-	    .blink        = normal,
-	    .bright_blink = normal,
-	};
 	for (size_t selector = 0; selector < UINT8_MAX + 1U; ++selector) {
 		uint16_t identifier;
 
@@ -532,6 +530,20 @@ st_cterm_create(st_cterm_t **result, const struct st_cterm_config *config)
 			    st_font_catalog_codepage(config->fonts, (uint8_t)selector);
 		}
 	}
+	if (screen.mode == CTERM_MODE_VIC20) {
+		for (unsigned i = 32; i <= 33; ++i) {
+			status = st_font_catalog_vic20_bank(config->fonts, i == 33, &screen.font_identifiers[i]);
+			if (status != 0)
+				return status;
+		}
+		normal = screen.font_identifiers[config->font_selector];
+	}
+	screen.fonts      = (struct st_console_font_selection) {
+	    .normal       = normal,
+	    .bright       = normal,
+	    .blink        = normal,
+	    .bright_blink = normal,
+	};
 	for (size_t slot = 0; slot <= ST_CTERM_FONT_COUNT; ++slot)
 		screen.selectors[slot] = config->font_selector;
 	terminal = cterm_init((int)terminal_rows, (int)columns, 1, 1, (int)config->scrollback_lines,

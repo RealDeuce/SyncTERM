@@ -729,6 +729,7 @@ st_connection_terminal_name(const struct st_profile *profile)
 	if (profile->terminal_name[0] != '\0')
 		return profile->terminal_name;
 	switch ((enum st_screen_mode)profile->screen_mode) {
+		case ST_SCREEN_MODE_VIC20:
 		case ST_SCREEN_MODE_C64:
 		case ST_SCREEN_MODE_C128_40:
 		case ST_SCREEN_MODE_C128_80:
@@ -908,6 +909,7 @@ st_connection_profile_geometry(const struct st_profile *profile, const struct st
 	    [ST_SCREEN_MODE_132X43]             = {132, 43},
 	    [ST_SCREEN_MODE_132X50]             = {132, 50},
 	    [ST_SCREEN_MODE_132X60]             = {132, 60},
+	    [ST_SCREEN_MODE_VIC20]              = {22,  23},
 	    [ST_SCREEN_MODE_C64]                = {40,  25},
 	    [ST_SCREEN_MODE_C128_40]            = {40,  25},
 	    [ST_SCREEN_MODE_C128_80]            = {80,  25},

@@ -248,6 +248,10 @@ if (true) {
   import "menu_bbs_editor" for BbsEditor
   var draft = {"screenMode": 1, "graphics": 0, "encoding": 255,
                "font": "Codepage 437 English", "noStatus": false}
+  BbsEditor.changeScreen_(draft, ScreenMode.vic20)
+  if (draft["encoding"] != Codepage.petsciiUpper || draft["font"] != "VIC-20 (UPPER)" || !draft["noStatus"]) Fiber.abort("VIC-20 preset")
+  BbsEditor.changeEncoding_(draft, Codepage.petsciiLower)
+  if (draft["screenMode"] != ScreenMode.vic20 || draft["font"] != "VIC-20 (Lower)") Fiber.abort("VIC-20 lowercase bank")
   BbsEditor.changeScreen_(draft, ScreenMode.protermIIc)
   if (draft["encoding"] != Codepage.appleIIc || draft["font"] != "Apple IIc" || !draft["noStatus"]) Fiber.abort("IIc preset")
   draft["noStatus"] = false

@@ -485,6 +485,7 @@ static enum st_cterm_emulation
 profile_emulation(enum st_screen_mode mode)
 {
 	switch (mode) {
+		case ST_SCREEN_MODE_VIC20:
 		case ST_SCREEN_MODE_C64:
 		case ST_SCREEN_MODE_C128_40:
 		case ST_SCREEN_MODE_C128_80:
@@ -592,6 +593,8 @@ static enum st_cterm_petscii_machine
 profile_petscii_machine(enum st_screen_mode mode)
 {
 	switch (mode) {
+		case ST_SCREEN_MODE_VIC20:
+			return ST_CTERM_PETSCII_VIC20;
 		case ST_SCREEN_MODE_C128_40:
 			return ST_CTERM_PETSCII_C128_40;
 		case ST_SCREEN_MODE_C128_80:
@@ -1478,7 +1481,14 @@ st_term_session_create(st_term_session_t **result, const struct st_term_config *
 	if (config->graphics_mode == ST_GRAPHICS_SKYPIX_13 || config->graphics_mode == ST_GRAPHICS_SKYPIX_31
 	    || config->graphics_mode == ST_GRAPHICS_BIG_103)
 		emulation = ST_CTERM_ANSI_BBS;
-	if (emulation == ST_CTERM_PROTERM) {
+	bool vic20 = emulation == ST_CTERM_PETSCII && config->screen_mode == ST_SCREEN_MODE_VIC20;
+	if (vic20) {
+		session->config.encoding = ST_CTERM_ENCODING_CODEPAGE;
+		bool lower = config->codepage == ST_CODEPAGE_PETSCII_LOWER;
+		session->config.codepage = lower ? ST_CODEPAGE_PETSCII_LOWER : ST_CODEPAGE_PETSCII_UPPER;
+		session->config.font_selector = lower ? 33 : 32;
+	}
+	else if (emulation == ST_CTERM_PROTERM) {
 		session->config.encoding = ST_CTERM_ENCODING_CODEPAGE;
 		session->config.codepage = st_builtin_font_codepage(mode->font_selector);
 	}
@@ -1500,14 +1510,15 @@ st_term_session_create(st_term_session_t **result, const struct st_term_config *
 	    .codepage             = session->config.codepage,
 	    .palette_mapping      = mode == NULL ? NULL : session->palette_mapping,
 	    .petscii_machine      = profile_petscii_machine(config->screen_mode),
-	    .font_selector        = config->font_selector,
+	    .font_selector        = session->config.font_selector,
 	    .status_line          = !config->hide_status,
 	    .expand_lf            = config->expand_lf,
 	    .proterm_destructive_backspace = config->proterm_destructive_backspace,
 	    .force_lcf            = config->force_lcf,
 	    .yellow_is_yellow     = config->yellow_is_yellow,
 	    .palette_override     = config->palette_size ? session->palette_override
-	                             : mode && emulation == ST_CTERM_PROTERM ? mode->palette_rgb : NULL,
+	                             : mode && (emulation == ST_CTERM_PROTERM || vic20)
+	                                 ? mode->palette_rgb : NULL,
 	    .scrollback_lines     = config->history == NULL ? 0 : st_session_history_capacity(config->history),
 	    .output               = cterm_output,
 	    .output_context       = session,

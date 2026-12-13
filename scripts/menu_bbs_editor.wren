@@ -1068,7 +1068,7 @@ class BbsEditor {
   }
 
   static family_(mode) {
-    if (mode >= 17 && mode <= 19) return 1
+    if ((mode >= 17 && mode <= 19) || mode == ScreenMode.vic20) return 1
     if (mode == 20 || mode == 21) return 2
     if (mode == 25 || mode == 26) return 3
     if (mode >= 27 && mode <= 29) return 4
@@ -1100,7 +1100,7 @@ class BbsEditor {
   }
 
   static fixedFont_(mode, encoding) {
-    if (mode == 17) return encoding == 24 ? 32 : 33
+    if (mode == 17 || mode == ScreenMode.vic20) return encoding == 24 ? 32 : 33
     if (mode == 18 || mode == 19) return encoding == 24 ? 34 : 35
     if (mode == 20 || mode == 21) return 36
     if (mode == 25 || mode == 26) return 43
@@ -1109,7 +1109,9 @@ class BbsEditor {
 
   static selectFont_(d, index) {
     var fonts = Menu.fontsCatalog
-    if (index < fonts.count) d["font"] = fonts[index][1]
+    if (d["screenMode"] == ScreenMode.vic20 && (index == 32 || index == 33)) {
+      d["font"] = index == 33 ? "VIC-20 (Lower)" : "VIC-20 (UPPER)"
+    } else if (index < fonts.count) d["font"] = fonts[index][1]
   }
 
   static proterm_(mode) { mode == ScreenMode.protermIIc || mode == ScreenMode.protermIIgs }
@@ -1247,7 +1249,7 @@ class BbsEditor {
       return
     }
     if (family == 1 && encodingFamily_(d["encoding"]) != 1) {
-      d["encoding"] = mode == ScreenMode.c64 ? Codepage.petsciiUpper : Codepage.petsciiLower
+      d["encoding"] = (mode == ScreenMode.c64 || mode == ScreenMode.vic20) ? Codepage.petsciiUpper : Codepage.petsciiLower
     } else if (family == 2) {
       d["encoding"] = 23
     } else if (family == 3) {
@@ -1757,6 +1759,12 @@ class BbsEditor {
     }))
     if (skyPix_(d["graphics"])) {
       rows.add(amigaFontRow_(app, d))
+    } else if (d["screenMode"] == ScreenMode.vic20) {
+      rows.add(row_("Font", d["font"], Fn.new {
+        var banks = [[Codepage.petsciiUpper, "VIC-20 (UPPER)"], [Codepage.petsciiLower, "VIC-20 (Lower)"]]
+        var bank = MenuUi.choice(app, "Font", banks, d["encoding"], fontHelp_())
+        if (bank != null) changeEncoding_(d, bank)
+      }))
     } else {
       var fontChoices = Menu.fontsCatalog.map {|row|
         return [row[1], row[1]]

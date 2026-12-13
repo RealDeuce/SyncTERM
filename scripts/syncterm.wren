@@ -1628,6 +1628,7 @@ class ScreenMode {
   static cga80x25        { 32 }
   static protermIIc      { 33 }
   static protermIIgs     { 34 }
+  static vic20           { 35 }
 }
 class AddressFamily {
   static unspec { 0 }

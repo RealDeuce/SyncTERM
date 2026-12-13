@@ -451,6 +451,8 @@ check_profile_encodings(void)
 	    {"[Entry]\nConnectionType=Shell\nScreenMode=AtariST80x25\n",            ST_CODEPAGE_CP437,         "CP437"   },
 	    {"[Entry]\nEncoding=CP850B\n",                                          ST_CODEPAGE_CP850,         "CP850"   },
 	    {"[Entry]\nEncoding=PRESTEL-SEP\n",                                     ST_CODEPAGE_PRESTEL,       "PRESTEL" },
+	    {"[Entry]\nScreenMode=VIC-20\nFont=VIC-20 (UPPER)\n", ST_CODEPAGE_PETSCII_UPPER, "PETSCIIU"},
+	    {"[Entry]\nScreenMode=VIC-20\nFont=VIC-20 (Lower)\n", ST_CODEPAGE_PETSCII_LOWER, "PETSCIIL"},
 	    {"[Entry]\nScreenMode=ProTERM-IIc\nFont=Apple IIc\n", ST_CODEPAGE_APPLE_IIC, "APPLE-IIC"},
 	    {"[Entry]\nScreenMode=ProTERM-IIgs\nFont=Apple IIgs\nEncoding=CP437\n", ST_CODEPAGE_APPLE_IIGS, "APPLE-IIGS"},
 	    {"[Entry]\nScreenMode=ProTERM-IIc\nFont=Apple IIc\nGraphics=SkyPix (Kick 3.1)\nEncoding=UTF-8\n", ST_PROFILE_ENCODING_UTF8, "UTF-8"},

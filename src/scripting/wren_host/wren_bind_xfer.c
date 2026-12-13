@@ -908,7 +908,8 @@ punter_available(const struct st_wren_context *context)
 	if (context == NULL || context->profile == NULL)
 		return false;
 	int mode = context->profile->screen_mode;
-	return mode == ST_SCREEN_MODE_C64 || mode == ST_SCREEN_MODE_C128_40 || mode == ST_SCREEN_MODE_C128_80;
+	return mode == ST_SCREEN_MODE_VIC20 || mode == ST_SCREEN_MODE_C64
+	       || mode == ST_SCREEN_MODE_C128_40 || mode == ST_SCREEN_MODE_C128_80;
 }
 
 int

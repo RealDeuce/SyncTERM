@@ -33,4 +33,7 @@ bool st_builtin_font_map_codepage(enum st_codepage codepage, struct st_console_f
  */
 bool st_builtin_font_get(size_t selector, uint32_t width, uint32_t height, struct st_console_font *font);
 
+/* Native 8x8 strike in PETSCII byte order. */
+bool st_builtin_vic20_font(bool lower, struct st_console_font *font);
+
 #endif

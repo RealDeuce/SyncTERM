@@ -7,6 +7,7 @@
 
 #include "st_builtin_fonts.h"
 #include "st_builtin_fonts_internal.h"
+#include "st_vic20_fonts.inc"
 
 static const enum st_codepage codepages[ST_BUILTIN_FONT_COUNT] = {
     ST_CODEPAGE_CP437,
@@ -144,5 +145,16 @@ st_builtin_font_get(size_t selector, uint32_t width, uint32_t height, struct st_
 	    .raster_family        = record,
 	    .raster_common_glyphs = 256,
 	};
+	return true;
+}
+
+bool
+st_builtin_vic20_font(bool lower, struct st_console_font *font)
+{
+	/* Both machines use the same PETSCII glyph indexes. */
+	if (!st_builtin_font_get(lower ? 33 : 32, 8, 8, font))
+		return false;
+	font->bitmap = vic20_bitmap[lower];
+	font->raster_family = vic20_bitmap[lower];
 	return true;
 }
