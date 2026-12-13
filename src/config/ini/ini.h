@@ -49,6 +49,12 @@ struct ini_bit_name {
 	const char *name;
 };
 
+/* One-based positions in the original input. Zero means unavailable. */
+struct ini_error_location {
+	size_t line;
+	size_t byte_column;
+};
+
 extern const struct ini_write_style ini_default_style;
 
 /* Reports whether name satisfies the key-name grammar described above. */
@@ -62,6 +68,9 @@ bool ini_key_name_valid(const char *name);
 int ini_document_create(ini_document_t **result);
 int ini_document_clone(ini_document_t **result, const ini_document_t *source);
 int ini_document_parse(ini_document_t **result, const void *data, size_t size);
+/* Records the first encoding error, including errors in decoded literals. */
+int ini_document_parse_with_location(ini_document_t **result, const void *data, size_t size,
+    struct ini_error_location *location);
 int ini_document_read(ini_document_t **result, FILE *stream);
 /* The serialized result is NUL-terminated; size excludes that terminator. */
 int  ini_document_serialize(const ini_document_t *document, char **result, size_t *size);

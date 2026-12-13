@@ -356,6 +356,9 @@ int st_list_crypto_inspect(FILE *stream, struct st_list_crypto_info *info);
 int st_list_crypto_read(ini_document_t **result, FILE *stream,
     const void *password, size_t password_size, uint64_t v1_iterations,
     struct st_list_crypto_info *info);
+int st_list_crypto_read_with_location(ini_document_t **result, FILE *stream,
+    const void *password, size_t password_size, uint64_t v1_iterations,
+    struct st_list_crypto_info *info, struct ini_error_location *location);
 int st_list_crypto_write(FILE *stream, const ini_document_t *document,
     const struct st_list_crypto_options *options,
     const void *password, size_t password_size);
@@ -382,6 +385,9 @@ restores stream state.
 | Parses/decrypts to a replacement INI document only after complete success.
 Passwords are counted bytes.  Zero v1 iterations selects 50000; wrong password
 or failed legacy check reports `IO_ERROR_DECRYPTION_FAILED`.
+
+| st_list_crypto_read_with_location(result, stream, password, password_size, v1_iterations, info, location)
+| Also reports a position for an invalid plaintext INI or encryption header.
 
 | st_list_crypto_write(stream, document, options, password, password_size)
 | Writes plain INI for cipher none or v2 encrypted data for current ciphers.

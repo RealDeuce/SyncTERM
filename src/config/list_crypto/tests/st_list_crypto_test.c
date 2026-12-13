@@ -64,6 +64,12 @@ test_plain(void)
 	CHECK(ftell(stream) == position && same_document(read, input));
 	fclose(stream);
 
+	stream = stream_from("\xff", 1);
+	CHECK(stream != NULL);
+	CHECK(st_list_crypto_read(&read, stream, NULL, 0, 0, NULL) == IO_ERROR_INVALID_ENCODING);
+	CHECK(same_document(read, input));
+	fclose(stream);
+
 	CHECK(ini_document_parse(&document, "DecryptionCheck=true\n[Example]\nPassword=secret\n",
 		  sizeof("DecryptionCheck=true\n[Example]\nPassword=secret\n") - 1)
 	      == 0);
@@ -146,10 +152,16 @@ test_invalid(void)
 
 	CHECK(stream != NULL);
 	CHECK(st_list_crypto_inspect(stream, &info) == IO_ERROR_INVALID_FORMAT);
+	struct ini_error_location location;
+	CHECK(st_list_crypto_read_with_location(&document, stream, NULL, 0, 0, NULL, &location)
+	      == IO_ERROR_INVALID_FORMAT);
+	CHECK(location.line == 1 && location.byte_column == 0);
 	fclose(stream);
 	stream = stream_from(truncated, sizeof(truncated) - 1);
 	CHECK(stream != NULL);
-	CHECK(st_list_crypto_read(&document, stream, "password", 8, 0, NULL) == IO_ERROR_INVALID_FORMAT);
+	CHECK(st_list_crypto_read_with_location(&document, stream, "password", 8, 0, NULL, &location)
+	      == IO_ERROR_INVALID_FORMAT);
+	CHECK(location.line == 0 && location.byte_column == 0);
 	fclose(stream);
 	CHECK(ini_document_create(&document) == 0);
 	stream = tmpfile();

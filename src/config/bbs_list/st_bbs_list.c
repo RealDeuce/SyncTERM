@@ -174,6 +174,7 @@ struct st_bbs_source_snapshot {
 	char           *bytes;
 	size_t          size;
 	ini_document_t *document;
+	struct ini_error_location location;
 	int             read_status;
 	int             status;
 	size_t          references;
@@ -210,7 +211,7 @@ st_bbs_view_dispose(struct st_bbs_view *view)
 
 static int
 add_diagnostic(struct st_bbs_view *view, enum st_bbs_source source, const char *source_name,
-    const char *section_name, int status)
+    const char *section_name, int status, const struct ini_error_location *location)
 {
 	struct st_bbs_owned_diagnostic *item = calloc(1, sizeof(*item));
 
@@ -227,6 +228,8 @@ add_diagnostic(struct st_bbs_view *view, enum st_bbs_source source, const char *
 	item->public.source_name  = item->source_name;
 	item->public.section_name = item->section_name;
 	item->public.status       = status;
+	if (location != NULL)
+		item->public.location = *location;
 	if (!array_list_append((array_list_t *)&view->diagnostics, item)) {
 		free_diagnostic(item);
 		return IO_ERROR_OUT_OF_MEMORY;
@@ -326,7 +329,7 @@ append_section(const st_bbs_list_t *list, struct st_bbs_view *view, ini_section_
 	key.public.name_key      = name_key;
 	key.public.name_key_size = name_key_size;
 	if (reserved_name_key(&key)) {
-		status = add_diagnostic(view, source, source_name, name, IO_ERROR_INVALID_FORMAT);
+		status = add_diagnostic(view, source, source_name, name, IO_ERROR_INVALID_FORMAT, NULL);
 		if (status < 0)
 			return status;
 		return 0;
@@ -388,14 +391,14 @@ append_source(const st_bbs_list_t *list, struct st_bbs_view *view, ini_document_
 		size_t                    name_key_size;
 		int                       status;
 		if (!st_bbs_loaded_name(loaded, name)) {
-			status = add_diagnostic(view, source, source_name, name, IO_ERROR_INVALID_FORMAT);
+			status = add_diagnostic(view, source, source_name, name, IO_ERROR_INVALID_FORMAT, NULL);
 			if (status != 0)
 				return status;
 			continue;
 		}
 		bool truncated = strcmp(loaded, name) != 0;
 		if (truncated) {
-			status = add_diagnostic(view, source, source_name, name, IO_ERROR_NAME_TOO_LONG);
+			status = add_diagnostic(view, source, source_name, name, IO_ERROR_NAME_TOO_LONG, NULL);
 			if (status != 0)
 				return status;
 			status = make_name_key(&key, loaded);
@@ -416,7 +419,8 @@ append_source(const st_bbs_list_t *list, struct st_bbs_view *view, ini_document_
 }
 
 static int
-read_plain_document(const st_bbs_list_t *list, struct st_bbs_view *view, const char *path, ini_document_t **result)
+read_plain_document(const st_bbs_list_t *list, struct st_bbs_view *view, const char *path,
+    struct st_bbs_source_snapshot **result)
 {
 	struct st_bbs_source_snapshot *snapshot = NULL;
 	file_map_t                    *map      = NULL;
@@ -458,14 +462,17 @@ read_plain_document(const st_bbs_list_t *list, struct st_bbs_view *view, const c
 		snapshot->size        = status == 0 ? size : 0;
 		snapshot->references  = 1;
 		snapshot->read_status = status;
-		snapshot->status = status == 0 ? ini_document_parse(&snapshot->document, bytes, size) : status;
+		snapshot->status      = status;
+		if (status == 0)
+			snapshot->status = ini_document_parse_with_location(&snapshot->document, bytes, size,
+			    &snapshot->location);
 	}
 	file_map_close(map);
 	if (!array_list_append((array_list_t *)&view->snapshots, snapshot)) {
 		release_snapshot(snapshot);
 		return IO_ERROR_OUT_OF_MEMORY;
 	}
-	*result = snapshot->document;
+	*result = snapshot;
 	return snapshot->status;
 }
 
@@ -534,10 +541,24 @@ external_sources_unchanged(const st_bbs_list_t *list)
 	return index == array_list_count((array_list_t)list->view.snapshots);
 }
 
+static int
+append_plain_source(const st_bbs_list_t *list, struct st_bbs_view *view, const char *path,
+    enum st_bbs_source source, const char *source_name)
+{
+	struct st_bbs_source_snapshot *snapshot = NULL;
+	int                            status   = read_plain_document(list, view, path, &snapshot);
+
+	if (status == IO_ERROR_NOT_FOUND)
+		return 0;
+	if (status != 0)
+		return add_diagnostic(view, source, source_name, NULL, status,
+		    snapshot == NULL ? NULL : &snapshot->location);
+	return append_source(list, view, snapshot->document, source, source_name);
+}
+
 int
 st_bbs_view_prepare(const st_bbs_list_t *list, ini_document_t *personal_document, struct st_bbs_view *view)
 {
-	ini_document_t *document = NULL;
 	ini_section_t  *root;
 	int             status;
 
@@ -552,48 +573,23 @@ st_bbs_view_prepare(const st_bbs_list_t *list, ini_document_t *personal_document
 	status = append_source(list, view, personal_document, ST_BBS_SOURCE_PERSONAL, NULL);
 	if (status < 0)
 		goto failed;
-	if (list->shared_path != NULL) {
-		status = read_plain_document(list, view, list->shared_path, &document);
-		if (status == 0) {
-			status = append_source(list, view, document, ST_BBS_SOURCE_SHARED, list->shared_path);
-		}
-		else if (status != IO_ERROR_NOT_FOUND) {
-			status = add_diagnostic(view, ST_BBS_SOURCE_SHARED, list->shared_path, NULL, status);
-		}
-		else
-			status = 0;
-	}
-	if (status == 0 && list->cached_system_list != NULL) {
-		status = read_plain_document(list, view, list->cached_system_list, &document);
-		if (status == 0) {
-			status = append_source(list, view, document, ST_BBS_SOURCE_WEB_SYSTEM, "System List");
-		}
-		else if (status != IO_ERROR_NOT_FOUND) {
-			status = add_diagnostic(view, ST_BBS_SOURCE_WEB_SYSTEM, "System List", NULL, status);
-		}
-		else
-			status = 0;
-	}
+	if (list->shared_path != NULL)
+		status =
+		    append_plain_source(list, view, list->shared_path, ST_BBS_SOURCE_SHARED, list->shared_path);
+	if (status == 0 && list->cached_system_list != NULL)
+		status = append_plain_source(list, view, list->cached_system_list, ST_BBS_SOURCE_WEB_SYSTEM,
+		    "System List");
 	for (size_t i = 0; status == 0 && i < st_settings_web_download_count(); ++i) {
 		const struct name_value *download    = st_settings_web_download_at(i);
 		char                    *source_path = cache_list_path(list, download->name);
 
 		if (source_path == NULL) {
 			status = add_diagnostic(view, ST_BBS_SOURCE_WEB_NAMED, download->name, NULL,
-			    IO_ERROR_INVALID_ARGUMENT);
+			    IO_ERROR_INVALID_ARGUMENT, NULL);
 			continue;
 		}
-		status = read_plain_document(list, view, source_path, &document);
+		status = append_plain_source(list, view, source_path, ST_BBS_SOURCE_WEB_NAMED, download->name);
 		free(source_path);
-		if (status == 0) {
-			status = append_source(list, view, document, ST_BBS_SOURCE_WEB_NAMED, download->name);
-		}
-		else if (status != IO_ERROR_NOT_FOUND) {
-			status = add_diagnostic(view, ST_BBS_SOURCE_WEB_NAMED, download->name, NULL, status);
-		}
-		else {
-			status = 0;
-		}
 	}
 	if (status == 0 && list->sort_configured)
 		status = st_bbs_view_sort(view, list->sort_fields, list->sort_field_count);
@@ -653,7 +649,7 @@ st_bbs_view_prepare_update(const st_bbs_list_t *list, const char *old_name, cons
 		const struct st_bbs_owned_diagnostic *diagnostic = list->view.diagnostics[i];
 
 		status = add_diagnostic(view, diagnostic->public.source, diagnostic->source_name,
-		    diagnostic->section_name, diagnostic->public.status);
+		    diagnostic->section_name, diagnostic->public.status, &diagnostic->public.location);
 		if (status < 0)
 			goto failed;
 	}
@@ -757,7 +753,8 @@ st_bbs_view_publish(st_bbs_list_t *list, struct st_bbs_view *view)
 }
 
 static int
-read_personal_document(st_bbs_list_t *list, ini_document_t **result, struct st_list_crypto_info *info)
+read_personal_document(st_bbs_list_t *list, ini_document_t **result, struct st_list_crypto_info *info,
+    struct ini_error_location *location)
 {
 	FILE *stream;
 	int   status = fs_open(&stream, list->personal_path, "rb");
@@ -769,7 +766,8 @@ read_personal_document(st_bbs_list_t *list, ini_document_t **result, struct st_l
 	}
 	if (status < 0)
 		return status;
-	status = st_list_crypto_read(result, stream, list->password, list->password_size, 0, info);
+	status = st_list_crypto_read_with_location(result, stream, list->password, list->password_size, 0, info,
+	    location);
 	(void)fclose(stream);
 	return status;
 }
@@ -793,19 +791,26 @@ copy_required(const char *value)
 	return value == NULL ? NULL : strdup(value);
 }
 
-static int
-open_list(st_bbs_list_t **result, const struct st_app_paths *paths, const struct st_settings *settings,
-    const void *password, size_t password_size)
+int
+st_bbs_list_open_detailed(st_bbs_list_t **result, const struct st_app_paths *paths,
+    const struct st_settings *settings, const st_bbs_list_t *current, const void *password, size_t password_size,
+    struct st_bbs_parse_error *error)
 {
 	st_bbs_list_t  *list;
 	st_file_lock_t *lock = NULL;
 	const char     *personal_path;
 	int             status;
 
+	if (error != NULL)
+		*error = (struct st_bbs_parse_error) {0};
 	if (result == NULL || paths == NULL || paths->personal_list == NULL || paths->cache_directory == NULL
 	    || paths->system_cache_directory == NULL || paths->cached_system_list == NULL
 	    || paths->download_directory == NULL || (password_size != 0 && password == NULL))
 		return IO_ERROR_INVALID_ARGUMENT;
+	if (password == NULL && current != NULL) {
+		password      = current->password;
+		password_size = current->password_size;
+	}
 	list = calloc(1, sizeof(*list));
 	if (list == NULL)
 		return IO_ERROR_OUT_OF_MEMORY;
@@ -831,13 +836,14 @@ open_list(st_bbs_list_t **result, const struct st_app_paths *paths, const struct
 		st_bbs_list_close(list);
 		return IO_ERROR_OUT_OF_MEMORY;
 	}
+	struct ini_error_location *location = error == NULL ? NULL : &error->location;
 	status = st_file_lock_acquire(&lock, list->personal_path, false);
 	if (status == 0) {
-		status = read_personal_document(list, &list->personal_document, &list->crypto);
+		status = read_personal_document(list, &list->personal_document, &list->crypto, location);
 		st_file_lock_release(lock);
 	}
 	else if (status == IO_ERROR_NOT_FOUND) {
-		status = read_personal_document(list, &list->personal_document, &list->crypto);
+		status = read_personal_document(list, &list->personal_document, &list->crypto, location);
 	}
 	if (status == 0) {
 		set_write_options(list);
@@ -849,6 +855,8 @@ open_list(st_bbs_list_t **result, const struct st_app_paths *paths, const struct
 			st_bbs_view_publish(list, &view);
 	}
 	if (status < 0) {
+		if (error != NULL && error->location.line != 0)
+			error->path = personal_path;
 		st_bbs_list_close(list);
 		return status;
 	}
@@ -861,16 +869,14 @@ int
 st_bbs_list_open(st_bbs_list_t **result, const struct st_app_paths *paths, const void *password,
     size_t password_size)
 {
-	return open_list(result, paths, &st_settings, password, password_size);
+	return st_bbs_list_open_detailed(result, paths, &st_settings, NULL, password, password_size, NULL);
 }
 
 int
 st_bbs_list_open_replacement(st_bbs_list_t **result, const st_bbs_list_t *current,
     const struct st_app_paths *paths, const struct st_settings *settings)
 {
-	if (current == NULL)
-		return open_list(result, paths, settings, NULL, 0);
-	return open_list(result, paths, settings, current->password, current->password_size);
+	return st_bbs_list_open_detailed(result, paths, settings, current, NULL, 0, NULL);
 }
 
 void
@@ -906,7 +912,7 @@ st_bbs_list_reload(st_bbs_list_t *list)
 	status = st_file_lock_acquire(&lock, list->personal_path, false);
 	if (status < 0)
 		return status;
-	status = read_personal_document(list, &document, &info);
+	status = read_personal_document(list, &document, &info, NULL);
 	if (status == 0)
 		status = st_bbs_view_prepare(list, document, &view);
 	if (status == 0) {

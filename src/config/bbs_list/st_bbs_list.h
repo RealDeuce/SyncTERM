@@ -50,6 +50,12 @@ struct st_bbs_diagnostic {
 	const char        *source_name;
 	const char        *section_name;
 	int                status;
+	struct ini_error_location location;
+};
+
+struct st_bbs_parse_error {
+	const char               *path; /* Borrowed from the supplied paths or settings. */
+	struct ini_error_location location;
 };
 
 struct st_bbs_mutation_result {
@@ -85,6 +91,11 @@ int st_bbs_list_open(st_bbs_list_t **result, const struct st_app_paths *paths, c
 /* Opens a candidate list using settings and the password retained by current. */
 int  st_bbs_list_open_replacement(st_bbs_list_t **result, const st_bbs_list_t *current,
     const struct st_app_paths *paths, const struct st_settings *settings);
+/* Use the current list's password when no explicit password is supplied.
+ * On a personal list parse failure, report its path and position. */
+int  st_bbs_list_open_detailed(st_bbs_list_t **result, const struct st_app_paths *paths,
+     const struct st_settings *settings, const st_bbs_list_t *current, const void *password, size_t password_size,
+     struct st_bbs_parse_error *error);
 void st_bbs_list_close(st_bbs_list_t *list);
 int  st_bbs_list_reload(st_bbs_list_t *list);
 

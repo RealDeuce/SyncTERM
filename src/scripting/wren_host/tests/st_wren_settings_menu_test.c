@@ -828,7 +828,7 @@ test_load_results(struct st_wren_host *host, struct st_app_paths *paths, const c
 	CHECK(snprintf(script, sizeof(script), "[Existing]\nAddress=existing.example\n%s", long_section)
 	      < (int)sizeof(script));
 	write_text(personal, script);
-	write_text(shared, long_section);
+	write_text(shared, "[Example]\r\n\r\nComment=Caf\xc3\xa9\xff");
 	write_text(paths->cached_system_list, "\xff");
 	write_text(named, long_section);
 	paths->shared_list = shared;
@@ -846,7 +846,7 @@ test_load_results(struct st_wren_host *host, struct st_app_paths *paths, const c
 	    "var oldFile = oldCache.create(\"load-result.tmp\")\n"
 	    "if (saved.count != 4) Fiber.abort(\"missing source warnings\")\n"
 	    "var sources = [BBSListSource.personal, BBSListSource.shared, BBSListSource.webSystem, BBSListSource.webNamed]\n"
-	    "var expected = [IOErr.nameTooLong, IOErr.nameTooLong, IOErr.invalidEncoding, IOErr.nameTooLong]\n"
+	    "var expected = [IOErr.nameTooLong, IOErr.invalidEncoding, IOErr.invalidEncoding, IOErr.nameTooLong]\n"
 	    "for (i in 0...saved.count) {\n"
 	    "  var item = saved[i]\n"
 	    "  var error = item.error\n"
@@ -854,6 +854,7 @@ test_load_results(struct st_wren_host *host, struct st_app_paths *paths, const c
 	    "  if (item.error == error) Fiber.abort(\"diagnostic cached error\")\n"
 	    "}\n"
 	    "if (saved[0].sourceName != null || saved[0].sectionName != \"1234567890123456789012345678901\" || saved[2].sourceName != \"System List\" || saved[2].sectionName != null || saved[3].sourceName != \"Caf\xc3\xa9\") Fiber.abort(\"nullable diagnostic names\")\n"
+	    "if (!saved[1].error.message.contains(\"line 3, byte 14\") || !saved[2].error.message.contains(\"line 1, byte 1\")) Fiber.abort(\"missing parse location\")\n"
 	    "var separate = Menu.loadDiagnostics\n"
 	    "separate.clear()\n"
 	    "if (saved.count != 4 || Menu.loadDiagnostics.count != 4) Fiber.abort(\"borrowed diagnostic list\")\n"
@@ -863,7 +864,7 @@ test_load_results(struct st_wren_host *host, struct st_app_paths *paths, const c
 	    "  if (bad.error == null) Fiber.abort(\"diagnostic mutable/constructible or obsolete status method\")\n"
 	    "}\n"
 	    "var message = MainMenu.loadWarnings_()\n"
-	    "if (!message.contains(\"Caf\xc3\xa9\") || !message.contains(\"System List\") || !message.contains(\"1234567890123456789012345678901\") || !message.contains(\"Invalid encoding\") || !message.contains(\"truncated\") || MainMenu.loadWarningsAutomatic_() != message) Fiber.abort(\"warning summary lost detail\")\n");
+	    "if (!message.contains(\"Caf\xc3\xa9\") || !message.contains(\"System List\") || !message.contains(\"1234567890123456789012345678901\") || !message.contains(\"line 3, byte 14. (Invalid encoding)\") || !message.contains(\"truncated\") || MainMenu.loadWarningsAutomatic_() != message) Fiber.abort(\"warning summary lost detail\")\n");
 	CHECK(!wrenHasVariable(host->vm, "syncterm_menu", "MenuReadStatus"));
 	st_bbs_list_t *original   = host->bbs_list;
 	uint64_t       generation = host->bbs_model.generation;
@@ -1024,7 +1025,11 @@ test_load_results(struct st_wren_host *host, struct st_app_paths *paths, const c
 	    "if (Menu.load(null) != null || Menu.loadDiagnostics.count != 0 || MainMenu.loadWarnings_() != null) Fiber.abort(\"missing optional lists warned\")\n"
 	    "if (!MainMenu.prepare_(false)) Fiber.abort(\"clean warning load failed\")\n"
 	    "System.gc()\nSystem.gc()\n"
-	    "if (saved[2].error.code != IOErr.invalidEncoding || saved[3].sourceName != \"Caf\xc3\xa9\" || normalized.sectionName != \"\xc3\x85\") Fiber.abort(\"diagnostic snapshot lifetime\")\n");
+	    "if (!saved[1].error.message.contains(\"line 3, byte 14\") || saved[2].error.code != IOErr.invalidEncoding || saved[3].sourceName != \"Caf\xc3\xa9\" || normalized.sectionName != \"\xc3\x85\") Fiber.abort(\"diagnostic snapshot lifetime\")\n");
+	write_text(personal, "[Existing]\r\nComment=\xff");
+	interpret(host, "load_diagnostics",
+	    "var failure = Menu.load(null)\n"
+	    "if (!(failure is MenuError) || failure.code != IOErr.invalidEncoding || !failure.message.contains(\"line 2, byte 9\") || !failure.message.contains(\"personal.lst\")) Fiber.abort(\"personal parse location\")\n");
 	/* Once cleared, the same warning is new again. */
 	for (unsigned recurrence = 0; recurrence < 2; ++recurrence) {
 		write_text(personal, long_section);

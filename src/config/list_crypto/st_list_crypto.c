@@ -471,8 +471,9 @@ crypt_buffer(enum st_list_cipher cipher, enum st_cipher_direction direction, con
 }
 
 int
-st_list_crypto_read(ini_document_t **result, FILE *stream, const void *password, size_t password_size,
-    uint64_t v1_iterations, struct st_list_crypto_info *info)
+st_list_crypto_read_with_location(ini_document_t **result, FILE *stream, const void *password,
+    size_t password_size, uint64_t v1_iterations, struct st_list_crypto_info *info,
+    struct ini_error_location *location)
 {
 	file_map_t          *map = NULL;
 	struct parsed_header header;
@@ -485,6 +486,8 @@ st_list_crypto_read(ini_document_t **result, FILE *stream, const void *password,
 	size_t               cipher_size;
 	int                  error;
 
+	if (location != NULL)
+		*location = (struct ini_error_location) {0};
 	if (result == NULL || (password == NULL && password_size != 0))
 		return IO_ERROR_INVALID_ARGUMENT;
 	error = map_stream(&map, stream);
@@ -493,11 +496,14 @@ st_list_crypto_read(ini_document_t **result, FILE *stream, const void *password,
 	data  = file_map_data(map);
 	size  = file_map_size(map);
 	error = parse_header(data, size, &header);
-	if (error != 0)
+	if (error != 0) {
+		if (location != NULL && error == IO_ERROR_INVALID_FORMAT)
+			location->line = 1;
 		goto done;
+	}
 	if (header.info.format == ST_LIST_CRYPTO_PLAIN) {
-		error = ini_document_parse(&document, data, size);
-		goto parsed;
+		error = ini_document_parse_with_location(&document, data, size, location);
+		goto done;
 	}
 	if (password == NULL || password_size == 0) {
 		error = IO_ERROR_PASSWORD_REQUIRED;
@@ -573,9 +579,6 @@ st_list_crypto_read(ini_document_t **result, FILE *stream, const void *password,
 		goto done;
 	}
 
-parsed:
-	error = 0;
-
 done:
 	st_crypto_clear(key, sizeof(key));
 	if (plain != NULL) {
@@ -592,6 +595,14 @@ done:
 	}
 	ini_document_free(&document);
 	return error;
+}
+
+int
+st_list_crypto_read(ini_document_t **result, FILE *stream, const void *password, size_t password_size,
+    uint64_t v1_iterations, struct st_list_crypto_info *info)
+{
+	return st_list_crypto_read_with_location(result, stream, password, password_size, v1_iterations, info,
+	    NULL);
 }
 
 static int

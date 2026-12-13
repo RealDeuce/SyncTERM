@@ -6,6 +6,7 @@ Keep multiple BBS connections open and switch between them with Alt+J
 Add Wren scripting with per-BBS scripts loaded in the configured order
 Add a package manager to browse, install and update add-ons
 Add a DOS-style Retro dialing directory and settings screen
+Report the line and byte position of invalid UTF-8 in dialing lists
 Add INI colour themes with preview and selection in SyncTERM Settings
 Add OpenGL scaling with support for RetroArch Slang shaders
 Add a libretro core for running SyncTERM in RetroArch

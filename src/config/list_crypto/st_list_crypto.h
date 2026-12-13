@@ -80,6 +80,11 @@ int st_list_crypto_inspect(FILE *stream, struct st_list_crypto_info *info);
 int st_list_crypto_read(ini_document_t **result, FILE *stream, const void *password, size_t password_size,
     uint64_t v1_iterations, struct st_list_crypto_info *info);
 
+/* Reports positions in the on-disk plaintext INI or encryption header. */
+int st_list_crypto_read_with_location(ini_document_t **result, FILE *stream, const void *password,
+    size_t password_size, uint64_t v1_iterations, struct st_list_crypto_info *info,
+    struct ini_error_location *location);
+
 /*
  * ST_LIST_CIPHER_NONE writes ordinary INI and ignores password/KDF fields.
  * AES-128, AES-256, and ChaCha20 writes use the v2 format and scrypt. The

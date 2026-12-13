@@ -135,10 +135,12 @@ test_diagnostic_normalize(char **result, size_t *result_size, const void *bytes,
 }
 
 static int
-test_list_open(st_bbs_list_t **result, const struct st_app_paths *paths, const void *password, size_t size)
+test_list_open(st_bbs_list_t **result, const struct st_app_paths *paths, const struct st_settings *settings,
+    const st_bbs_list_t *current, const void *password, size_t size, struct st_bbs_parse_error *error)
 {
-	return st_wren_test_list_open_status != 0 ? st_wren_test_list_open_status
-	                                          : st_bbs_list_open(result, paths, password, size);
+	return st_wren_test_list_open_status != 0
+	           ? st_wren_test_list_open_status
+	           : st_bbs_list_open_detailed(result, paths, settings, current, password, size, error);
 }
 
 static int
@@ -229,7 +231,7 @@ test_color_emoji(st_console_t *console, bool enabled)
 #define st_theme_apply_settings         test_theme_restore
 #define st_settings_save                test_settings_save_current
 #define st_settings_copy                test_settings_copy
-#define st_bbs_list_open                test_list_open
+#define st_bbs_list_open_detailed       test_list_open
 #define st_bbs_list_sort                test_list_sort
 #define st_wren_bbs_model_build         test_model_build
 #define st_bbs_list_diagnostic_at       test_diagnostic_at

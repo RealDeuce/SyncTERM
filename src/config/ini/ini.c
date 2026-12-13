@@ -16,6 +16,7 @@
 #include "st_hex.h"
 #include "st_unicode_compare.h"
 #include "st_unicode_text.h"
+#include "st_utf8.h"
 #include "string_compat.h"
 #include "string_util.h"
 #include "value_convert.h"
@@ -529,8 +530,24 @@ trivia:
 	return 0;
 }
 
+/* Only scan for the byte position after validation rejects a source line. */
+static size_t
+invalid_byte_column(const char *line, size_t length)
+{
+	for (size_t offset = 0; offset < length;) {
+		size_t   consumed;
+		uint32_t scalar;
+
+		if (st_utf8_decode_one(&scalar, &consumed, line + offset, length - offset) != 0 || scalar == 0)
+			return offset + 1;
+		offset += consumed;
+	}
+	return 0;
+}
+
 int
-ini_document_parse(ini_document_t **result, const void *input, size_t size)
+ini_document_parse_with_location(ini_document_t **result, const void *input, size_t size,
+    struct ini_error_location *location)
 {
 	ini_document_t     *document = NULL;
 	struct ini_section *current;
@@ -539,26 +556,32 @@ ini_document_parse(ini_document_t **result, const void *input, size_t size)
 	bool                saw_newline = false;
 	int                 error       = 0;
 
+	if (location != NULL)
+		*location = (struct ini_error_location) {0};
 	if (result == NULL || (input == NULL && size != 0))
 		return IO_ERROR_INVALID_ARGUMENT;
 	error = ini_document_create(&document);
 	if (error != 0)
 		return error;
 	current = &document->root;
-	while (offset < size) {
+	for (size_t line_number = 1; offset < size; ++line_number) {
 		const char *line    = data + offset;
 		const char *newline = memchr(line, '\n', size - offset);
 		size_t      length  = newline == NULL ? size - offset : (size_t)(newline - line) + 1;
 		char       *normalized;
 		size_t      normalized_length;
 
-		if (memchr(line, '\0', length) != NULL) {
+		if (memchr(line, '\0', length) != NULL)
 			error = IO_ERROR_INVALID_ENCODING;
+		else
+			error = st_unicode_text_normalize(&normalized, &normalized_length, line, length, NULL);
+		if (error != 0) {
+			if (location != NULL && error == IO_ERROR_INVALID_ENCODING) {
+				location->line        = line_number;
+				location->byte_column = invalid_byte_column(line, length);
+			}
 			break;
 		}
-		error = st_unicode_text_normalize(&normalized, &normalized_length, line, length, NULL);
-		if (error != 0)
-			break;
 		if (!saw_newline) {
 			if (normalized_length > 0 && normalized[normalized_length - 1] == '\n') {
 				if (normalized_length > 1 && normalized[normalized_length - 2] == '\r')
@@ -570,8 +593,11 @@ ini_document_parse(ini_document_t **result, const void *input, size_t size)
 		}
 		error = parse_line(document, &current, normalized, normalized_length);
 		free(normalized);
-		if (error != 0)
+		if (error != 0) {
+			if (location != NULL && error == IO_ERROR_INVALID_ENCODING)
+				location->line = line_number;
 			break;
+		}
 		offset += length;
 	}
 	if (error != 0) {
@@ -581,6 +607,12 @@ ini_document_parse(ini_document_t **result, const void *input, size_t size)
 	ini_document_free(result);
 	*result = document;
 	return 0;
+}
+
+int
+ini_document_parse(ini_document_t **result, const void *input, size_t size)
+{
+	return ini_document_parse_with_location(result, input, size, NULL);
 }
 
 int

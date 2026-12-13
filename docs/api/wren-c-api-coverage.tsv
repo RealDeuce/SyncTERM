@@ -280,6 +280,9 @@ src/config/bbs_list/st_bbs_list.h	field:st_bbs_diagnostic.source	50	enum st_bbs_
 src/config/bbs_list/st_bbs_list.h	field:st_bbs_diagnostic.source_name	51	const char *	bbs.diagnostics
 src/config/bbs_list/st_bbs_list.h	field:st_bbs_diagnostic.section_name	52	const char *	bbs.diagnostics
 src/config/bbs_list/st_bbs_list.h	field:st_bbs_diagnostic.status	53	int	bbs.diagnostics
+src/config/bbs_list/st_bbs_list.h	field:st_bbs_diagnostic.location	53	struct ini_error_location	bbs.diagnostics
+src/config/bbs_list/st_bbs_list.h	field:st_bbs_parse_error.path	57	const char *	bbs.diagnostics
+src/config/bbs_list/st_bbs_list.h	field:st_bbs_parse_error.location	58	struct ini_error_location	bbs.diagnostics
 src/config/bbs_list/st_bbs_list.h	field:st_bbs_mutation_result.cache_status	58	int	bbs.cache-result
 src/config/bbs_list/st_bbs_list.h	enum:ST_BBS_WEB_REFRESH_PENDING	62	st_bbs_web_refresh_state	bbs.refresh-detail
 src/config/bbs_list/st_bbs_list.h	enum:ST_BBS_WEB_REFRESH_ACTIVE	63	st_bbs_web_refresh_state	bbs.refresh-detail
@@ -296,6 +299,7 @@ src/config/bbs_list/st_bbs_list.h	field:st_bbs_web_refresh_item.outcome	76	enum 
 src/config/bbs_list/st_bbs_list.h	callback:st_bbs_web_refresh_progress_fn	80	void (*)(const struct st_bbs_web_refresh_item *, size_t, void *)	bbs.refresh-detail
 src/config/bbs_list/st_bbs_list.h	function:st_bbs_list_open	85	int (st_bbs_list_t **, const struct st_app_paths *, const void *, size_t)	bbs.transaction-owner
 src/config/bbs_list/st_bbs_list.h	function:st_bbs_list_open_replacement	89	int (st_bbs_list_t **, const st_bbs_list_t *, const struct st_app_paths *, const struct st_settings *)	bbs.transaction-owner
+src/config/bbs_list/st_bbs_list.h	function:st_bbs_list_open_detailed	96	int (st_bbs_list_t **, const struct st_app_paths *, const struct st_settings *, const st_bbs_list_t *, const void *, size_t, struct st_bbs_parse_error *)	bbs.transaction-owner
 src/config/bbs_list/st_bbs_list.h	function:st_bbs_list_close	92	void (st_bbs_list_t *)	bbs.transaction-owner
 src/config/bbs_list/st_bbs_list.h	function:st_bbs_list_reload	93	int (st_bbs_list_t *)	bbs.load-status
 src/config/bbs_list/st_bbs_list.h	function:st_bbs_list_count	103	size_t (const st_bbs_list_t *)	bbs.workflow
@@ -374,11 +378,14 @@ src/config/ini/ini.h	field:ini_write_style.literal_separator	43	const char *	con
 src/config/ini/ini.h	field:ini_write_style.bit_separator	44	const char *	config.ini
 src/config/ini/ini.h	field:ini_bit_name.bit	48	uint64_t	config.ini
 src/config/ini/ini.h	field:ini_bit_name.name	49	const char *	config.ini
+src/config/ini/ini.h	field:ini_error_location.line	54	size_t	config.ini
+src/config/ini/ini.h	field:ini_error_location.byte_column	55	size_t	config.ini
 src/config/ini/ini.h	variable:ini_default_style	52	const struct ini_write_style	config.ini
 src/config/ini/ini.h	function:ini_key_name_valid	55	bool (const char *)	config.ini
 src/config/ini/ini.h	function:ini_document_create	62	int (ini_document_t **)	config.ini
 src/config/ini/ini.h	function:ini_document_clone	63	int (ini_document_t **, const ini_document_t *)	config.ini
 src/config/ini/ini.h	function:ini_document_parse	65	int (ini_document_t **, const void *, size_t)	config.ini
+src/config/ini/ini.h	function:ini_document_parse_with_location	72	int (ini_document_t **, const void *, size_t, struct ini_error_location *)	config.ini
 src/config/ini/ini.h	function:ini_document_read	66	int (ini_document_t **, FILE *)	config.ini
 src/config/ini/ini.h	function:ini_document_serialize	68	int (const ini_document_t *, char **, size_t *)	config.ini
 src/config/ini/ini.h	function:ini_document_write	70	int (const ini_document_t *, FILE *)	config.ini
@@ -456,6 +463,7 @@ src/config/list_crypto/st_list_crypto.h	macro:ST_LIST_CRYPTO_OPTIONS_AES256	61	{
 src/config/list_crypto/st_list_crypto.h	function:st_list_crypto_encryption_available	65	bool (void)	list.crypto.metadata
 src/config/list_crypto/st_list_crypto.h	function:st_list_crypto_inspect	71	int (FILE *, struct st_list_crypto_info *)	list.crypto
 src/config/list_crypto/st_list_crypto.h	function:st_list_crypto_read	81	int (ini_document_t **, FILE *, const void *, size_t, uint64_t, struct st_list_crypto_info *)	list.crypto
+src/config/list_crypto/st_list_crypto.h	function:st_list_crypto_read_with_location	84	int (ini_document_t **, FILE *, const void *, size_t, uint64_t, struct st_list_crypto_info *, struct ini_error_location *)	list.crypto
 src/config/list_crypto/st_list_crypto.h	function:st_list_crypto_write	92	int (FILE *, const ini_document_t *, const struct st_list_crypto_options *, const void *, size_t)	list.crypto
 src/config/profile/st_profile.h	macro:ST_PROFILE_NAME_SCALAR_MAX	18	30	profile.fields
 src/config/profile/st_profile.h	macro:ST_PROFILE_NAME_MAX	19	(ST_PROFILE_NAME_SCALAR_MAX * 2)	profile.fields

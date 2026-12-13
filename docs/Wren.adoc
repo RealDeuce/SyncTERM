@@ -5149,9 +5149,14 @@ continues scrolling. Both selection modes use each row's original columns.
 
 In v2, MenuReadStatus and Menu.statusMessage are removed without aliases,
 including obsolete migration status values. Successful loads can still contain
-warnings about skipped sources or sections, or truncated entry names. The bundled
-menu opens a scrollable Directory Warnings summary when any warning comes from
-a personal or shared list. Up/Down scroll one line, PgUp/PgDown scroll a page,
+warnings about skipped sources or sections, or truncated entry names.
+List encoding errors identify the physical line. For a NUL or malformed UTF-8
+sequence in the file, the message also gives the starting byte within that line.
+Both positions count from one. A personal list parse failure includes its path
+in the load error.
+
+The bundled menu opens a scrollable Directory Warnings summary when any warning
+comes from a personal or shared list. Up/Down scroll one line, PgUp/PgDown scroll a page,
 and Home/End jump to the top/bottom. Enter continues and Escape closes the dialog.
 Once dismissed, an unchanged warning summary does not reopen during subsequent
 loads in the same menu VM, including returns after disconnect. A changed summary

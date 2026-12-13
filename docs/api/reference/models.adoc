@@ -15,6 +15,8 @@ bool ini_key_name_valid(const char *name);
 int ini_document_create(ini_document_t **result);
 int ini_document_clone(ini_document_t **result, const ini_document_t *source);
 int ini_document_parse(ini_document_t **result, const void *data, size_t size);
+int ini_document_parse_with_location(ini_document_t **result, const void *data,
+    size_t size, struct ini_error_location *location);
 int ini_document_read(ini_document_t **result, FILE *stream);
 int ini_document_serialize(const ini_document_t *document, char **result,
     size_t *size);
@@ -109,6 +111,10 @@ errors; successful setters invalidate every borrowed document view.
 line is normalized once; extracted names and plain values reuse those bytes.
 Escaped literal values are normalized after decoding because escapes can form
 new Unicode sequences.
+
+| ini_document_parse_with_location(result, data, size, location)
+| Also reports the first encoding error's one-based line and byte column.
+A zero field means that position is unavailable.
 
 | ini_document_read(result, stream)
 | Maps/parses the complete regular file without changing stream position;
@@ -656,6 +662,9 @@ int st_bbs_list_open(st_bbs_list_t **result, const struct st_app_paths *paths,
 int st_bbs_list_open_replacement(st_bbs_list_t **result,
     const st_bbs_list_t *current, const struct st_app_paths *paths,
     const struct st_settings *settings);
+int st_bbs_list_open_detailed(st_bbs_list_t **result, const struct st_app_paths *paths,
+    const struct st_settings *settings, const st_bbs_list_t *current,
+    const void *password, size_t password_size, struct st_bbs_parse_error *error);
 void st_bbs_list_close(st_bbs_list_t *list);
 int st_bbs_list_reload(st_bbs_list_t *list);
 size_t st_bbs_list_count(const st_bbs_list_t *list);
@@ -733,6 +742,11 @@ operations and clears them on close.
 | st_bbs_list_open_replacement(result, current, paths, settings)
 | Builds a candidate using current's retained password and new settings/paths.
 
+| st_bbs_list_open_detailed(result, paths, settings, current, password, password_size, error)
+| Uses the explicit password when supplied, falling back to the current list's
+password when available. On a personal list parse failure, the optional error
+receives the position and the path borrowed from the supplied paths or settings.
+
 | st_bbs_list_close(list)
 | Frees all sources, views, diagnostics, secrets, and synchronization.
 
@@ -746,7 +760,7 @@ operations and clears them on close.
 | Borrow defaults/crypto metadata or read the invalidation generation.
 
 | st_bbs_list_diagnostic_count(list), st_bbs_list_diagnostic_at(list, index)
-| Iterate borrowed source/section load diagnostics.
+| Iterate borrowed source/section load diagnostics, including the position of a source encoding error.
 
 | st_bbs_list_add(list, profile, result), st_bbs_list_update(list, old_name, profile, result), st_bbs_list_remove(list, name, result)
 | Persist a personal-list mutation then publish one new generation.  Optional

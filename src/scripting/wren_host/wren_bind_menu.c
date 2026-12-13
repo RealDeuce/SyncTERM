@@ -110,6 +110,7 @@ struct foreign_menu_error {
 
 struct foreign_load_diagnostic {
 	struct menu_foreign_header header;
+	struct ini_error_location  location;
 	enum st_bbs_source         source;
 	int                        status;
 	char                      *source_name;
@@ -641,6 +642,30 @@ st_wren_menu_copy_profile(WrenVM *vm, int slot, struct st_profile *result)
 }
 
 static void
+menu_list_parse_error(WrenVM *vm, int status, const char *path, const struct ini_error_location *location)
+{
+	char position[80];
+
+	if (location->byte_column != 0)
+		snprintf(position, sizeof(position), "line %zu, byte %zu", location->line, location->byte_column);
+	else
+		snprintf(position, sizeof(position), "line %zu", location->line);
+
+	const char *action = path == NULL ? "List skipped" : "Error loading personal list ";
+	if (path == NULL)
+		path = "";
+	size_t size    = strlen(action) + strlen(path) + strlen(position) + sizeof(" at .");
+	char  *message = malloc(size);
+	if (message == NULL) {
+		st_wren_abort(vm, "out of memory copying list error");
+		return;
+	}
+	snprintf(message, size, "%s%s at %s.", action, path, position);
+	menu_error(vm, status, status, message);
+	free(message);
+}
+
+static void
 fn_menu_load(WrenVM *vm)
 {
 	struct st_wren_host     *host = st_wren_host_from_vm(vm);
@@ -663,11 +688,11 @@ fn_menu_load(WrenVM *vm)
 		return;
 	}
 	st_wren_bbs_model_init(&replacement_model);
-	if (!password && host->config.directory_host)
-		status = st_bbs_list_open_replacement(&replacement_list, host->config.directory_host->bbs_list,
-		    host->config.paths, &st_settings);
-	else
-		status = st_bbs_list_open(&replacement_list, host->config.paths, password, password_size);
+	struct st_bbs_parse_error parse_error = {0};
+	const st_bbs_list_t      *current =
+            host->config.directory_host == NULL ? NULL : host->config.directory_host->bbs_list;
+	status = st_bbs_list_open_detailed(&replacement_list, host->config.paths, &st_settings, current, password,
+	    password_size, &parse_error);
 	if (status == 0) {
 		message     = "The loaded directory could not be sorted.";
 		field_count = configured_sort_fields(fields);
@@ -687,6 +712,10 @@ fn_menu_load(WrenVM *vm)
 	}
 	st_wren_bbs_model_dispose(&replacement_model);
 	st_bbs_list_close(replacement_list);
+	if (parse_error.path != NULL) {
+		menu_list_parse_error(vm, status, parse_error.path, &parse_error.location);
+		return;
+	}
 	menu_result(vm, status, true, message);
 }
 
@@ -721,10 +750,11 @@ fn_menu_load_diagnostics(WrenVM *vm)
 		const struct st_bbs_diagnostic *native = st_bbs_list_diagnostic_at(host->bbs_list, i);
 		struct foreign_load_diagnostic *item   = wrenSetSlotNewForeign(vm, 2, 1, sizeof(*item));
 		*item                                  = (struct foreign_load_diagnostic) {
-		    .header.kind = MENU_FOREIGN_LOAD_DIAGNOSTIC,
-		    .source      = native->source,
-		    .status      = native->status,
-		};
+						     .header.kind = MENU_FOREIGN_LOAD_DIAGNOSTIC,
+						     .source      = native->source,
+						     .status      = native->status,
+						     .location    = native->location,
+                };
 		int status = copy_diagnostic_name(&item->source_name, native->source_name);
 		if (status == 0)
 			status = copy_diagnostic_name(&item->section_name, native->section_name);
@@ -768,6 +798,10 @@ static void
 fn_load_diagnostic_error(WrenVM *vm)
 {
 	struct foreign_load_diagnostic *item = wrenGetSlotForeign(vm, 0);
+	if (item->location.line != 0) {
+		menu_list_parse_error(vm, item->status, NULL, &item->location);
+		return;
+	}
 	menu_error(vm, item->status, item->status,
 	    item->status == IO_ERROR_NAME_TOO_LONG && item->section_name != NULL
 		? "The entry name was truncated to fit the supported name limits."

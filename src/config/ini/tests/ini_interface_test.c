@@ -684,7 +684,10 @@ test_normalized_read_boundary(void)
 	    "Plain=A\xcc\x8a\n"
 	    "LiteralPlain:\"A\xcc\x8a\"\n"
 	    "Literal:\"A\\xCC\\x8A\"\n";
-	static const char invalid_literal[] = "Bad:\"\\xC0\\x80\"\n";
+	static const char         invalid_literal[] = "[Test]\r\nBad:\"\\xC0\\x80\"\n";
+	static const char         malformed[]       = "; comment\r\n\nName=Cafe\xcc\x81\xe2\x82";
+	static const char         nul[]             = "[Entry]\nName=a\0b";
+	struct ini_error_location location;
 	ini_document_t   *document          = NULL;
 	ini_section_t    *section;
 
@@ -695,9 +698,18 @@ test_normalized_read_boundary(void)
 	CHECK(strcmp(ini_section_find(section, "LiteralPlain"), "\xc3\x85") == 0);
 	CHECK(strcmp(ini_section_find(section, "Literal"), "\xc3\x85") == 0);
 	ini_document_free(&document);
-	CHECK(ini_document_parse(&document, invalid_literal, sizeof(invalid_literal) - 1)
+	CHECK(ini_document_parse_with_location(&document, invalid_literal, sizeof(invalid_literal) - 1, &location)
 	      == IO_ERROR_INVALID_ENCODING);
-	CHECK(document == NULL);
+	CHECK(document == NULL && location.line == 2 && location.byte_column == 0);
+	CHECK(ini_document_parse_with_location(&document, malformed, sizeof(malformed) - 1, &location)
+	      == IO_ERROR_INVALID_ENCODING);
+	CHECK(location.line == 3 && location.byte_column == 12);
+	CHECK(ini_document_parse_with_location(&document, nul, sizeof(nul) - 1, &location)
+	      == IO_ERROR_INVALID_ENCODING);
+	CHECK(location.line == 2 && location.byte_column == 7);
+	CHECK(ini_document_parse_with_location(&document, NULL, 0, &location) == 0);
+	CHECK(location.line == 0 && location.byte_column == 0);
+	ini_document_free(&document);
 	return true;
 }
 
