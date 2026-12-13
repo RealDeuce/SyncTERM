@@ -36,6 +36,8 @@ struct turbo_file {
 	size_t  used, length;
 };
 
+enum { TURBO_PCM_FILTER_SECTIONS = 3 };
+
 struct turbo_sound {
 	audio_stream_t *stream;
 	struct st_sid  *sid;
@@ -44,6 +46,9 @@ struct turbo_sound {
 	int16_t         samples[2048];
 	int16_t         pcm_previous;
 	int             pcm_phase;
+	struct {
+		double z1, z2;
+	} pcm_filter[TURBO_PCM_FILTER_SECTIONS];
 	uint64_t        frames, next_ack, start_ms;
 	bool            cancelled;
 };

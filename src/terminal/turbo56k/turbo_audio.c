@@ -1,10 +1,24 @@
 /* SPDX-License-Identifier: BSD-2-Clause */
+#include <math.h>
+#include <stdint.h>
+
 #include "st_time.h"
 #include "turbo_internal.h"
 
 /* At 11520 Hz input and 44100 Hz output, one source sample spans
  * 245 ticks and one mixer frame spans 64 ticks on the same clock. */
 enum { PCM_SOURCE_PERIOD = 245, PCM_FRAME_PERIOD = 64 };
+
+/* Elliptic low-pass after interpolation. Coefficients from SciPy iirdesign
+ * (wp=5000, ws=6000, gpass=0.25, gstop=40, fs=44100, output="sos").
+ * Each section's numerator is scaled to unity DC gain and b2 equals b0. */
+static const struct {
+	double b0, b1, a1, a2;
+} pcm_lpf[TURBO_PCM_FILTER_SECTIONS] = {
+	{0.0620844944111168,  0.0270415673413914, -1.36265736339239, 0.513867919556016},
+	{0.416671600983428,  -0.469482209821956,  -1.41265992998241, 0.776520922127309},
+	{0.757295993221115,  -1.02657128229587,   -1.45886676798864, 0.946887472134991},
+};
 
 static void
 flush(struct turbo_sound *s)
@@ -96,6 +110,19 @@ st_turbo56k_stop_audio(struct st_turbo56k *t)
 static void
 pcm_frame(struct turbo_sound *s, int16_t value)
 {
+	double x = value;
+	for (unsigned i = 0; i < TURBO_PCM_FILTER_SECTIONS; ++i) {
+		double y = pcm_lpf[i].b0 * x + s->pcm_filter[i].z1;
+		s->pcm_filter[i].z1 = pcm_lpf[i].b1 * x - pcm_lpf[i].a1 * y + s->pcm_filter[i].z2;
+		s->pcm_filter[i].z2 = pcm_lpf[i].b0 * x - pcm_lpf[i].a2 * y;
+		x = y;
+	}
+	if (x > INT16_MAX)
+		value = INT16_MAX;
+	else if (x < INT16_MIN)
+		value = INT16_MIN;
+	else
+		value = (int16_t)lround(x);
 	s->samples[2 * s->buffered] = s->samples[2 * s->buffered + 1] = value;
 	if (++s->buffered == 1024)
 		flush(s);
@@ -105,6 +132,13 @@ static void
 sample(struct turbo_sound *s, int nibble)
 {
 	int16_t value = (int16_t)((2 * nibble - 15) * 2048);
+	if (s->pcm_phase == PCM_SOURCE_PERIOD) {
+		/* Start at the steady state for the first sample level. */
+		for (unsigned i = 0; i < TURBO_PCM_FILTER_SECTIONS; ++i) {
+			s->pcm_filter[i].z1 = (1.0 - pcm_lpf[i].b0) * value;
+			s->pcm_filter[i].z2 = (pcm_lpf[i].b0 - pcm_lpf[i].a2) * value;
+		}
+	}
 	while (s->pcm_phase < PCM_SOURCE_PERIOD) {
 		int weighted = (PCM_SOURCE_PERIOD - s->pcm_phase) * s->pcm_previous + s->pcm_phase * value;
 		pcm_frame(s, (int16_t)(weighted / PCM_SOURCE_PERIOD));
