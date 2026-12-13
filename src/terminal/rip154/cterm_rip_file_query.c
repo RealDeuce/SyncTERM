@@ -15,7 +15,8 @@
 #include "io_error.h"
 
 int
-cterm_rip_file_query(char **response, size_t *response_size, const char *directory, const char *arguments)
+cterm_rip_file_query(char **response, size_t *response_size, const char *directory, const char *fallback,
+    const char *arguments)
 {
 	const char   *name;
 	char         *output;
@@ -36,13 +37,13 @@ cterm_rip_file_query(char **response, size_t *response_size, const char *directo
 	/* The legacy command descriptor is 2#4#++, despite the abbreviated
 	 * field widths in the command's prose comment. */
 	name = arguments;
-	if (directory == NULL || cterm_rip_read_fields(&name, widths, 2, fields) != 2)
+	if ((directory == NULL && fallback == NULL) || cterm_rip_read_fields(&name, widths, 2, fields) != 2)
 		return 0;
 	mode = fields[0];
 	if ((unsigned)mode > 4 || *name == '\0')
 		return 0;
 	/* Keep malformed or unsafe names silent, as in the legacy parser. */
-	status = cterm_rip_asset_get_info(&size, &modified_time, &readable, directory, name);
+	status = cterm_rip_asset_get_info(&size, &modified_time, &readable, directory, fallback, name);
 	if (status == IO_ERROR_INVALID_ARGUMENT)
 		return 0;
 	if (status != 0 && status != IO_ERROR_NOT_FOUND)

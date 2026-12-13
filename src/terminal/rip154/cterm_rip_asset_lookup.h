@@ -1,4 +1,4 @@
-/* Case-insensitive lookup of a RIP asset inside one directory. */
+/* DOS-style asset lookup and read access. */
 
 /*
  * Copyright (c) 2026 Stephen Hurd
@@ -10,8 +10,8 @@
 
 #include <stdbool.h>
 
-/* Returns an allocated path, or NULL if no matching entry is found. The
- * caller validates the entry kind and rejects links. */
+/* Returns an allocated path or NULL if there is no ASCII case-insensitive match.
+ * The caller checks the entry kind before use. */
 char *cterm_rip_asset_case_path(const char *directory, const char *name);
 bool  cterm_rip_asset_path_readable(const char *path);
 

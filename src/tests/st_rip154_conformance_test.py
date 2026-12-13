@@ -495,6 +495,29 @@ def host_command_cases(t):
     assert len(markers) == 1, markers
     cache = markers[0].parent
     rip = cache / "RIP"
+    t.case("shared-icon-and-per-bbs-override")
+    shared = t.root / "RIP"
+    shared.mkdir(exist_ok=True)
+    shared_icon = shared / "OxBlank.icn"
+    white_pixel = bytes.fromhex("00 00 00 00 80 80 80 80")
+    shared_icon.write_bytes(white_pixel)
+    query = b"!|1F010000OXBLANK.ICN\r\r\n"
+    load = b"!|1I2S2S00000oxblank\r\n"
+    frame = t.exchange(query + load, expected=b"1\r\n")
+    for phase in ("primary", "alternate"):
+        assert pixel(frame, 100, 100, phase) == 0xffffff
+    # Saving over a shared name creates a per-BBS icon. Both the query
+    # and the next load must select the new red pixel.
+    t.exchange(b"!|c04|X0A0A|1C0A0A0A0A00|1W0OXBLANK.ICN\r\n")
+    assert (rip / "OXBLANK.ICN").stat().st_size == 9
+    assert shared_icon.read_bytes() == white_pixel
+    frame = t.exchange(b"!|1F020000OxBlank.icn\r\n!|1I2S2S00000OxBlank.icn\r\n", expected=b"1.9\r\n")
+    for phase in ("primary", "alternate"):
+        assert pixel(frame, 100, 100, phase) == 0xaa0000
+    (shared / "shared.rip").write_bytes(b"!|c02|X2S2S\r\n")
+    frame = t.exchange(b"!|1R00000000SHARED.RIP\r\n")
+    for phase in ("primary", "alternate"):
+        assert pixel(frame, 100, 100, phase) == 0x00aa00
     t.exchange(b"!|c0F|X0A0A|1C0A0A0A0A00|1W0SAVED.ICN\r\n")
     assert (rip / "SAVED.ICN").read_bytes() == b"\0\0\0\0\x80\x80\x80\x80F"
     assert not (cache / "SAVED.ICN").exists()

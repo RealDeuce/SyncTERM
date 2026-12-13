@@ -63,6 +63,7 @@ struct cterm_rip_saved_clipboard {
 struct cterm_rip_raster {
 	st_console_t *console;
 	const char   *rip_directory;
+	const char   *rip_data_directory;
 	/* RIP fonts remain byte-indexed even when command text is UTF-8. */
 	enum st_codepage                 text_codepage;
 	bool                             unicode_text;

@@ -8,6 +8,7 @@ struct st_rip154 {
 	st_cterm_t                      *terminal;
 	struct cterm_rip_engine          engine;
 	const char                      *rip_directory;
+	const char                      *rip_data_directory;
 	st_cterm_rip_prompt_callback_t   rip_prompt;
 	void                            *rip_prompt_context;
 	st_cterm_rip_choice_callback_t   rip_choice;

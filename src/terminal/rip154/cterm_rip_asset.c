@@ -12,6 +12,7 @@
 #include "cterm_rip_asset.h"
 #include "cterm_rip_asset_lookup.h"
 #include "filesystem.h"
+#include "filesystem_directory_internal.h"
 #include "io_error.h"
 #include "path.h"
 #include "string_util.h"
@@ -57,8 +58,36 @@ cterm_rip_asset_path(const char *directory, const char *filename, bool append_ic
 	return result;
 }
 
+struct case_lookup {
+	const char *directory;
+	const char *name;
+	char       *path;
+};
+
 static int
-resolve_read_path(char **result, struct fs_info *info, const char *directory, const char *filename,
+match_name(const char *entry, void *context)
+{
+	struct case_lookup *lookup = context;
+	if (ascii_case_compare(entry, lookup->name) != 0)
+		return 0;
+	(void)path_join_alloc(&lookup->path, lookup->directory, entry);
+	return 1; /* Stop visiting after the first match. */
+}
+
+char *
+cterm_rip_asset_case_path(const char *directory, const char *name)
+{
+	struct case_lookup lookup = {.directory = directory, .name = name};
+	fs_directory_t *dir;
+	if (name != NULL && directory != NULL && fs_directory_open(&dir, directory) == 0) {
+		(void)fs_directory_visit(dir, match_name, &lookup);
+		fs_directory_close(dir);
+	}
+	return lookup.path;
+}
+
+static int
+resolve_in_directory(char **result, struct fs_info *info, const char *directory, const char *filename,
     bool append_icon_extension, bool allow_directory)
 {
 	char *path = cterm_rip_asset_path(directory, filename, append_icon_extension);
@@ -88,6 +117,18 @@ resolve_read_path(char **result, struct fs_info *info, const char *directory, co
 	}
 	*result = path;
 	return 0;
+}
+
+static int
+resolve_read_path(char **result, struct fs_info *info, const char *directory, const char *fallback,
+    const char *filename, bool append_icon_extension, bool allow_directory)
+{
+	int status = IO_ERROR_NOT_FOUND;
+	if (directory != NULL)
+		status = resolve_in_directory(result, info, directory, filename, append_icon_extension, allow_directory);
+	if (status == IO_ERROR_NOT_FOUND && fallback != NULL)
+		status = resolve_in_directory(result, info, fallback, filename, append_icon_extension, false);
+	return status;
 }
 
 int
@@ -129,13 +170,13 @@ cterm_rip_asset_transfer_path(char **result, const char *directory, const char *
 }
 
 FILE *
-cterm_rip_asset_open_read(const char *directory, const char *filename, bool append_icon_extension)
+cterm_rip_asset_open_read(const char *directory, const char *fallback, const char *filename, bool append_icon_extension)
 {
 	struct fs_info info;
 	char          *path;
 	FILE          *stream = NULL;
 
-	if (resolve_read_path(&path, &info, directory, filename, append_icon_extension, false) != 0)
+	if (resolve_read_path(&path, &info, directory, fallback, filename, append_icon_extension, false) != 0)
 		return NULL;
 	(void)fs_open(&stream, path, "rb");
 	free(path);
@@ -144,7 +185,7 @@ cterm_rip_asset_open_read(const char *directory, const char *filename, bool appe
 
 int
 cterm_rip_asset_get_info(uint64_t *size, int64_t *modified_time, bool *readable, const char *directory,
-    const char *filename)
+    const char *fallback, const char *filename)
 {
 	struct fs_info info;
 	char          *path;
@@ -152,7 +193,7 @@ cterm_rip_asset_get_info(uint64_t *size, int64_t *modified_time, bool *readable,
 
 	if (size == NULL || modified_time == NULL || readable == NULL)
 		return IO_ERROR_INVALID_ARGUMENT;
-	status = resolve_read_path(&path, &info, directory, filename, false, true);
+	status = resolve_read_path(&path, &info, directory, fallback, filename, false, true);
 	if (status != 0)
 		return status;
 	*readable = cterm_rip_asset_path_readable(path);

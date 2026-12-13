@@ -1256,7 +1256,7 @@ rip_transfer_rejected:
 				char  *response      = NULL;
 				size_t response_size = 0;
 				int    status        = cterm_rip_file_query(&response, &response_size,
-				    device(terminal)->rip_directory, arguments);
+				    raster->rip_directory, raster->rip_data_directory, arguments);
 
 				if (status != 0)
 					return status;
@@ -2371,6 +2371,7 @@ st_rip154_open(struct st_rip154 **result, st_cterm_t **text, const struct st_cte
 		rip->rip_transfer         = services->rip_transfer;
 		rip->rip_transfer_context = services->rip_transfer_context;
 		rip->rip_directory        = services->rip_directory;
+		rip->rip_data_directory   = services->rip_data_directory;
 	}
 	const struct cterm_rip_parser_sink sink = {
 	    .context                   = terminal,
@@ -2408,6 +2409,7 @@ st_rip154_open(struct st_rip154 **result, st_cterm_t **text, const struct st_cte
 	device(terminal)->engine.raster.text_codepage = config->codepage;
 	device(terminal)->engine.raster.unicode_text  = config->encoding == ST_CTERM_ENCODING_UTF8;
 	device(terminal)->engine.raster.rip_directory = rip->rip_directory;
+	device(terminal)->engine.raster.rip_data_directory = rip->rip_data_directory;
 	status                                        = rip_load_variables(terminal);
 	if (status != 0)
 		goto fail;
@@ -2482,6 +2484,7 @@ st_rip154_reset(struct st_rip154 *rip)
 	engine->raster.text_codepage = text_codepage;
 	engine->raster.unicode_text  = unicode_text;
 	engine->raster.rip_directory = device(terminal)->rip_directory;
+	engine->raster.rip_data_directory = rip->rip_data_directory;
 	status                       = rip_load_variables(terminal);
 	if (status != 0)
 		return status;

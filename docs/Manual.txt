@@ -1262,7 +1262,9 @@ for the file format.
 File Locations::
 Shows the paths to the various files and directories
 that SyncTERM will access. The Global RIP Directory is a read-only fallback
-for RIPv3 files. Place shared assets there to make them available across BBSes.
+for RIPv1 and RIPv3 files. Place shared icons and scenes there to make them
+available across BBSes. RIPv1 checks the connected BBS's RIP cache first and
+matches ASCII filenames case-insensitively in both directories.
 RIPv3 commands can write and delete files in the connected BBS's RIP cache.
 
 Build Options::

@@ -18,12 +18,13 @@ char *cterm_rip_asset_path(const char *directory, const char *filename, bool app
  * The root must be a real directory; existing entries must be regular files.
  * An absent file is allowed only for a destination. */
 int cterm_rip_asset_transfer_path(char **result, const char *directory, const char *filename, bool upload);
-/* Only regular files in the real asset directory are opened. */
-FILE *cterm_rip_asset_open_read(const char *directory, const char *filename, bool append_icon_extension);
-/* Query metadata and read access for a file or directory within the real
- * asset directory, using DOS-style case-insensitive lookup. Links are not
- * followed. Invalid names are distinct from absent entries. */
+/* Search the BBS directory first, then the optional read-only fallback.
+ * Each directory uses DOS-style case matching. Only regular files are opened. */
+FILE *cterm_rip_asset_open_read(const char *directory, const char *fallback, const char *filename,
+    bool append_icon_extension);
+/* Queries use the same search order and can also report a BBS subdirectory.
+ * Links are not followed. Invalid names are distinct from absent entries. */
 int cterm_rip_asset_get_info(uint64_t *size, int64_t *modified_time, bool *readable, const char *directory,
-    const char *filename);
+    const char *fallback, const char *filename);
 
 #endif

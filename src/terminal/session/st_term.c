@@ -963,6 +963,7 @@ open_engine(st_term_session_t *session, enum st_graphics_mode mode, struct graph
 	else if (mode == ST_GRAPHICS_RIP_1)
 		status = st_rip154_open(&engines->rip154, text, &cterm_config,
 		    &(struct st_rip154_services) {.rip_directory = config->rip_directory,
+			.rip_data_directory                      = config->rip_data_directory,
 			.rip_prompt                              = config->rip_prompt,
 			.rip_prompt_context                      = config->rip_prompt_context,
 			.rip_choice                              = config->rip_choice,
@@ -2175,7 +2176,7 @@ static FILE *
 ddofx_open_asset(void *context, const char *category, const char *client, const char *filename)
 {
 	char *directory = ddofx_asset_directory(context, category, client);
-	FILE *file      = cterm_rip_asset_open_read(directory, filename, false);
+	FILE *file      = cterm_rip_asset_open_read(directory, NULL, filename, false);
 	free(directory);
 	return file;
 }

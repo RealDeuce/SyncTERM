@@ -39,6 +39,7 @@ typedef int (
 
 struct st_rip154_services {
 	const char *rip_directory;
+	const char *rip_data_directory;
 	/* Without a callback, interactive RIP_DEFINE leaves the variable unchanged. */
 	st_cterm_rip_prompt_callback_t   rip_prompt;
 	void                            *rip_prompt_context;

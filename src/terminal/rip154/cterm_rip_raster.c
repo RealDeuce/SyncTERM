@@ -1549,7 +1549,7 @@ load_file_icon(struct cterm_rip_raster *rip, const char *filename)
 	uint8_t                 header[4], *bytes = NULL, *colours = NULL;
 	uint32_t                width, height;
 	size_t                  row_bytes, file_size;
-	FILE                   *stream = cterm_rip_asset_open_read(rip->rip_directory, filename, true);
+	FILE                   *stream = cterm_rip_asset_open_read(rip->rip_directory, rip->rip_data_directory, filename, true);
 
 	if (stream == NULL)
 		return NULL;

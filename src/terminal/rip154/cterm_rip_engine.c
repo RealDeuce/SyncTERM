@@ -463,7 +463,8 @@ cterm_rip_engine_play_scene(struct cterm_rip_engine *engine, const char *filenam
 
 	if (filename[0] == '\0' || engine->scene_depth >= 8)
 		return 0;
-	stream = cterm_rip_asset_open_read(engine->raster.rip_directory, filename, false);
+	stream = cterm_rip_asset_open_read(engine->raster.rip_directory,
+	    engine->raster.rip_data_directory, filename, false);
 	if (stream == NULL)
 		return 0;
 	saved = engine->parser;

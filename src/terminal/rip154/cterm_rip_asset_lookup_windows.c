@@ -1,5 +1,3 @@
-/* Windows resolves file names case-insensitively without an extra scan. */
-
 /*
  * Copyright (c) 2026 Stephen Hurd
  * SPDX-License-Identifier: BSD-2-Clause
@@ -11,14 +9,6 @@
 
 #include "cterm_rip_asset_lookup.h"
 #include "st_windows_utf.h"
-
-char *
-cterm_rip_asset_case_path(const char *directory, const char *name)
-{
-	(void)directory;
-	(void)name;
-	return NULL;
-}
 
 bool
 cterm_rip_asset_path_readable(const char *path)
