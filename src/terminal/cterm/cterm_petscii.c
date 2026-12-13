@@ -8,7 +8,7 @@
  ****************************************************************************/
 
 /*
- * cterm_petscii.c — Commodore C64 / C128 PETSCII emulation (bitmap +
+ * cterm_petscii.c — Commodore VIC-20 / C64 / C128 PETSCII emulation (bitmap +
  * handler table).
  *
  * Plugs into cterm_dispatch_byte() in cterm.c via the same scheme used
@@ -98,8 +98,6 @@ petscii_colour(struct cterminal *cterm, unsigned char byte)
 		nibble = petscii_colour_80[byte];
 	else
 		nibble = petscii_colour_40[byte];
-	if (cterm->screen.mode == CTERM_MODE_VIC20 && nibble >= 8)
-		return; /* VIC character colour RAM provides three foreground bits. */
 	cterm->attr &= 0xf0;
 	cterm->attr |= (nibble & 0x0f);
 	cterm_render_set_attribute(cterm, cterm->attr);
@@ -316,6 +314,20 @@ petscii_delete(struct cterminal *cterm) /* 20 — wrapping backspace */
 }
 
 static void
+vic20_delete(struct cterminal *cterm)
+{
+	int x, y;
+
+	CURR_XY(&x, &y);
+	if (x != CURR_MINX)
+		petscii_delete(cterm);
+	else if (y > CURR_MINY) {
+		cterm_render_set_position(cterm, CURR_MAXX, y - 1);
+		cterm_clear_line(cterm);
+	}
+}
+
+static void
 petscii_left(struct cterminal *cterm) /* 157 — cursor left (wraps) */
 {
 	int x, y;
@@ -420,6 +432,33 @@ const uint8_t cterm_petscii_ctrl_bitmap[32] = {
     0,
 };
 #undef BIT
+
+/* VIC KERNAL PRT, outside the BASIC editor's quote and insert modes.
+ * Both returns enter NXT1 and clear reverse. COLTAB has eight entries. */
+void (*const cterm_vic20_handlers[256])(struct cterminal *) = {
+    [0x05] = petscii_colour_05,
+    [0x0d] = petscii_cr,
+    [0x0e] = petscii_font_lower,
+    [0x11] = petscii_down,
+    [0x12] = petscii_reverse_on,
+    [0x13] = petscii_home,
+    [0x14] = vic20_delete,
+    [0x1c] = petscii_colour_28,
+    [0x1d] = petscii_right,
+    [0x1e] = petscii_colour_30,
+    [0x1f] = petscii_colour_31,
+    [0x8d] = petscii_cr,
+    [0x8e] = petscii_font_upper,
+    [0x90] = petscii_colour_144,
+    [0x91] = petscii_up,
+    [0x92] = petscii_reverse_off,
+    [0x93] = petscii_clear,
+    [0x94] = petscii_insert,
+    [0x9c] = petscii_colour_156,
+    [0x9d] = petscii_left,
+    [0x9e] = petscii_colour_158,
+    [0x9f] = petscii_colour_159,
+};
 
 void (*const cterm_petscii_handlers[256])(struct cterminal *) = {
     /* 0x00..0x1F */

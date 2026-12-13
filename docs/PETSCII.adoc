@@ -25,23 +25,29 @@ discarded. There is no ANSI escape-sequence interpretation in this mode.
 Select *VIC-20* in the entry's *Screen Mode* field (`ScreenMode=VIC-20`).
 The preset provides 22 columns by 23 rows, with the status line hidden by
 default, and advertises PETSCII to the host. It uses the two 8×8 glyph banks
-from Commodore ROM 901460-03. The 176×184 raster uses PAL pixel proportions.
+from Commodore ROM 901460-03. The 176×184 text area uses North American NTSC pixel proportions
+and fills a rectangle approximately 1.439 times as wide as it is tall.
 The default is blue text on white in the upper/graphics bank.
 The Font field selects the initial bank, and the BBS can switch banks using
 `0E` and `8E`. Letter keys use the same PETSCII values as the C64.
 
 The eight text colours are black, white, red, cyan, purple, green, blue and
 yellow. Reverse video exchanges foreground and background for a character.
-The C64's eight additional foreground-colour commands are ignored.
+The VIC-20 accepts the eight colour codes in the original screen editor's
+`COLTAB`. It ignores the extra C64 colours and the BBS bell byte (`07`).
+Both Return (`0D`) and Shift+Return (`8D`) clear reverse video. Delete
+at the first column of a row backs up to the last column of the preceding
+row. At the top left it leaves the screen alone.
+https://github.com/mist64/cbmsrc/blob/master/KERNAL_VIC_04/editor.1[Commodore VIC-20 screen editor]
 
 == Movement, editing and character-bank controls
 
 [cols="1,2,5",options="header"]
 |===
 |Hex |Name |Action
-|`07` |Bell |Beep unless quiet.
+|`07` |Bell |C64/C128 beep unless quiet. VIC-20 ignores this byte.
 |`0D` |Return |Move to the first column of the next row, scrolling as needed, and turn reverse video off.
-|`8D` |Shift-return |Move to the first column of the next row without changing reverse video.
+|`8D` |Shift-return |Move to the first column of the next row. VIC-20 clears reverse video. C64/C128 retain it.
 |`0E` |Lowercase |Select the lower/upper bank for subsequent characters.
 |`8E` |Uppercase |Select the upper/graphics bank for subsequent characters.
 |`11` |Down |Move down with bottom-edge scrolling.
@@ -56,11 +62,9 @@ The C64's eight additional foreground-colour commands are ignored.
 |`94` |Insert |Shift the remainder of the row right and blank the cell under the cursor; retain cursor position.
 |===
 
-Delete at the left edge of a nonfirst row moves to the first column of the
-preceding row in this implementation. It does not emulate a Commodore BASIC
-logical-line editor. Insert/delete affect one displayed row rather than an
-arbitrarily long wrapped logical line. Selecting a bank affects subsequent
-text and does not reinterpret all retained cells as a new screen-code bank.
+SyncTERM handles insert and delete on one physical row at a time. The BASIC
+screen editor's quoted-control entry and multi-row logical lines are outside
+this terminal mode. A bank change affects subsequently received text.
 
 == Foreground colors
 

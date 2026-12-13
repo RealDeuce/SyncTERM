@@ -80,7 +80,7 @@ main(void)
 	mode = st_screen_mode_get(ST_SCREEN_MODE_VIC20);
 	CHECK(strcmp(mode->ini_name, "VIC-20") == 0 && mode->default_attribute == 0x16);
 	CHECK(mode->console.columns == 22 && mode->console.rows == 23);
-	CHECK(mode->console.aspect_width == 110 && mode->console.aspect_height == 69);
+	CHECK(mode->console.aspect_width == 223 && mode->console.aspect_height == 155);
 	mode = st_screen_mode_get(ST_SCREEN_MODE_PROTERM_IIC);
 	CHECK(strcmp(mode->name, "ProTERM (Apple IIc)") == 0 && mode->font_selector == 46);
 	CHECK(mode->palette_count == 2 && mode->palette_rgb[0] == 0 && mode->palette_rgb[1] == 0x00ff7c);

@@ -22,6 +22,7 @@
 #include "cterm.h"
 
 extern const uint8_t cterm_petscii_ctrl_bitmap[32];
+extern void          (*const cterm_vic20_handlers[256])(struct cterminal *);
 extern void          (*const cterm_petscii_handlers[256])(struct cterminal *);
 
 void    cterm_c64_set_reverse(struct cterminal *cterm, bool on);

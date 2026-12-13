@@ -83,10 +83,10 @@ static const uint32_t palette_values[][16] = {
 				  0xff5454, 0xff54ff,
 				  0xffff54, 0xffffff,
 				  },
-    /* Colodore PAL VIC palette, in VIC register order. */
+    /* VICE Mike (NTSC) VIC palette, in VIC register order. */
     [ST_SCREEN_PALETTE_VIC20] = {
-	0x000000, 0xffffff, 0x6d2327, 0xa0fef8, 0x8e3c97, 0x7eda75, 0x252390, 0xffff86,
-	0xa4643b, 0xffc8a1, 0xf2a7ab, 0xdbffff, 0xffb4ff, 0xd7ffce, 0x9d9aff, 0xffffc9,
+	0x000000, 0xffffff, 0xf91137, 0x35f9f6, 0xff3cc6, 0x3ceda9, 0x0f57f7, 0xfee963,
+	0xfb6244, 0xfbbfde, 0xf3ace5, 0xa8eadd, 0xe6b8f7, 0xabdda4, 0x6ab3e7, 0xf7daa5,
     },
     [ST_SCREEN_PALETTE_C64] =
 	{
@@ -208,8 +208,9 @@ static const struct st_screen_mode_descriptor modes[] = {
 	ST_SCREEN_PALETTE_COLOUR, 16, 7, 0),
     MODE(ST_SCREEN_MODE_132X60, "132x60", "132x60", PC_CONFIG(132, 60, 7, 7, 8, 1056, 480, 4, 3),
 	ST_SCREEN_PALETTE_COLOUR, 16, 7, 0),
+    /* NTSC text area: (176 / 184) * 1.50411479 native pixel aspect. */
     MODE(ST_SCREEN_MODE_VIC20, "VIC-20", "VIC-20",
-	MODE_CONFIG(22, 23, 0, 7, 8, 8, 176, 184, 110, 69, ST_CONSOLE_BLINK_COMMODORE,
+	MODE_CONFIG(22, 23, 0, 7, 8, 8, 176, 184, 223, 155, ST_CONSOLE_BLINK_COMMODORE,
 	    ST_CONSOLE_VIDEO_BRIGHT_BACKGROUND | ST_CONSOLE_VIDEO_NO_BLINK),
 	ST_SCREEN_PALETTE_VIC20, 16, 0x16, 32),
     MODE(ST_SCREEN_MODE_C64, "C64", "C64",

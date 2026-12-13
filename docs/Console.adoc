@@ -219,6 +219,7 @@ these margins do not scroll.  For example, 80x43 uses 344 text scanlines in a
 |132x43 |132x43 |8x8 |1056x350 |4:3
 |132x50 |132x50 |8x8 |1056x400 |4:3
 |132x60 |132x60 |8x8 |1056x480 |4:3
+|VIC-20 |22x23 |8x8 |176x184 |223:155 (NTSC text area)
 |C64 |40x25 |8x8 |320x200 |6:5
 |C128 40-column |40x25 |8x8 |320x200 |6:5
 |C128 80-column |80x25 |8x8 |640x200 |4:3

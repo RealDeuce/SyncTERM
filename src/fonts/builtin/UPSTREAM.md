@@ -248,11 +248,13 @@ The upper/graphics bank starts at offset 0 and lower/upper at 2048.
 `import_vic20_fonts.py` extracts the normal glyph rows in PETSCII byte order.
 SyncTERM renders reverse video through cell colours. These machine-specific
 faces use the two existing PETSCII bank selectors on a VIC-20 screen.
-The palette uses the Colodore PAL values distributed with VICE.
-[VICE VIC-20 data](https://github.com/VICE-Team/svn-mirror/tree/main/vice/data/VIC20)
+The palette uses the Mike (NTSC) values distributed with VICE.
+[VICE VIC-20 NTSC palette](https://github.com/VICE-Team/svn-mirror/blob/main/vice/data/VIC20/mike-ntsc.vpl)
 
-The 110:69 display aspect gives each native pixel a 5:3 width-to-height ratio,
-rounded from VICE's PAL value of 1.66574035.
+The North American VIC-20 text area occupies 176×184 native pixels inside
+the border. VICE uses two horizontal samples per pixel and an NTSC sample
+aspect of 1.50411479 / 2. The active picture aspect is therefore
+176 × 1.50411479 / 184, approximately 223:155.
 [VICE pixel aspect calculation](https://github.com/VICE-Team/svn-mirror/blob/main/vice/src/vic20/vic.c#L94-L109)
 
 # Legacy built-in fonts

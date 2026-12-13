@@ -2087,7 +2087,7 @@ cterm_init(int height, int width, int xpos, int ypos, int backlines, int emulati
 			cterm->petscii_connection_codepage = screen->codepage;
 			cterm->dispatch      = cterm_dispatch_byte;
 			cterm->ctrl_bitmap   = cterm_petscii_ctrl_bitmap;
-			cterm->byte_handlers = cterm_petscii_handlers;
+			cterm->byte_handlers = screen->mode == CTERM_MODE_VIC20 ? cterm_vic20_handlers : cterm_petscii_handlers;
 			break;
 		case CTERM_EMULATION_PRESTEL:
 			/* Prestel's ESC+byte handling is driven by a custom

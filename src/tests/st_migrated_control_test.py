@@ -653,24 +653,46 @@ Hook.onKey(Key.f10) {|event|
 
 
 def vic20(executable, reports):
-    with connection(executable, reports, options="ScreenMode=VIC-20\n", encoding=None) as (client, root, peer, send):
+    with connection(executable, reports, options="ScreenMode=VIC-20\nForceLCF=false\n", encoding=None) as (client, root, peer, send):
         # ROM 901460-03, screen code 1 in each bank and upper/graphics corner $4F.
         send(b"\x93A\x0eA\x8e\xcf\x1cA\x95A\x12A\x92!")
         frame = client.wait_text("Aa\U0001fb7dAAA!")
         assert (frame.metadata["columns"], frame.metadata["rows"]) == (22, 23)
         assert (frame.metadata["plane_width"], frame.metadata["plane_height"]) == (176, 184)
+        # NTSC native pixel aspect 1.50411479, applied to the borderless raster.
+        m = frame.metadata
+        assert abs(m["destination_width"] - m["destination_height"] * (176 / 184) * 1.50411479) <= 1.5
         for x, glyph in enumerate(("1824427e42424200", "000038043c443a00", "ff80808080808080")):
             cell = cell_at(frame, x, 0)
-            assert frame.palette[cell.foreground] == 0x252390
+            assert frame.palette[cell.foreground] == 0x0f57f7
             assert frame.palette[cell.background] == 0xffffff
             for y, row in enumerate(bytes.fromhex(glyph)):
                 pixels = [cell.foreground if row & (128 >> bit) else cell.background for bit in range(8)]
                 check_pixel_planes(frame, pixels, start=y * 176 + 8 * x, context=("VIC-20", x, y))
-        assert frame.palette[cell_at(frame, 3, 0).foreground] == 0x6d2327
+        assert frame.palette[cell_at(frame, 3, 0).foreground] == 0xf91137
         assert cell_at(frame, 3, 0).foreground == cell_at(frame, 4, 0).foreground
         assert cell_at(frame, 5, 0).background == cell_at(frame, 4, 0).foreground
         client.text("aA1")
         assert receive(peer, b"1") == bytes.fromhex("41 c1 31")
+        # VIC COLTAB order, interleaved with unsupported C64 colours.
+        primary = bytes.fromhex("90 05 1c 9f 9c 1e 1f 9e")
+        extended = bytes.fromhex("81 95 96 97 98 99 9a 9b")
+        send(b"\x93" + b"".join(bytes((a, b, ord("A") + i)) for i, (a, b) in enumerate(zip(primary, extended))))
+        frame = client.wait_text("ABCDEFGH")
+        expected = (0x000000, 0xffffff, 0xf91137, 0x35f9f6, 0xff3cc6, 0x3ceda9, 0x0f57f7, 0xfee963)
+        assert tuple(frame.palette[cell_at(frame, i, 0).foreground] for i in range(8)) == expected
+        # The VIC editor sends both return codes through NXT1, clearing reverse.
+        send(b"\x93\x12R\x8dS!")
+        frame = client.wait_text("S!")
+        assert [line.rstrip() for line in frame.lines[:2]] == ["R", "S!"]
+        assert cell_at(frame, 0, 0).background == cell_at(frame, 0, 1).foreground
+        assert cell_at(frame, 0, 0).foreground == cell_at(frame, 0, 1).background
+        # DEL at column 1 erases the previous row's last cell.
+        send(b"\x93" + b"A" * 22)
+        client.wait_text("A" * 22)
+        send(b"\x14")
+        frame = client.wait_for(lambda s: s.lines[0] == "A" * 21 + " ")
+        assert (frame.application["cterm.x"], frame.application["cterm.y"]) == (22, 1)
         send(b"\x93" + b"X" * 22 + b"Y")
         assert client.wait_text("Y").lines[:2] == ["X" * 22, "Y" + " " * 21]
         send(b"\x93" + b"\r" * 22 + b"B\rC!")
