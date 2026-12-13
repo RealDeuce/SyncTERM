@@ -123,6 +123,12 @@ Choose *Turbo56K (C64)* under *Graphics* for a RetroBBS entry. The preset uses
 On Telnet connections the peer must use Telnet binary framing. Bitmap drawing
 requires a graphical display backend.
 
+Typed letters follow the active PETSCII bank, including when the BBS selects
+lowercase text mode. At a RetroBBS `← to exit` prompt, type `_` to send the
+C64 left-arrow character (`5F`). On a C64 this key sits just left of `1`.
+The PC Left key sends cursor-left (`9D`), Backspace sends delete (`14`),
+and Escape sends `1B`.
+
 The emulated terminal identifies as SYNCTERM, Turbo56K 0.8, with PAL timing,
 one MOS 6581 SID and 4-bit mono PCM at 11520 samples/second. Press a key to
 request that the BBS stop an audio stream. The SID core comes from floooh/chips

@@ -38,6 +38,17 @@ def block(preset, payload):
     return bytes([0x81, preset, 0x82]) + struct.pack("<H", len(payload)) + payload
 
 
+def check_keys(client, peer, letters):
+    client.text("aA")
+    client.key(ord("a"))
+    exchange(peer, b"", letters + letters[:1])
+    client.key("backspace")
+    client.key("left")
+    client.text("_←")
+    client.key("escape")
+    exchange(peer, b"", bytes.fromhex("14 9d 5f 5f 1b"))
+
+
 def raw(opts):
     script = '''import "syncterm" for Conn, CTerm, Hook, Key
 Hook.onKey(Key.f9) {|event|
@@ -58,6 +69,11 @@ Hook.onWire(88, Fn.new {|byte| "HI" })
         frame = client.wait_text("DONE")
         assert frame.metadata["columns"] == 40 and frame.metadata["rows"] == 25
         assert frame.lines[0] == "A" * 40 and frame.lines[7][3:5] == "HI"
+
+        exchange(peer, bytes.fromhex("0e ff b4"), bytes([4, 1]))
+        check_keys(client, peer, b"Aa")
+        exchange(peer, bytes.fromhex("8e ff b4"), bytes([4, 1]))
+        check_keys(client, peer, b"aA")
 
         # The multicolor pairs 00/01/10/11 select background, screen high,
         # screen low and color RAM. Text editing stays below the split.
@@ -101,6 +117,7 @@ Hook.onWire(88, Fn.new {|byte| "HI" })
         frame = client.wait_text("qy")
         assert frame.lines[0].startswith("qy")
         assert frame.cells[1].foreground == 279 and frame.cells[1].background == 284, frame.cells[1]
+        check_keys(client, peer, b"Aa")
         exchange(peer, bytes.fromhex("8e ff b5 02 04 b1 02 01 b1 03 02 b1 04 03 b6 01 fe ff b4"), bytes([0,0]))
         frame = client.wait_text("B" * 40)
         assert frame.lines[2:5] == ["B" * 40, "C" * 40, " " * 40]

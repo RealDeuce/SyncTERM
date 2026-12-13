@@ -2284,8 +2284,10 @@ cterm_mapped_key(uint16_t key, uint32_t modifiers)
 enum st_codepage
 st_cterm_keyboard_codepage(const st_cterm_t *terminal)
 {
-	return terminal != NULL && terminal->emulation == CTERM_EMULATION_PETASCII
-	    ? terminal->petscii_connection_codepage : st_cterm_codepage(terminal);
+	if (terminal && terminal->emulation == CTERM_EMULATION_PETASCII
+	    && terminal->graphics_mode != ST_CTERM_GRAPHICS_TURBO56K)
+		return terminal->petscii_connection_codepage;
+	return st_cterm_codepage(terminal);
 }
 
 bool
