@@ -85,6 +85,7 @@ Fix JPEG XL transparency in CTerm image draws and buffered pastes
 Fix PPM colours when converting BT.709 samples for display
 Fix interrupted ANSI sequences around RIPv1 commands
 Match RIPterm 1.54 handling of signed base-36 fields, delimiters and command restarts
+Use the RIPscrip 1.54 line endings for file query replies
 Accept zero-padded RIP autosense parameters and the level-0 block-mode alias
 Report unsupported -L line counts as a command-line error
 

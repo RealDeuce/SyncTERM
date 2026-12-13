@@ -174,11 +174,11 @@ st_cterm_rip_assets_test_main(void)
 	response.size  = 0;
 	response.count = 0;
 	CHECK(feed(terminal, "!|1F010000MISSING.ICN\r") == 0);
-	CHECK(response.count == 1 && response.size == 3 && memcmp(response.bytes, "0\r\n", 3) == 0);
+	CHECK(response.count == 1 && response.size == 2 && memcmp(response.bytes, "0\r", 2) == 0);
 	response.size  = 0;
 	response.count = 0;
 	CHECK(feed(terminal, "!|1F010000SAVED.ICN\r") == 0);
-	CHECK(response.count == 1 && response.size == 3 && memcmp(response.bytes, "1\r\n", 3) == 0);
+	CHECK(response.count == 1 && response.size == 2 && memcmp(response.bytes, "1\r", 2) == 0);
 	response.size  = 0;
 	response.count = 0;
 	CHECK(feed(terminal, "!|1F000000MISSING.ICN\r") == 0);
@@ -186,21 +186,21 @@ st_cterm_rip_assets_test_main(void)
 	response.size  = 0;
 	response.count = 0;
 	CHECK(feed(terminal, "!|1F020000saved.icn\r") == 0);
-	CHECK(response.count == 1 && response.size == 5 && memcmp(response.bytes, "1.9\r\n", 5) == 0);
+	CHECK(response.count == 1 && response.size == 4 && memcmp(response.bytes, "1.9\r", 4) == 0);
 	response.size  = 0;
 	response.count = 0;
 	CHECK(feed(terminal, "!|1F020000MISSING.ICN\r") == 0);
-	CHECK(response.count == 1 && response.size == 3 && memcmp(response.bytes, "0\r\n", 3) == 0);
+	CHECK(response.count == 1 && response.size == 2 && memcmp(response.bytes, "0\r", 2) == 0);
 	response.size  = 0;
 	response.count = 0;
 	CHECK(feed(terminal, "!|1F030000saved.icn\r") == 0);
-	CHECK(response.count == 1 && response.size == 23 && memcmp(response.bytes, "1.9.", 4) == 0
-	      && date_valid(response.bytes + 4) && memcmp(response.bytes + 21, "\r\n", 2) == 0);
+	CHECK(response.count == 1 && response.size == 22 && memcmp(response.bytes, "1.9.", 4) == 0
+	      && date_valid(response.bytes + 4) && response.bytes[21] == '\r');
 	response.size  = 0;
 	response.count = 0;
 	CHECK(feed(terminal, "!|1F040000saved.icn\r") == 0);
-	CHECK(response.count == 1 && response.size == 33 && memcmp(response.bytes, "1.saved.icn.9.", 14) == 0
-	      && date_valid(response.bytes + 14) && memcmp(response.bytes + 31, "\r\n", 2) == 0);
+	CHECK(response.count == 1 && response.size == 32 && memcmp(response.bytes, "1.saved.icn.9.", 14) == 0
+	      && date_valid(response.bytes + 14) && response.bytes[31] == '\r');
 	response.size  = 0;
 	response.count = 0;
 	CHECK(feed(terminal, "!|1F000000../ESCAPE.ICN\r") == 0);
@@ -214,10 +214,10 @@ st_cterm_rip_assets_test_main(void)
 	response.size  = 0;
 	response.count = 0;
 	CHECK(feed(terminal, "!|1F010000SUBDIR\r") == 0);
-	CHECK(response.count == 1 && response.size == 3 && memcmp(response.bytes, "1\r\n", 3) == 0);
+	CHECK(response.count == 1 && response.size == 2 && memcmp(response.bytes, "1\r", 2) == 0);
 	{
 		char expected[64];
-		int  length = snprintf(expected, sizeof(expected), "1.%" PRIu64 "\r\n", info.size);
+		int  length = snprintf(expected, sizeof(expected), "1.%" PRIu64 "\r", info.size);
 
 		CHECK(length > 0 && (size_t)length < sizeof(expected));
 		response.size  = 0;
@@ -230,19 +230,19 @@ st_cterm_rip_assets_test_main(void)
 		response.size  = 0;
 		response.count = 0;
 		CHECK(feed(terminal, "!|1F030000SUBDIR\r") == 0);
-		CHECK(response.count == 1 && response.size == (size_t)length + 19
+		CHECK(response.count == 1 && response.size == (size_t)length + 18
 		      && memcmp(response.bytes, expected, (size_t)length) == 0
 		      && date_valid(response.bytes + length)
-		      && memcmp(response.bytes + length + 17, "\r\n", 2) == 0);
+		      && response.bytes[length + 17] == '\r');
 		length = snprintf(expected, sizeof(expected), "1.SUBDIR.%" PRIu64 ".", info.size);
 		CHECK(length > 0 && (size_t)length < sizeof(expected));
 		response.size  = 0;
 		response.count = 0;
 		CHECK(feed(terminal, "!|1F040000SUBDIR\r") == 0);
-		CHECK(response.count == 1 && response.size == (size_t)length + 19
+		CHECK(response.count == 1 && response.size == (size_t)length + 18
 		      && memcmp(response.bytes, expected, (size_t)length) == 0
 		      && date_valid(response.bytes + length)
-		      && memcmp(response.bytes + length + 17, "\r\n", 2) == 0);
+		      && response.bytes[length + 17] == '\r');
 	}
 	CHECK(feed(terminal, "!|*\r") == 0);
 	CHECK(pixel(console, 40, 40, &colour) == 0 && colour == 0x10);

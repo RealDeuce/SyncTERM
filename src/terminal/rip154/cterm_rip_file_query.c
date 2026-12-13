@@ -58,13 +58,13 @@ cterm_rip_file_query(char **response, size_t *response_size, const char *directo
 	if (output == NULL)
 		return IO_ERROR_OUT_OF_MEMORY;
 	if (status == IO_ERROR_NOT_FOUND)
-		written = snprintf(output, capacity, mode == 0 ? "0" : "0\r\n");
+		written = snprintf(output, capacity, mode == 0 ? "0" : "0\r");
 	else if (mode == 0)
 		written = snprintf(output, capacity, "1");
 	else if (mode == 1)
-		written = snprintf(output, capacity, "1\r\n");
+		written = snprintf(output, capacity, "1\r");
 	else if (mode == 2)
-		written = snprintf(output, capacity, "1.%" PRIu64 "\r\n", size);
+		written = snprintf(output, capacity, "1.%" PRIu64 "\r", size);
 	else {
 		timestamp = (time_t)modified_time;
 		if ((int64_t)timestamp != modified_time || !cterm_rip_localtime(timestamp, &local)
@@ -73,9 +73,9 @@ cterm_rip_file_query(char **response, size_t *response_size, const char *directo
 			return IO_ERROR_OUT_OF_RANGE;
 		}
 		if (mode == 3)
-			written = snprintf(output, capacity, "1.%" PRIu64 ".%s\r\n", size, date);
+			written = snprintf(output, capacity, "1.%" PRIu64 ".%s\r", size, date);
 		else
-			written = snprintf(output, capacity, "1.%s.%" PRIu64 ".%s\r\n", name, size, date);
+			written = snprintf(output, capacity, "1.%s.%" PRIu64 ".%s\r", name, size, date);
 	}
 	if (written < 0 || (size_t)written >= capacity) {
 		free(output);
