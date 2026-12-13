@@ -2,6 +2,10 @@
 #include "st_time.h"
 #include "turbo_internal.h"
 
+/* At 11520 Hz input and 44100 Hz output, one source sample spans
+ * 245 ticks and one mixer frame spans 64 ticks on the same clock. */
+enum { PCM_SOURCE_PERIOD = 245, PCM_FRAME_PERIOD = 64 };
+
 static void
 flush(struct turbo_sound *s)
 {
@@ -32,7 +36,8 @@ turbo_audio_start(struct st_turbo56k *t, bool sid)
 	if (t->config.audio && !st_audio_runtime_acquire(t->config.audio, &engine))
 		(void)audio_stream_create(&s->stream, engine, 0, 0);
 	s->cancelled = false;
-	s->pcm_phase = 0;
+	/* The first nibble supplies the left endpoint for frame zero. */
+	s->pcm_phase = PCM_SOURCE_PERIOD;
 	s->frames    = 0;
 	if (sid) {
 		if (s->stream)
@@ -89,16 +94,24 @@ st_turbo56k_stop_audio(struct st_turbo56k *t)
 }
 
 static void
+pcm_frame(struct turbo_sound *s, int16_t value)
+{
+	s->samples[2 * s->buffered] = s->samples[2 * s->buffered + 1] = value;
+	if (++s->buffered == 1024)
+		flush(s);
+}
+
+static void
 sample(struct turbo_sound *s, int nibble)
 {
 	int16_t value = (int16_t)((2 * nibble - 15) * 2048);
-	s->pcm_phase += 44100;
-	while (s->pcm_phase >= 11520) {
-		s->pcm_phase -= 11520;
-		s->samples[2 * s->buffered] = s->samples[2 * s->buffered + 1] = value;
-		if (++s->buffered == 1024)
-			flush(s);
+	while (s->pcm_phase < PCM_SOURCE_PERIOD) {
+		int weighted = (PCM_SOURCE_PERIOD - s->pcm_phase) * s->pcm_previous + s->pcm_phase * value;
+		pcm_frame(s, (int16_t)(weighted / PCM_SOURCE_PERIOD));
+		s->pcm_phase += PCM_FRAME_PERIOD;
 	}
+	s->pcm_phase -= PCM_SOURCE_PERIOD;
+	s->pcm_previous = value;
 }
 
 static void
@@ -148,6 +161,13 @@ turbo_audio_byte(struct st_turbo56k *t, uint8_t byte)
 		}
 	}
 	else if (!byte) {
+		if (t->phase == TURBO_PCM && s->stream) {
+			/* Hold the last sample for the remaining whole output frames. */
+			while (s->pcm_phase + PCM_FRAME_PERIOD <= PCM_SOURCE_PERIOD) {
+				pcm_frame(s, s->pcm_previous);
+				s->pcm_phase += PCM_FRAME_PERIOD;
+			}
+		}
 		flush(s);
 		s->next_ack = 0;
 		t->phase    = t->phase == TURBO_PCM ? TURBO_COMMAND : TURBO_TEXT;

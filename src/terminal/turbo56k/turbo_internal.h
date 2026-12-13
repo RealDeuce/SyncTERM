@@ -42,7 +42,8 @@ struct turbo_sound {
 	uint8_t         order[25], packet[255];
 	size_t          length, used, buffered;
 	int16_t         samples[2048];
-	unsigned        pcm_phase;
+	int16_t         pcm_previous;
+	int             pcm_phase;
 	uint64_t        frames, next_ack, start_ms;
 	bool            cancelled;
 };

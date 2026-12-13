@@ -115,18 +115,52 @@ files(struct st_turbo56k *t, struct fixture *f, const char *base)
 }
 
 static void
+check_pcm(struct st_turbo56k *t, const int16_t *expected, size_t count)
+{
+	int16_t pcm[32];
+	CHECK(count <= 16 && !st_audio_runtime_pull(t->config.audio, pcm, count));
+	for (size_t i = 0; i < count; ++i) {
+		CHECK(pcm[2 * i] == pcm[2 * i + 1]);
+		CHECK(pcm[2 * i] == expected[i]);
+	}
+}
+
+static void
+pcm_playback(struct st_turbo56k *t)
+{
+	const uint8_t sample[] = {255, 0x83, 0xf1, 0, 0xfe};
+	feed(t, sample, sizeof(sample));
+	/* At frame j, interpolate at source position j * 11520 / 44100.
+	 * Expected mixer output includes Q15 unity gain and tanh soft clipping. */
+	const int16_t short_ramp[] = {-21986, -11177, 3322, 16617, 24053, 24053, 24053, 0};
+	check_pcm(t, short_ramp, sizeof(short_ramp) / sizeof(short_ramp[0]));
+
+	/* Alternate the two extreme levels across 135 separate byte feeds.
+	 * Frames 1020..1033 cross the mixer append, final hold and stream end. */
+	const uint8_t start[] = {255, 0x83};
+	feed(t, start, sizeof(start));
+	uint8_t pairs[135];
+	memset(pairs, 0xf0, sizeof(pairs));
+	feed(t, pairs, sizeof(pairs));
+	const uint8_t end[] = {0, 0xfe};
+	feed(t, end, sizeof(end));
+	int16_t skip[1020 * 2];
+	CHECK(!st_audio_runtime_pull(t->config.audio, skip, 1020));
+	const int16_t tail[] = {-3124, 12283, 23211, 15174, 374, -14577, -23580,
+	    -12925, 2376, 16705, 24053, 24053, 24053, 0};
+	check_pcm(t, tail, sizeof(tail) / sizeof(tail[0]));
+
+	const uint8_t empty[] = {255, 0x83, 0, 0xfe};
+	feed(t, empty, sizeof(empty));
+	CHECK(!audio_stream_buffered_frames(t->sound.stream));
+}
+
+static void
 sound(struct st_turbo56k *t, struct fixture *f)
 {
 	int16_t pcm[882 * 2];
 	CHECK(!st_audio_runtime_create_pull(&t->config.audio));
-	const uint8_t sample[] = {255, 0x83, 0xf1, 0, 0xfe};
-	feed(t, sample, sizeof(sample));
-	CHECK(!st_audio_runtime_pull(t->config.audio, pcm, 8));
-	for (unsigned i = 0; i < 8; ++i) {
-		CHECK(pcm[2 * i] == pcm[2 * i + 1]);
-		CHECK(i < 3 ? pcm[2 * i] < 0 : i < 7 ? pcm[2 * i] > 0 : pcm[2 * i] == 0);
-	}
-
+	pcm_playback(t);
 	uint8_t order[27] = {255, 0x85};
 	for (unsigned i = 0; i < 25; ++i)
 		order[i + 2] = 24 - i;
