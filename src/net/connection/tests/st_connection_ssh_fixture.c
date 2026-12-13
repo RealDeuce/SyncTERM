@@ -237,6 +237,32 @@ send_bulk(dssh_channel channel)
 	return 0;
 }
 
+static int
+receive_bulk(dssh_channel channel)
+{
+	uint8_t      bytes[4096];
+	const size_t size = 6 * 1024 * 1024;
+	const struct timespec initial_delay = {0, 100000000};
+	const struct timespec delay = {0, 1000000};
+	/* Give the client time to fill its send queue and exhaust peer credit. */
+	(void)st_thread_sleep(&initial_delay, NULL);
+	for (size_t used = 0; used < size;) {
+		int events = dssh_chan_poll(channel, DSSH_POLL_READ, 10000);
+		CHECK(events > 0 && (events & DSSH_POLL_READ) != 0);
+		size_t remaining = size - used;
+		size_t capacity = remaining < sizeof(bytes) ? remaining : sizeof(bytes);
+		int64_t n = dssh_chan_read(channel, 0, bytes, capacity);
+		CHECK(n > 0 && (size_t)n <= capacity);
+		for (size_t i = 0; i < (size_t)n; ++i) {
+			size_t offset = used + i;
+			CHECK(bytes[i] == (uint8_t)(0xa5 ^ offset ^ (offset >> 8) ^ (offset >> 16)));
+		}
+		used += (size_t)n;
+		(void)st_thread_sleep(&delay, NULL);
+	}
+	return 0;
+}
+
 int
 main(int argc, char **argv)
 {
@@ -313,13 +339,17 @@ main(int argc, char **argv)
 	channel = dssh_chan_accept(session, &accept_callbacks, 10000);
 	CHECK(channel != NULL);
 	CHECK(send_text(channel, "hello") == 0);
-	if (strcmp(mode, "bulk") == 0)
+	if (strcmp(mode, "bulk") == 0) {
 		CHECK(send_bulk(channel) == 0);
+		CHECK(receive_bulk(channel) == 0);
+	}
 	if (authorized_line != NULL) {
 		uint8_t done;
 		CHECK((dssh_chan_poll(channel, DSSH_POLL_READ, 10000) & DSSH_POLL_READ) != 0);
 		CHECK(dssh_chan_read(channel, 0, &done, 1) == 1 && done == 'q');
 		CHECK(send_text(channel, "ok") == 0);
+		/* Let the channel drain its reply before stopping the session. */
+		CHECK(dssh_chan_close(channel, 0) == 0);
 		dssh_session_cleanup(session);
 		close(descriptor);
 		return 0;

@@ -130,7 +130,7 @@ else()
 	endif()
 	FetchContent_Declare(deucessh
 		GIT_REPOSITORY https://github.com/RealDeuce/DeuceSSH.git
-		GIT_TAG 79c3bc8150974bb3019e9f8f6f6c1fab40aa962d)
+		GIT_TAG 6e7265f7052a5e91f9c54f65e5fd8e43ee230542)
 	# DeuceSSH's OpenSSL package lookup must consume our resolved provider,
 	# including when its headers and libraries will only exist at build time.
 	set(_st_deucessh_module_path "${CMAKE_MODULE_PATH}")

@@ -810,7 +810,7 @@ sftp_send_channel(void *context, const void *data, size_t size)
 	if ((events & DSSH_POLL_WRITE) == 0)
 		return IO_ERROR_WOULD_BLOCK;
 	int64_t n = dssh_chan_write(t->sftp_channel, 0, data, size);
-	return n < 0 ? IO_ERROR_CONNECTION_RESET : (ssize_t)n;
+	return n == DSSH_ERROR_NOMORE ? IO_ERROR_WOULD_BLOCK : n < 0 ? IO_ERROR_CONNECTION_RESET : (ssize_t)n;
 }
 
 static void

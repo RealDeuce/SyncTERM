@@ -186,6 +186,25 @@ read_bulk(st_connection_t *connection)
 }
 
 static int
+write_bulk(st_connection_t *connection)
+{
+	uint8_t      bytes[16384];
+	const size_t size = 6 * 1024 * 1024;
+	for (size_t used = 0; used < size; used += sizeof(bytes)) {
+		for (size_t i = 0; i < sizeof(bytes); ++i) {
+			size_t offset = used + i;
+			bytes[i] = (uint8_t)(0xa5 ^ offset ^ (offset >> 8) ^ (offset >> 16));
+		}
+		for (size_t sent = 0; sent < sizeof(bytes);) {
+			ssize_t n = st_connection_send(connection, bytes + sent, sizeof(bytes) - sent, 5000);
+			CHECK(n > 0 && (size_t)n <= sizeof(bytes) - sent);
+			sent += (size_t)n;
+		}
+	}
+	return 0;
+}
+
+static int
 await_sftp(st_connection_t *connection, const struct st_sftp_provider *p, struct st_sftp_response *response)
 {
 	for (unsigned i = 0; i < 200; ++i) {
@@ -453,8 +472,10 @@ run(const char *fixture, unsigned test, int log_level)
 			CHECK(atomic_load(&log.demux_starts) > 0);
 		}
 		CHECK(read_text(connection, "hello") == 0);
-		if (test == 22)
+		if (test == 22) {
 			CHECK(read_bulk(connection) == 0);
+			CHECK(write_bulk(connection) == 0);
+		}
 		if (test >= 17 && test <= 21) {
 			CHECK(exercise_sftp(connection, test) == 0);
 		}
