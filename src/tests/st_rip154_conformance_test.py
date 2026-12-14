@@ -524,10 +524,17 @@ def host_command_cases(t):
     frame = t.exchange(b"!|1R00000000SHARED.RIP\r\n")
     for phase in ("primary", "alternate"):
         assert pixel(frame, 100, 100, phase) == 0x00aa00
-    t.exchange(b"!|c0F|X0A0A|1C0A0A0A0A00|1W0SAVED.ICN\r\n")
-    assert (rip / "SAVED.ICN").read_bytes() == b"\0\0\0\0\x80\x80\x80\x80F"
-    assert not (cache / "SAVED.ICN").exists()
-    t.check("cache-file-query", b"!|1F000000saved.icn\r\n", expected=b"1", reset=False)
+    t.case("write-icon-default-extension")
+    (rip / "$FTMP0A.ICN").write_bytes(bytes.fromhex("01 00 01 00") + bytes(8) + b"F")
+    frame = t.exchange(b"!|c0F|X0A0A|1C0A0A0A0A00|1W0$FTMP0A|1W0SAVED.MSK\r\n"
+                       b"!|1I2S2S00010$FTMP0A.ICN\r\n")
+    for phase in ("primary", "alternate"):
+        assert pixel(frame, 100, 100, phase) == 0xffffff
+    for name in ("$FTMP0A.ICN", "SAVED.MSK"):
+        assert (rip / name).read_bytes() == white_pixel + b"F"
+        assert not (cache / name).exists()
+    assert not (rip / "$FTMP0A").exists()
+    t.check("cache-file-query", b"!|1F000000$ftmp0a.icn\r\n", expected=b"1", reset=False)
     (rip / "host-scene.rip").write_bytes(b"!|c04|X2S2S|1\x1b0000INNER\r\n")
     # APC still writes at the BBS root; RIP must read its own namespace even
     # when an identically named file exists there.

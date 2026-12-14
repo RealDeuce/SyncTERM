@@ -1601,7 +1601,7 @@ write_icon(struct cterm_rip_raster *rip, const char *filename)
 
 	if (rip->clipboard == NULL || rip->rip_directory == NULL)
 		return;
-	path = cterm_rip_asset_path(rip->rip_directory, filename, false);
+	path = cterm_rip_asset_path(rip->rip_directory, filename, true);
 	if (path == NULL)
 		return;
 	status = fs_get_link_info(&info, rip->rip_directory);

@@ -18,6 +18,7 @@ Add a DOS shell and support for running DOS door terminals
 Add graphics terminals for The PIT!, Land of Devastation and Metal Knights
 Expand RIPscrip 3.0 support for fonts, forms, hyperlinks, JPEGs and sound
 Share RIP icons and scenes across BBS entries using the Global RIP Directory
+Save classic RIP icons with the default .ICN extension so doors can reload them
 Add IGS 2.21 and BIG 1.03 graphics support
 Add Turbo56K C64 graphics, PCM and SID streaming, and Commodore file downloads
 Add Apple IIc and IIgs ProTERM modes with MouseText and 7×8 ROM fonts

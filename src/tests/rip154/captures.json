@@ -4,6 +4,7 @@
   "height": 350,
   "pixel_format": "top-down row-major RGB, one byte per six-bit DAC channel, zlib",
   "supplemental": [
+    {"id": "write-icon-default-extension", "test": "syncterm_rip154_interaction_CP437/UTF-8", "scope": "RIPterm 1.54's 1W handler at 1814:1845 calls 1AC2:000F, which supplies .ICN as the default extension. A synthetic Iron Ox save overwrites a black $FTMP0A.ICN via its bare name. The test checks the saved bytes, the subsequent explicit load on both pixel planes, and a verbatim .MSK save."},
     {"id": "shared-rip-assets", "test": "syncterm_rip154_interaction_CP437/UTF-8", "scope": "Three Iron Ox OXBLANK.ICN probes with CR-only replies and a title button that sends C on click, ASCII case-insensitive icon and scene reads, per-BBS override and write isolation. Synthetic icon colours are checked on both pixel planes."},
     {"id": "text-window-underline", "test": "syncterm_rip154_wire_CP437/UTF-8", "scope": "Modern SGR 4 and 24 in all five RIPterm text-window strikes. Both pixel planes use the literal underscore rows from the font assets across the full cell width."},
     {"id": "disabled-stream-enable", "test": "cterm_rip_parser / syncterm_rip154_wire_CP437/UTF-8", "scope": "Modern wire behavior. Literal ESC[2! resumes RIP after disable. Independent byte transcripts and connected captures check passthrough, subsequent pixel drawing on both blink planes, text, cursor and version reply."},
