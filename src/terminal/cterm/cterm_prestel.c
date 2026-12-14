@@ -196,6 +196,19 @@ cterm_prestel_apply_ctrl(struct cterminal *cterm, uint8_t ch)
 	cterm_prestel_apply_ctrl_after(cterm, ch);
 }
 
+/* Alpha and mosaic cells retain the same seven-bit source character. A
+ * mosaic space can read back as an ordinary space through the font mapping. */
+static uint8_t
+prestel_graphic(struct cterminal *cterm, uint8_t byte)
+{
+	byte &= 0x7f;
+	if ((cterm->extattr & CTERM_EXTATTR_PRESTEL_MOSAIC) && (byte & 0x20)) {
+		byte |= 0x80;
+		cterm->prestel_last_mosaic = (cterm->extattr & CTERM_EXTATTR_PRESTEL_SEPARATED) ? byte & 0x7f : byte;
+	}
+	return byte;
+}
+
 void
 cterm_prestel_get_state(struct cterminal *cterm)
 {
@@ -205,28 +218,22 @@ cterm_prestel_get_state(struct cterminal *cterm)
 
 	SCR_XY(&sx, &sy);
 	TERM_XY(&tx, &ty);
-	line = malloc(sizeof(*line) * tx);
+	cterm_prestel_new_line(cterm);
+	if (tx <= 1)
+		return;
+	line = malloc(sizeof(*line) * (tx - 1));
 	if (line == NULL) {
 		cterm_log(cterm, ST_CTERM_LOG_ERROR, "Unable to allocate Prestel state buffer");
 		return;
 	}
-	cterm_prestel_new_line(cterm);
-	if (tx > 1) {
-		cterm_render_read_cells(cterm, cterm->x, sy, cterm->x + tx - 2, sy, line);
-		for (int i = 0; i < (tx - 1); i++) {
-			uint8_t ch = cterm_render_cell_byte(cterm, &line[i]);
-			if ((line[i].flags & ST_CONSOLE_CELL_SAA5050_CONTROL_MASK) != 0) {
-				ch = (uint8_t)((line[i].flags & ST_CONSOLE_CELL_SAA5050_CONTROL_MASK)
-				               >> ST_CONSOLE_CELL_SAA5050_CONTROL_SHIFT);
-				cterm_prestel_apply_ctrl(cterm, ch);
-			}
-			else {
-				if (ch >= 160) {
-					cterm->prestel_last_mosaic = ch;
-					if (cterm->extattr & CTERM_EXTATTR_PRESTEL_SEPARATED)
-						cterm->prestel_last_mosaic &= 0x7f;
-				}
-			}
+	if (cterm_render_read_cells(cterm, sx - tx + 1, sy, sx - 1, sy, line)) {
+		for (int i = 0; i < tx - 1; ++i) {
+			uint8_t control = (uint8_t)((line[i].flags & ST_CONSOLE_CELL_SAA5050_CONTROL_MASK)
+			    >> ST_CONSOLE_CELL_SAA5050_CONTROL_SHIFT);
+			if (control)
+				cterm_prestel_apply_ctrl(cterm, control);
+			else
+				(void)prestel_graphic(cterm, cterm_render_cell_byte(cterm, &line[i]));
 		}
 	}
 	cterm_render_set_attribute(cterm, cterm->attr);
@@ -234,130 +241,66 @@ cterm_prestel_get_state(struct cterminal *cterm)
 	free(line);
 }
 
-void
-cterm_prestel_fix_line(struct cterminal *cterm, int x, int y, bool restore, bool force)
+static void
+make_control_cell(struct cterminal *cterm, struct st_console_cell *cell, uint8_t control, uint16_t hyperlink)
 {
-	int                     sy = y;
-	int                     sx = 1;
-	int                     ex = 1;
-	struct st_console_cell *line;
-	unsigned int            extattr             = cterm->extattr;
-	uint32_t                fg_color            = cterm->fg_color;
-	uint32_t                bg_color            = cterm->bg_color;
-	uint32_t                cell_flags          = cterm->cell_flags;
-	unsigned char           attr                = cterm->attr;
-	uint8_t                 prestel_last_mosaic = cterm->prestel_last_mosaic;
-	bool                    dblheight           = false;
-	(void)force;
+	uint32_t flags = cterm->cell_flags | ST_CONSOLE_CELL_SAA5050_CONTROL(control);
+	uint8_t  byte = ' ';
+	/* A held mosaic retains the separation in effect when it was printed. */
+	if ((cterm->extattr & CTERM_EXTATTR_PRESTEL_HOLD) && cterm->prestel_last_mosaic != 0) {
+		byte = cterm->prestel_last_mosaic | 0x80;
+		if (cterm->prestel_last_mosaic & 0x80)
+			flags &= ~ST_CONSOLE_CELL_SEPARATED;
+		else
+			flags |= ST_CONSOLE_CELL_SEPARATED;
+	}
+	cterm_render_make_cell(cterm, cell, byte, cterm->attr, cterm->fg_color, cterm->bg_color,
+	    cterm_render_attribute_font(cterm, cterm->attr, 0), hyperlink, flags);
+}
 
-	cterm_coord_conv_xy(cterm, CTERM_COORD_TERM, CTERM_COORD_SCREEN, &sy, &sx);
-	ex   = sx + TERM_MAXX - 1;
-	line = malloc(sizeof(*line) * (ex - sx + 1));
+void
+cterm_prestel_fix_line(struct cterminal *cterm, int y)
+{
+	int sx = 1, sy = y;
+	const int width = TERM_MAXX;
+	struct st_console_cell *line = malloc(sizeof(*line) * width);
 	if (line == NULL) {
 		cterm_log(cterm, ST_CTERM_LOG_ERROR, "Unable to allocate Prestel line buffer");
 		return;
 	}
-	cterm_render_read_cells(cterm, sx, sy, ex, sy, line);
+	cterm_coord_conv_xy(cterm, CTERM_COORD_TERM, CTERM_COORD_SCREEN, &sx, &sy);
+	if (!cterm_render_read_cells(cterm, sx, sy, sx + width - 1, sy, line)) {
+		free(line);
+		return;
+	}
+	unsigned int extattr = cterm->extattr;
+	uint32_t fg = cterm->fg_color, bg = cterm->bg_color, flags = cterm->cell_flags;
+	uint8_t attr = cterm->attr, mosaic = cterm->prestel_last_mosaic;
 	cterm_prestel_new_line(cterm);
-	for (int i = 0; i < TERM_MAXX; i++) {
-		uint8_t  byte;
-		uint8_t  control = 0;
-		uint16_t hyperlink;
-
-		if ((line[i].flags & ST_CONSOLE_CELL_SAA5050) == 0)
+	for (int i = 0; i < width; ++i) {
+		if (!(line[i].flags & ST_CONSOLE_CELL_SAA5050))
 			continue;
-		byte      = cterm_render_cell_byte(cterm, &line[i]);
-		hyperlink = line[i].hyperlink;
-		if ((line[i].flags & ST_CONSOLE_CELL_SAA5050_CONTROL_MASK) != 0) {
-			if (i == (x - 1)) {
-				extattr             = cterm->extattr;
-				fg_color            = cterm->fg_color;
-				bg_color            = cterm->bg_color;
-				cell_flags          = cterm->cell_flags;
-				attr                = cterm->attr;
-				prestel_last_mosaic = cterm->prestel_last_mosaic;
-			}
-			control = (uint8_t)((line[i].flags & ST_CONSOLE_CELL_SAA5050_CONTROL_MASK)
-			                    >> ST_CONSOLE_CELL_SAA5050_CONTROL_SHIFT);
+		uint8_t control = (uint8_t)((line[i].flags & ST_CONSOLE_CELL_SAA5050_CONTROL_MASK)
+		    >> ST_CONSOLE_CELL_SAA5050_CONTROL_SHIFT);
+		if (control) {
 			cterm_prestel_apply_ctrl_before(cterm, control);
-			if (cterm->extattr & CTERM_EXTATTR_PRESTEL_DOUBLE_HEIGHT)
-				dblheight = true;
-			if (byte < 128 && (cterm->extattr & CTERM_EXTATTR_PRESTEL_HOLD)) {
-				if (cterm->prestel_last_mosaic != 0) {
-					byte = cterm->prestel_last_mosaic | 0x80;
-					if (cterm->prestel_last_mosaic & 0x80)
-						cterm->cell_flags &= ~ST_CONSOLE_CELL_SEPARATED;
-					else
-						cterm->cell_flags |= ST_CONSOLE_CELL_SEPARATED;
-				}
-				else
-					byte = control - 64;
-			}
-			if (byte >= 160 && ((cterm->extattr & CTERM_EXTATTR_PRESTEL_HOLD) == 0))
-				byte = control;
-			if (byte >= 160 && (cterm->extattr & CTERM_EXTATTR_PRESTEL_HOLD)) {
-				if ((!!(cterm->prestel_last_mosaic & 0x80))
-				    == (!!(cterm->cell_flags & ST_CONSOLE_CELL_SEPARATED))) {
-					if (cterm->prestel_last_mosaic & 0x80)
-						cterm->cell_flags &= ~ST_CONSOLE_CELL_SEPARATED;
-					else
-						cterm->cell_flags |= ST_CONSOLE_CELL_SEPARATED;
-				}
-			}
-			cterm_render_make_cell(cterm, &line[i], byte, cterm->attr, cterm->fg_color,
-			    cterm->bg_color, cterm_render_attribute_font(cterm, cterm->attr, 0), hyperlink,
-			    cterm->cell_flags | ST_CONSOLE_CELL_SAA5050_CONTROL(control));
+			make_control_cell(cterm, &line[i], control, line[i].hyperlink);
 			cterm_prestel_apply_ctrl_after(cterm, control);
-			if (cterm->extattr & CTERM_EXTATTR_PRESTEL_DOUBLE_HEIGHT)
-				dblheight = true;
 		}
 		else {
-			if (i == (x - 1)) {
-				extattr             = cterm->extattr;
-				fg_color            = cterm->fg_color;
-				bg_color            = cterm->bg_color;
-				cell_flags          = cterm->cell_flags;
-				attr                = cterm->attr;
-				prestel_last_mosaic = cterm->prestel_last_mosaic;
-			}
-			if (cterm->extattr & CTERM_EXTATTR_PRESTEL_DOUBLE_HEIGHT)
-				dblheight = true;
-			if (byte >= 160 && ((cterm->extattr & CTERM_EXTATTR_PRESTEL_MOSAIC) == 0))
-				byte &= 0x7f;
-			else if ((cterm->extattr & CTERM_EXTATTR_PRESTEL_MOSAIC)
-			         && ((byte >= 32 && byte < 64) || (byte >= 96 && byte < 128))) {
-				byte |= 0x80;
-				if (cterm->extattr & CTERM_EXTATTR_PRESTEL_SEPARATED)
-					cterm->cell_flags |= ST_CONSOLE_CELL_SEPARATED;
-				else
-					cterm->cell_flags &= ~ST_CONSOLE_CELL_SEPARATED;
-			}
-			else if ((cterm->extattr & CTERM_EXTATTR_PRESTEL_MOSAIC) && byte >= 0xc0 && byte <= 0xdf)
-				byte &= 0x7f;
-			else if (cterm->extattr & CTERM_EXTATTR_PRESTEL_SEPARATED)
-				cterm->cell_flags |= ST_CONSOLE_CELL_SEPARATED;
-			else
-				cterm->cell_flags &= ~ST_CONSOLE_CELL_SEPARATED;
-			cterm_render_make_current_cell(cterm, &line[i], byte, hyperlink);
-			if (byte >= 160) {
-				cterm->prestel_last_mosaic = byte;
-				if (cterm->extattr & CTERM_EXTATTR_PRESTEL_SEPARATED)
-					cterm->prestel_last_mosaic &= 0x7f;
-			}
+			uint8_t byte = prestel_graphic(cterm, cterm_render_cell_byte(cterm, &line[i]));
+			cterm_render_make_current_cell(cterm, &line[i], byte, line[i].hyperlink);
 		}
 	}
-	cterm_render_write_cells(cterm, sx, sy, ex, sy, line);
+	cterm_render_write_cells(cterm, sx, sy, sx + width - 1, sy, line);
 	free(line);
-	if (dblheight)
-		cterm_prestel_fix_line(cterm, x, y + 1, false, true);
-	if (restore) {
-		cterm->extattr             = extattr;
-		cterm->fg_color            = fg_color;
-		cterm->bg_color            = bg_color;
-		cterm->cell_flags          = cell_flags;
-		cterm->attr                = attr;
-		cterm->prestel_last_mosaic = prestel_last_mosaic;
-	}
+	cterm->extattr = extattr;
+	cterm->cell_flags = flags;
+	cterm->prestel_last_mosaic = mosaic;
+	cterm_render_set_attribute(cterm, attr);
+	cterm->fg_color = fg;
+	cterm->bg_color = bg;
+	cterm_render_set_colours(cterm, fg, bg);
 }
 
 void
@@ -365,6 +308,7 @@ cterm_prestel_move(struct cterminal *cterm, int xadj, int yadj)
 {
 	int tx, ty;
 
+	cterm_clear_lcf(cterm);
 	TERM_XY(&tx, &ty);
 	tx += xadj;
 	ty += yadj;
@@ -417,8 +361,6 @@ void
 cterm_prestel_handle_escaped(struct cterminal *cterm, uint8_t ctrl)
 {
 	struct st_console_cell tmpvc[1] = {0};
-	uint8_t                byte;
-	uint32_t               flags;
 	int                    sx, sy, x, y;
 
 	if (ctrl < 0x40 || ctrl > 0x5f) {
@@ -427,25 +369,19 @@ cterm_prestel_handle_escaped(struct cterminal *cterm, uint8_t ctrl)
 		cterm->accumulator = NULL;
 		return;
 	}
+	/* Spacing attributes consume a cell just like printable characters. */
+	if (cterm->last_column_flag & CTERM_LCF_SET) {
+		CURR_XY(&x, &y);
+		cterm_advance_char(cterm, &x, &y);
+		cterm_clear_lcf(cterm);
+	}
 	cterm_prestel_apply_ctrl_before(cterm, ctrl);
 	cterm_render_set_attribute(cterm, cterm->attr);
 	cterm_render_set_colours(cterm, cterm->fg_color, cterm->bg_color);
 	cterm->escbuf[0]   = 0;
 	cterm->sequence    = 0;
 	cterm->accumulator = NULL;
-	flags              = cterm->cell_flags | ST_CONSOLE_CELL_SAA5050_CONTROL(ctrl);
-	if ((cterm->extattr & CTERM_EXTATTR_PRESTEL_HOLD) && (cterm->prestel_last_mosaic != 0)) {
-		byte = cterm->prestel_last_mosaic;
-		if (byte & 0x80)
-			flags &= ~ST_CONSOLE_CELL_SEPARATED;
-		else
-			flags |= ST_CONSOLE_CELL_SEPARATED;
-		byte |= 0x80;
-	}
-	else
-		byte = ' ';
-	cterm_render_make_cell(cterm, &tmpvc[0], byte, cterm->attr, cterm->fg_color, cterm->bg_color,
-	    cterm_render_attribute_font(cterm, cterm->attr, 0), cterm_render_get_hyperlink(cterm), flags);
+	make_control_cell(cterm, &tmpvc[0], ctrl, cterm_render_get_hyperlink(cterm));
 	SCR_XY(&sx, &sy);
 	CURR_XY(&x, &y);
 	cterm_render_write_cells(cterm, sx, sy, sx, sy, tmpvc);
@@ -630,6 +566,7 @@ static void
 cterm_beeb_vdu28(struct cterminal *cterm, int *speed)
 {
 	(void)speed;
+	cterm_clear_lcf(cterm);
 	/* VDU 28 operands arrive as 8-bit characters (0-255); the '0' offset
 	 * keeps the result well inside int range. */
 	cterm_render_set_position(cterm, (int)(cterm->seq_param_int[1] - ' ') + 1,
@@ -689,6 +626,7 @@ cterm_dispatch_prestel(struct cterminal *cterm, unsigned char byte, int *speed)
 			cterm->screen.prestel_reveal = false;
 			cterm_prestel_new_line(cterm);
 			cterm_clearscreen(cterm, (char)cterm->attr);
+			cterm_clear_lcf(cterm);
 			cterm_render_set_position(cterm, CURR_MINX, CURR_MINY);
 			break;
 		case 17: /* Cursor on */
@@ -710,23 +648,14 @@ cterm_dispatch_prestel(struct cterminal *cterm, unsigned char byte, int *speed)
 			cterm_uctputs(cterm, cterm->print_buf);
 			cterm->print_buf[0] = 0;
 			cterm->print_pos    = cterm->print_buf;
+			cterm_clear_lcf(cterm);
 			cterm_render_set_position(cterm, CURR_MINX, CURR_MINY);
 			cterm_prestel_new_line(cterm);
 			break;
 		default:
-			/* CR, LF, G0 printable: queue */
-			if (byte == 13 || byte == 10 || (byte >= 32 && byte <= 127)) {
-				if (cterm->extattr & CTERM_EXTATTR_PRESTEL_MOSAIC) {
-					if ((byte < 64 && byte >= 32) || (byte >= 96 && byte < 128))
-						ch[0] = byte | 0x80;
-					else
-						ch[0] = byte;
-					if (ch[0] >= 160) {
-						cterm->prestel_last_mosaic = ch[0];
-						if (cterm->extattr & CTERM_EXTATTR_PRESTEL_SEPARATED)
-							cterm->prestel_last_mosaic &= 0x7f;
-					}
-				}
+			/* CR moves the cursor; G0 printables occupy one cell each. */
+			if (byte == 13 || (byte >= 32 && byte <= 127)) {
+				ch[0] = prestel_graphic(cterm, byte);
 				*cterm->print_pos++ = ch[0];
 				*cterm->print_pos   = 0;
 			}
@@ -807,6 +736,7 @@ cterm_dispatch_beeb(struct cterminal *cterm, unsigned char byte, int *speed)
 			cterm->screen.prestel_reveal = false;
 			cterm_prestel_new_line(cterm);
 			cterm_clearscreen(cterm, (char)cterm->attr);
+			cterm_clear_lcf(cterm);
 			cterm_render_set_position(cterm, CURR_MINX, CURR_MINY);
 			break;
 		case 23: /* VDU 23 — reprogram display (9 trailing bytes) */
@@ -831,6 +761,7 @@ cterm_dispatch_beeb(struct cterminal *cterm, unsigned char byte, int *speed)
 			cterm_uctputs(cterm, cterm->print_buf);
 			cterm->print_buf[0] = 0;
 			cterm->print_pos    = cterm->print_buf;
+			cterm_clear_lcf(cterm);
 			cterm_render_set_position(cterm, CURR_MINX, CURR_MINY);
 			cterm_prestel_new_line(cterm);
 			break;

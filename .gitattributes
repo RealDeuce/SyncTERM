@@ -16,3 +16,5 @@ src/graphics/image/tests/jpeg/*.jpg -text
 src/graphics/image/LICENSE.JPEG -text
 # The official theme manifest hashes the LF form of each package.
 themes/*.ini text eol=lf
+# Preserve the original Prestel wire stream.
+src/tests/prestel/*.pst binary

@@ -1018,6 +1018,10 @@ if(BUILD_TESTING)
 						PROPERTIES TIMEOUT 90 LABELS "terminal;conformance")
 				endforeach()
 			endforeach()
+			add_test(NAME syncterm_prestel_engineering COMMAND Python3::Interpreter -B
+				${CMAKE_CURRENT_SOURCE_DIR}/tests/st_prestel_engineering_test.py $<TARGET_FILE:syncterm_app>
+				--reports ${CMAKE_BINARY_DIR}/reports/test-control)
+			set_tests_properties(syncterm_prestel_engineering PROPERTIES TIMEOUT 90 LABELS "terminal;conformance")
 			add_test(NAME syncterm_control_punter COMMAND Python3::Interpreter -B
 				${CMAKE_CURRENT_SOURCE_DIR}/tests/st_punter_connected_test.py $<TARGET_FILE:syncterm_app>)
 			set_tests_properties(syncterm_control_punter PROPERTIES TIMEOUT 120 LABELS "application;transfer")

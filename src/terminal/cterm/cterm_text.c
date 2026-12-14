@@ -10,7 +10,6 @@
 #include "cterm.h"
 #include "cterm_input.h"
 #include "cterm_internal.h"
-#include "cterm_prestel.h"
 #include "cterm_text.h"
 #include "io_error.h"
 #include "st_utf8.h"
@@ -262,8 +261,6 @@ place(struct cterminal *cterm, const struct st_unicode_presentation_event *event
 	cterm->xpos = x;
 	cterm->ypos = y;
 	cterm_coord_conv_xy(cterm, CTERM_COORD_CURR, CTERM_COORD_ABSTERM, &cterm->xpos, &cterm->ypos);
-	if (cterm->emulation == CTERM_EMULATION_PRESTEL || cterm->emulation == CTERM_EMULATION_BEEB)
-		cterm_prestel_fix_line(cterm, x, y, true, false);
 	return cterm_render_take_error(cterm);
 }
 

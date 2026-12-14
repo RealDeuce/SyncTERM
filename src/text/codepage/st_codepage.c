@@ -3641,6 +3641,7 @@ static const struct codepoint_mapping prestel_table[] = {
     {0x02588, 255},
     {0x0258c, 181},
     {0x02590, 234},
+    {0x025a0, 127},
     {0x025e2, 213},
     {0x025e3, 197},
     {0x1fb00, 161},
@@ -4080,6 +4081,7 @@ static const struct codepoint_mapping prestel_table_sep[] = {
     {0x02317, 95 },
 
     {0x023f8, 124},
+    {0x025a0, 127},
     {0x025e2, 213},
 
     {0x025e3, 197},
@@ -4576,9 +4578,11 @@ struct codepage_record {
 #define HIGH_DEL(name, map, normal, controls, broken, del) \
 	{name, map, COUNT(map), normal, controls, ENCODE_ASCII_FIRST, false, false, broken, del}
 #define HIGH(name, map, normal, controls, broken) HIGH_DEL(name, map, normal, controls, broken, 0)
-#define FULL(name_value, map_value, normal_value, control_value, mode_value, control_full_value) \
+#define FULL_DEL(name_value, map_value, normal_value, control_value, mode_value, control_full_value, del) \
 	{name_value, map_value, COUNT(map_value), normal_value, control_value, mode_value, true, \
-	    control_full_value, false, 0}
+	    control_full_value, false, del}
+#define FULL(name, map, normal, controls, mode, full_controls) \
+	FULL_DEL(name, map, normal, controls, mode, full_controls, 0)
 
 static const struct codepage_record codepages[ST_CODEPAGE_COUNT] = {
     [ST_CODEPAGE_CP437]      = HIGH_DEL("CP437", cp437_table, cp437_unicode_table, cp437_ext_table, true, 0x2302),
@@ -4617,9 +4621,9 @@ static const struct codepage_record codepages[ST_CODEPAGE_COUNT] = {
     [ST_CODEPAGE_PETSCII_LOWER] =
 	FULL("PETSCIIL", petsciil_table, petsciil_unicode_table, empty_ext_table, ENCODE_MAP_ONLY, false),
     [ST_CODEPAGE_PRESTEL] =
-	FULL("PRESTEL", prestel_table, prestel_unicode_table, empty_ext_table, ENCODE_ASCII_FIRST, false),
-    [ST_CODEPAGE_PRESTEL_SEPARATED] = FULL("PRESTEL-SEP", prestel_table_sep, prestel_unicode_table_sep,
-	empty_ext_table, ENCODE_ASCII_FIRST, false),
+	FULL_DEL("PRESTEL", prestel_table, prestel_unicode_table, empty_ext_table, ENCODE_ASCII_FIRST, false, 0x25a0),
+    [ST_CODEPAGE_PRESTEL_SEPARATED] = FULL_DEL("PRESTEL-SEP", prestel_table_sep, prestel_unicode_table_sep,
+	empty_ext_table, ENCODE_ASCII_FIRST, false, 0x25a0),
     [ST_CODEPAGE_APPLE_IIC] = HIGH_DEL("APPLE-IIC", apple_iic_reverse, apple_iic_high, apple_controls, false, 0x2427),
     [ST_CODEPAGE_APPLE_IIGS] = HIGH_DEL("APPLE-IIGS", apple_iigs_reverse, apple_iigs_high, apple_controls, false, 0x2427),
     [ST_CODEPAGE_ATARI_ST] = HIGH("ATARI-ST", atarist_table, atarist_unicode_table, atarist_ext_table, false),

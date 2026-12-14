@@ -142,7 +142,7 @@ main(void)
 	    false,
 	};
 	/* Frozen legacy tables, with deterministic ordering fixes,
-	 * the CP437 graphic DEL, canonical CP1251 encoding and lossless ST graphics. */
+	 * the CP437 and Prestel graphic DELs, canonical CP1251 encoding and lossless ST graphics. */
 	static const struct mapping_hashes hashes[ST_CODEPAGE_COUNT] = {
 	    {UINT64_C(0xdf85318e5e41b5df), UINT64_C(0xd2a17e39773a07b1), UINT64_C(0x2715bd5691424125)},
 	    {UINT64_C(0x851582fd14212a57), UINT64_C(0x775e55d6033c3cdd), UINT64_C(0xe6774592c84f7a07)},
@@ -170,8 +170,8 @@ main(void)
 	    {UINT64_C(0x13997d5ff3404c6f), UINT64_C(0x7504e3b547f07b40), UINT64_C(0x4db06fe5bdffcfa5)},
 	    {UINT64_C(0x1be326a992a18a2e), UINT64_C(0x1be326a992a18a2e), UINT64_C(0xc582e4cf69193225)},
 	    {UINT64_C(0xb7d7ae455c7b6c05), UINT64_C(0xb7d7ae455c7b6c05), UINT64_C(0xc582e4cf69193225)},
-	    {UINT64_C(0xc0ee67560132b72b), UINT64_C(0x0e859d93412a2dab), UINT64_C(0xad00611e73237925)},
-	    {UINT64_C(0xc12865594b83b8b3), UINT64_C(0x73357758c34f9533), UINT64_C(0xad00611e73237925)},
+	    {UINT64_C(0xc0ee67560132b72b), UINT64_C(0x37aefcf7be439b93), UINT64_C(0xad00611e73237925)},
+	    {UINT64_C(0xc12865594b83b8b3), UINT64_C(0xd6ac6f501e1a6cab), UINT64_C(0xad00611e73237925)},
 	    {UINT64_C(0x87feb2e1d2f00818), UINT64_C(0xa7f6fe23a8b44f91), UINT64_C(0x2715bd5691424125)},
 	    {UINT64_C(0xaecdfb8d6591865b), UINT64_C(0xb6fff7590d7950bf), UINT64_C(0x39c8461b534d32a5)},
 	    {UINT64_C(0x6791a57364a8561b), UINT64_C(0xd5f0d37094561ad7), UINT64_C(0x39c8461b534d32a5)},

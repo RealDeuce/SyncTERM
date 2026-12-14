@@ -88,6 +88,7 @@ run_mode(struct result *result, enum st_cterm_encoding encoding, const char *inp
 	    .force_lcf        = true,
 	    .font_selector    = emulation == ST_CTERM_ATARI_ST_VT52 ? 44
 	                        : emulation == ST_CTERM_ATASCII     ? 36
+	                        : emulation == ST_CTERM_PRESTEL || emulation == ST_CTERM_BBC ? 43
 	                                                            : ansi_font,
 	    .status_line      = status_line,
 	    .scrollback_lines = 4,
@@ -434,7 +435,8 @@ test_emulations(void)
 	} fixtures[] = {
 	    {ST_CTERM_ATASCII,       ST_CODEPAGE_ATASCII,       "A\301\001\201\033\034\033\234\033\033\033\233B"},
 	    {ST_CTERM_PETSCII,       ST_CODEPAGE_PETSCII_UPPER, "A\022B\222C\034D\016A\317\216A\317"            },
-	    {ST_CTERM_PRESTEL,       ST_CODEPAGE_PRESTEL,       "A\033QB\033^_\033XC"                           },
+	    {ST_CTERM_PRESTEL,       ST_CODEPAGE_PRESTEL,
+	     "A\177\033Q\033Z!\033^\033Y\033R\033_#\r\t\t\t\t\""},
 	    {ST_CTERM_BBC,           ST_CODEPAGE_PRESTEL,       "A\033QB\177C\034\001\002"                      },
 	    {ST_CTERM_ATARI_ST_VT52, ST_CODEPAGE_ATARI_ST,
 	     "A\033b\001B\033Y\042\043C\033EA\033v\033Y 3"
@@ -487,8 +489,19 @@ test_emulations(void)
 			CHECK(expected.cells[4].font != expected.cells[6].font);
 			CHECK(expected.state.x == 9 && expected.state.y == 1 && expected.response_size == 0);
 		}
-		if (fixtures[i].emulation == ST_CTERM_PRESTEL)
-			CHECK((expected.cells[1].flags & ST_CONSOLE_CELL_SAA5050_CONTROL_MASK) != 0);
+		if (fixtures[i].emulation == ST_CTERM_PRESTEL) {
+			CHECK(expected.cells[1].glyph == 0x7f);
+			/* Overwriting ! with " also replaces the mosaic repeated by each
+			 * control through Release. Contiguous takes effect on the next graphic. */
+			for (size_t x = 4; x <= 8; ++x) {
+				CHECK(expected.cells[x].glyph == 0xa2);
+				CHECK(expected.cells[x].flags & ST_CONSOLE_CELL_SEPARATED);
+			}
+			CHECK(expected.cells[5].flags & ST_CONSOLE_CELL_SAA5050_CONTROL_MASK);
+			CHECK(expected.cells[9].glyph == 0xa3);
+			CHECK(!(expected.cells[9].flags & ST_CONSOLE_CELL_SEPARATED));
+			CHECK(expected.state.x == 6 && expected.state.y == 1 && expected.response_size == 0);
+		}
 	}
 
 	struct result margin;

@@ -40,7 +40,7 @@ void cterm_prestel_get_state(struct cterminal *cterm);
 void cterm_prestel_move(struct cterminal *cterm, int xadj, int yadj);
 void cterm_prestel_send_memory(struct cterminal *cterm, uint8_t mem, char *retbuf, size_t retsize);
 void cterm_prestel_handle_escaped(struct cterminal *cterm, uint8_t ctrl);
-void cterm_prestel_fix_line(struct cterminal *cterm, int x, int y, bool restore, bool force);
+void cterm_prestel_fix_line(struct cterminal *cterm, int y);
 
 /* Accumulator + dispatchers called by cterm_parse_byte.
  * BEEB has no sequence accumulator — VDU 23 / VDU 28 install the generic

@@ -534,6 +534,10 @@ render_cell_pixels(st_console_t *console, struct st_pixel_buffer *pixels, const 
 		bool repeat_last = expanded && (console->video_flags & ST_CONSOLE_VIDEO_LINE_GRAPHICS_EXPAND) != 0
 		                   && source->glyph >= UINT32_C(0xc0) && source->glyph <= UINT32_C(0xdf);
 		bool separated   = (source->flags & ST_CONSOLE_CELL_SEPARATED) != 0 && source->glyph >= 160;
+		/* Six mosaic blocks share two columns and three bands. Leave a third
+		 * of a block clear at its left and bottom edges in cell coordinates. */
+		uint32_t half_width = cell_width / 2, outer_band = cell_height / 3;
+		uint32_t gap_x = (half_width + 1) / 3, gap_y = (outer_band + 1) / 3;
 
 		if (row_scale == ROW_SCALE_TOP && (source->flags & ST_CONSOLE_CELL_DOUBLE_HEIGHT) != 0) {
 			font_y = 0;
@@ -562,6 +566,17 @@ render_cell_pixels(st_console_t *console, struct st_pixel_buffer *pixels, const 
 			    render_pixel_position(console, pixels, x * cell_width, y * cell_height + py);
 			uint32_t font_x        = glyph_x;
 			uint32_t x_accumulator = 0;
+			bool mosaic_row_gap = false;
+			if (separated) {
+				uint32_t row = py;
+				if (row_scale == ROW_SCALE_BOTTOM)
+					row = (uint32_t)(((uint64_t)cell_height + py) / 2);
+				else if (row_scale == ROW_SCALE_TOP && (source->flags & ST_CONSOLE_CELL_DOUBLE_HEIGHT))
+					row /= 2;
+				uint32_t band_end = row < outer_band ? outer_band
+				    : row < cell_height - outer_band ? cell_height - outer_band : cell_height;
+				mosaic_row_gap = row >= band_end - gap_y;
+			}
 			for (uint32_t px = 0; px < draw_width; ++px) {
 				bool expansion_gap = expanded && px == font->width && !repeat_last;
 				bool set;
@@ -573,14 +588,8 @@ render_cell_pixels(st_console_t *console, struct st_pixel_buffer *pixels, const 
 				if (color == NULL && !set && !expansion_gap && font_row != NULL
 				    && (source->flags & ST_CONSOLE_CELL_BOLD) != 0 && font_x != 0)
 					set = row_bit(font_row, font_x - 1);
-				if (set && separated) {
-					uint32_t nominal_x = (uint32_t)((uint64_t)font_x * 8 / glyph_width);
-					uint32_t nominal_y = (uint32_t)((uint64_t)font_y * 20 / font->height);
-
-					if (nominal_x < 2 || nominal_x >= 6 || nominal_y == 4 || nominal_y == 5
-					    || nominal_y == 12 || nominal_y == 13 || nominal_y >= 18)
-						set = false;
-				}
+				if (separated && (mosaic_row_gap || px < gap_x || (px >= half_width && px < half_width + gap_x)))
+					set = false;
 				if (source->hyperlink != 0 && py + 1 == cell_height && (px & 3U) == 0)
 					set = true;
 				uint32_t value = set ? foreground : background;

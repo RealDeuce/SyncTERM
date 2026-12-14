@@ -199,6 +199,8 @@ st_bbs_decode_profile(struct st_profile *profile, const ini_section_t *section, 
 			else if (profile->encoding == ST_CODEPAGE_PETSCII_LOWER)
 				default_font = st_builtin_font_name(33);
 		}
+		else if (profile->screen_mode == ST_SCREEN_MODE_PRESTEL || profile->screen_mode == ST_SCREEN_MODE_BEEB)
+			default_font = st_builtin_font_name(43);
 		else if (proterm)
 			default_font = st_builtin_font_name(profile->screen_mode == ST_SCREEN_MODE_PROTERM_IIC
 			    ? ST_BUILTIN_FONT_APPLE_IIC : ST_BUILTIN_FONT_APPLE_IIGS);

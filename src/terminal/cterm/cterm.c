@@ -2191,11 +2191,8 @@ cterm_advance_char(struct cterminal *cterm, int *x, int *y)
 		}
 	}
 
-	if (cterm->emulation == CTERM_EMULATION_PRESTEL || cterm->emulation == CTERM_EMULATION_BEEB) {
-		cterm_prestel_fix_line(cterm, *x, *y, true, false);
-		cterm_render_set_attribute(cterm, cterm->attr);
-		cterm_render_set_colours(cterm, cterm->fg_color, cterm->bg_color);
-	}
+	if (cterm->emulation == CTERM_EMULATION_PRESTEL || cterm->emulation == CTERM_EMULATION_BEEB)
+		cterm_prestel_fix_line(cterm, *y);
 	if (*x != rm && *x != maxx)
 		(*x)++;
 	else if (cterm->extattr & CTERM_EXTATTR_AUTOWRAP) {
