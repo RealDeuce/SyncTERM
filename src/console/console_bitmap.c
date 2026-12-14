@@ -351,7 +351,8 @@ animation_state(enum st_console_blink_mode mode, uint32_t elapsed, bool *alterna
 		{
 			uint32_t position = elapsed % 1256U;
 
-			*alternate = position >= 314U;
+			/* Flashing text is blank for the first quarter of the cycle. */
+			*alternate = position < 314U;
 			*cursor    = ((position / 314U) & 1U) != 0;
 			break;
 		}

@@ -54,6 +54,24 @@ def check_page(frame, revealed, expected_cursor):
                        for dy in range(height) for dx in range(width)) == visible
 
 
+def check_flash_timing(client):
+    # v1.9 shows flashing text for the last three 314 ms quarters.
+    for elapsed, visible in ((0, False), (313, False), (314, True), (1255, True), (1256, False)):
+        client.presentation_time(1000 + elapsed)
+        frame = client.capture()
+        m = frame.metadata
+        for column, expected in ((16, visible), (23, True)):
+            left = m["destination_x"] + column * m["destination_width"] // 40
+            right = m["destination_x"] + (column + 1) * m["destination_width"] // 40
+            top = m["destination_y"] + 22 * m["destination_height"] // 25
+            bottom = m["destination_y"] + 23 * m["destination_height"] // 25
+            ink = frame.palette[cell_at(frame, column, 22).foreground] & 0xffffff
+            present = any(ink in frame.rgb[y * m["output_width"] + left:y * m["output_width"] + right]
+                          for y in range(top, bottom))
+            assert present == expected, (elapsed, column, present, expected)
+    client.presentation_time()
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("executable")
@@ -65,6 +83,7 @@ def main():
         with connection(args.executable, args.reports, encoding=None, options=options) as (client, root, peer, send):
             frame = send_and_capture(client, peer, send, root, page)
             check_page(frame, False, expected_cursor)
+            check_flash_timing(client)
             client.key("f3")
             frame = client.wait_for(lambda f: f.application["cterm.prestel_reveal"] == 1)
             check_page(frame, True, expected_cursor)

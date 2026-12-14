@@ -320,12 +320,13 @@ main(void)
 	    {399, true,  false},
 	};
 	static const struct phase prestel[] = {
-	    {0,    false, false},
-	    {313,  false, false},
-	    {314,  true,  true },
-	    {628,  true,  false},
-	    {942,  true,  true },
-	    {1256, false, false},
+	    {0,    true,  false},
+	    {313,  true,  false},
+	    {314,  false, true },
+	    {628,  false, false},
+	    {942,  false, true },
+	    {1255, false, true },
+	    {1256, true,  false},
 	};
 	static const struct phase commodore[] = {
 	    {0,   true,  true },
