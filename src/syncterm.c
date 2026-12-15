@@ -1077,6 +1077,7 @@ run_session(st_wren_host_t *host, st_console_display_t *display, st_console_t *c
 	    .profile = profile,
 	};
 	struct st_connection_hooks connection_hooks = {
+	    .owner_waiting         = st_console_owner_waiting,
 	    .peer_echo             = peer_echo,
 	    .peer_echo_context     = &session,
 	    .setup                 = connection_setup,
@@ -1347,7 +1348,9 @@ finished:
 		disconnect_details = st_wren_connected_status_details(connected);
 	st_wren_connected_destroy(connected);
 	connected = NULL;
+	st_console_owner_waiting(true);
 	st_audio_runtime_close_device(audio);
+	st_console_owner_waiting(false);
 	if (connection != NULL) {
 #if ST_CONSOLE_TEST
 		inspection.connection = NULL;
@@ -1390,7 +1393,9 @@ finished:
 	st_console_test_set_session_reader(NULL, NULL);
 #endif
 	st_term_session_destroy(&session);
+	st_console_owner_waiting(true);
 	st_audio_runtime_release_engine(audio);
+	st_console_owner_waiting(false);
 	connection_status(&connection_ui, NULL);
 	free(connection_ui.log);
 	st_mutex_destroy(&connection_ui.log_mutex);

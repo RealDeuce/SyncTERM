@@ -448,7 +448,7 @@ if(BUILD_TESTING)
 	st_connection_warnings(st_connection_rlogin_control_test)
 	add_test(NAME connection_rlogin_control COMMAND st_connection_rlogin_control_test)
 	set_tests_properties(connection_rlogin_flow connection_rlogin_backpressure
-		connection_rlogin_setup
+		connection_rlogin_setup connection_rlogin_control
 		PROPERTIES TIMEOUT 30)
 	set_tests_properties(connection_partial_input PROPERTIES TIMEOUT 15)
 	if(WIN32 AND ST_CONNECTION_HAVE_CONPTY)

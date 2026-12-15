@@ -932,6 +932,16 @@ cterm_music_ensure(struct cterminal *cterm)
 	return !cterm->quiet && cterm->screen.audio != NULL && st_cterm_music_player(cterm, true) != NULL;
 }
 
+void
+cterm_wait_music(st_music_t *player)
+{
+	if (player) {
+		st_console_owner_waiting(true);
+		(void)st_music_wait(player);
+		st_console_owner_waiting(false);
+	}
+}
+
 static void
 play_music(struct cterminal *cterm)
 {
@@ -951,7 +961,7 @@ play_music(struct cterminal *cterm)
 			if (count == 0 || st_music_queue_notes(cterm->music_player, notes, count) != 0)
 				free(notes);
 			else if (foreground)
-				(void)st_music_wait(cterm->music_player);
+				cterm_wait_music(cterm->music_player);
 		}
 	}
 	cterm->music       = 0;

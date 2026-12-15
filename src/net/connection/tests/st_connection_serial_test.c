@@ -221,6 +221,17 @@ test_three_wire(void)
 	return 0;
 }
 
+static bool hangup_waited, hangup_resumed;
+
+static void
+hangup_waiting(bool waiting)
+{
+	if (waiting)
+		hangup_waited = st_connection_serial_fake_open() && st_connection_serial_fake_dtr();
+	else
+		hangup_resumed = hangup_waited && !st_connection_serial_fake_dtr();
+}
+
 static int
 test_modem(uint32_t entry_rate, uint32_t expected_rate)
 {
@@ -240,6 +251,8 @@ test_modem(uint32_t entry_rate, uint32_t expected_rate)
 	profile.data_bits       = 8;
 	profile.stop_bits       = 1;
 	strcpy(profile.address, "555");
+	hangup_waited = hangup_resumed = false;
+	hooks.owner_waiting            = hangup_waiting;
 	hooks.setup         = setup;
 	hooks.log           = capture_log;
 	hooks.log_context   = &log;
@@ -257,6 +270,7 @@ test_modem(uint32_t entry_rate, uint32_t expected_rate)
 		(void)st_thread_sleep(&(struct timespec) {0, 1000000L}, NULL);
 	CHECK(!st_connection_is_connected(connection));
 	CHECK(st_connection_close(connection) == 0);
+	CHECK(hangup_resumed);
 	CHECK(!st_connection_serial_fake_open());
 	CHECK(!st_connection_serial_fake_dtr());
 	CHECK(atomic_load(&log.events)

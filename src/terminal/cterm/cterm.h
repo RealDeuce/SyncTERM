@@ -528,6 +528,7 @@ struct cterminal *cterm_init(int height, int width, int xpos, int ypos, int back
 bool                  cterm_parse_byte(struct cterminal *cterm, unsigned char byte, int *speed);
 int                   cterm_openlog(struct cterminal *cterm, char *logfile, int logtype);
 void                  cterm_closelog(struct cterminal *cterm);
+void                  cterm_wait_music(st_music_t *player);
 bool                  cterm_music_ensure(struct cterminal *cterm);
 void                  cterm_end(struct cterminal *cterm, int free_fonts);
 void                  cterm_clearscreen(struct cterminal *cterm, char attr);

@@ -391,11 +391,14 @@ cterm_apc_audio_dispatch(struct cterminal *terminal, char *text, size_t size)
 					terminal->apc->was_running[0] = true;
 			}
 			else if (channel == 0)
-				(void)st_music_wait(terminal->music_player);
+				cterm_wait_music(terminal->music_player);
 			else {
 				audio_stream_t *stream = channel_stream(terminal, (unsigned)channel);
-				if (stream != NULL)
+				if (stream != NULL) {
+					st_console_owner_waiting(true);
 					(void)audio_stream_drain(stream);
+					st_console_owner_waiting(false);
+				}
 			}
 		}
 	}

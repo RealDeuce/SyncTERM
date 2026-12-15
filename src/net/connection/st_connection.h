@@ -106,6 +106,8 @@ struct st_connection_hooks {
 	/* Present only when this entry may persist trust. Returns a malloc-owned
 	 * saved filename on success; failure must leave the old trust intact. */
 	int (*trust_tls_certificate)(void *context, const char *pem, char **filename);
+	/* Paired on the owner thread around the modem hangup delay. */
+	void (*owner_waiting)(bool waiting);
 };
 
 struct st_connection_error {

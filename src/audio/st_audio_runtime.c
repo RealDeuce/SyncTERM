@@ -20,7 +20,10 @@ struct st_audio_runtime {
 	audio_engine_t *engine;
 	uint32_t        allowed;
 	uint32_t        midi_allowed;
+	/* The output runtime owns the mutex and condition for its entire family. */
 	st_mutex_t      mutex;
+	st_condition_t  engine_changed;
+	bool            changing_engine;
 	bool            pull;
 	bool            stopped;
 	bool            device_closed;
@@ -40,6 +43,11 @@ st_audio_runtime_create(st_audio_runtime_t **result, uint32_t allowed_backends)
 		free(runtime);
 		return IO_ERROR_IO;
 	}
+	if (st_condition_init(&runtime->engine_changed) != ST_THREAD_SUCCESS) {
+		st_mutex_destroy(&runtime->mutex);
+		free(runtime);
+		return IO_ERROR_IO;
+	}
 	runtime->allowed = allowed_backends;
 	*result          = runtime;
 	return 0;
@@ -48,15 +56,16 @@ st_audio_runtime_create(st_audio_runtime_t **result, uint32_t allowed_backends)
 int
 st_audio_runtime_create_session(st_audio_runtime_t **result, st_audio_runtime_t *output)
 {
-	if (!output || output->output)
+	if (!result || !output || output->output)
 		return IO_ERROR_INVALID_ARGUMENT;
-	int status = st_audio_runtime_create(result, st_audio_runtime_allowed(output));
-	if (!status) {
-		(*result)->output = output;
-		(*result)->pull   = output->pull;
-		atomic_init(&(*result)->audible, false);
-	}
-	return status;
+	st_audio_runtime_t *session = calloc(1, sizeof(*session));
+	if (!session)
+		return IO_ERROR_OUT_OF_MEMORY;
+	session->output = output;
+	session->pull   = output->pull;
+	atomic_init(&session->audible, false);
+	*result = session;
+	return 0;
 }
 
 void
@@ -98,62 +107,109 @@ st_audio_runtime_pull(st_audio_runtime_t *runtime, int16_t *frames, size_t frame
 	return status;
 }
 
+static st_audio_runtime_t *
+output_runtime(st_audio_runtime_t *runtime)
+{
+	return runtime->output ? runtime->output : runtime;
+}
+
+/* Wait with the shared state mutex released while another owner closes or
+ * destroys this engine. Policy queries, stop and frontend pulls need no wait. */
+static void
+wait_for_engine(st_audio_runtime_t *runtime, st_audio_runtime_t *output)
+{
+	while (runtime->changing_engine)
+		(void)st_condition_wait(&output->engine_changed, &output->mutex);
+}
+
 void
 st_audio_runtime_stop(st_audio_runtime_t *runtime)
 {
-	if (runtime == NULL || st_mutex_lock(&runtime->mutex) != ST_THREAD_SUCCESS)
+	if (!runtime)
 		return;
+	st_audio_runtime_t *output = output_runtime(runtime);
+	(void)st_mutex_lock(&output->mutex);
 	runtime->stopped = true;
+	(void)st_condition_broadcast(&output->engine_changed);
 	audio_engine_stop(runtime->engine);
-	(void)st_mutex_unlock(&runtime->mutex);
+	(void)st_mutex_unlock(&output->mutex);
 }
 
 void
 st_audio_runtime_close_device(st_audio_runtime_t *runtime)
 {
-	if (runtime == NULL || st_mutex_lock(&runtime->mutex) != ST_THREAD_SUCCESS)
+	if (!runtime)
 		return;
+	st_audio_runtime_t *output = output_runtime(runtime);
+	(void)st_mutex_lock(&output->mutex);
+	wait_for_engine(runtime, output);
 	runtime->device_closed = true;
 	audio_engine_t *engine = runtime->engine;
-	(void)st_mutex_unlock(&runtime->mutex);
+	runtime->changing_engine = true;
+	(void)st_mutex_unlock(&output->mutex);
 	audio_engine_close_device(engine);
+	(void)st_mutex_lock(&output->mutex);
+	runtime->changing_engine = false;
+	(void)st_condition_broadcast(&output->engine_changed);
+	(void)st_mutex_unlock(&output->mutex);
+}
+
+/* Called with the output mutex and returns holding it. Detaching lets pulls
+ * return silence while the device worker exits. Acquirers wait until destruction
+ * relinquishes the process-wide output engine. */
+static void
+destroy_engine(st_audio_runtime_t *runtime, st_audio_runtime_t *output)
+{
+	audio_engine_t *engine   = runtime->engine;
+	runtime->engine          = NULL;
+	runtime->changing_engine = true;
+	(void)st_mutex_unlock(&output->mutex);
+	audio_engine_destroy(engine);
+	(void)st_mutex_lock(&output->mutex);
+	runtime->changing_engine = false;
+	(void)st_condition_broadcast(&output->engine_changed);
 }
 
 void
 st_audio_runtime_release_engine(st_audio_runtime_t *runtime)
 {
-	if (runtime == NULL || st_mutex_lock(&runtime->mutex) != ST_THREAD_SUCCESS)
+	if (!runtime)
 		return;
-	if (runtime->output && runtime->engine) {
-		st_audio_runtime_t *output = runtime->output;
-		(void)st_mutex_lock(&output->mutex);
-		audio_engine_destroy(runtime->engine);
-		if (--output->session_engines == 0 && !output->direct_engine) {
-			audio_engine_destroy(output->engine);
-			output->engine = NULL;
+	st_audio_runtime_t *output = output_runtime(runtime);
+	(void)st_mutex_lock(&output->mutex);
+	wait_for_engine(runtime, output);
+	if (runtime == output) {
+		output->direct_engine = false;
+		if (!output->session_engines)
+			output->device_closed = false;
+	}
+	else {
+		runtime->device_closed = false;
+		if (!runtime->engine) {
+			(void)st_mutex_unlock(&output->mutex);
+			return;
 		}
-		(void)st_mutex_unlock(&output->mutex);
+		/* Keep the output pinned until the child has destroyed its streams
+		 * and any concurrent close of the output device has finished. */
+		destroy_engine(runtime, output);
+		wait_for_engine(output, output);
+		--output->session_engines;
 	}
-	else if (runtime->session_engines) {
-		runtime->direct_engine = false;
-		(void)st_mutex_unlock(&runtime->mutex);
-		return;
-	}
-	else
-		audio_engine_destroy(runtime->engine);
-	runtime->direct_engine = false;
-	runtime->engine        = NULL;
-	runtime->device_closed = false;
-	(void)st_mutex_unlock(&runtime->mutex);
+	if (!output->session_engines && !output->direct_engine && output->engine)
+		destroy_engine(output, output);
+	(void)st_mutex_unlock(&output->mutex);
 }
 
 void
 st_audio_runtime_destroy(st_audio_runtime_t *runtime)
 {
-	if (runtime == NULL)
+	if (!runtime)
 		return;
 	st_audio_runtime_release_engine(runtime);
-	st_mutex_destroy(&runtime->mutex);
+	if (!runtime->output) {
+		st_condition_destroy(&runtime->engine_changed);
+		st_mutex_destroy(&runtime->mutex);
+	}
 	free(runtime);
 }
 
@@ -246,12 +302,13 @@ st_audio_runtime_is_pull(st_audio_runtime_t *runtime)
 bool
 st_audio_runtime_stopped(st_audio_runtime_t *runtime)
 {
-	bool value = false;
-	if (runtime != NULL && st_mutex_lock(&runtime->mutex) == ST_THREAD_SUCCESS) {
-		value = runtime->stopped || runtime->device_closed;
-		(void)st_mutex_unlock(&runtime->mutex);
-	}
-	return value || (runtime && runtime->output && st_audio_runtime_stopped(runtime->output));
+	if (!runtime)
+		return false;
+	st_audio_runtime_t *output = output_runtime(runtime);
+	(void)st_mutex_lock(&output->mutex);
+	bool stopped = runtime->stopped || runtime->device_closed || output->stopped || output->device_closed;
+	(void)st_mutex_unlock(&output->mutex);
+	return stopped;
 }
 
 static int
@@ -272,28 +329,25 @@ st_audio_runtime_acquire(st_audio_runtime_t *runtime, audio_engine_t **result)
 
 	if (runtime == NULL || result == NULL)
 		return IO_ERROR_INVALID_ARGUMENT;
-	if (st_mutex_lock(&runtime->mutex) != ST_THREAD_SUCCESS)
+	st_audio_runtime_t *output = output_runtime(runtime);
+	if (st_mutex_lock(&output->mutex) != ST_THREAD_SUCCESS)
 		return IO_ERROR_IO;
+	while ((runtime->changing_engine || output->changing_engine) && !runtime->stopped && !output->stopped
+	       && !runtime->device_closed && !output->device_closed)
+		(void)st_condition_wait(&output->engine_changed, &output->mutex);
 	if (runtime->stopped || runtime->device_closed)
 		status = IO_ERROR_CANCELLED;
-	else if (runtime->output) {
-		st_audio_runtime_t *output = runtime->output;
-		(void)st_mutex_lock(&output->mutex);
+	else
 		status = acquire_locked(output);
-		if (!status && !runtime->engine) {
-			status = audio_engine_create_session(&runtime->engine, output->engine, &runtime->audible);
-			if (!status)
-				++output->session_engines;
-		}
-		(void)st_mutex_unlock(&output->mutex);
-	}
-	else {
-		status = acquire_locked(runtime);
+	if (!status && runtime == output)
+		output->direct_engine = true;
+	else if (!status && !runtime->engine) {
+		status = audio_engine_create_session(&runtime->engine, output->engine, &runtime->audible);
 		if (!status)
-			runtime->direct_engine = true;
+			++output->session_engines;
 	}
-	if (status == 0)
+	if (!status)
 		*result = runtime->engine;
-	(void)st_mutex_unlock(&runtime->mutex);
+	(void)st_mutex_unlock(&output->mutex);
 	return status;
 }

@@ -586,6 +586,9 @@ struct st_console_shortcut {
 void st_console_display_set_shortcuts(st_console_display_t *, struct st_console_shortcut *, size_t);
 bool st_console_close_pending(st_console_t *);
 void st_console_set_owner_hooks(const struct st_console_owner_hooks *);
+/* Pair calls on the owner thread around a wait on independently synchronized
+ * state. Other owners can run until the matching false call returns. */
+void st_console_owner_waiting(bool waiting);
 bool st_console_owner_foreground(void);
 /* Commit an owner selection including retained presentation and input. */
 int st_console_display_select(st_console_display_t *, st_console_t *);

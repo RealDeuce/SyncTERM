@@ -60,7 +60,8 @@ static int
 scripted_wait(socket_handle_t socket, unsigned interests, int64_t timeout, unsigned *events)
 {
 	(void)socket;
-	(void)interests;
+	if (interests == SOCKET_WAIT_WRITABLE)
+		return IO_ERROR_TIMED_OUT;
 	(void)timeout;
 	*events = read_position < normal_size ? SOCKET_WAIT_READABLE : SOCKET_WAIT_CLOSED;
 	return 0;
@@ -263,9 +264,39 @@ check_unpositioned_control(uint8_t control, bool delayed)
 	return 0;
 }
 
+static int
+check_window_backpressure(void)
+{
+	struct st_connection            connection = {0};
+	struct network_transport        transport  = {.connection = &connection, .rlogin = true};
+	const struct st_screen_geometry geometry   = {132, 50, 1056, 800};
+	const uint8_t                   expected[] = {255, 255, 's', 's', 0, 50, 0, 132, 4, 32, 3, 32};
+	CHECK(st_mutex_init(&transport.mutex, ST_MUTEX_PLAIN) == ST_THREAD_SUCCESS);
+	CHECK(st_mutex_init(&connection.output.mutex, ST_MUTEX_PLAIN) == ST_THREAD_SUCCESS);
+	CHECK(st_condition_init(&connection.output.changed) == ST_THREAD_SUCCESS);
+	connection.output.count = ST_CONNECTION_BUFFER_SIZE;
+	CHECK(handle_urgent(&transport, 0x80) == 0);
+	CHECK(network_update_terminal_size(&transport, &geometry) == 0);
+	connection.output.count = sizeof(connection.output.data) - sizeof(expected) + 1;
+	CHECK(rlogin_operations.write(&transport, "x", 1, 0) == IO_ERROR_TIMED_OUT);
+	CHECK(connection.output.count == sizeof(connection.output.data) - sizeof(expected) + 1);
+	connection.output.count = 0;
+	CHECK(rlogin_operations.write(&transport, "x", 1, 0) == IO_ERROR_TIMED_OUT);
+	CHECK(rlogin_operations.write(&transport, "x", 1, 0) == IO_ERROR_TIMED_OUT);
+	CHECK(connection.output.count == sizeof(expected));
+	CHECK(memcmp(connection.output.data, expected, sizeof(expected)) == 0);
+	connection.output.stopped = true;
+	CHECK(handle_urgent(&transport, 0x80) == IO_ERROR_NOT_CONNECTED);
+	st_condition_destroy(&connection.output.changed);
+	st_mutex_destroy(&connection.output.mutex);
+	st_mutex_destroy(&transport.mutex);
+	return 0;
+}
+
 int
 main(void)
 {
+	CHECK(check_window_backpressure() == 0);
 	for (unsigned scenario = 0; scenario < 7; ++scenario)
 		CHECK(check_case(scenario) == 0);
 	CHECK(check_unpositioned_control(0x02, false) == 0);

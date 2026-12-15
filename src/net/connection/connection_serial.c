@@ -108,14 +108,18 @@ serial_destroy(void *state)
 		uint64_t        deadline;
 		struct timespec pause = {0, 100000000L};
 
-		(void)st_thread_sleep(&(struct timespec) {0, 500000000L}, NULL);
 		st_connection_log_hooks(&transport->hooks, transport->source, ST_CONNECTION_LOG_DEBUG,
-		    "lowering DTR");
+		    "waiting 500 ms before lowering DTR");
+		if (transport->hooks.owner_waiting)
+			transport->hooks.owner_waiting(true);
+		(void)st_thread_sleep(&(struct timespec) {0, 500000000L}, NULL);
 		(void)serial_port_set_dtr(transport->port, false);
 		deadline = serial_now_ms() + 10000U;
 		while (serial_now_ms() < deadline && serial_port_get_modem_lines(transport->port, &lines) == 0
 		       && (lines & SERIAL_MODEM_LINE_DCD) != 0)
 			(void)st_thread_sleep(&pause, NULL);
+		if (transport->hooks.owner_waiting)
+			transport->hooks.owner_waiting(false);
 	}
 	st_connection_log_hooks(&transport->hooks, transport->source, ST_CONNECTION_LOG_DEBUG,
 	    "closing serial interface");

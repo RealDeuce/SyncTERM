@@ -99,18 +99,50 @@ static const struct st_console_backend_ops bitmap_ops = {
 
 struct writer {
 	st_cterm_t *terminal;
-	atomic_bool done;
+	atomic_bool done, waiting;
+	st_mutex_t  owner;
+	bool        check_owner;
 	int         status;
 	size_t      consumed;
 	const char *wire;
 };
 
+static void
+owner_waiting(void *context, bool waiting)
+{
+	struct writer *w = context;
+	if (waiting)
+		CHECK(st_mutex_unlock(&w->owner) == ST_THREAD_SUCCESS);
+	else
+		CHECK(st_mutex_lock(&w->owner) == ST_THREAD_SUCCESS);
+	atomic_store(&w->waiting, waiting);
+}
+
+static bool
+owner_foreground(void *context)
+{
+	(void)context;
+	return true;
+}
+
 static int
 write_waiting_command(void *context)
 {
 	struct writer *w = context;
+	const struct st_console_owner_hooks hooks = {.context = w,
+	    .waiting                                          = owner_waiting,
+	    .foreground                                       = owner_foreground};
+	if (w->check_owner) {
+		CHECK(st_mutex_lock(&w->owner) == ST_THREAD_SUCCESS);
+		st_console_set_owner_hooks(&hooks);
+	}
 	/* Following text must remain unconsumed until the operation completes. */
 	w->status = st_cterm_write(w->terminal, w->wire, strlen(w->wire), &w->consumed);
+	if (w->check_owner) {
+		st_console_set_owner_hooks(NULL);
+		CHECK(!atomic_load(&w->waiting));
+		CHECK(st_mutex_unlock(&w->owner) == ST_THREAD_SUCCESS);
+	}
 	atomic_store(&w->done, true);
 	return 0;
 }
@@ -210,8 +242,10 @@ exercise(enum st_cterm_encoding encoding, enum operation operation, unsigned com
 	console->display->backend_ops   = &bitmap_ops;
 	console->display->backend_state = &p;
 	CHECK(st_console_start_presentation_worker(console) == 0);
-	struct writer w = {.terminal = terminal, .wire = wires[operation]};
+	struct writer w = {.terminal = terminal, .wire = wires[operation], .check_owner = operation < BELL};
 	atomic_init(&w.done, false);
+	atomic_init(&w.waiting, false);
+	CHECK(st_mutex_init(&w.owner, ST_MUTEX_PLAIN) == ST_THREAD_SUCCESS);
 	CHECK(st_thread_create(&parser, write_waiting_command, &w) == ST_THREAD_SUCCESS);
 	uint64_t limit = now_ms() + 5000;
 	bool     ready = false;
@@ -227,10 +261,16 @@ exercise(enum st_cterm_encoding encoding, enum operation operation, unsigned com
 			ready = audio_stream_buffered_frames(
 				    operation >= APC_FX ? stream : st_music_pcm_stream(terminal->music_player))
 			        != 0;
+		if (w.check_owner)
+			ready = ready && atomic_load(&w.waiting);
 		CHECK(!atomic_load(&w.done) && now_ms() < limit);
 		pause_test();
 	}
 	CHECK(!atomic_load(&w.done));
+	if (w.check_owner) {
+		CHECK(st_mutex_trylock(&w.owner) == ST_THREAD_SUCCESS);
+		CHECK(st_mutex_unlock(&w.owner) == ST_THREAD_SUCCESS);
+	}
 	/* This damage is generated after the parser has entered its wait. The
 	 * presentation worker must flush it and continue animating the cursor. */
 	CHECK(st_mutex_lock(&p.mutex) == ST_THREAD_SUCCESS);
@@ -271,6 +311,7 @@ exercise(enum st_cterm_encoding encoding, enum operation operation, unsigned com
 		pause_test();
 	}
 	CHECK(st_thread_join(parser, NULL) == ST_THREAD_SUCCESS);
+	st_mutex_destroy(&w.owner);
 	CHECK(w.status == 0 && w.consumed == strlen(w.wire));
 	CHECK(console->cursor_x == 2 && console->update_depth == 0);
 	CHECK(st_cterm_reset_terminal(terminal) == 0);

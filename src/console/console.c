@@ -1189,8 +1189,8 @@ st_console_owner_foreground(void)
 	return !owner_hooks || owner_hooks->foreground(owner_hooks->context);
 }
 
-static void
-owner_waiting(bool waiting)
+void
+st_console_owner_waiting(bool waiting)
 {
 	if (owner_hooks)
 		owner_hooks->waiting(owner_hooks->context, waiting);
@@ -4250,14 +4250,14 @@ event_take_locked(st_console_t *console, struct st_console_event *event, const s
 #endif
 		if (polling)
 			return IO_ERROR_WOULD_BLOCK;
-		owner_waiting(true);
+		st_console_owner_waiting(true);
 		if (deadline == NULL)
 			result = st_condition_wait(&console->event_ready, &console->event_mutex);
 		else
 			result = st_condition_timedwait(&console->event_ready, &console->event_mutex, deadline);
 		if (owner_hooks) {
 			(void)st_mutex_unlock(&console->event_mutex);
-			owner_waiting(false);
+			st_console_owner_waiting(false);
 			(void)st_mutex_lock(&console->event_mutex);
 		}
 		if (result == ST_THREAD_TIMED_OUT)
@@ -4805,9 +4805,9 @@ st_console_wait_activity(st_console_t *console, st_event_t *activity, const stru
 	}
 	console->activity_waiter = activity;
 	(void)st_mutex_unlock(&console->event_mutex);
-	owner_waiting(true);
+	st_console_owner_waiting(true);
 	int status = deadline == NULL ? st_event_wait(activity) : st_event_timedwait(activity, deadline);
-	owner_waiting(false);
+	st_console_owner_waiting(false);
 	(void)st_mutex_lock(&console->event_mutex);
 	console->activity_waiter = NULL;
 	(void)st_mutex_unlock(&console->event_mutex);

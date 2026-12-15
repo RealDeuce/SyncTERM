@@ -47,6 +47,7 @@ struct network_transport {
 	struct st_screen_geometry geometry;
 	bool                      rlogin;
 	bool                      window_enabled;
+	bool                      window_pending;
 	bool                      urgent_pending;
 	bool                      urgent_control_known;
 	bool                      urgent_flush_pending;
@@ -85,7 +86,7 @@ network_bind(void *state, st_connection_t *connection)
 }
 
 static int
-send_window(struct network_transport *transport, const struct st_screen_geometry *geometry)
+queue_window(struct network_transport *transport, const struct st_screen_geometry *geometry)
 {
 	uint8_t  packet[12];
 	uint16_t columns;
@@ -113,13 +114,41 @@ send_window(struct network_transport *transport, const struct st_screen_geometry
 	packet[9]  = (uint8_t)width;
 	packet[10] = (uint8_t)(height >> 8);
 	packet[11] = (uint8_t)height;
-	result     = st_connection_queue_output_atomic(transport->connection, packet, sizeof(packet), -1);
-	if (result == (ssize_t)sizeof(packet)) {
-		st_connection_log(transport->connection, ST_CONNECTION_LOG_DEBUG,
-		    "sending window size rows=%u columns=%u pixels=%ux%u", rows, columns, width, height);
-		return 0;
+	result     = st_connection_queue_output_atomic(transport->connection, packet, sizeof(packet), 0);
+	if (result < 0)
+		return (int)result;
+	return result == (ssize_t)sizeof(packet) ? 0 : IO_ERROR_IO;
+}
+
+/* A resize supersedes a report still waiting for space. Serialize the
+ * nonblocking enqueue with geometry changes so older sizes cannot overtake it. */
+static int
+report_window(struct network_transport *transport, const struct st_screen_geometry *geometry, bool enable)
+{
+	struct st_screen_geometry sent;
+	bool                      queued = false;
+	int                       result = 0;
+	(void)st_mutex_lock(&transport->mutex);
+	if (enable)
+		transport->window_enabled = transport->window_pending = true;
+	if (geometry && memcmp(&transport->geometry, geometry, sizeof(*geometry)) != 0) {
+		transport->geometry       = *geometry;
+		transport->window_pending = transport->window_enabled;
 	}
-	return result < 0 ? (int)result : IO_ERROR_IO;
+	if (transport->window_pending) {
+		sent                      = transport->geometry;
+		result                    = queue_window(transport, &sent);
+		transport->window_pending = result == IO_ERROR_WOULD_BLOCK;
+		queued                    = result == 0;
+		if (transport->window_pending)
+			result = 0;
+	}
+	(void)st_mutex_unlock(&transport->mutex);
+	if (queued)
+		st_connection_log(transport->connection, ST_CONNECTION_LOG_DEBUG,
+		    "sending window size rows=%u columns=%u pixels=%ux%u", (unsigned)sent.rows,
+		    (unsigned)sent.columns, (unsigned)sent.pixel_width, (unsigned)sent.pixel_height);
+	return result;
 }
 
 static int
@@ -139,10 +168,7 @@ handle_urgent(struct network_transport *transport, uint8_t control)
 			result = st_connection_set_binary_mode(connection, false);
 			break;
 		case 0x80:
-			(void)st_mutex_lock(&transport->mutex);
-			transport->window_enabled = true;
-			result                    = send_window(transport, &transport->geometry);
-			(void)st_mutex_unlock(&transport->mutex);
+			result = report_window(transport, NULL, true);
 			break;
 		default:
 			break;
@@ -312,6 +338,17 @@ network_write(void *state, const void *data, size_t size, int64_t timeout_ms)
 	return socket_send(transport->socket, data, size);
 }
 
+/* The output worker has removed its next chunk and released the queue mutex.
+ * Retry the report before waiting on the socket, even if writes are stalled. */
+static ssize_t
+rlogin_write(void *state, const void *data, size_t size, int64_t timeout_ms)
+{
+	int result = report_window(state, NULL, false);
+	if (result != 0)
+		return result;
+	return network_write(state, data, size, timeout_ms);
+}
+
 static void
 network_interrupt(void *state)
 {
@@ -324,21 +361,13 @@ static int
 network_update_terminal_size(void *state, const struct st_screen_geometry *geometry)
 {
 	struct network_transport *transport = state;
-	int                       result    = 0;
 
 	if (!transport->rlogin)
 		return 0;
 	if (geometry->columns > UINT16_MAX || geometry->rows > UINT16_MAX || geometry->pixel_width > UINT16_MAX
 	    || geometry->pixel_height > UINT16_MAX)
 		return IO_ERROR_OUT_OF_RANGE;
-	(void)st_mutex_lock(&transport->mutex);
-	if (memcmp(&transport->geometry, geometry, sizeof(*geometry)) != 0) {
-		transport->geometry = *geometry;
-		if (transport->window_enabled)
-			result = send_window(transport, geometry);
-	}
-	(void)st_mutex_unlock(&transport->mutex);
-	return result;
+	return report_window(transport, geometry, false);
 }
 
 static void
@@ -466,7 +495,7 @@ static const struct st_connection_transport_ops network_operations = {
 static const struct st_connection_transport_ops rlogin_operations = {
     .bind                 = network_bind,
     .read                 = network_read,
-    .write                = network_write,
+    .write                = rlogin_write,
     .poll_input_control   = network_poll_input_control,
     .interrupt            = network_interrupt,
     .update_terminal_size = network_update_terminal_size,
