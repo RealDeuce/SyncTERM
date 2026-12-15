@@ -78,11 +78,22 @@ console_service(struct cterm_igs_audio *a)
 	a->console_pending = 0;
 }
 
+/* A busy IGS 2.21 snd_on takes about 5,200 cycles on an 8 MHz ST
+ * (GIST caller timing, chapter 107). Approximate the tight foreground loop
+ * at PCM frame boundaries while the 200 Hz envelopes continue to run. */
+enum { EFFECT_TRIGGER_FRAMES = (AUDIO_SAMPLE_RATE + 750) / 1500 };
+
+static void
+trigger_effect(struct cterm_igs_audio *a, unsigned patch)
+{
+	(void)st_igs_gist_on(&a->gist, a->patches[patch], -1, -1, -1, 1);
+}
+
 static void
 advance(struct cterm_igs_audio *a, int16_t *frames, uint64_t count)
 {
 	while (count != 0) {
-		if (frames == NULL && !st_igs_gist_active(&a->gist) && a->console_pending == 0) {
+		if (frames == NULL && a->repeat_left == 0 && !st_igs_gist_active(&a->gist) && a->console_pending == 0) {
 			st_igs_psg_skip(&a->psg, count);
 			if (count >= (AUDIO_SAMPLE_RATE - a->envelope_credit + 199) / 200)
 				a->console_allowed = true;
@@ -96,6 +107,8 @@ advance(struct cterm_igs_audio *a, int16_t *frames, uint64_t count)
 		size_t console = (AUDIO_SAMPLE_RATE - a->console_credit + 49) / 50;
 		if (step > console)
 			step = console;
+		if (a->repeat_left != 0 && step > a->trigger_frames)
+			step = a->trigger_frames;
 		if (step > count)
 			step = count;
 		if (frames != NULL) {
@@ -116,6 +129,14 @@ advance(struct cterm_igs_audio *a, int16_t *frames, uint64_t count)
 		if (a->console_credit >= AUDIO_SAMPLE_RATE) {
 			a->console_credit -= AUDIO_SAMPLE_RATE;
 			console_service(a);
+		}
+		if (a->repeat_left != 0) {
+			a->trigger_frames -= (unsigned)step;
+			if (a->trigger_frames == 0) {
+				trigger_effect(a, a->repeat_patch);
+				--a->repeat_left;
+				a->trigger_frames = EFFECT_TRIGGER_FRAMES;
+			}
 		}
 	}
 }
@@ -225,10 +246,13 @@ play(struct cterm_igs_audio *a, unsigned patch)
 		bound -= 65536;
 	if (patch >= 5)
 		bound = 1;
-	for (int i = 0; i < bound; ++i)
-		(void)st_igs_gist_on(&a->gist, a->patches[patch], -1, -1, -1, 1);
-	if (bound > 0)
-		a->running = true;
+	if (bound <= 0)
+		return;
+	trigger_effect(a, patch);
+	a->running        = true;
+	a->repeat_patch   = patch;
+	a->repeat_left    = (unsigned)(bound - 1);
+	a->trigger_frames = EFFECT_TRIGGER_FRAMES;
 }
 
 int
@@ -277,8 +301,23 @@ cterm_igs_audio_effect(struct cterm_igs *igs, const int *v, size_t count)
 	}
 	else if (selector == 23)
 		a->multiplier = v[1] > 16 ? 5 : v[1];
+	bool repeat = a->repeat_left != 0;
 	(void)st_mutex_unlock(&a->mutex);
-	return status == 0 ? cterm_igs_audio_poll(igs) : status;
+	if (status == 0)
+		status = cterm_igs_audio_poll(igs);
+	if (igs->audio == NULL || igs->reset_pending)
+		return IO_ERROR_INTERRUPTED;
+	if (!repeat)
+		return status;
+	if (status != 0) {
+		if (st_mutex_lock(&a->mutex) != ST_THREAD_SUCCESS)
+			return IO_ERROR_IO;
+		a->repeat_left = 0;
+		(void)st_mutex_unlock(&a->mutex);
+		return status;
+	}
+	igs->effect_waiting = true;
+	return IO_ERROR_IN_PROGRESS;
 }
 
 int
@@ -407,6 +446,7 @@ cterm_igs_audio_stop(struct cterm_igs *igs)
 	for (int i = 0; i < 3; ++i)
 		st_igs_gist_stop(&a->gist, i);
 	a->psg.low = a->psg.previous_low = a->psg.high = 0;
+	a->repeat_left                                 = 0;
 	a->running                                     = false;
 	a->console_pending                             = 0;
 	a->console_allowed                             = true;

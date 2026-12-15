@@ -26,6 +26,7 @@ struct cterm_igs_audio {
 	uint16_t           patches[ST_IGS_GIST_PATCHES][ST_IGS_GIST_WORDS];
 	uint16_t           saved[ST_IGS_GIST_PATCHES][ST_IGS_GIST_WORDS];
 	int                multiplier;
+	unsigned           repeat_patch, repeat_left, trigger_frames;
 	unsigned           envelope_credit, console_credit, local_fraction;
 	uint64_t           local_ms;
 	bool               local_anchor_needed;

@@ -361,7 +361,11 @@ PAL/NTSC video interrupts or hardware throughput.
 
 `b effect` plays one of twenty editable effects (0–19). Selector 20 reads
 patch-edit operands, 21 stops immediately, 22 restores a saved patch, and
-23 changes repeated-trigger count. `n effect,voice,volume,pitch,delay,stop`
+23 changes the repeated-trigger count for effects 0–4. SyncTERM spaces those
+triggers about 0.66 ms apart while the sound envelopes advance. The next
+command starts after the last trigger, including when playback is muted.
+
+`n effect,voice,volume,pitch,delay,stop`
 uses GIST/PSG voices 0–2, volumes 0–15 and pitch through 255. Delay uses
 200 units/second and can be interrupted locally. Stop 0 leaves running,
 1 releases the selected voice, 2 stops it, 3 releases all, 4 stops all.

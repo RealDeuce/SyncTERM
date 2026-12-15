@@ -150,6 +150,7 @@ struct cterm_igs {
 	uint64_t wait_deadline;
 	/* t's key cancellation and flow lifecycle are separate from X8's state. */
 	bool    timed_pause, pause_key;
+	bool    effect_waiting;
 	int     pending_resolution;
 	int     pending_palette;
 	bool    feeding, reset_pending;

@@ -588,6 +588,7 @@ cancel_input(struct cterm_igs *igs)
 	igs->input_deadline = igs->text_deadline = igs->wait_deadline = 0;
 	igs->pending_resolution                                       = -1;
 	igs->pending_palette                                          = 0;
+	igs->effect_waiting               = false;
 	igs->timed_pause = igs->pause_key = false;
 	igs->note                         = (struct cterm_igs_note) {0};
 	igs->flow_configuring             = 0;
@@ -2235,7 +2236,7 @@ bool
 cterm_igs_paused(const struct cterm_igs *igs)
 {
 	return igs != NULL
-	       && (igs->wait_deadline != 0 || igs->timed_pause || igs->note.active
+	       && (igs->wait_deadline != 0 || igs->timed_pause || igs->note.active || igs->effect_waiting
 	           || (igs->music != NULL && igs->music->playing) || igs->script.active || igs->script.starting
 	           || igs->script.cooperative || igs->input.held || igs->input.left_held || igs->input.suspended
 	           || igs->query.active || igs->collect.active || igs->loop.next || igs->loop.selecting
@@ -2453,6 +2454,17 @@ cterm_igs_poll(struct cterm_igs *igs)
 		return audio_status;
 	if (igs->input.sending)
 		return 0;
+	if (igs->effect_waiting) {
+		struct cterm_igs_audio *a = igs->audio;
+		if (st_mutex_lock(&a->mutex) != ST_THREAD_SUCCESS)
+			return IO_ERROR_IO;
+		bool pending = a->repeat_left != 0;
+		(void)st_mutex_unlock(&a->mutex);
+		if (pending)
+			return 0;
+		igs->effect_waiting = false;
+		return resume_parser(igs);
+	}
 	if ((igs->loop.run || igs->script.active) && !igs->feeding && igs->input.key_count != 0) {
 		/* A key queued before the body started is still available to its
 		 * own poll. N retains its distinct inner/outer FIFO policy. */

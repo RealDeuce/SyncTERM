@@ -53,18 +53,25 @@ counts(void)
 		for (int patch = 0; patch < 20; ++patch) {
 			st_igs_test_calls = 0;
 			request(&f, &patch, 1);
-			if (st_igs_test_calls != (patch < 5 ? cases[i].calls : 1))
+			size_t expected = patch < 5 ? cases[i].calls : 1;
+			CHECK(cterm_igs_paused(f.igs) == (expected > 1));
+			if (expected > 1) {
+				CHECK(st_igs_test_calls == 1);
+				local_ms += expected; /* One millisecond per call covers the burst. */
+				CHECK(cterm_igs_poll(f.igs) == 0);
+			}
+			if (st_igs_test_calls != expected)
 				fprintf(stderr, "multiplier %d stored %d patch %d calls %zu expected %zu\n",
 				    cases[i].multiplier, a->multiplier, patch, st_igs_test_calls,
-				    patch < 5 ? cases[i].calls : 1);
-			CHECK(st_igs_test_calls == (patch < 5 ? cases[i].calls : 1));
+				    expected);
+			CHECK(st_igs_test_calls == expected);
 			if (st_igs_test_calls != 0) {
 				CHECK(st_igs_test_patch == a->patches[patch]);
 				CHECK(memcmp(st_igs_test_arguments, (int[]) {-1, -1, -1, 1},
 					  sizeof(st_igs_test_arguments))
 				      == 0);
 			}
-			CHECK(!cterm_igs_paused(f.igs) && a->stream == NULL && local_ms == 1000);
+			CHECK(!cterm_igs_paused(f.igs) && a->stream == NULL);
 		}
 	}
 	/* Every signed multiplier word, including the upper-only clamp. */
@@ -86,7 +93,9 @@ counts(void)
 	}
 	effect(&f, (int[]) {23, 1}, 2);
 	st_igs_test_calls = 0;
-	effect(&f, (int[]) {0}, 1);
+	request(&f, (int[]) {0}, 1);
+	local_ms += 200;
+	CHECK(cterm_igs_poll(f.igs) == 0);
 	CHECK(st_igs_test_calls == 200); /* Rejections do not stop the loop. */
 	st_igs_test_stop_count = 0;
 	request(&f, (int[]) {21}, 1);
@@ -247,6 +256,124 @@ attach(struct fixture *f, bool pull)
 	CHECK((pull ? st_audio_runtime_create_pull(&runtime) : st_audio_runtime_create(&runtime, 0)) == 0);
 	f->terminal->screen.audio = runtime;
 	return runtime;
+}
+
+/* Steve Turnbull's TYPE3.IGS patch from SyncTERM ticket 311. The Atari
+ * recording has three attacks 300 ms apart (60 GIST ticks each). */
+static void
+dinosaur_roar(void)
+{
+	static const int words[56] = {60, 477, -1, 10, 1, 0, -13797, -1, -983, 14,
+	    -19661, -1, -17203, 6, 0, 5, -15729, 0, 1, -26, 4487, -3372, -6516, 751,
+	    2363, -1118, 572, 5, -7591, 3871, 2885, -1433, 16083, 2787, 9942, -1990,
+	    4133, -1433, 16083};
+	struct fixture f;
+	create(&f, 0, false);
+	st_audio_runtime_t *runtime = attach(&f, true);
+	for (unsigned i = 0; i < 56; ++i) {
+		int value = abs(words[i]);
+		char wire[64];
+		snprintf(wire, sizeof(wire), "G#b 20,0,3,%u,%u,%d,%d:", i,
+		    (unsigned)(words[i] < 0), value / 1000, value % 1000);
+		feed(&f, wire);
+	}
+	const char wire[] = "G#b>3:t>1:";
+	size_t used;
+	st_igs_test_calls = 0;
+	CHECK(cterm_igs_feed(f.igs, wire, sizeof(wire) - 1, &used) == 0);
+	CHECK(used == strlen("G#b>3:") && cterm_igs_paused(f.igs) && !f.igs->timed_pause);
+	CHECK(st_igs_test_calls == 1);
+	uint64_t attack[3] = {0}, peak[3] = {0};
+	for (unsigned block = 0; block < 150; ++block) {
+		int16_t pcm[882];
+		CHECK(st_audio_runtime_pull(runtime, pcm, 441) == 0);
+		unsigned pulse = block / 30, offset = block % 30;
+		uint64_t energy = 0;
+		for (unsigned i = 0; i < 882; i += 2)
+			energy += (uint64_t)((int32_t)pcm[i] * pcm[i]);
+		if (pulse < 3 && offset < 4)
+			attack[pulse] += energy;
+		if (pulse < 3 && offset >= 10 && offset < 14)
+			peak[pulse] += energy;
+		if (block == 59) {
+			CHECK(cterm_igs_poll(f.igs) == 0 && cterm_igs_paused(f.igs));
+			CHECK(st_igs_test_calls > 1 && st_igs_test_calls < 1000);
+		}
+		if (block == 69) {
+			CHECK(cterm_igs_poll(f.igs) == 0 && !cterm_igs_paused(f.igs));
+			CHECK(st_igs_test_calls == 1000);
+			feed(&f, wire + used);
+			CHECK(f.igs->timed_pause && f.igs->wait_deadline == local_ms + 1000);
+		}
+		if (block == 149)
+			CHECK(energy == 0);
+	}
+	for (unsigned i = 0; i < 3; ++i)
+		CHECK(peak[i] > 0 && peak[i] > 2 * attack[i]);
+	destroy(&f);
+	st_audio_runtime_destroy(runtime);
+}
+
+static void
+repeat_handoff(void)
+{
+	struct fixture f;
+	create(&f, 0, false);
+	st_audio_runtime_t *runtime = attach(&f, true);
+	/* b20 play-through uses the edited duration. Hold the final stop on
+	 * the wire while moving from PCM to the muted clock and back. */
+	feed(&f, "G#b 23,1:");
+	const char wire[] = "G#b>20,1,2,0,0,0,90:b 21:";
+	size_t used, suffix;
+	st_igs_test_calls = 0;
+	CHECK(cterm_igs_feed(f.igs, wire, sizeof(wire) - 1, &used) == 0);
+	CHECK(strcmp(wire + used, "b 21:") == 0 && st_igs_test_calls == 1);
+	int16_t pcm[882];
+	CHECK(st_audio_runtime_pull(runtime, pcm, 441) == 0);
+	size_t before = st_igs_test_calls;
+	CHECK(before > 1 && before < 200 && f.igs->audio->gist.voice[0].parameters[0] == 88);
+	f.terminal->screen.audio = NULL;
+	CHECK(cterm_igs_poll(f.igs) == 0);
+	local_ms += 50;
+	CHECK(cterm_igs_feed(f.igs, wire + used, sizeof(wire) - 1 - used, &suffix) == 0 && suffix == 0);
+	CHECK(st_igs_test_calls > before && st_igs_test_calls < 200);
+	f.terminal->screen.audio = runtime;
+	CHECK(cterm_igs_poll(f.igs) == 0 && cterm_igs_paused(f.igs));
+	for (unsigned i = 0; i < 10; ++i)
+		CHECK(st_audio_runtime_pull(runtime, pcm, 441) == 0);
+	CHECK(cterm_igs_poll(f.igs) == 0 && !cterm_igs_paused(f.igs) && st_igs_test_calls == 200);
+	feed(&f, wire + used);
+	CHECK(!st_igs_gist_active(&f.igs->audio->gist));
+	/* EOF and reset must discard scheduled triggers before the next poll. */
+	for (unsigned reset = 0; reset < 2; ++reset) {
+		feed(&f, "G#b 2:");
+		CHECK(cterm_igs_paused(f.igs));
+		before = st_igs_test_calls;
+		CHECK((reset ? cterm_igs_reset_display(f.igs) : cterm_igs_finish_display(f.igs)) == 0);
+		local_ms += 1000;
+		CHECK(st_audio_runtime_pull(runtime, pcm, 441) == 0 && cterm_igs_poll(f.igs) == 0);
+		CHECK(!cterm_igs_paused(f.igs) && st_igs_test_calls == before);
+	}
+	destroy(&f);
+	st_audio_runtime_destroy(runtime);
+}
+
+static void
+repeat_script(void)
+{
+	struct fixture f;
+	create(&f, 0, false);
+	st_igs_test_calls = 0;
+	feed(&f, "G#b 23,1:G#X 9,0:G#&>3,4,1,0,b,1,x:M 3:!||}G#X 9,1:");
+	for (unsigned iteration = 0; iteration < 2; ++iteration) {
+		CHECK(f.igs->script.active && f.igs->loop.run && f.igs->effect_waiting);
+		CHECK(st_igs_test_calls == iteration * 200 + 1 && f.igs->attributes.writing_mode == 1);
+		local_ms += 200;
+		CHECK(cterm_igs_poll(f.igs) == 0 && !f.igs->effect_waiting);
+		CHECK(cterm_igs_poll(f.igs) == 0);
+	}
+	CHECK(!cterm_igs_paused(f.igs) && st_igs_test_calls == 400 && f.igs->attributes.writing_mode == 3);
+	destroy(&f);
 }
 
 static void
@@ -515,6 +642,9 @@ concurrency(void)
 int
 main(void)
 {
+	dinosaur_roar();
+	repeat_handoff();
+	repeat_script();
 	counts();
 	banks();
 	parser();

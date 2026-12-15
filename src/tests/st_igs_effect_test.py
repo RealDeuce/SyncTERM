@@ -80,6 +80,7 @@ def run(executable, reports, resolution, encoding, status):
                 scene(peer, b'G#I 0:', 0)  # Graphics initialization preserves sound sources.
                 words[5] = ORIGINAL[5][:]
                 scene(peer, b'G#b>22,5:b>21:b 23,17:', 5)
+                scene(peer, b'G#b>3:b 21:', 5)  # Resume the chained stop after the muted repeats.
                 peer.settimeout(0.03)
                 try:
                     reply = peer.recv(1)
@@ -105,4 +106,4 @@ if __name__ == '__main__':
         for encoding in ('ATARI-ST', 'CP437', 'UTF-8'):
             for status in (False, True):
                 run(args.executable, args.reports, resolution, encoding, status)
-    assert CAPTURES == 198, CAPTURES
+    assert CAPTURES == 216, CAPTURES
