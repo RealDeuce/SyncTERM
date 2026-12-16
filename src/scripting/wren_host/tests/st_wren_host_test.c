@@ -6684,6 +6684,7 @@ exercise_build_options_contract(st_wren_host_t *public_host)
 	    {"Video", "GLX", ST_WREN_TEST_GLX},
 	    {"Video", "Wayland EGL (EGL and wayland-egl)", ST_WREN_TEST_EGL},
 	    {"Video", "Wayland system cursors", ST_WREN_TEST_WAYLAND_CURSOR_SHAPE},
+	    {"Video", "Wayland cursor themes (libwayland-cursor)", ST_WREN_TEST_WAYLAND_CURSOR_THEME},
 	    {"Video", "Wayland keyboard (xkbcommon)", ST_WREN_TEST_XKBCOMMON},
 	    {"Video", "ANSI terminfo", ST_WREN_TEST_TERMINFO},
 	    {"Input", "XInput", ST_WREN_TEST_XINPUT},

@@ -85,7 +85,10 @@ xdg-shell, viewporter, and optional extension stubs are build-tree products of
 When the cursor-shape protocol is available at build time and advertised by the
 compositor, SyncTERM requests standard pointer shapes so the desktop controls
 their appearance and size. The RIP raised-palm pointer uses its own bitmap.
-Compositors without the protocol use SyncTERM’s bitmap cursors for all shapes.
+When the compositor cannot supply a standard shape, SyncTERM tries the Xcursor
+theme through the runtime-loaded `libwayland-cursor`. It passes the name from
+`XCURSOR_THEME` and the size from `XCURSOR_SIZE`, using the default theme and
+24 pixels when unspecified. Missing shapes fall back to SyncTERM’s bitmap cursors.
 On all window backends, pointers drawn by SyncTERM scale with the displayed
 terminal image, including at fractional zoom and in fullscreen. Their click
 hotspots scale with the artwork.

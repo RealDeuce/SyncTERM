@@ -1032,6 +1032,86 @@ test_bitmap_pointer_zoom(void)
 	return 0;
 }
 
+#if ST_CONSOLE_HAVE_WAYLAND_CURSOR_THEME
+static struct wl_cursor_image theme_frame_a = {
+    .width = 24, .height = 24, .hotspot_x = 4, .hotspot_y = 7, .delay = 40};
+static struct wl_cursor_image theme_frame_b = {
+    .width = 30, .height = 25, .hotspot_x = 6, .hotspot_y = 8, .delay = 80};
+static struct wl_cursor_image *theme_frames[] = {&theme_frame_a, &theme_frame_b};
+static struct wl_cursor theme_cursor = {.image_count = 2, .images = theme_frames};
+static unsigned theme_lookups;
+static bool fail_theme_buffer;
+
+static struct wl_cursor *
+test_get_cursor(struct wl_cursor_theme *theme, const char *name)
+{
+	(void)theme;
+	++theme_lookups;
+	return strcmp(name, "xterm") == 0 ? &theme_cursor : NULL;
+}
+
+static struct wl_buffer *
+test_cursor_buffer(struct wl_cursor_image *image)
+{
+	(void)image;
+	return fail_theme_buffer ? NULL : (struct wl_buffer *)(uintptr_t)9;
+}
+
+static int
+test_theme_pointer(void)
+{
+	struct st_wayland_api saved;
+	struct state state = {
+	    .pointer           = (struct wl_pointer *)(uintptr_t)2,
+	    .pointer_serial    = 11,
+	    .cursor_surface    = (struct wl_surface *)(uintptr_t)4,
+	    .pointer_shape     = ST_CONSOLE_POINTER_TEXT,
+	    .cursor_theme      = (struct wl_cursor_theme *)(uintptr_t)8,
+	    .tried_cursor_theme = true,
+	    .frame = {.source_width = 640, .source_height = 400, .destination = {0, 0, 1280, 800}},
+	};
+	CHECK(cursor_theme_size(NULL) == 24 && cursor_theme_size("") == 24);
+	CHECK(cursor_theme_size("0") == 24 && cursor_theme_size("-4") == 24);
+	CHECK(cursor_theme_size("48px") == 24 && cursor_theme_size("9999999999999999999999") == 24);
+	CHECK(cursor_theme_size("48") == 48);
+	install_buffer_fakes(&saved, MARSHAL_OK);
+	st_wayland_api.proxy_marshal_flags = bitmap_cursor_marshal;
+	cursor_api.get_cursor = test_get_cursor;
+	cursor_api.get_buffer = test_cursor_buffer;
+#if ST_CONSOLE_HAVE_WAYLAND_CURSOR_SHAPE
+	state.shape_manager = (struct wp_cursor_shape_manager_v1 *)(uintptr_t)5;
+	state.shape_device = (struct wp_cursor_shape_device_v1 *)(uintptr_t)6;
+	CHECK(set_pointer(&state, true) == 0 && theme_lookups == 0 && !state.animated_cursor);
+	state.shape_manager = NULL;
+	state.shape_device = NULL;
+#endif
+	CHECK(set_pointer(&state, true) == 0 && state.bitmap_pointer_size == 0 && theme_lookups == 2);
+	CHECK(cursor_hot_x == 4 && cursor_hot_y == 7 && state.animated_cursor == &theme_cursor);
+	CHECK(cursor_animation_timeout(&state, state.cursor_next - 1) == 1 && state.cursor_frame == 0);
+	CHECK(cursor_animation_timeout(&state, state.cursor_next) == 80 && state.cursor_frame == 1);
+	CHECK(cursor_hot_x == 6 && cursor_hot_y == 8);
+	CHECK(set_pointer(&state, false) == 0 && cursor_animation_timeout(&state, 0) == -1);
+	CHECK(set_pointer(&state, true) == 0 && state.animated_cursor);
+	pointer_leave(&state, state.pointer, 12, NULL);
+	CHECK(cursor_animation_timeout(&state, 0) == -1);
+	state.pointer_serial = 13;
+	fail_theme_buffer = true;
+	CHECK(set_pointer(&state, true) == 0 && state.bitmap_pointer_size == 32 && !state.animated_cursor);
+	fail_theme_buffer = false;
+	state.pointer_shape = ST_CONSOLE_POINTER_LINK;
+	CHECK(set_pointer(&state, true) == 0 && state.bitmap_pointer_size == 32);
+	unsigned before = theme_lookups;
+	state.pointer_shape = ST_CONSOLE_POINTER_STOP;
+	CHECK(set_pointer(&state, true) == 0 && state.bitmap_pointer_size == 32 && theme_lookups == before);
+	for (size_t i = 0; i < ST_CONSOLE_POINTER_COUNT; ++i)
+		buffer_destroy(&state.cursor_buffers[i]);
+	cursor_api.get_cursor = NULL;
+	cursor_api.get_buffer = NULL;
+	st_wayland_api = saved;
+	return 0;
+}
+#endif
+
 #if ST_CONSOLE_HAVE_WAYLAND_CURSOR_SHAPE
 static bool         fail_shape_device;
 static unsigned int shape_requests;
@@ -1287,6 +1367,9 @@ main(void)
 	CHECK(test_scaling_command() == 0);
 	CHECK(test_pointer_shapes() == 0);
 	CHECK(test_bitmap_pointer_zoom() == 0);
+#if ST_CONSOLE_HAVE_WAYLAND_CURSOR_THEME
+	CHECK(test_theme_pointer() == 0);
+#endif
 #if ST_CONSOLE_HAVE_WAYLAND_CURSOR_SHAPE
 	CHECK(test_system_pointer() == 0);
 #endif

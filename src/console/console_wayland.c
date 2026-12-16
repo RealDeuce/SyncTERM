@@ -33,6 +33,7 @@
 #endif
 #include <errno.h>
 #include <fcntl.h>
+#include <limits.h>
 #include <poll.h>
 #include <pthread.h>
 #include <signal.h>
@@ -45,6 +46,9 @@
 #include <time.h>
 #include <unistd.h>
 
+#if ST_CONSOLE_HAVE_WAYLAND_CURSOR_THEME
+ #include <wayland-cursor.h>
+#endif
 #include <xkbcommon/xkbcommon.h>
 
 enum command_type {
@@ -200,6 +204,13 @@ struct state {
 	struct buffer                       buffers[2], backgrounds[2];
 	struct buffer                       cursor_buffers[ST_CONSOLE_POINTER_COUNT];
 	uint32_t                            bitmap_pointer_size;
+#if ST_CONSOLE_HAVE_WAYLAND_CURSOR_THEME
+	struct wl_cursor_theme *cursor_theme;
+	bool                    tried_cursor_theme;
+	struct wl_cursor       *animated_cursor;
+	unsigned                cursor_frame;
+	uint32_t                cursor_next;
+#endif
 	struct st_console_bitmap_presenter *presenter;
 	struct st_console_bitmap_frame      frame;
 	uint32_t                            window_width, window_height, buttons, pointer_serial;
@@ -219,6 +230,17 @@ struct state {
 	struct xkb_keymap                  *xkb_keymap;
 	struct xkb_state                   *xkb_state;
 };
+
+#if ST_CONSOLE_HAVE_WAYLAND_CURSOR_THEME
+static st_once_flag_t cursor_load_once = ST_ONCE_FLAG_INIT;
+static struct {
+	struct wl_cursor_theme *(*load)(const char *, int, struct wl_shm *);
+	void                    (*destroy)(struct wl_cursor_theme *);
+	struct wl_cursor       *(*get_cursor)(struct wl_cursor_theme *, const char *);
+	struct wl_buffer       *(*get_buffer)(struct wl_cursor_image *);
+	bool                    available;
+} cursor_api;
+#endif
 
 static atomic_uint shm_sequence;
 
@@ -939,6 +961,9 @@ pointer_leave(void *d, struct wl_pointer *p, uint32_t s, struct wl_surface *w)
 {
 	struct state *state     = d;
 	state->bitmap_pointer_size = 0;
+#if ST_CONSOLE_HAVE_WAYLAND_CURSOR_THEME
+	state->animated_cursor = NULL;
+#endif
 	state->pointer_serial   = 0;
 	state->pointer_on_video = false;
 	(void)p;
@@ -1491,6 +1516,9 @@ drop_pointer(struct state *state)
 		wl_pointer_destroy(state->pointer);
 	state->pointer          = NULL;
 	state->bitmap_pointer_size = 0;
+#if ST_CONSOLE_HAVE_WAYLAND_CURSOR_THEME
+	state->animated_cursor = NULL;
+#endif
 	state->pointer_serial   = 0;
 	state->pointer_on_video = false;
 }
@@ -1762,6 +1790,10 @@ objects_destroy(struct state *s)
 	st_console_bitmap_gl_close(s->presenter);
 	if (s->cursor_surface)
 		wl_surface_destroy(s->cursor_surface);
+#if ST_CONSOLE_HAVE_WAYLAND_CURSOR_THEME
+	if (s->cursor_theme)
+		cursor_api.destroy(s->cursor_theme);
+#endif
 	if (s->viewport)
 		wp_viewport_destroy(s->viewport);
 #if ST_CONSOLE_HAVE_WAYLAND_DECORATION
@@ -1899,6 +1931,114 @@ create_cursor_buffer(struct state *s, enum st_console_pointer_shape shape, uint3
 	return 0;
 }
 
+static void
+show_cursor_buffer(struct state *s, struct wl_buffer *buffer, int32_t width, int32_t height, int32_t x, int32_t y)
+{
+	wl_surface_attach(s->cursor_surface, buffer, 0, 0);
+	wl_surface_damage_buffer(s->cursor_surface, 0, 0, width, height);
+	wl_surface_commit(s->cursor_surface);
+	wl_pointer_set_cursor(s->pointer, s->pointer_serial, s->cursor_surface, x, y);
+}
+
+#if ST_CONSOLE_HAVE_WAYLAND_CURSOR_THEME
+static int
+cursor_theme_size(const char *value)
+{
+	if (value && value[0] >= '0' && value[0] <= '9') {
+		char *end;
+		errno = 0;
+		long size = strtol(value, &end, 10);
+		/* The library creates a size * size * 4 byte wl_shm pool. */
+		if (*end == '\0' && errno == 0 && size > 0 && size <= INT_MAX / 4 / size)
+			return (int)size;
+	}
+	return 24;
+}
+
+static void
+load_cursor_library(void)
+{
+	static const char *const names[] = {"wayland-cursor"};
+#define CURSOR_IMPORT(member, name) {name, &cursor_api.member, sizeof(cursor_api.member)}
+	const struct dynamic_library_import imports[] = {
+	    CURSOR_IMPORT(load, "wl_cursor_theme_load"),
+	    CURSOR_IMPORT(destroy, "wl_cursor_theme_destroy"),
+	    CURSOR_IMPORT(get_cursor, "wl_cursor_theme_get_cursor"),
+	    CURSOR_IMPORT(get_buffer, "wl_cursor_image_get_buffer"),
+	};
+#undef CURSOR_IMPORT
+	cursor_api.available = dynamic_library_bind(names, 1, 0, imports, sizeof(imports) / sizeof(imports[0]));
+}
+
+static bool
+show_theme_frame(struct state *s, struct wl_cursor *cursor, unsigned frame, uint32_t now)
+{
+	struct wl_cursor_image *image = cursor->images[frame];
+	struct wl_buffer *buffer = cursor_api.get_buffer(image);
+	if (!buffer)
+		return false;
+	show_cursor_buffer(s, buffer, image->width, image->height, image->hotspot_x, image->hotspot_y);
+	if (cursor->image_count > 1) {
+		s->animated_cursor = cursor;
+		s->cursor_frame = frame;
+		uint32_t delay = image->delay ? image->delay : 1;
+		s->cursor_next = now + (delay > INT32_MAX ? INT32_MAX : delay);
+	}
+	return true;
+}
+
+static bool
+set_theme_pointer(struct state *s)
+{
+	static const char *const names[ST_CONSOLE_POINTER_COUNT][3] = {
+	    [ST_CONSOLE_POINTER_DEFAULT]    = {"default", "left_ptr"},
+	    [ST_CONSOLE_POINTER_TEXT]       = {"text", "xterm"},
+	    [ST_CONSOLE_POINTER_LINK]       = {"pointer", "hand2", "hand1"},
+	    [ST_CONSOLE_POINTER_WATCH]      = {"progress", "left_ptr_watch"},
+	    [ST_CONSOLE_POINTER_CROSSHAIR]  = {"crosshair", "cross"},
+	    [ST_CONSOLE_POINTER_WAIT]       = {"wait", "watch"},
+	    [ST_CONSOLE_POINTER_PROHIBITED] = {"not-allowed", "crossed_circle"},
+	};
+	const char *const *aliases = names[s->pointer_shape];
+	if (!aliases[0]) /* RIP raised palm */
+		return false;
+	if (!s->tried_cursor_theme && s->shm) {
+		s->tried_cursor_theme = true;
+		st_call_once(&cursor_load_once, load_cursor_library);
+		if (cursor_api.available) {
+			const char *name = getenv("XCURSOR_THEME");
+			int size = cursor_theme_size(getenv("XCURSOR_SIZE"));
+			s->cursor_theme = cursor_api.load(name && *name ? name : NULL, size, s->shm);
+		}
+	}
+	if (!s->cursor_theme)
+		return false;
+	for (size_t i = 0; i < sizeof(names[0]) / sizeof(names[0][0]) && aliases[i]; ++i) {
+		struct wl_cursor *cursor = cursor_api.get_cursor(s->cursor_theme, aliases[i]);
+		if (cursor && cursor->image_count && show_theme_frame(s, cursor, 0, now_ms()))
+			return true;
+	}
+	return false;
+}
+
+static int
+cursor_animation_timeout(struct state *s, uint32_t now)
+{
+	struct wl_cursor *cursor = s->animated_cursor;
+	if (!cursor)
+		return -1;
+	int32_t remaining = (int32_t)(s->cursor_next - now);
+	if (remaining > 0)
+		return remaining;
+	unsigned next = (s->cursor_frame + 1) % cursor->image_count;
+	if (!show_theme_frame(s, cursor, next, now)) {
+		s->animated_cursor = NULL;
+		return -1;
+	}
+	return (int32_t)(s->cursor_next - now);
+}
+#endif
+
 static int
 set_pointer(struct state *s, bool visible)
 {
@@ -1920,6 +2060,9 @@ set_pointer(struct state *s, bool visible)
 
 	/* A cursor request only applies while the pointer is over our surface. */
 	s->pointer_visible = visible;
+#if ST_CONSOLE_HAVE_WAYLAND_CURSOR_THEME
+	s->animated_cursor = NULL;
+#endif
 	if (!s->pointer || s->pointer_serial == 0)
 		return 0;
 	if (!visible) {
@@ -1939,14 +2082,17 @@ set_pointer(struct state *s, bool visible)
 		}
 	}
 #endif
+#if ST_CONSOLE_HAVE_WAYLAND_CURSOR_THEME
+	if (set_theme_pointer(s)) {
+		s->bitmap_pointer_size = 0;
+		return 0;
+	}
+#endif
 	uint32_t size = st_console_pointer_size(&s->frame);
 	if (create_cursor_buffer(s, s->pointer_shape, size) != 0)
 		return IO_ERROR_IO;
 	buffer = &s->cursor_buffers[s->pointer_shape];
-	wl_surface_attach(s->cursor_surface, buffer->object, 0, 0);
-	wl_surface_damage_buffer(s->cursor_surface, 0, 0, (int32_t)size, (int32_t)size);
-	wl_surface_commit(s->cursor_surface);
-	wl_pointer_set_cursor(s->pointer, s->pointer_serial, s->cursor_surface,
+	show_cursor_buffer(s, buffer->object, (int32_t)size, (int32_t)size,
 	    (int32_t)st_console_pointer_hotspot(hotspot_x[s->pointer_shape], size),
 	    (int32_t)st_console_pointer_hotspot(hotspot_y[s->pointer_shape], size));
 	s->bitmap_pointer_size = size;
@@ -2122,6 +2268,11 @@ worker_loop(struct state *s)
 			return IO_ERROR_IO;
 		service_clipboard_sends(s);
 		int timeout = key_repeat_timeout(s);
+#if ST_CONSOLE_HAVE_WAYLAND_CURSOR_THEME
+		int cursor_timeout = cursor_animation_timeout(s, now_ms());
+		if (cursor_timeout >= 0 && (timeout < 0 || cursor_timeout < timeout))
+			timeout = cursor_timeout;
+#endif
 		for (struct clipboard_send *send = s->clipboard_sends; send != NULL; send = send->next) {
 			uint32_t elapsed = now_ms() - send->started;
 			int remaining = elapsed >= CLIPBOARD_SEND_TIMEOUT_MS

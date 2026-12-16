@@ -49,7 +49,7 @@ Add an RGB/HSV picker for editing palette entries
 Add a theme editor with import, cascade inspection and undo/redo
 Add an online theme catalog with caching and automatic updates
 Scale SyncTERM-drawn mouse pointers with the terminal window
-Use the desktop pointer theme and size on supported Wayland compositors
+Use compositor pointer shapes or the desktop Xcursor theme on Wayland
 Add per-BBS selection of which door terminals to detect
 Show screen mode, encoding and font changes when selecting graphics
 Add per-BBS initial local echo and Telnet echo negotiation

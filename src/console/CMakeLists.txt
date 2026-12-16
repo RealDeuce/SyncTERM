@@ -216,6 +216,22 @@ if(NOT WIN32 AND NOT ST_CONSOLE_WAYLAND STREQUAL "OFF"
 	endif()
 	if(NOT _st_wl_missing)
 		set(ST_CONSOLE_HAVE_WAYLAND 1)
+		# libwayland-cursor is opened on demand. Only its SDK declarations are needed here.
+		include(CMakePushCheckState)
+		cmake_push_check_state(RESET)
+		get_target_property(ST_CONSOLE_WAYLAND_INCLUDE_DIRS ${ST_DEP_WAYLAND_TARGET} INTERFACE_INCLUDE_DIRECTORIES)
+		set(CMAKE_REQUIRED_INCLUDES ${ST_CONSOLE_WAYLAND_INCLUDE_DIRS})
+		syncterm_check_c17_source([=[
+#include <wayland-cursor.h>
+int main(void)
+{
+	return sizeof(&wl_cursor_theme_load) + sizeof(&wl_cursor_theme_destroy)
+	    + sizeof(&wl_cursor_theme_get_cursor) + sizeof(&wl_cursor_image_get_buffer)
+	    + sizeof(((struct wl_cursor *)0)->images[0]->delay) == 0;
+}
+]=] ST_WAYLAND_CURSOR_API)
+		cmake_pop_check_state()
+		set(ST_CONSOLE_HAVE_WAYLAND_CURSOR_THEME ${ST_WAYLAND_CURSOR_API})
 		message(STATUS "Wayland backend: enabled")
 		set(_st_wl_dir ${CMAKE_CURRENT_BINARY_DIR}/wayland-protocols)
 		set(_st_wl_protocols wayland xdg-shell viewporter)
@@ -1096,6 +1112,7 @@ syncterm_export_configuration(st_console
 	ST_CONSOLE_HAVE_GDI
 	ST_CONSOLE_HAVE_WAYLAND
 	ST_CONSOLE_HAVE_WAYLAND_CURSOR_SHAPE
+	ST_CONSOLE_HAVE_WAYLAND_CURSOR_THEME
 	ST_CONSOLE_HAVE_QUARTZ
 	ST_CONSOLE_HAVE_WIN32
 	ST_CONSOLE_HAVE_CURSES_H
