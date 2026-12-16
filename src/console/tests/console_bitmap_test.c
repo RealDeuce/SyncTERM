@@ -27,6 +27,40 @@ struct upload_log {
 };
 
 static void
+test_text_pointer_outline(void)
+{
+	static const struct {
+		unsigned size, stem_left, stem_right, cap_top, cap_bottom;
+	} cases[] = {{16, 7, 7, 1, 14}, {23, 11, 11, 2, 21}, {32, 14, 15, 2, 29}};
+	uint32_t pixels[32 * 32];
+
+	for (size_t i = 0; i < sizeof(cases) / sizeof(cases[0]); ++i) {
+		unsigned size = cases[i].size;
+		unsigned left = cases[i].stem_left, right = cases[i].stem_right;
+		unsigned top = cases[i].cap_top, bottom = cases[i].cap_bottom;
+		st_console_pointer_scaled_pixels(pixels, size, ST_CONSOLE_POINTER_TEXT);
+
+		/* Across the stem and along its center through both end caps. */
+		for (unsigned x = 0; x < size; ++x) {
+			uint32_t expected = 0;
+			if (x >= left && x <= right)
+				expected = UINT32_C(0xff000000);
+			else if (x == left - 1 || x == right + 1)
+				expected = UINT32_C(0xffffffff);
+			CHECK(pixels[(size / 2) * size + x] == expected);
+		}
+		for (unsigned y = 0; y < size; ++y) {
+			uint32_t expected = 0;
+			if (y >= top && y <= bottom)
+				expected = UINT32_C(0xff000000);
+			else if (y == top - 1 || y == bottom + 1)
+				expected = UINT32_C(0xffffffff);
+			CHECK(pixels[y * size + left] == expected);
+		}
+	}
+}
+
+static void
 test_pointer_zoom(void)
 {
 	struct st_console_bitmap_frame frame = {.source_width = 640, .source_height = 400};
@@ -1380,6 +1414,7 @@ int
 main(void)
 {
 	test_pointer_zoom();
+	test_text_pointer_outline();
 	test_background_rectangles();
 	test_graphics_backdrop();
 	test_font_definition_snapshot();
