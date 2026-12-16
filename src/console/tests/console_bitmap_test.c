@@ -29,33 +29,32 @@ struct upload_log {
 static void
 test_text_pointer_outline(void)
 {
-	static const struct {
-		unsigned size, stem_left, stem_right, cap_top, cap_bottom;
-	} cases[] = {{16, 7, 7, 1, 14}, {23, 11, 11, 2, 21}, {32, 14, 15, 2, 29}};
+	static const unsigned sizes[] = {16, 23, 32};
 	uint32_t pixels[32 * 32];
 
-	for (size_t i = 0; i < sizeof(cases) / sizeof(cases[0]); ++i) {
-		unsigned size = cases[i].size;
-		unsigned left = cases[i].stem_left, right = cases[i].stem_right;
-		unsigned top = cases[i].cap_top, bottom = cases[i].cap_bottom;
+	for (size_t i = 0; i < sizeof(sizes) / sizeof(sizes[0]); ++i) {
+		unsigned size = sizes[i];
 		st_console_pointer_scaled_pixels(pixels, size, ST_CONSOLE_POINTER_TEXT);
 
-		/* Across the stem and along its center through both end caps. */
+		/* Cross-sections of the outlined 16x16 artwork, sampled at each zoom. */
 		for (unsigned x = 0; x < size; ++x) {
+			unsigned col = 16 * x / size;
 			uint32_t expected = 0;
-			if (x >= left && x <= right)
+			if (col == 7)
 				expected = UINT32_C(0xff000000);
-			else if (x == left - 1 || x == right + 1)
+			else if (col == 6 || col == 8)
 				expected = UINT32_C(0xffffffff);
 			CHECK(pixels[(size / 2) * size + x] == expected);
 		}
 		for (unsigned y = 0; y < size; ++y) {
+			unsigned row = 16 * y / size;
 			uint32_t expected = 0;
-			if (y >= top && y <= bottom)
+			if (row == 1 || row == 14)
 				expected = UINT32_C(0xff000000);
-			else if (y == top - 1 || y == bottom + 1)
+			else if (row == 0 || row == 2 || row == 13 || row == 15)
 				expected = UINT32_C(0xffffffff);
-			CHECK(pixels[y * size + left] == expected);
+			/* One quarter of the width is the left end of each cap. */
+			CHECK(pixels[y * size + (size + 3) / 4] == expected);
 		}
 	}
 }

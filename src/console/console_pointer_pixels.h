@@ -90,7 +90,7 @@ st_console_pointer_pixels(uint32_t *pixels, enum st_console_pointer_shape shape)
 					pixels[y * 16 + x] = UINT32_C(0xff000000);
 			}
 	}
-	if (shape >= ST_CONSOLE_POINTER_WATCH) {
+	if (shape == ST_CONSOLE_POINTER_TEXT || shape >= ST_CONSOLE_POINTER_WATCH) {
 		for (int y = 0; y < 16; y++)
 			for (int x = 0; x < 16; x++)
 				if (pixels[y * 16 + x] == UINT32_C(0xff000000)) {
