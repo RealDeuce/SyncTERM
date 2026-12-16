@@ -940,6 +940,100 @@ test_worker_completion(void)
 }
 
 static int
+test_native_pixel_geometry(void)
+{
+	/* A 640 pixel raster takes 320 surface units on a 2x desktop. */
+	CHECK(surface_extent(640, 240) == 320 && pixel_extent(320, 240) == 640);
+	CHECK(surface_extent(640, 150) == 512 && pixel_extent(512, 150) == 640);
+	/* Pad an unrepresentable edge instead of stretching the raster to fit. */
+	CHECK(surface_extent(641, 240) == 321 && pixel_extent(321, 240) == 642);
+	CHECK(surface_extent(803, 150) == 642 && pixel_extent(642, 150) == 803);
+	CHECK(pointer_pixel(wl_fixed_from_double(4.5), 240) == 9);
+	CHECK(pointer_pixel(wl_fixed_from_double(-0.25), 240) == -1);
+	return 0;
+}
+
+static int
+test_native_pixel_frame(void)
+{
+	const struct st_console_display_config display = {.backend = ST_CONSOLE_BACKEND_HEADLESS};
+	const struct st_console_config config  = {.columns = 3, .rows = 3, .cell_width = 1, .cell_height = 1};
+	st_console_t                  *console = NULL;
+	struct st_wayland_api          saved;
+	struct output                  output = {.object = (struct wl_output *)(uintptr_t)1, .scale = 2};
+	struct state                   state  = {
+	    .outputs         = &output,
+	    .window_width    = 5,
+	    .window_height   = 3,
+	    .window_geometry = {3, 3, 0, 0, false},
+	    .shm             = (struct wl_shm *)(uintptr_t)1,
+	    .surface         = (struct wl_surface *)(uintptr_t)2,
+	    .video_surface   = (struct wl_surface *)(uintptr_t)3,
+	    .window_viewport = (struct wp_viewport *)(uintptr_t)4,
+	};
+	struct buffer *buffer = &state.buffers[0];
+
+	CHECK(st_console_create(&console, &display, &config) == 0);
+	CHECK(st_console_set_cursor(console, false, ST_CONSOLE_CURSOR_BLOCK) == 0);
+	CHECK(st_console_bitmap_presenter_create(&state.presenter, console) == 0);
+	state.console_display = console->display;
+	install_buffer_fakes(&saved, MARSHAL_OK);
+	st_wayland_api.display_flush = fake_flush;
+	flush_result                 = 0;
+	output.state                 = &state;
+	for (uint32_t y = 0; y < 3; ++y)
+		for (uint32_t x = 0; x < 3; ++x)
+			CHECK(
+			    st_console_set_pixel(console, x, y, ST_CONSOLE_COLOR_RGB_VALUE(x + 1, y + 1, 7)) == 0);
+	window_enter(&state, state.surface, output.object);
+	CHECK(window_scale(&state) == 240);
+	CHECK(draw(&state, console, true) == 0);
+	/* A 5x3 window has a one-pixel left margin and needs a 6x4 backing at 2x. */
+	CHECK(buffer->width == 6 && buffer->height == 4 && state.frame.destination.x == 1);
+	for (uint32_t y = 0; y < 4; ++y) {
+		for (uint32_t x = 0; x < 6; ++x) {
+			uint32_t expected = y < 3 && x >= 1 && x <= 3 ? (x << 16) + ((y + 1) << 8) + 7 : 0;
+			CHECK((buffer->pixels[y * 6 + x] & 0xffffff) == expected);
+		}
+	}
+	buffer_release(buffer, NULL);
+	CHECK(st_console_begin_update(console) == 0);
+	CHECK(st_console_set_pixel(console, 2, 1, ST_CONSOLE_COLOR_RGB_VALUE(9, 8, 7)) == 0);
+	CHECK(draw(&state, console, false) == 0);
+	CHECK((buffer->pixels[9] & 0xffffff) == 0x090807 && buffer->pixels[10] == 0);
+	CHECK(st_console_end_update(console) == 0);
+	buffer_release(buffer, NULL);
+
+	uint32_t        mode   = XDG_TOPLEVEL_STATE_FULLSCREEN;
+	struct wl_array states = {.size = sizeof(mode), .data = &mode};
+	top_configure(&state, NULL, 8, 4, &states);
+	CHECK(state.window_width == 16 && state.window_height == 8);
+#if ST_CONSOLE_HAVE_WAYLAND_FRACTIONAL_SCALE
+	fractional_preferred(&state, NULL, 150);
+	CHECK(window_scale(&state) == 150 && state.window_width == 10 && state.window_height == 5);
+#endif
+	top_configure(&state, NULL, 0, 0, &(struct wl_array) {0});
+	CHECK(state.window_width == 5 && state.window_height == 3);
+#if ST_CONSOLE_HAVE_WAYLAND_FRACTIONAL_SCALE
+	CHECK(draw(&state, console, true) == 0);
+	CHECK(buffer->width == 5 && buffer->height == 3 && (buffer->pixels[8] & 0xffffff) == 0x090807);
+	buffer_release(buffer, NULL);
+#endif
+	window_leave(&state, state.surface, output.object);
+#if ST_CONSOLE_HAVE_WAYLAND_FRACTIONAL_SCALE
+	CHECK(window_scale(&state) == 150);
+#else
+	CHECK(window_scale(&state) == SCALE_ONE);
+#endif
+	for (size_t i = 0; i < 2; ++i)
+		buffer_destroy(&state.buffers[i]);
+	st_console_bitmap_presenter_destroy(state.presenter);
+	st_console_destroy(console);
+	st_wayland_api = saved;
+	return 0;
+}
+
+static int
 test_scaling_command(void)
 {
 	double       scaling = 17.0;
@@ -1027,6 +1121,15 @@ test_bitmap_pointer_zoom(void)
 	CHECK(set_pointer(&state, true) == 0);
 	CHECK(cursor->width == 16 && cursor->height == 16 && cursor_updates == 2);
 	CHECK(cursor_hot_x == 6 && cursor_hot_y == 1);
+	/* A 17-pixel cursor needs one transparent padding column and row at 2x. */
+	state.scale = 240;
+	uint32_t expected[17 * 17];
+	st_console_pointer_scaled_pixels(expected, 17, ST_CONSOLE_POINTER_LINK);
+	CHECK(create_cursor_buffer(&state, ST_CONSOLE_POINTER_LINK, 17) == 0);
+	CHECK(cursor->width == 18 && cursor->height == 18);
+	for (unsigned y = 0; y < 18; ++y)
+		for (unsigned x = 0; x < 18; ++x)
+			CHECK(cursor->pixels[y * 18 + x] == (y < 17 && x < 17 ? expected[y * 17 + x] : 0));
 	buffer_destroy(cursor);
 	st_wayland_api = saved;
 	return 0;
@@ -1090,6 +1193,10 @@ test_theme_pointer(void)
 	CHECK(cursor_animation_timeout(&state, state.cursor_next - 1) == 1 && state.cursor_frame == 0);
 	CHECK(cursor_animation_timeout(&state, state.cursor_next) == 80 && state.cursor_frame == 1);
 	CHECK(cursor_hot_x == 6 && cursor_hot_y == 8);
+	state.scale = 240;
+	CHECK(show_theme_frame(&state, &theme_cursor, 0, 0) && cursor_hot_x == 2 && cursor_hot_y == 4);
+	CHECK(!theme_cursor_fits(&theme_cursor, state.scale));
+	state.scale = SCALE_ONE;
 	CHECK(set_pointer(&state, false) == 0 && cursor_animation_timeout(&state, 0) == -1);
 	CHECK(set_pointer(&state, true) == 0 && state.animated_cursor);
 	pointer_leave(&state, state.pointer, 12, NULL);
@@ -1150,6 +1257,8 @@ test_system_pointer(void)
 	/* Pre-existing buffers let us observe the surface fallback without mapping memory. */
 	state.cursor_buffers[ST_CONSOLE_POINTER_DEFAULT].width  = 16;
 	state.cursor_buffers[ST_CONSOLE_POINTER_STOP].width     = 16;
+	state.cursor_buffers[ST_CONSOLE_POINTER_DEFAULT].content.width = 16;
+	state.cursor_buffers[ST_CONSOLE_POINTER_STOP].content.width    = 16;
 	state.cursor_buffers[ST_CONSOLE_POINTER_DEFAULT].object = (struct wl_buffer *)(uintptr_t)6;
 	state.cursor_buffers[ST_CONSOLE_POINTER_STOP].object    = (struct wl_buffer *)(uintptr_t)7;
 	install_buffer_fakes(&saved, MARSHAL_OK);
@@ -1364,6 +1473,8 @@ main(void)
 	CHECK(test_clipboard_wait_commands() == 0);
 	CHECK(test_clipboard_stalled_send() == 0);
 	CHECK(test_worker_completion() == 0);
+	CHECK(test_native_pixel_geometry() == 0);
+	CHECK(test_native_pixel_frame() == 0);
 	CHECK(test_scaling_command() == 0);
 	CHECK(test_pointer_shapes() == 0);
 	CHECK(test_bitmap_pointer_zoom() == 0);

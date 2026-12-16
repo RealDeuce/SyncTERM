@@ -82,10 +82,11 @@ APIs.  It restores the active buffer, input mode, and cursor when destroyed.
 and message thread.
 |Quartz |Bitmap |Native macOS graphical output using AppKit and Core Graphics.
 It supports multiple windows and Retina backing scales without requiring SDL.
-|Wayland |Bitmap |Native Wayland output using an xdg toplevel and positioned
-video subsurface. Requests server-side decorations when the optional
-xdg-decoration protocol is available at build time and supported by the
-compositor. Alt+left-drag requests an interactive move.
+|Wayland |Bitmap |Native Wayland output using an xdg toplevel. Window sizes and SyncTERM
+zoom use display pixels at the integer or fractional scale reported by the
+compositor. Requests server-side decorations when the optional xdg-decoration
+protocol is available at build time and supported by the compositor.
+Alt+left-drag requests an interactive move.
 |X11 |Bitmap |Native Xlib output.  XRender, XRandR, and Xinerama are used when
 present.  Copy and paste use the X11 primary selection, with the legacy
 clipboard fallback retained for ChromeOS Sommelier.
@@ -495,9 +496,9 @@ character-content change regenerates the cell.  Text backends reject pixel
 mutations rather than claiming success for invisible output.
 
 If requested external scaling is unavailable (for example, X11 without
-XRender or Wayland without viewport support), the same backend uses software
-scaling.  Startup and console switching remain available, and neither the
-console's requested mode nor the saved settings are changed by this fallback.
+XRender, or Wayland with a scaled output or without viewport support), the same
+backend uses software scaling. Startup and console switching remain available.
+The console retains its requested mode and saved settings.
 
 Internal scaling composes the final-size image in software; external scaling
 hands a native-size retained frame to a capable host.  Aspect correction is

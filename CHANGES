@@ -121,7 +121,7 @@ Add Ctrl+click detects plain-text URLs in terminal output
 Add Support for encrypted dialing directories
 Add support for explicit sort order
 Add native macOS backend (Quartz display, CoreAudio sound)
-Add Wayland backend
+Add Wayland backend with window sizing and zoom in display pixels
 Add named sort profiles with < and > keys to cycle through them
 Add [ and ] keys to navigate between items in edit submenus
 Add Support for web-based main dialing directory

@@ -24,5 +24,8 @@ int  st_gl_draw(struct st_gl_renderer *renderer, const struct st_console_rect *d
 bool st_gl_animated(const struct st_gl_renderer *renderer);
 
 void st_console_bitmap_gl_host(struct st_console_bitmap_presenter *presenter, struct st_gl_host host);
+/* A host may need extra edge pixels to fill a whole native surface unit. */
+void st_console_bitmap_gl_drawable_size(struct st_console_bitmap_presenter *presenter, uint32_t width,
+    uint32_t height);
 void st_console_bitmap_gl_close(struct st_console_bitmap_presenter *presenter);
 #endif

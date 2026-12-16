@@ -34,6 +34,7 @@ struct st_console_bitmap_presenter {
 	struct st_gl_host               host;
 	struct st_gl_renderer          *gl;
 	uint64_t                        gl_revision;
+	uint32_t                        drawable_width, drawable_height;
 	bool                            gl_failed, reset_history;
 	/* Screen-ordered source pixels from the last completed batch. */
 	struct st_pixel_buffer           *source;
@@ -1485,6 +1486,13 @@ st_console_bitmap_gl_host(struct st_console_bitmap_presenter *presenter, struct 
 	presenter->host = host;
 }
 
+void
+st_console_bitmap_gl_drawable_size(struct st_console_bitmap_presenter *presenter, uint32_t width, uint32_t height)
+{
+	presenter->drawable_width  = width;
+	presenter->drawable_height = height;
+}
+
 static void
 animate_gl(struct st_console_bitmap_presenter *presenter, bool animate)
 {
@@ -1546,6 +1554,7 @@ st_console_bitmap_presenter_frame(struct st_console_bitmap_presenter *presenter,
 		presenter->gl_failed = false;
 	presenter->gl_revision = display->gl_revision;
 	if (!presenter->gl_failed && presenter->host.current) {
+		st_console_bitmap_gl_drawable_size(presenter, output_width, output_height);
 		status = presenter->host.current(presenter->host.window, output_width, output_height);
 		if (!status && !presenter->gl) {
 			status                  = st_gl_create(&presenter->gl, &presenter->host);
@@ -1567,15 +1576,15 @@ st_console_bitmap_presenter_frame(struct st_console_bitmap_presenter *presenter,
 			status = compose_frame(presenter, mode, policy, output_width, output_height, now,
 			    st_gl_upload, presenter->gl, frame);
 		if (!status && (frame->changed || select || st_gl_animated(presenter->gl))) {
-			status = st_gl_draw(presenter->gl, &frame->destination, output_width, output_height, now,
-			    presenter->reset_history);
+			status = st_gl_draw(presenter->gl, &frame->destination, presenter->drawable_width,
+			    presenter->drawable_height, now, presenter->reset_history);
 			if (status && !display->gl_preview && st_gl_animated(presenter->gl)) {
 				fprintf(stderr, "OpenGL preset failed to render (%d), using built-in OpenGL Blocky\n",
 				    status);
 				status = st_gl_select(presenter->gl, NULL);
 				if (!status)
-					status = st_gl_draw(presenter->gl, &frame->destination, output_width,
-					    output_height, now, false);
+					status = st_gl_draw(presenter->gl, &frame->destination,
+					    presenter->drawable_width, presenter->drawable_height, now, false);
 			}
 		}
 		if (!status) {

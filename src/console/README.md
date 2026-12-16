@@ -70,11 +70,16 @@ non-text keys.  Each instance owns its input context and selection and supports
 UTF8_STRING plus the ICCCM STRING fallback.
 
 The Wayland backend owns a display connection, worker, xdg toplevel, keyboard,
-pointer, clipboard objects, and shared-memory buffers per display.  A black
-toplevel surface contains a positioned video subsurface, allowing viewporter
-scaling to preserve both the aspect-ratio offset and margins without composing
-a window-sized image in software.  Busy buffers retain their pending damage;
-the next commit copies that damage from the presenter's current image.  Wayland
+pointer, clipboard objects, and shared-memory buffers per display. Window sizes
+and terminal zoom use display pixels. The backend uses fractional-scale-v1 with
+viewporter when available. Otherwise it uses the preferred integer surface scale
+or the largest scale of the outputs the window occupies.
+
+At desktop scale 1 the black toplevel contains a positioned video subsurface. On a
+scaled desktop the backend draws the video and its margins in one window buffer so the
+video can start on any display pixel. Whole logical window sizes can require
+padding at the right or bottom. Busy buffers retain their pending damage for
+the next commit.  Wayland
 and xkbcommon are loaded at runtime. When the build's `wayland-protocols`
 package supplies xdg-decoration and the compositor advertises it, the backend
 requests server-side decorations before committing its toplevel. The compositor
@@ -88,7 +93,8 @@ their appearance and size. The RIP raised-palm pointer uses its own bitmap.
 When the compositor cannot supply a standard shape, SyncTERM tries the Xcursor
 theme through the runtime-loaded `libwayland-cursor`. It passes the name from
 `XCURSOR_THEME` and the size from `XCURSOR_SIZE`, using the default theme and
-24 pixels when unspecified. Missing shapes fall back to SyncTERM’s bitmap cursors.
+24 pixels when unspecified. Missing shapes and theme buffers that cannot map to whole
+surface units at their native pixel size fall back to SyncTERM’s bitmap cursors.
 On all window backends, pointers drawn by SyncTERM scale with the displayed
 terminal image, including at fractional zoom and in fullscreen. Their click
 hotspots scale with the artwork.

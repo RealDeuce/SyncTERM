@@ -22,6 +22,9 @@
 #include "viewporter-client.h"
 #include "wayland-client.h"
 #include "xdg-shell-client.h"
+#if ST_CONSOLE_HAVE_WAYLAND_FRACTIONAL_SCALE
+ #include "fractional-scale-v1-client.h"
+#endif
 #if ST_CONSOLE_HAVE_WAYLAND_CURSOR_SHAPE
  #include "cursor-shape-v1-client.h"
 #endif
@@ -88,6 +91,45 @@ struct command {
 
 struct state;
 
+struct output {
+	struct state     *state;
+	struct output    *next;
+	struct wl_output *object;
+	uint32_t          name;
+	int32_t           scale;
+	bool              entered;
+};
+
+/* wp_fractional_scale_v1 uses units of 1/120. */
+enum {
+	SCALE_ONE = 120
+};
+
+static uint32_t
+pixel_extent(uint32_t logical, uint32_t scale)
+{
+	uint64_t pixels = ((uint64_t)logical * scale + SCALE_ONE / 2) / SCALE_ONE;
+	return pixels > INT32_MAX ? INT32_MAX : (uint32_t)pixels;
+}
+
+static uint32_t
+surface_extent(uint32_t pixels, uint32_t scale)
+{
+	if (!pixels)
+		return 0;
+	/* Smallest whole surface extent whose rounded backing buffer fits the pixels. */
+	uint64_t logical = ((uint64_t)pixels * SCALE_ONE - SCALE_ONE / 2 + scale - 1) / scale;
+	return logical > INT32_MAX ? INT32_MAX : (uint32_t)logical;
+}
+
+static int64_t
+pointer_pixel(wl_fixed_t coordinate, uint32_t scale)
+{
+	int64_t   value = (int64_t)coordinate * scale;
+	const int unit  = 256 * SCALE_ONE;
+	return value >= 0 ? value / unit : -1 - (-(value + 1) / unit);
+}
+
 struct offer {
 	struct wl_data_offer *object;
 	bool                  utf8;
@@ -101,7 +143,7 @@ struct buffer {
 	uint32_t              *pixels;
 	size_t                 size;
 	uint32_t               width, height;
-	struct st_console_rect pending;
+	struct st_console_rect pending, content;
 	bool                   busy, valid, pending_valid;
 };
 
@@ -165,7 +207,7 @@ struct state {
 	int                            start_status;
 	bool                           started, stop, failed, configured, pointer_visible, close_posted;
 	bool                           waiting_for_buffer;
-	bool                           fullscreen, fullscreen_requested, maximized;
+	bool                           fullscreen, fullscreen_requested;
 	struct wl_display             *display;
 	struct wl_registry            *registry;
 	struct wl_compositor          *compositor;
@@ -182,6 +224,17 @@ struct state {
 	atomic_bool                    mouse_present;
 	struct xdg_wm_base            *wm_base;
 	struct wp_viewporter          *viewporter;
+	struct wp_viewport            *window_viewport, *cursor_viewport;
+	struct output                 *outputs;
+	uint32_t                       scale, preferred_integer, preferred_fractional;
+	/* Window and minimum sizes are in display pixels. Configure sizes and bounds are logical. */
+	uint32_t minimum_width, minimum_height;
+	uint32_t configured_width, configured_height;
+	bool     constrained, scale_changed;
+#if ST_CONSOLE_HAVE_WAYLAND_FRACTIONAL_SCALE
+	struct wp_fractional_scale_manager_v1 *fractional_manager;
+	struct wp_fractional_scale_v1         *fractional_surface;
+#endif
 #if ST_CONSOLE_HAVE_WAYLAND_CURSOR_SHAPE
 	struct wp_cursor_shape_manager_v1 *shape_manager;
 	struct wp_cursor_shape_device_v1  *shape_device;
@@ -241,6 +294,42 @@ static struct {
 	bool                    available;
 } cursor_api;
 #endif
+
+static uint32_t
+window_scale(const struct state *s)
+{
+	return s->scale ? s->scale : SCALE_ONE;
+}
+
+/* Preserve the compositor's exact allocation when several logical sizes
+ * round to the same backing size (possible at scales below one). */
+static void
+window_surface_size(const struct state *s, uint32_t *width, uint32_t *height)
+{
+	uint32_t scale = window_scale(s);
+	*width = s->constrained && s->configured_width ? s->configured_width : surface_extent(s->window_width, scale);
+	*height = s->constrained && s->configured_height ? s->configured_height : surface_extent(s->window_height, scale);
+}
+
+static bool
+uses_window_buffer(const struct state *s)
+{
+	return window_scale(s) != SCALE_ONE;
+}
+
+static void
+map_buffer(struct wl_surface *surface, struct wp_viewport *viewport, uint32_t scale, uint32_t logical_width,
+    uint32_t logical_height)
+{
+	if (viewport) {
+		if (scale == SCALE_ONE)
+			wp_viewport_set_destination(viewport, -1, -1);
+		else
+			wp_viewport_set_destination(viewport, (int32_t)logical_width, (int32_t)logical_height);
+	}
+	else if (wl_surface_get_version(surface) >= WL_SURFACE_SET_BUFFER_SCALE_SINCE_VERSION)
+		wl_surface_set_buffer_scale(surface, (int32_t)(scale / SCALE_ONE));
+}
 
 static atomic_uint shm_sequence;
 
@@ -323,7 +412,8 @@ static bool
 frame_buffers_busy(const struct state *state)
 {
 	return (state->buffers[0].busy && state->buffers[1].busy)
-	       || (background_needs_resize(state) && state->backgrounds[0].busy && state->backgrounds[1].busy);
+	       || (!uses_window_buffer(state) && background_needs_resize(state) && state->backgrounds[0].busy
+	           && state->backgrounds[1].busy);
 }
 
 static void
@@ -481,12 +571,14 @@ update_buffers(void *context, const struct st_rgb_buffer *pixels, const struct s
 	(void)generation;
 	for (size_t i = 0; i < 2; ++i) {
 		struct buffer *buffer = &state->buffers[i];
-		if (!buffer->valid || buffer->width != pixels->width || buffer->height != pixels->height)
+		if (!buffer->valid || buffer->content.width != pixels->width
+		    || buffer->content.height != pixels->height)
 			continue;
 		st_console_rect_accumulate(&buffer->pending, &buffer->pending_valid, rectangle);
 	}
-	wl_surface_damage_buffer(state->video_surface, (int32_t)rectangle->x, (int32_t)rectangle->y,
-	    (int32_t)rectangle->width, (int32_t)rectangle->height);
+	if (!uses_window_buffer(state))
+		wl_surface_damage_buffer(state->video_surface, (int32_t)rectangle->x, (int32_t)rectangle->y,
+		    (int32_t)rectangle->width, (int32_t)rectangle->height);
 	return 0;
 }
 
@@ -533,6 +625,10 @@ wayland_gl_current(void *window, uint32_t width, uint32_t height)
 		return IO_ERROR_NOT_SUPPORTED;
 	if (!egl_window_available())
 		return IO_ERROR_NOT_SUPPORTED;
+	uint32_t logical_w, logical_h;
+	window_surface_size(s, &logical_w, &logical_h);
+	width = pixel_extent(logical_w, window_scale(s));
+	height = pixel_extent(logical_h, window_scale(s));
 	if (create) {
 		s->egl = egl_api.GetPlatformDisplay(EGL_PLATFORM_WAYLAND_KHR, s->display, NULL);
 		if (!s->egl || !egl_api.Initialize(s->egl, NULL, NULL) || !egl_api.BindAPI(EGL_OPENGL_API))
@@ -561,6 +657,7 @@ wayland_gl_current(void *window, uint32_t width, uint32_t height)
 	}
 	if (!egl_api.MakeCurrent(s->egl, s->gl_surface, s->gl_surface, s->gl_context))
 		return IO_ERROR_IO;
+	st_console_bitmap_gl_drawable_size(s->presenter, width, height);
 	/* The presentation worker supplies the clock even when the compositor
 	 * stops sending frame callbacks for an obscured window. */
 	if (create)
@@ -582,6 +679,9 @@ static int
 wayland_gl_swap(void *window)
 {
 	struct state *s = window;
+	uint32_t logical_w, logical_h;
+	window_surface_size(s, &logical_w, &logical_h);
+	map_buffer(s->surface, s->window_viewport, window_scale(s), logical_w, logical_h);
 	return egl_api.SwapBuffers(s->egl, s->gl_surface) ? 0 : IO_ERROR_IO;
 }
 
@@ -609,6 +709,32 @@ wayland_gl_close(void *window)
 
 static int set_pointer(struct state *s, bool visible);
 
+/* The compositor may allocate less space than the minimum terminal size. */
+static void
+copy_frame_pixels(struct buffer *buffer, const struct st_rgb_buffer *image, const struct st_console_rect *content,
+    struct st_console_rect *damage)
+{
+	uint64_t x = (uint64_t)content->x + damage->x;
+	uint64_t y = (uint64_t)content->y + damage->y;
+	if (x >= buffer->width || y >= buffer->height) {
+		damage->width = damage->height = 0;
+		return;
+	}
+	if (damage->width > buffer->width - x)
+		damage->width = buffer->width - x;
+	if (damage->height > buffer->height - y)
+		damage->height = buffer->height - y;
+	uint32_t       *dst = buffer->pixels + (size_t)y * buffer->width + x;
+	const uint32_t *src = image->pixels + (size_t)damage->y * image->width + damage->x;
+	if (damage->width == buffer->width && damage->width == image->width)
+		memcpy(dst, src, (size_t)damage->width * damage->height * sizeof(*dst));
+	else {
+		for (uint32_t row = 0; row < damage->height; ++row)
+			memcpy(dst + (size_t)row * buffer->width, src + (size_t)row * image->width,
+			    damage->width * sizeof(*dst));
+	}
+}
+
 static int
 draw(struct state *state, const st_console_t *console, bool forced)
 {
@@ -623,21 +749,37 @@ draw(struct state *state, const st_console_t *console, bool forced)
 	if (state->bitmap_pointer_size && state->bitmap_pointer_size != st_console_pointer_size(&state->frame))
 		(void)set_pointer(state, state->pointer_visible);
 	if (state->frame.scaling_mode == ST_CONSOLE_SCALING_OPENGL) {
+		state->scale_changed      = false;
 		state->waiting_for_buffer = false;
 		st_console_display_set_frame_pending(state->console_display, false);
 		return 0;
 	}
-	if (!state->frame.changed && !forced)
+	bool window_buffer = uses_window_buffer(state);
+	if (!state->frame.changed && !forced && !state->scale_changed && !state->waiting_for_buffer)
 		return 0;
 	if (frame_buffers_busy(state)) {
 		state->waiting_for_buffer = true;
 		st_console_display_set_frame_pending(state->console_display, true);
 		return 0;
 	}
-	status = get_buffer(state, state->frame.pixels->width, state->frame.pixels->height, &buffer);
+	uint32_t scale = window_scale(state);
+	uint32_t logical_w, logical_h;
+	window_surface_size(state, &logical_w, &logical_h);
+	const struct st_rgb_buffer *image   = state->frame.pixels;
+	struct st_console_rect      content = {0, 0, image->width, image->height};
+	uint32_t                    width = image->width, height = image->height;
+	if (window_buffer) {
+		/* Subsurfaces can only be placed on whole logical coordinates. Keep the
+		 * margins in the pixel buffer so odd offsets don't move or stretch video. */
+		width     = pixel_extent(logical_w, scale);
+		height    = pixel_extent(logical_h, scale);
+		content.x = state->frame.destination.x;
+		content.y = state->frame.destination.y;
+	}
+	status = get_buffer(state, width, height, &buffer);
 	if (status != 0)
 		return status;
-	background_changed = background_needs_resize(state);
+	background_changed = !window_buffer && background_needs_resize(state);
 	if (background_changed) {
 		status = get_buffer_from(state, state->backgrounds, state->window_width, state->window_height,
 		    WL_SHM_FORMAT_XRGB8888, &background);
@@ -645,34 +787,48 @@ draw(struct state *state, const st_console_t *console, bool forced)
 			return status;
 	}
 	state->waiting_for_buffer = false;
-	full                      = !buffer->valid;
-	if (full) {
-		memcpy(buffer->pixels, state->frame.pixels->pixels, buffer->size);
-		buffer->valid         = true;
+	full                      = !buffer->valid || !st_console_rects_equal(&buffer->content, &content);
+	struct wl_surface *target = window_buffer ? state->surface : state->video_surface;
+	if (full && window_buffer
+	    && (content.x || content.y || content.width != width || content.height != height))
+		memset(buffer->pixels, 0, buffer->size);
+	if (full || buffer->pending_valid) {
+		struct st_console_rect r =
+		    full ? (struct st_console_rect) {0, 0, image->width, image->height} : buffer->pending;
+		copy_frame_pixels(buffer, image, &content, &r);
+		if (window_buffer && r.width && r.height)
+			wl_surface_damage_buffer(target, content.x + r.x, content.y + r.y, r.width, r.height);
 		buffer->pending_valid = false;
 	}
-	else if (buffer->pending_valid) {
-		const struct st_console_rect *rect = &buffer->pending;
-		for (uint32_t y = 0; y < rect->height; ++y) {
-			size_t offset = (size_t)(rect->y + y) * buffer->width + rect->x;
-			memcpy(buffer->pixels + offset, state->frame.pixels->pixels + offset,
-			    (size_t)rect->width * sizeof(*buffer->pixels));
+	buffer->valid   = true;
+	buffer->content = content;
+	if (window_buffer) {
+		if (state->scale_changed) {
+			wl_surface_attach(state->video_surface, NULL, 0, 0);
+			wl_surface_commit(state->video_surface);
 		}
-		buffer->pending_valid = false;
+		map_buffer(target, state->window_viewport, scale, logical_w, logical_h);
+		state->background_width = state->background_height = 0;
 	}
-	if (state->viewport != NULL) {
-		if (state->frame.scaling_mode == ST_CONSOLE_SCALING_EXTERNAL)
-			wp_viewport_set_destination(state->viewport, (int32_t)state->frame.destination.width,
-			    (int32_t)state->frame.destination.height);
-		else
-			wp_viewport_set_destination(state->viewport, -1, -1);
+	else {
+		if (background_changed || state->scale_changed)
+			map_buffer(state->surface, state->window_viewport, SCALE_ONE, logical_w, logical_h);
+		if (state->viewport != NULL) {
+			if (state->frame.scaling_mode == ST_CONSOLE_SCALING_EXTERNAL)
+				wp_viewport_set_destination(state->viewport,
+				    (int32_t)state->frame.destination.width,
+				    (int32_t)state->frame.destination.height);
+			else
+				wp_viewport_set_destination(state->viewport, -1, -1);
+		}
+		wl_subsurface_set_position(state->video_subsurface, (int32_t)state->frame.destination.x,
+		    (int32_t)state->frame.destination.y);
 	}
-	wl_subsurface_set_position(state->video_subsurface, (int32_t)state->frame.destination.x,
-	    (int32_t)state->frame.destination.y);
-	wl_surface_attach(state->video_surface, buffer->object, 0, 0);
-	if (full || forced)
-		wl_surface_damage_buffer(state->video_surface, 0, 0, INT32_MAX, INT32_MAX);
-	wl_surface_commit(state->video_surface);
+	wl_surface_attach(target, buffer->object, 0, 0);
+	if (full || forced || state->scale_changed)
+		wl_surface_damage_buffer(target, 0, 0, INT32_MAX, INT32_MAX);
+	if (!window_buffer)
+		wl_surface_commit(target);
 	buffer->busy = true;
 	if (background_changed) {
 		/* These buffers remain black from the fresh shm_file allocation. */
@@ -683,6 +839,7 @@ draw(struct state *state, const st_console_t *console, bool forced)
 		state->background_height = state->window_height;
 	}
 	wl_surface_commit(state->surface);
+	state->scale_changed = false;
 	update_frame_capacity(state);
 	return wl_display_flush(state->display) < 0 && errno != EAGAIN ? IO_ERROR_IO : 0;
 }
@@ -851,7 +1008,7 @@ emit_key(struct state *state, uint32_t key, bool pressed, bool repeat)
 		return;
 	}
 	if ((mods & ST_CONSOLE_MODIFIER_ALT) != 0 && !state->fullscreen && !state->fullscreen_requested
-	    && !state->maximized
+	    && !state->constrained
 	    && (sym == XKB_KEY_Left || sym == XKB_KEY_KP_Left || sym == XKB_KEY_Right
 	        || sym == XKB_KEY_KP_Right)) {
 		uint32_t width;
@@ -859,7 +1016,8 @@ emit_key(struct state *state, uint32_t key, bool pressed, bool repeat)
 		bool     larger = sym == XKB_KEY_Right || sym == XKB_KEY_KP_Right;
 
 		if (st_console_snap_geometry_size(&state->window_geometry, state->window_width,
-			state->window_height, larger, state->bounds_width, state->bounds_height, &width, &height)
+			state->window_height, larger, pixel_extent(state->bounds_width, window_scale(state)),
+			pixel_extent(state->bounds_height, window_scale(state)), &width, &height)
 		        == 0
 		    && (width != state->window_width || height != state->window_height)) {
 			state->window_width    = width;
@@ -976,8 +1134,8 @@ pointer_leave(void *d, struct wl_pointer *p, uint32_t s, struct wl_surface *w)
 static void
 pointer_position(struct state *state, struct st_console_event *event)
 {
-	int64_t x = wl_fixed_to_int(state->pointer_x);
-	int64_t y = wl_fixed_to_int(state->pointer_y);
+	int64_t x = pointer_pixel(state->pointer_x, window_scale(state));
+	int64_t y = pointer_pixel(state->pointer_y, window_scale(state));
 	if (state->pointer_on_video) {
 		x += state->frame.destination.x;
 		y += state->frame.destination.y;
@@ -1563,6 +1721,205 @@ wm_ping(void *d, struct xdg_wm_base *w, uint32_t s)
 static const struct xdg_wm_base_listener wm_listener = {.ping = wm_ping};
 
 static void
+set_minimum_size(struct state *s, uint32_t width, uint32_t height)
+{
+	s->minimum_width  = width;
+	s->minimum_height = height;
+	xdg_toplevel_set_min_size(s->toplevel, surface_extent(width, window_scale(s)),
+	    surface_extent(height, window_scale(s)));
+}
+
+static void
+update_scale(struct state *s)
+{
+	uint32_t scale = s->preferred_fractional;
+	if (!scale)
+		scale = s->preferred_integer;
+	if (!scale) {
+		scale = SCALE_ONE;
+		for (struct output *o = s->outputs; o; o = o->next) {
+			if (o->entered && (uint32_t)o->scale * SCALE_ONE > scale)
+				scale = (uint32_t)o->scale * SCALE_ONE;
+		}
+	}
+	if (scale == window_scale(s))
+		return;
+	s->scale         = scale;
+	s->scale_changed = true;
+	for (size_t i = 0; i < 2; ++i)
+		s->buffers[i].valid = false;
+	/* A tiled/fullscreen window fills the logical allocation. A floating
+	 * window keeps its chosen backing-pixel size when moved between outputs. */
+	if (s->constrained) {
+		if (s->configured_width)
+			s->window_width = pixel_extent(s->configured_width, scale);
+		if (s->configured_height)
+			s->window_height = pixel_extent(s->configured_height, scale);
+	}
+	if (s->minimum_width)
+		set_minimum_size(s, s->minimum_width, s->minimum_height);
+	st_console_bitmap_presenter_set_external_scaling_available(s->presenter,
+	    scale == SCALE_ONE && s->viewport);
+	update_frame_capacity(s);
+	st_console_display_request_repaint(s->console_display);
+	if (s->pointer_visible && s->pointer_serial)
+		(void)set_pointer(s, true);
+}
+
+static void
+surface_output(struct state *s, struct wl_output *object, bool entered)
+{
+	for (struct output *o = s->outputs; o; o = o->next) {
+		if (o->object == object) {
+			o->entered = entered;
+			update_scale(s);
+			break;
+		}
+	}
+}
+
+static void
+window_enter(void *data, struct wl_surface *surface, struct wl_output *output)
+{
+	(void)surface;
+	surface_output(data, output, true);
+}
+
+static void
+window_leave(void *data, struct wl_surface *surface, struct wl_output *output)
+{
+	(void)surface;
+	surface_output(data, output, false);
+}
+
+#ifdef WL_SURFACE_PREFERRED_BUFFER_SCALE_SINCE_VERSION
+static void
+window_preferred_scale(void *data, struct wl_surface *surface, int32_t factor)
+{
+	struct state *s = data;
+	(void)surface;
+	if (factor > 0 && factor <= INT32_MAX / SCALE_ONE) {
+		s->preferred_integer = (uint32_t)factor * SCALE_ONE;
+		update_scale(s);
+	}
+}
+
+static void
+window_preferred_transform(void *data, struct wl_surface *surface, uint32_t transform)
+{
+	(void)data;
+	(void)surface;
+	(void)transform;
+}
+#endif
+
+static const struct wl_surface_listener window_listener = {
+    .enter = window_enter,
+    .leave = window_leave,
+#ifdef WL_SURFACE_PREFERRED_BUFFER_SCALE_SINCE_VERSION
+    .preferred_buffer_scale     = window_preferred_scale,
+    .preferred_buffer_transform = window_preferred_transform,
+#endif
+};
+
+#if ST_CONSOLE_HAVE_WAYLAND_FRACTIONAL_SCALE
+static void
+fractional_preferred(void *data, struct wp_fractional_scale_v1 *object, uint32_t scale)
+{
+	struct state *s = data;
+	(void)object;
+	if (scale) {
+		s->preferred_fractional = scale;
+		update_scale(s);
+	}
+}
+
+static const struct wp_fractional_scale_v1_listener fractional_listener = {
+    .preferred_scale = fractional_preferred};
+#endif
+
+static void
+output_geometry(void *data, struct wl_output *output, int32_t x, int32_t y, int32_t w, int32_t h, int32_t subpixel,
+    const char *make, const char *model, int32_t transform)
+{
+	(void)data;
+	(void)output;
+	(void)x;
+	(void)y;
+	(void)w;
+	(void)h;
+	(void)subpixel;
+	(void)make;
+	(void)model;
+	(void)transform;
+}
+
+static void
+output_mode(void *data, struct wl_output *output, uint32_t flags, int32_t w, int32_t h, int32_t refresh)
+{
+	(void)data;
+	(void)output;
+	(void)flags;
+	(void)w;
+	(void)h;
+	(void)refresh;
+}
+
+static void
+output_scale(void *data, struct wl_output *object, int32_t scale)
+{
+	struct output *o = data;
+	(void)object;
+	if (scale > 0 && scale <= INT32_MAX / SCALE_ONE)
+		o->scale = scale;
+}
+
+static void
+output_done(void *data, struct wl_output *object)
+{
+	struct output *o = data;
+	(void)object;
+	if (o->entered)
+		update_scale(o->state);
+}
+
+static const struct wl_output_listener output_listener = {
+    .geometry = output_geometry,
+    .mode     = output_mode,
+    .scale    = output_scale,
+    .done     = output_done,
+};
+
+static void
+bind_output(struct state *s, struct wl_registry *registry, uint32_t name, uint32_t version)
+{
+	struct output *o = calloc(1, sizeof(*o));
+	if (!o)
+		return;
+	o->object = wl_registry_bind(registry, name, &wl_output_interface, version < 2 ? version : 2);
+	if (!o->object || wl_output_add_listener(o->object, &output_listener, o) != 0) {
+		if (o->object)
+			wl_output_destroy(o->object);
+		free(o);
+		return;
+	}
+	o->name    = name;
+	o->state   = s;
+	o->scale   = 1;
+	o->next    = s->outputs;
+	s->outputs = o;
+}
+
+static void
+drop_output(struct output **link)
+{
+	struct output *o = *link;
+	*link            = o->next;
+	wl_output_destroy(o->object);
+	free(o);
+}
+
+static void
 surface_configure(void *data, struct xdg_surface *surface, uint32_t serial)
 {
 	((struct state *)data)->configured = true;
@@ -1579,16 +1936,40 @@ top_configure(void *data, struct xdg_toplevel *top, int32_t w, int32_t h, struct
 	uint32_t     *value;
 	bool          fullscreen = false;
 	bool          maximized  = false;
+	bool          tiled      = false;
 
 	(void)top;
-	wl_array_for_each(value, states) if (*value == XDG_TOPLEVEL_STATE_FULLSCREEN) fullscreen = true;
-	else if (*value == XDG_TOPLEVEL_STATE_MAXIMIZED) maximized                               = true;
 #ifdef XDG_TOPLEVEL_STATE_SUSPENDED_SINCE_VERSION
-	bool suspended                                                                         = false;
-	wl_array_for_each(value, states) if (*value == XDG_TOPLEVEL_STATE_SUSPENDED) suspended = true;
+	bool suspended = false;
+#endif
+	wl_array_for_each(value, states)
+	{
+		switch (*value) {
+			case XDG_TOPLEVEL_STATE_FULLSCREEN:
+				fullscreen = true;
+				break;
+			case XDG_TOPLEVEL_STATE_MAXIMIZED:
+				maximized = true;
+				break;
+#ifdef XDG_TOPLEVEL_STATE_TILED_LEFT_SINCE_VERSION
+			case XDG_TOPLEVEL_STATE_TILED_LEFT:
+			case XDG_TOPLEVEL_STATE_TILED_RIGHT:
+			case XDG_TOPLEVEL_STATE_TILED_TOP:
+			case XDG_TOPLEVEL_STATE_TILED_BOTTOM:
+				tiled = true;
+				break;
+#endif
+#ifdef XDG_TOPLEVEL_STATE_SUSPENDED_SINCE_VERSION
+			case XDG_TOPLEVEL_STATE_SUSPENDED:
+				suspended = true;
+				break;
+#endif
+		}
+	}
+#ifdef XDG_TOPLEVEL_STATE_SUSPENDED_SINCE_VERSION
 	st_console_display_set_window_hidden(s->console_display, suspended);
 #endif
-	if ((fullscreen && !s->fullscreen) || (maximized && !s->maximized)) {
+	if (!s->constrained) {
 		s->windowed_width  = s->window_width;
 		s->windowed_height = s->window_height;
 	}
@@ -1596,17 +1977,19 @@ top_configure(void *data, struct xdg_toplevel *top, int32_t w, int32_t h, struct
 		s->fullscreen_requested = true;
 		xdg_toplevel_set_fullscreen(top, NULL);
 	}
-	s->fullscreen = fullscreen;
-	s->maximized  = maximized;
+	s->configured_width  = w > 0 ? (uint32_t)w : 0;
+	s->configured_height = h > 0 ? (uint32_t)h : 0;
+	s->constrained       = fullscreen || maximized || tiled;
+	s->fullscreen        = fullscreen;
 	if (w > 0)
-		s->window_width = w;
-	else if (!fullscreen && !maximized)
+		s->window_width = pixel_extent(w, window_scale(s));
+	else if (!s->constrained)
 		s->window_width = s->windowed_width;
 	if (h > 0)
-		s->window_height = h;
-	else if (!fullscreen && !maximized)
+		s->window_height = pixel_extent(h, window_scale(s));
+	else if (!s->constrained)
 		s->window_height = s->windowed_height;
-	if (!fullscreen && !maximized) {
+	if (!s->constrained) {
 		s->windowed_width  = s->window_width;
 		s->windowed_height = s->window_height;
 	}
@@ -1690,8 +2073,19 @@ registry_global(void *data, struct wl_registry *registry, uint32_t name, const c
 	struct state *s = data;
 #define BIND(member, iface, maximum) \
 	s->member = wl_registry_bind(registry, name, &iface##_interface, version < (maximum) ? version : (maximum))
-	if (strcmp(interface, wl_compositor_interface.name) == 0)
+	if (strcmp(interface, wl_compositor_interface.name) == 0) {
+#ifdef WL_SURFACE_PREFERRED_BUFFER_SCALE_SINCE_VERSION
+		BIND(compositor, wl_compositor, 6);
+#else
 		BIND(compositor, wl_compositor, 4);
+#endif
+	}
+	else if (strcmp(interface, wl_output_interface.name) == 0)
+		bind_output(s, registry, name, version);
+#if ST_CONSOLE_HAVE_WAYLAND_FRACTIONAL_SCALE
+	else if (strcmp(interface, wp_fractional_scale_manager_v1_interface.name) == 0 && !s->fractional_manager)
+		BIND(fractional_manager, wp_fractional_scale_manager_v1, 1);
+#endif
 	else if (strcmp(interface, wl_subcompositor_interface.name) == 0)
 		BIND(subcompositor, wl_subcompositor, 1);
 	else if (strcmp(interface, wl_shm_interface.name) == 0)
@@ -1726,9 +2120,16 @@ registry_global(void *data, struct wl_registry *registry, uint32_t name, const c
 static void
 registry_remove(void *data, struct wl_registry *registry, uint32_t name)
 {
-	(void)registry;
-#if ST_CONSOLE_HAVE_WAYLAND_CURSOR_SHAPE
 	struct state *s = data;
+	(void)registry;
+	for (struct output **link = &s->outputs; *link; link = &(*link)->next) {
+		if ((*link)->name == name) {
+			drop_output(link);
+			update_scale(s);
+			return;
+		}
+	}
+#if ST_CONSOLE_HAVE_WAYLAND_CURSOR_SHAPE
 	if (s->shape_manager && name == s->shape_manager_name) {
 		drop_shape_device(s);
 		wp_cursor_shape_manager_v1_destroy(s->shape_manager);
@@ -1788,6 +2189,18 @@ objects_destroy(struct state *s)
 	if (s->data_device)
 		wl_data_device_destroy(s->data_device);
 	st_console_bitmap_gl_close(s->presenter);
+#if ST_CONSOLE_HAVE_WAYLAND_FRACTIONAL_SCALE
+	if (s->fractional_surface)
+		wp_fractional_scale_v1_destroy(s->fractional_surface);
+	if (s->fractional_manager)
+		wp_fractional_scale_manager_v1_destroy(s->fractional_manager);
+#endif
+	while (s->outputs)
+		drop_output(&s->outputs);
+	if (s->cursor_viewport)
+		wp_viewport_destroy(s->cursor_viewport);
+	if (s->window_viewport)
+		wp_viewport_destroy(s->window_viewport);
 	if (s->cursor_surface)
 		wl_surface_destroy(s->cursor_surface);
 #if ST_CONSOLE_HAVE_WAYLAND_CURSOR_THEME
@@ -1888,8 +2301,25 @@ objects_create(struct state *s)
 	xdg_toplevel_set_title(s->toplevel, "SyncTERM");
 	xdg_toplevel_set_app_id(s->toplevel, "syncterm");
 	set_toplevel_icon(s);
-	if (s->viewporter)
+	if (wl_surface_add_listener(s->surface, &window_listener, s) != 0)
+		return IO_ERROR_IO;
+	if (s->viewporter) {
 		s->viewport = wp_viewporter_get_viewport(s->viewporter, s->video_surface);
+		s->window_viewport = wp_viewporter_get_viewport(s->viewporter, s->surface);
+		s->cursor_viewport = wp_viewporter_get_viewport(s->viewporter, s->cursor_surface);
+		if (!s->viewport || !s->window_viewport || !s->cursor_viewport)
+			return IO_ERROR_IO;
+#if ST_CONSOLE_HAVE_WAYLAND_FRACTIONAL_SCALE
+		if (s->fractional_manager) {
+			s->fractional_surface =
+			    wp_fractional_scale_manager_v1_get_fractional_scale(s->fractional_manager, s->surface);
+			if (!s->fractional_surface
+			    || wp_fractional_scale_v1_add_listener(s->fractional_surface, &fractional_listener, s)
+			           != 0)
+				return IO_ERROR_IO;
+		}
+#endif
+	}
 	st_console_bitmap_presenter_set_external_scaling_available(s->presenter, s->viewport != NULL);
 	uint32_t minimum_width;
 	uint32_t minimum_height;
@@ -1903,11 +2333,11 @@ objects_create(struct state *s)
 	        != 0
 	    || s->window_width > INT32_MAX || s->window_height > INT32_MAX)
 		return IO_ERROR_OUT_OF_RANGE;
-	xdg_toplevel_set_min_size(s->toplevel, (int32_t)minimum_width, (int32_t)minimum_height);
 	wl_surface_commit(s->surface);
 	while (!s->configured)
 		if (wl_display_dispatch(s->display) < 0)
 			return IO_ERROR_IO;
+	set_minimum_size(s, minimum_width, minimum_height);
 #if ST_CONSOLE_HAVE_WAYLAND_EGL
 	st_console_bitmap_gl_host(s->presenter,
 	    (struct st_gl_host) {s, wayland_gl_current, wayland_gl_symbol, wayland_gl_swap, wayland_gl_close});
@@ -1919,16 +2349,32 @@ static int
 create_cursor_buffer(struct state *s, enum st_console_pointer_shape shape, uint32_t size)
 {
 	struct buffer *buffer = &s->cursor_buffers[shape];
+	uint32_t       scale  = window_scale(s);
+	uint32_t       extent = pixel_extent(surface_extent(size, scale), scale);
 
-	if (buffer->object != NULL && buffer->width == size)
+	if (buffer->object != NULL && buffer->width == extent && buffer->content.width == size)
 		return 0;
 	/* Committed shm storage stays with the compositor until it releases it.
 	 * Replacing a size gets a fresh shm file; never rewrite the old pixels. */
 	buffer_destroy(buffer);
-	if (buffer_create(s, buffer, size, size, WL_SHM_FORMAT_ARGB8888) != 0)
+	if (buffer_create(s, buffer, extent, extent, WL_SHM_FORMAT_ARGB8888) != 0)
 		return IO_ERROR_IO;
 	st_console_pointer_scaled_pixels(buffer->pixels, size, shape);
+	if (extent > size) {
+		for (uint32_t y = size; y-- > 0;) {
+			uint32_t *row = buffer->pixels + (size_t)y * extent;
+			memmove(row, buffer->pixels + (size_t)y * size, size * sizeof(*row));
+			memset(row + size, 0, (extent - size) * sizeof(*row));
+		}
+	}
+	buffer->content.width = size;
 	return 0;
+}
+
+static int32_t
+surface_hotspot(uint32_t pixel, uint32_t scale)
+{
+	return ((uint64_t)pixel * SCALE_ONE + scale / 2) / scale;
 }
 
 static void
@@ -1970,6 +2416,19 @@ load_cursor_library(void)
 	cursor_api.available = dynamic_library_bind(names, 1, 0, imports, sizeof(imports) / sizeof(imports[0]));
 }
 
+/* libwayland-cursor owns these buffers. Only our built-in bitmaps can be padded. */
+static bool
+theme_cursor_fits(const struct wl_cursor *cursor, uint32_t scale)
+{
+	for (unsigned i = 0; i < cursor->image_count; ++i) {
+		const struct wl_cursor_image *image = cursor->images[i];
+		if (pixel_extent(surface_extent(image->width, scale), scale) != image->width
+		    || pixel_extent(surface_extent(image->height, scale), scale) != image->height)
+			return false;
+	}
+	return cursor->image_count != 0;
+}
+
 static bool
 show_theme_frame(struct state *s, struct wl_cursor *cursor, unsigned frame, uint32_t now)
 {
@@ -1977,7 +2436,11 @@ show_theme_frame(struct state *s, struct wl_cursor *cursor, unsigned frame, uint
 	struct wl_buffer *buffer = cursor_api.get_buffer(image);
 	if (!buffer)
 		return false;
-	show_cursor_buffer(s, buffer, image->width, image->height, image->hotspot_x, image->hotspot_y);
+	uint32_t scale = window_scale(s);
+	uint32_t width = surface_extent(image->width, scale), height = surface_extent(image->height, scale);
+	map_buffer(s->cursor_surface, s->cursor_viewport, scale, width, height);
+	show_cursor_buffer(s, buffer, image->width, image->height, surface_hotspot(image->hotspot_x, scale),
+	    surface_hotspot(image->hotspot_y, scale));
 	if (cursor->image_count > 1) {
 		s->animated_cursor = cursor;
 		s->cursor_frame = frame;
@@ -2015,7 +2478,7 @@ set_theme_pointer(struct state *s)
 		return false;
 	for (size_t i = 0; i < sizeof(names[0]) / sizeof(names[0][0]) && aliases[i]; ++i) {
 		struct wl_cursor *cursor = cursor_api.get_cursor(s->cursor_theme, aliases[i]);
-		if (cursor && cursor->image_count && show_theme_frame(s, cursor, 0, now_ms()))
+		if (cursor && theme_cursor_fits(cursor, window_scale(s)) && show_theme_frame(s, cursor, 0, now_ms()))
 			return true;
 	}
 	return false;
@@ -2092,9 +2555,13 @@ set_pointer(struct state *s, bool visible)
 	if (create_cursor_buffer(s, s->pointer_shape, size) != 0)
 		return IO_ERROR_IO;
 	buffer = &s->cursor_buffers[s->pointer_shape];
-	show_cursor_buffer(s, buffer->object, (int32_t)size, (int32_t)size,
-	    (int32_t)st_console_pointer_hotspot(hotspot_x[s->pointer_shape], size),
-	    (int32_t)st_console_pointer_hotspot(hotspot_y[s->pointer_shape], size));
+	uint32_t scale   = window_scale(s);
+	uint32_t logical = surface_extent(size, scale);
+	map_buffer(s->cursor_surface, s->cursor_viewport, scale, logical, logical);
+	uint32_t x = st_console_pointer_hotspot(hotspot_x[s->pointer_shape], size);
+	uint32_t y = st_console_pointer_hotspot(hotspot_y[s->pointer_shape], size);
+	show_cursor_buffer(s, buffer->object, buffer->width, buffer->height, surface_hotspot(x, scale),
+	    surface_hotspot(y, scale));
 	s->bitmap_pointer_size = size;
 	return 0;
 }
@@ -2116,28 +2583,27 @@ process(struct state *s, struct command *c)
 			uint32_t                          height;
 			uint32_t                          minimum_width;
 			uint32_t                          minimum_height;
-			uint32_t current_width  = s->fullscreen || s->fullscreen_requested || s->maximized
-			                              ? s->windowed_width
-			                              : s->window_width;
-			uint32_t current_height = s->fullscreen || s->fullscreen_requested || s->maximized
-			                              ? s->windowed_height
-			                              : s->window_height;
+			uint32_t                          current_width =
+			    s->constrained || s->fullscreen_requested ? s->windowed_width : s->window_width;
+			uint32_t current_height =
+			    s->constrained || s->fullscreen_requested ? s->windowed_height : s->window_height;
 
 			if (st_console_window_size(s->console, &s->window_geometry, &next, current_width,
-				current_height, s->bounds_width, s->bounds_height, &width, &height, &minimum_width,
+				current_height, pixel_extent(s->bounds_width, window_scale(s)),
+				pixel_extent(s->bounds_height, window_scale(s)), &width, &height, &minimum_width,
 				&minimum_height)
-				!= 0
+			        != 0
 			    || width > INT32_MAX || height > INT32_MAX)
 				return IO_ERROR_OUT_OF_RANGE;
 			s->windowed_width  = width;
 			s->windowed_height = height;
 			s->window_geometry = next;
-			if (!s->fullscreen && !s->fullscreen_requested && !s->maximized) {
+			if (!s->constrained && !s->fullscreen_requested) {
 				s->window_width  = width;
 				s->window_height = height;
 				update_frame_capacity(s);
 			}
-			xdg_toplevel_set_min_size(s->toplevel, (int32_t)minimum_width, (int32_t)minimum_height);
+			set_minimum_size(s, minimum_width, minimum_height);
 			wl_surface_commit(s->surface);
 			return 0;
 		}
