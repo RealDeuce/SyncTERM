@@ -75,6 +75,13 @@ directory. Multi-configuration generators use `bin/<configuration>/`.
 After the source reorganization, configure a fresh build directory rather
 than reusing a pre-move build tree.
 
+On POSIX, run `cmake --install build` after building to install SyncTERM,
+the libretro core and the man page. Use `--prefix "$HOME/.local"` for a
+per-user installation. On macOS the application bundle goes under
+`Applications/` in the prefix. On other POSIX systems the executable goes
+in `bin/` and the desktop entry and icons go under `share/` by default.
+The core goes in the configured library directory under `libretro/`.
+
 On macOS the application is `build/bin/SyncTERM.app`, including its Finder
 icon and application metadata. Launch it from Finder or with
 `open build/bin/SyncTERM.app`; for command-line arguments invoke

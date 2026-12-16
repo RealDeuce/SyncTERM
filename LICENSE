@@ -1,6 +1,9 @@
 Except where a file contains a different license notice, original material in
 this directory is licensed as follows:
 
+The SyncTERM desktop icons in `resources/desktop/icons/` are copyright zuMi
+and released under the GPL.
+
 The Land of Devastation artwork is (c) Scott Baker and appears with his
 on-screen copyright notice. The source archives and picture credits are
 identified in `src/terminal/lod/assets/NOTICE.txt` and `PICTURES.IDX`.

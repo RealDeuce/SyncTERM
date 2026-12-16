@@ -95,6 +95,16 @@ set_target_properties(syncterm_app PROPERTIES OUTPUT_NAME syncterm
 	C_STANDARD ${SYNCTERM_C_STANDARD} C_STANDARD_REQUIRED YES C_EXTENSIONS NO)
 include("${CMAKE_CURRENT_LIST_DIR}/../cmake/SynctermMacOSBundle.cmake")
 syncterm_macos_bundle(syncterm_app)
+if(NOT WIN32)
+	install(TARGETS syncterm_app
+		RUNTIME DESTINATION "${CMAKE_INSTALL_BINDIR}"
+		BUNDLE DESTINATION Applications)
+	install(TARGETS syncterm_core LIBRARY DESTINATION "${CMAKE_INSTALL_LIBDIR}/libretro")
+	if(NOT APPLE)
+		install(DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}/../resources/desktop/"
+			DESTINATION "${CMAKE_INSTALL_DATADIR}")
+	endif()
+endif()
 target_link_libraries(syncterm_core PRIVATE st_application syncterm_string_compat
 	syncterm_path syncterm_filesystem syncterm_threads st_time)
 syncterm_target_atomics(syncterm_core)

@@ -28,6 +28,7 @@ else()
 	set(SYNCTERM_PLATFORM_WINDOWS FALSE)
 	set(SYNCTERM_PLATFORM_POSIX TRUE)
 	include(GNUInstallDirs)
+	install(FILES LICENSE DESTINATION "${CMAKE_INSTALL_DOCDIR}" COMPONENT Documentation)
 	install(FILES docs/syncterm.1 DESTINATION "${CMAKE_INSTALL_MANDIR}/man1"
 		COMPONENT Documentation)
 endif()
