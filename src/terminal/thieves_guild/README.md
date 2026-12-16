@@ -20,6 +20,13 @@ The SHA-256 of its `EMULATOR.PRG` is
   local menu strings and sample spans from the release. The first six fields
   of each town row and its frame class come from `EM_TOWN.DAT`.
 
+In enhanced color text mode, the online loop at `EMULATOR.PRG` file offsets
+`0x90fe–0x9198` pulses registers 1 and 2. Commands 1051 and 1052 select
+the white/black and black/white settings for registers 0 and 3. The pulse
+continues through both settings. Its timing in SyncTERM follows an idle
+8 MHz ST in Hatari 2.6.1 with US TOS 1.04. In sea scenes, the routine at
+`0x1d4a` rotates registers 1–6 after eleven ticks of the 200 Hz ST clock.
+
 The native renderer uses the original art and menu text. Randomized motion,
 weather, combat choreography and sound timing can differ from a physical ST.
 The [connected fixture](../../tests/st_thieves_guild_test.py) checks the screen and replies for individual scenes.

@@ -78,6 +78,36 @@ def wrapped_word(snapshot):
     return True
 
 
+def glyph_colors(snapshot):
+    # The title uses ESC b/c with ASCII color digits. Inspect the foreground and
+    # background of one printed glyph in both blink planes of this capture.
+    cell = snapshot.cells[0]
+    if snapshot.cell_text(cell) != "X":
+        return None
+    width = snapshot.metadata["plane_width"]
+    for plane in (snapshot.primary, snapshot.alternate):
+        pens = {plane[y * width + x] for y in range(8) for x in range(8)}
+        if pens != {cell.foreground, cell.background}:
+            return None
+    return snapshot.palette[cell.foreground], snapshot.palette[cell.background]
+
+
+def sea_phase(snapshot):
+    if snapshot.metadata["plane_width"] != 320:
+        return None
+    # In TG_19.DAT the water at (25,82) uses register 1. The six-color
+    # ring below is the release palette, rotated by EMULATOR.PRG at 1d4a.
+    water = (0x000088, 0x0000aa, 0x0000ee, 0x6666ee, 0x0000ee, 0x0000aa)
+    pen = snapshot.primary[90 * 320 + 105]
+    if pen >= 65536 or pen != snapshot.alternate[90 * 320 + 105]:
+        return None
+    colors = tuple(snapshot.palette[pen:pen + 6])
+    for phase in range(6):
+        if colors == water[-phase:] + water[:-phase]:
+            return phase
+    return None
+
+
 def run(args, mode, encoding, igs=False):
     with socket.socket() as listener:
         listener.bind(("127.0.0.1", 0))
@@ -98,6 +128,9 @@ def run(args, mode, encoding, igs=False):
                     assert "Thieves' Guild" not in "\n".join(menu.lines)
                     return
                 click_text(client, menu, "Enable Thieves' Guild")
+                marker = b"\x1bY  \x1bb1\x1bc2X\x1bb0\x1bc3B\r\n"
+                peer.sendall(marker)
+                baseline = glyph_colors(client.wait_for(lambda f: glyph_colors(f) is not None))
                 peer.sendall(b"Reading the Scrolls...\r")
                 client.wait_text("Reading the Scrolls...")
                 peer.sendall(b"\n")
@@ -106,6 +139,21 @@ def run(args, mode, encoding, igs=False):
                 client.wait_for(lambda f: title_torch(f) in TORCHES - {first})
                 peer.sendall(b"Thieves' Guild Emulator Acknowledged..." + frame(252) + frame(101))
                 client.wait_text("Emulator Acknowledged...")
+                peer.sendall(frame(1051))
+                if mode.endswith("Mono"):
+                    client.wait_for(lambda f: glyph_colors(f) == (0, 0xffffff))
+                else:
+                    # Sustained levels from an idle 8 MHz ST palette trace.
+                    # No host bytes arrive between these captures.
+                    for colors in ((0x440000, 0x00ee00), (0xcc0000, 0x006600)):
+                        title = client.wait_for(lambda f: glyph_colors(f) == colors)
+                        cell = title.cells[1]
+                        assert (title.palette[cell.foreground], title.palette[cell.background]) == (0xeeeeee, 0)
+                peer.sendall(frame(1052))
+                if not mode.endswith("Mono"):
+                    normal = client.wait_for(lambda f: glyph_colors(f) == (0x660000, 0x00cc00)
+                                             and f.palette[f.cells[1].foreground] == 0)
+                    assert normal.palette[normal.cells[1].background] == 0xeeeeee
                 peer.sendall(b"\x1240000\x14\x121x\x14\x129" + frame(402) + frame(301))
                 # 320x200 frame from EMULATOR.PRG under Hatari 2.6.1, US TOS 1.04.
                 client.wait_for(lambda f: scene(f, "7f599992a51edcdeadc652d8b4e423dd132cae9a34ca33103e417c5e18a26a7c"))
@@ -119,13 +167,18 @@ def run(args, mode, encoding, igs=False):
                 receive(peer, b"\r")
                 peer.sendall(frame(505))
                 receive(peer, b"\x11")
+                peer.sendall(frame(419) + frame(699) + frame(303))
+                phase = sea_phase(client.wait_for(lambda f: sea_phase(f) is not None))
+                client.wait_for(lambda f: sea_phase(f) == (phase + 1) % 6)
                 peer.sendall(frame(300))
                 restored = client.wait_text("Reading the Scrolls...")
                 assert restored.metadata["columns"] == (40 if mode == "AtariST40x25" else 80)
                 assert restored.metadata["cell_height"] == (16 if mode.endswith("Mono") else 8)
                 peer.sendall(frame(1051) + frame(1052) + b"\x1bE" + frame(1053))
                 client.wait_text("Arisilon")
-                peer.sendall(frame(0) + b"Reading the Scrolls...\r\n" + frame(124))
+                peer.sendall(frame(0) + marker)
+                client.wait_for(lambda f: glyph_colors(f) == baseline)
+                peer.sendall(b"Reading the Scrolls...\r\n" + frame(124))
                 receive(peer, b"\x120001\x12\x11")
                 peer.sendall(b"\x1bEBACK" + frame(402) + frame(301) + b"\x124")
                 client.wait_for(lambda f: scene(f, "7f599992a51edcdeadc652d8b4e423dd132cae9a34ca33103e417c5e18a26a7c"))

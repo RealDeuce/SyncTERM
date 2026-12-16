@@ -36,9 +36,9 @@ struct st_thieves_guild {
 	uint32_t                 original_palette[4];
 	uint16_t                 text_indices[4];
 	unsigned                 text_colors;
-	bool                     title_palette, intro;
-	unsigned                 intro_tick;
-	uint64_t                 next_draw, completion_due;
+	bool                     intro;
+	unsigned                 intro_tick, pulse_phase, sea_phase;
+	uint64_t                 next_draw, palette_due, completion_due;
 	audio_stream_t          *effects, *ocean;
 	struct st_igs_psg        sea_psg;
 	st_console_snapshot_t   *saved;
@@ -88,6 +88,7 @@ text_screen(struct st_thieves_guild *tg)
 		st_console_snapshot_destroy(tg->saved);
 		tg->saved       = NULL;
 		tg->view        = 0;
+		tg->palette_due = 0;
 		tg->word_length = 0;
 	}
 	return status;
@@ -401,15 +402,26 @@ scene_colors(struct st_thieves_guild *tg, uint16_t colors[14])
 	}
 }
 
+static uint32_t
+st_rgb(unsigned p)
+{
+	return ((p >> 8 & 7) * 34 << 16) | ((p >> 4 & 7) * 34 << 8) | ((p & 7) * 34);
+}
+
 static int
-set_palette(struct st_thieves_guild *tg, const uint16_t colors[16])
+set_panel_colors(struct st_thieves_guild *tg, unsigned first, const uint16_t *colors, unsigned count)
 {
 	uint32_t rgb[16];
-	for (unsigned i = 0; i < 16; ++i) {
-		unsigned p = colors[i];
-		rgb[i]     = ((p >> 8 & 7) * 34 << 16) | ((p >> 4 & 7) * 34 << 8) | ((p & 7) * 34);
-	}
-	return st_console_set_palette(tg->device.config->console, tg->panel_base, rgb, 16);
+	for (unsigned i = 0; i < count; ++i)
+		rgb[i] = st_rgb(colors[i]);
+	return st_console_set_palette(tg->device.config->console, (uint16_t)(tg->panel_base + first), rgb, count);
+}
+
+static void
+sea_colors(struct st_thieves_guild *tg)
+{
+	for (unsigned i = 0; i < 6; ++i)
+		tg->colors[1 + i] = scene_palettes[18][(i + 6 - tg->sea_phase) % 6];
 }
 
 static int
@@ -445,7 +457,7 @@ draw_intro(struct st_thieves_guild *tg)
 	index = index < 16 ? 16 : index > 28 ? 28 : index;
 	colors[9] = title_colors[index];
 	colors[10] = title_colors[44 - index];
-	int status = set_palette(tg, colors);
+	int status = set_panel_colors(tg, 0, colors, 16);
 	if (!status)
 		status = st_console_modify_pixels(tg->device.config->console, paint_intro, tg);
 	return status;
@@ -483,14 +495,12 @@ draw(struct st_thieves_guild *tg)
 		tile(tg, tg->object == 20 ? 55 : 43, 80, 92, false);
 	if (tg->view == 3)
 		actor(tg);
-	if (s == 19 && tg->view == 2) {
-		tile(tg, 61 + tg->ship, 80 + tg->tick % 140, 76, true);
-		uint16_t sea[6];
-		memcpy(sea, tg->colors + 1, sizeof(sea));
-		for (unsigned i = 0; i < 6; ++i)
-			tg->colors[1 + i] = sea[(i + tg->tick) % 6];
+	if (s == 19) {
+		sea_colors(tg);
+		if (tg->view == 2)
+			tile(tg, 61 + tg->ship, 80 + tg->tick % 140, 76, true);
 	}
-	int status = set_palette(tg, tg->colors);
+	int status = set_panel_colors(tg, 0, tg->colors, 16);
 	if (!status)
 		status = st_console_modify_pixels(tg->device.config->console, paint_panel, tg);
 	return status;
@@ -799,6 +809,80 @@ animate(const struct st_thieves_guild *tg)
 		       || (tg->object == 94 && tg->tick < 30)));
 }
 
+static int
+save_text_palette(struct st_thieves_guild *tg)
+{
+	if (tg->text_colors)
+		return 0;
+	st_cterm_t *text = tg->device.terminal;
+	unsigned count = text_pen(text, 0) == text_pen(text, 2) ? 2 : 4;
+	for (unsigned i = 0; i < count; ++i) {
+		tg->text_indices[i] = text_pen(text, i);
+		int status = st_console_get_palette(tg->device.config->console, tg->text_indices[i],
+		    tg->original_palette + i, 1);
+		if (status)
+			return status;
+	}
+	tg->text_colors = count;
+	return 0;
+}
+
+static int
+text_polarity(struct st_thieves_guild *tg, bool inverted)
+{
+	int status = save_text_palette(tg);
+	if (status)
+		return status;
+	uint32_t white = tg->text_colors == 2 ? 0xffffff : st_rgb(0x777);
+	uint32_t first = inverted ? white : 0, last = inverted ? 0 : white;
+	st_console_t *console = tg->device.config->console;
+	status = st_console_set_palette(console, tg->text_indices[0], &first, 1);
+	return status ? status : st_console_set_palette(console, tg->text_indices[tg->text_colors - 1], &last, 1);
+}
+
+static bool
+palette_animates(const struct st_thieves_guild *tg)
+{
+	if (tg->view)
+		return tg->scene == 19 && !tg->redraw;
+	st_cterm_t *text = tg->device.terminal;
+	return tg->online && !tg->intro && text && text_pen(text, 0) != text_pen(text, 2);
+}
+
+static int
+animate_palette(struct st_thieves_guild *tg, uint64_t now)
+{
+	st_console_t *console = tg->device.config->console;
+	if (tg->view) {
+		/* The sea routine rotates register 6 into 1 after 11 ST clock ticks. */
+		tg->palette_due = now + 55;
+		tg->sea_phase = (tg->sea_phase + 1) % 6;
+		sea_colors(tg);
+		return set_panel_colors(tg, 1, tg->colors + 1, 6);
+	}
+
+	/* EMULATOR.PRG 90fe..9198 adjusts two fractional levels per online
+	 * loop. These register pairs and idle dwell times come from an 8 MHz
+	 * ST trace, including the single-iteration crossings at the extremes. */
+	static const struct {
+		unsigned red, green, ms;
+	} pulse[] = {
+		{4, 5, 132}, {3, 6, 132}, {2, 7, 131}, {1, 7, 1}, {2, 7, 131}, {3, 6, 132}, {4, 5, 132},
+		{5, 5, 1}, {5, 4, 132}, {6, 3, 132}, {7, 2, 1}, {6, 3, 132}, {5, 4, 132}, {5, 5, 1}
+	};
+	int status = save_text_palette(tg);
+	if (status)
+		return status;
+	unsigned phase = tg->pulse_phase;
+	uint32_t red = st_rgb(pulse[phase].red << 8), green = st_rgb(pulse[phase].green << 4);
+	status = st_console_set_palette(console, tg->text_indices[1], &red, 1);
+	if (!status)
+		status = st_console_set_palette(console, tg->text_indices[2], &green, 1);
+	tg->palette_due = now + pulse[phase].ms;
+	tg->pulse_phase = (phase + 1) % (sizeof(pulse) / sizeof(*pulse));
+	return status;
+}
+
 uint32_t
 st_tg_wait_ms(const struct st_thieves_guild *tg)
 {
@@ -807,6 +891,12 @@ st_tg_wait_ms(const struct st_thieves_guild *tg)
 	uint64_t due = tg->completion_due;
 	if (((tg->intro && tg->saved) || (tg->view && (tg->redraw || animate(tg)))) && (!due || tg->next_draw < due))
 		due = tg->next_draw;
+	if (palette_animates(tg)) {
+		if (!tg->palette_due)
+			return 0;
+		if (!due || tg->palette_due < due)
+			due = tg->palette_due;
+	}
 	if (!due)
 		return UINT32_MAX;
 	uint64_t now;
@@ -818,7 +908,7 @@ st_tg_wait_ms(const struct st_thieves_guild *tg)
 int
 st_tg_poll(struct st_thieves_guild *tg)
 {
-	if (!tg || (!tg->intro && !tg->view && !tg->completion_due))
+	if (!tg || (!tg->intro && !tg->view && !tg->completion_due && !palette_animates(tg)))
 		return 0;
 	uint64_t now;
 	int      status = st_time_monotonic_ms(&now);
@@ -834,6 +924,11 @@ st_tg_poll(struct st_thieves_guild *tg)
 		if (status)
 			return status;
 		tg->completion_due = 0;
+	}
+	if (palette_animates(tg) && now >= tg->palette_due) {
+		status = animate_palette(tg, now);
+		if (status)
+			return status;
 	}
 	if (!tg->view || now < tg->next_draw || (!tg->redraw && !animate(tg)))
 		return 0;
@@ -863,14 +958,12 @@ st_tg_poll(struct st_thieves_guild *tg)
 static int
 restore_palette(struct st_thieves_guild *tg)
 {
-	if (!tg->title_palette)
-		return 0;
 	int status = 0;
 	for (unsigned i = 0; !status && i < tg->text_colors; ++i)
 		status = st_console_set_palette(tg->device.config->console, tg->text_indices[i],
 		    tg->original_palette + i, 1);
 	if (!status)
-		tg->title_palette = false;
+		tg->text_colors = 0;
 	return status;
 }
 
@@ -907,8 +1000,11 @@ command(struct st_thieves_guild *tg, unsigned code)
 		tg->hours = code - 200;
 	else if (code >= 250 && code < 300)
 		tg->wind = code - 250;
-	else if (code == 300)
-		return text_screen(tg);
+	else if (code == 300) {
+		bool graphics = tg->saved != NULL;
+		int status = text_screen(tg);
+		return !status && graphics ? text_polarity(tg, false) : status;
+	}
 	else if (code >= 301 && code <= 303) {
 		int status = graphics_screen(tg);
 		if (status)
@@ -925,6 +1021,7 @@ command(struct st_thieves_guild *tg, unsigned code)
 		if (status)
 			return status;
 		tg->next_draw = now + 145;
+		tg->palette_due = now + 55;
 		tg->redraw    = false;
 		status        = draw(tg);
 		if (!status && code == 301
@@ -994,29 +1091,8 @@ command(struct st_thieves_guild *tg, unsigned code)
 	}
 	else if (code >= 1000 && code <= 1050)
 		tg->destination = code - 1000;
-	else if ((code == 1051 || code == 1052) && !tg->view) {
-		st_console_t *console = tg->device.config->console;
-		tg->text_colors = text_pen(tg->device.terminal, 0) == text_pen(tg->device.terminal, 2) ? 2 : 4;
-		for (unsigned i = 0; i < tg->text_colors; ++i) {
-			tg->text_indices[i] = text_pen(tg->device.terminal, i);
-			if (!tg->title_palette) {
-				int status = st_console_get_palette(console, tg->text_indices[i],
-				    tg->original_palette + i, 1);
-				if (status)
-					return status;
-			}
-		}
-		tg->title_palette       = true;
-		const uint32_t normal[] = {0, 0xff0000, 0x00aa00, 0xffffff};
-		for (unsigned i = 0; i < tg->text_colors; ++i) {
-			uint32_t color = i == tg->text_colors - 1 ? normal[3] : normal[i];
-			if (code == 1051 && (i == 0 || i == tg->text_colors - 1))
-				color ^= 0xffffff;
-			int status = st_console_set_palette(console, tg->text_indices[i], &color, 1);
-			if (status)
-				return status;
-		}
-	}
+	else if ((code == 1051 || code == 1052) && !tg->view && tg->device.terminal)
+		return text_polarity(tg, code == 1051);
 	else if (code == 1069) {
 		tg->ship = 0;
 		tg->tick = 0;
