@@ -1238,6 +1238,12 @@ window_proc(HWND window, UINT message, WPARAM wparam, LPARAM lparam)
 		case WM_SYSKEYUP:
 			post_key(state, message, wparam, lparam);
 			return 0;
+		case WM_SYSCHAR:
+			/* Alt shortcuts already went through post_key(). Only Alt+Space
+			 * should reach the system menu; unmatched mnemonics beep. */
+			if ((HIWORD(lparam) & KF_ALTDOWN) != 0 && wparam != ' ')
+				return 0;
+			return DefWindowProcW(window, message, wparam, lparam);
 		case WM_CHAR:
 			post_character(state, (uint32_t)wparam);
 			return 0;

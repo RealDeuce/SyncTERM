@@ -123,6 +123,53 @@ post_key(HWND window, UINT virtual_key, bool pressed)
 	return PostMessageW(window, pressed ? WM_KEYDOWN : WM_KEYUP, virtual_key, detail) ? 0 : 1;
 }
 
+static WNDPROC input_proc;
+static LONG    menu_commands;
+
+static LRESULT CALLBACK
+observe_menu_commands(HWND window, UINT message, WPARAM wparam, LPARAM lparam)
+{
+	/* Stop the menu request before Windows can beep or enter a modal menu loop. */
+	if (message == WM_SYSCOMMAND && (wparam & 0xfff0) == SC_KEYMENU) {
+		InterlockedIncrement(&menu_commands);
+		return 0;
+	}
+	return CallWindowProcW(input_proc, window, message, wparam, lparam);
+}
+
+static int
+check_system_characters(st_console_t *console, HWND window)
+{
+	const LPARAM            alt = MAKELPARAM(1, KF_ALTDOWN);
+	struct st_console_event event;
+	unsigned int            text = 0;
+	LONG                    shortcut_menus;
+	LONG                    space_menus;
+
+	CHECK(window != NULL);
+	CHECK(st_console_events_clear(console) == 0);
+	input_proc = (WNDPROC)GetWindowLongPtrW(window, GWLP_WNDPROC);
+	CHECK(input_proc != NULL);
+	CHECK(SetWindowLongPtrW(window, GWLP_WNDPROC, (LONG_PTR)observe_menu_commands) != 0);
+	SendMessageW(window, WM_SYSCHAR, 'z', alt);
+	shortcut_menus = InterlockedExchange(&menu_commands, 0);
+	SendMessageW(window, WM_SYSCHAR, ' ', alt);
+	space_menus = InterlockedExchange(&menu_commands, 0);
+	CHECK(SetWindowLongPtrW(window, GWLP_WNDPROC, (LONG_PTR)input_proc) != 0);
+	CHECK(shortcut_menus == 0);
+	CHECK(space_menus == 1);
+
+	SendMessageW(window, WM_CHAR, 'z', 1);
+	while (st_console_event_try(console, &event) == 0) {
+		if (event.type == ST_CONSOLE_EVENT_TEXT) {
+			CHECK(event.data.text.codepoint == 'z');
+			++text;
+		}
+	}
+	CHECK(text == 1);
+	return 0;
+}
+
 static int
 check_escape_event(st_console_t *console)
 {
@@ -201,6 +248,7 @@ main(void)
 	CHECK(st_console_set_title(second, "st_console GDI two") == 0);
 	CHECK(check_client_size(L"st_console GDI one", 640, 480) == 0);
 	CHECK(check_client_size(L"st_console GDI two", 800, 600) == 0);
+	CHECK(check_system_characters(first, FindWindowW(NULL, L"st_console GDI one")) == 0);
 	CHECK(check_drag_sizing(FindWindowW(NULL, L"st_console GDI two")) == 0);
 	CHECK(st_console_set_pointer_visible(first, false) == 0);
 	CHECK(st_console_set_pointer_visible(first, true) == 0);
