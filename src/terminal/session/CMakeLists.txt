@@ -23,6 +23,12 @@ else()
 endif()
 
 if(BUILD_TESTING)
+	add_executable(st_term_audio_startup_test tests/st_term_audio_startup_test.c)
+	target_link_libraries(st_term_audio_startup_test PRIVATE st_term syncterm_threads)
+	set_target_properties(st_term_audio_startup_test PROPERTIES C_STANDARD 17 C_STANDARD_REQUIRED YES C_EXTENSIONS NO)
+	add_test(NAME term_audio_startup COMMAND st_term_audio_startup_test)
+	set_tests_properties(term_audio_startup PROPERTIES TIMEOUT 15)
+
 	syncterm_add_test_case(st_terminal_tests st_term_pit_audio_test tests/st_term_pit_audio_test.c)
 	target_link_libraries(st_term_pit_audio_test PRIVATE st_term st_audio syncterm_array_list)
 	set_target_properties(st_term_pit_audio_test PROPERTIES C_STANDARD 17 C_STANDARD_REQUIRED YES C_EXTENSIONS NO)

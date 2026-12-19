@@ -48,6 +48,13 @@ int    st_ansi_music_parse(const char *text, bool prefix_modes, struct st_ansi_m
 double st_music_note_frequency(int pitch);
 
 typedef struct st_music st_music_t;
+/* Best-effort connection setup. The owner must finish the one-shot worker
+ * before closing the runtime. Supply the terminal's empty PCM slot to keep
+ * the prepared player, or NULL to discard it on a failed connection. */
+struct st_music_startup;
+struct st_music_startup *st_music_prepare(st_audio_runtime_t *runtime, bool midi);
+st_music_t *st_music_finish_prepare(struct st_music_startup *startup, audio_stream_t **pcm_slot);
+
 /* Queue/control calls are thread-safe. The owner must finish all callers
  * before destroying the player, as with the borrowed audio runtime. */
 /* runtime and the PCM slot are borrowed through destruction. Only the player

@@ -35,6 +35,7 @@ Send CGTerm-compatible letter-key bytes in C64 and C128 PETSCII sessions
 Add playback of MIDI files, tracker modules and Musicomm streams
 Play seven-octave ANSI music through MIDI
 Switch to 16-bit 44.1 kHz stereo audio
+Initialize sound and supported MIDI output while connecting to a BBS
 Add PipeWire support
 Preserve graphics and different screen widths in scrollback
 Add a session log viewer (Alt+V)

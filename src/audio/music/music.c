@@ -12,6 +12,7 @@
 #include "st_time.h"
 #include "st_tracker.h"
 
+#define EXTERNAL_MIDI      (ST_MIDI_ALSA | ST_MIDI_WINMM)
 #define REQUEST_LIMIT      128
 #define NOTE_STORAGE_LIMIT (64U * 1024U * 1024U)
 #define AHEAD_FRAMES       4096U
@@ -143,7 +144,7 @@ clear_source_locked(st_music_t *m)
  * invoke the cancellation callback. Failed methods are retried after policy
  * changes, rather than on every availability query or ANSI capture. */
 static bool
-select_locked(st_music_t *m)
+select_methods_locked(st_music_t *m, uint32_t methods)
 {
 	if (m->injected)
 		return m->sink.send != NULL;
@@ -162,9 +163,9 @@ select_locked(st_music_t *m)
 
 	for (size_t i = 0; i < sizeof(order) / sizeof(order[0]); ++i) {
 		uint32_t bit = order[i];
-		if (!(mask & bit) || !(st_midi_compiled_backends() & bit) || (m->attempted & bit))
+		if (!(mask & methods & bit) || (m->attempted & bit))
 			continue;
-		bool external = bit == ST_MIDI_ALSA || bit == ST_MIDI_WINMM;
+		bool external = (bit & EXTERNAL_MIDI) != 0;
 		if (external
 		    && (st_audio_runtime_is_pull(m->runtime) || !st_audio_runtime_audible(m->runtime)
 			|| !st_audio_runtime_claim_midi(m->runtime, m)))
@@ -179,6 +180,12 @@ select_locked(st_music_t *m)
 			st_audio_runtime_release_midi(m->runtime, m);
 	}
 	return false;
+}
+
+static bool
+select_locked(st_music_t *m)
+{
+	return select_methods_locked(m, st_midi_compiled_backends());
 }
 
 static void
@@ -788,6 +795,81 @@ st_music_create(st_music_t **result, st_audio_runtime_t *runtime, audio_stream_t
 	m->left = m->right = m->target_left = m->target_right = -12;
 	*result                                               = m;
 	return 0;
+}
+
+struct st_music_startup {
+	st_thread_t         thread;
+	st_audio_runtime_t *runtime;
+	bool                pcm_enabled;
+	uint32_t            methods;
+	audio_stream_t     *pcm;
+	st_music_t         *player;
+};
+
+static int
+prepare_output(void *context)
+{
+	struct st_music_startup *startup = context;
+	st_audio_runtime_t      *runtime = startup->runtime;
+	audio_engine_t          *engine;
+
+	/* External MIDI is independent of PCM. Avoid loading a software synth
+	 * (and retrying the device open) if there is nowhere to render it. */
+	if (startup->pcm_enabled && st_audio_runtime_acquire(runtime, &engine))
+		startup->methods &= EXTERNAL_MIDI;
+	if (startup->methods && !st_audio_runtime_stopped(runtime)
+	    && !st_music_create(&startup->player, runtime, &startup->pcm)) {
+		st_mutex_lock(&startup->player->mutex);
+		(void)select_methods_locked(startup->player, startup->methods);
+		st_mutex_unlock(&startup->player->mutex);
+	}
+	return 0;
+}
+
+struct st_music_startup *
+st_music_prepare(st_audio_runtime_t *runtime, bool midi)
+{
+	bool     pull    = st_audio_runtime_is_pull(runtime);
+	bool     pcm     = pull || (st_audio_runtime_allowed(runtime) & audio_compiled_backends());
+	uint32_t methods = midi ? st_audio_runtime_midi_allowed(runtime) & st_midi_compiled_backends() : 0;
+	if (pull || !st_audio_runtime_audible(runtime))
+		methods &= ~EXTERNAL_MIDI;
+	if (!pcm)
+		methods &= EXTERNAL_MIDI;
+	if ((!pcm && !methods) || st_audio_runtime_stopped(runtime))
+		return NULL;
+	struct st_music_startup *startup = calloc(1, sizeof(*startup));
+	if (!startup)
+		return NULL;
+	startup->runtime     = runtime;
+	startup->pcm_enabled = pcm;
+	startup->methods     = methods;
+	if (st_thread_create(&startup->thread, prepare_output, startup) != ST_THREAD_SUCCESS) {
+		free(startup);
+		return NULL;
+	}
+	return startup;
+}
+
+st_music_t *
+st_music_finish_prepare(struct st_music_startup *startup, audio_stream_t **pcm_slot)
+{
+	if (!startup)
+		return NULL;
+	(void)st_thread_join(startup->thread, NULL);
+	st_music_t *player = startup->player;
+	if (player && pcm_slot && !st_audio_runtime_stopped(startup->runtime)) {
+		/* No playback worker or callers yet. Keep the player and sink at
+		 * stable addresses, moving only the borrowed stream slot. */
+		*pcm_slot   = startup->pcm;
+		player->pcm = pcm_slot;
+	}
+	else {
+		st_music_destroy(player);
+		player = NULL;
+	}
+	free(startup);
+	return player;
 }
 
 int

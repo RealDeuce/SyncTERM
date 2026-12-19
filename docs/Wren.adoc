@@ -4706,7 +4706,7 @@ arguments or native resources.
   (`0` = off, `1`..`Host.maxOOIIMode` = the OOTerm modes).  Setting
   out-of-range integer values is clamped. Changing modes discards a partial
   protocol command. Embedded sound effects use the terminal's shared SFX
-  stream and lazy audio runtime.
+  stream and session audio runtime.
 
 | `CTerm.throttleSpeed`, `CTerm.throttleSpeed = bps`
 | Current network character-pacing rate in BPS.  `0` = unthrottled

@@ -1058,6 +1058,7 @@ run_session(st_wren_host_t *host, st_console_display_t *display, st_console_t *c
 	st_font_catalog_t                      *fonts        = NULL;
 	st_connection_t                        *connection   = NULL;
 	st_term_session_t                      *session      = NULL;
+	struct st_music_startup                *audio_startup = NULL;
 	st_wren_connected_t                    *connected    = NULL;
 #if ST_CONSOLE_TEST
 	struct application_inspection inspection = {0};
@@ -1124,9 +1125,12 @@ run_session(st_wren_host_t *host, st_console_display_t *display, st_console_t *c
 		status = prepare_session_fonts(&fonts, console, profile, selector, &selector);
 	if (status != 0)
 		goto finished;
+	enum st_graphics_mode graphics = st_term_profile_graphics_mode(profile);
+	audio_startup = st_term_prepare_audio(audio, session_mode, graphics);
 	status = st_term_connect_profile(&connection, profile, console, &connection_hooks, &error);
 	connection_status(&connection_ui, NULL);
 	if (status != 0) {
+		st_term_finish_audio(&audio_startup, NULL);
 		st_connections_state(ST_VIEW_FAILED);
 		fprintf(stderr, "SyncTERM: connection failed (%d)%s%s\n", status,
 		    error.detail[0] == '\0' ? "" : ": ", error.detail[0] == '\0' ? "" : error.detail);
@@ -1188,7 +1192,7 @@ run_session(st_wren_host_t *host, st_console_display_t *display, st_console_t *c
 	    .history                 = history,
 	    .screen_mode             = session_mode,
 	    .encoding                = st_term_profile_encoding(profile),
-	    .graphics_mode           = st_term_profile_graphics_mode(profile),
+	    .graphics_mode           = graphics,
 	    .rip_directory           = rip_directory,
 	    .ddofx_directory         = ddofx_directory,
 	    .lod_directory           = lod_directory,
@@ -1257,6 +1261,7 @@ run_session(st_wren_host_t *host, st_console_display_t *display, st_console_t *c
 	};
 	status = st_term_session_create(&session, &config);
 	if (status == 0) {
+		st_term_finish_audio(&audio_startup, st_term_session_cterm(session));
 #if ST_CONSOLE_TEST
 		inspection.session    = session;
 		inspection.connection = connection;
@@ -1333,6 +1338,7 @@ run_session(st_wren_host_t *host, st_console_display_t *display, st_console_t *c
 		}
 	}
 finished:
+	st_term_finish_audio(&audio_startup, NULL);
 	if (session != NULL) {
 		int finish_status = st_term_session_finish_display(session);
 		if (status == 0)

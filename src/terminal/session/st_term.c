@@ -509,6 +509,37 @@ profile_emulation(enum st_screen_mode mode)
 	}
 }
 
+static enum st_cterm_emulation
+initial_emulation(enum st_screen_mode mode, enum st_graphics_mode graphics)
+{
+	if (graphics == ST_GRAPHICS_SKYPIX_13 || graphics == ST_GRAPHICS_SKYPIX_31 || graphics == ST_GRAPHICS_BIG_103)
+		return ST_CTERM_ANSI_BBS;
+	return profile_emulation(mode);
+}
+
+struct st_music_startup *
+st_term_prepare_audio(st_audio_runtime_t *runtime, enum st_screen_mode mode, enum st_graphics_mode graphics)
+{
+	/* All emulations can ring the bell. ANSI music and APC use channel
+	 * zero even without a graphics engine. IGS accepts live MIDI bytes. */
+	bool midi = initial_emulation(mode, graphics) == ST_CTERM_ANSI_BBS || graphics == ST_GRAPHICS_IGS_221;
+	return st_music_prepare(runtime, midi);
+}
+
+void
+st_term_finish_audio(struct st_music_startup **startup, st_cterm_t *terminal)
+{
+	if (!*startup)
+		return;
+	st_console_owner_waiting(true);
+	if (terminal && !terminal->music_player && !terminal->music_stream)
+		terminal->music_player = st_music_finish_prepare(*startup, &terminal->music_stream);
+	else
+		(void)st_music_finish_prepare(*startup, NULL);
+	*startup = NULL;
+	st_console_owner_waiting(false);
+}
+
 bool
 st_term_profile_local_echo(const struct st_profile *profile)
 {
@@ -1481,10 +1512,7 @@ st_term_session_create(st_term_session_t **result, const struct st_term_config *
 	session->controller_refresh = true;
 	session->ddofx.sample_controllers = sample_controllers;
 	session->ddofx.controller_context = session;
-	enum st_cterm_emulation emulation = profile_emulation(config->screen_mode);
-	if (config->graphics_mode == ST_GRAPHICS_SKYPIX_13 || config->graphics_mode == ST_GRAPHICS_SKYPIX_31
-	    || config->graphics_mode == ST_GRAPHICS_BIG_103)
-		emulation = ST_CTERM_ANSI_BBS;
+	enum st_cterm_emulation emulation = initial_emulation(config->screen_mode, config->graphics_mode);
 	bool vic20 = emulation == ST_CTERM_PETSCII && config->screen_mode == ST_SCREEN_MODE_VIC20;
 	if (vic20) {
 		session->config.encoding = ST_CTERM_ENCODING_CODEPAGE;

@@ -1359,10 +1359,13 @@ mode)", "Blinking Underline", "Solid Underline", "Blinking Block", and
 Audio Output Mode::
 Allows disabling different output methods.  SyncTERM attempts to
 use them in the order listed in the menu, and the first one to
-succeed is used going forward.
+succeed is used going forward. SyncTERM opens sound output while connecting
+so the first bell or sound effect can play without waiting for the device.
 
 MIDI::
 Enables or disables each compiled MIDI method independently of PCM output.
+SyncTERM prepares MIDI while connecting in ANSI-BBS and IGS modes. Other
+modes can still open MIDI when you start Musicomm.
 There are no SyncTERM routing, instrument or SoundFont settings. On POSIX,
 ALSA uses ALSA_OUTPUT_PORTS (comma-separated destinations) and is skipped
 when it is unset. macOS uses its built-in DLS synth; Windows uses the normal

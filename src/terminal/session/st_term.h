@@ -162,6 +162,11 @@ struct st_term_config {
 	void                   *cterm_diagnostic_context;
 };
 
+/* Begin before connecting. Finish before serving input, passing NULL for
+ * the terminal on any setup failure. The screen mode must be resolved. */
+struct st_music_startup *st_term_prepare_audio(st_audio_runtime_t *, enum st_screen_mode, enum st_graphics_mode);
+void st_term_finish_audio(struct st_music_startup **, st_cterm_t *terminal);
+
 int st_term_connect_profile(st_connection_t **result, const struct st_profile *profile, st_console_t *console,
     const struct st_connection_hooks *hooks, struct st_connection_error *error);
 bool st_term_profile_local_echo(const struct st_profile *profile);

@@ -35,14 +35,13 @@ def main():
             env[key] = directory
         env["TERM"] = "xterm-256color"
         env["COLORTERM"] = ""
+        settings = "[SyncTERM]\nAudioModes=0\nMidiModes=0\n"
         if layout is not None:
             env["COLORTERM"] = "truecolor"
-            (root / "syncterm.ini").write_text(
-                "[SyncTERM]\nConfirmClose=false\nLeftJustify="
-                + str(layout == "left") + "\n")
+            settings += "ConfirmClose=false\nLeftJustify=" + str(layout == "left") + "\n"
         if check_scaling:
-            (root / "syncterm.ini").write_text(
-                "[SyncTERM]\nConfirmClose=false\nScalingFactor=2.5\n")
+            settings += "ConfirmClose=false\nScalingFactor=2.5\n"
+        (root / "syncterm.ini").write_text(settings)
         with socket.socket() as listener:
             listener.bind(("127.0.0.1", 0))
             listener.listen(1)
@@ -135,7 +134,7 @@ def main():
                         f"terminal output={bytes(output[-4096:])!r}")
                 if check_scaling:
                     saved = (root / "syncterm.ini").read_text()
-                    if saved != "[SyncTERM]\nConfirmClose=false\nScalingFactor=2.5\n":
+                    if saved != settings:
                         raise RuntimeError(f"-i{mode}: text output changed settings: {saved!r}")
             except subprocess.TimeoutExpired as error:
                 raise RuntimeError(
