@@ -16,6 +16,7 @@
 #include "regexp.h"
 #include "sftp.h"
 #include "st_connection.h"
+#include "st_crypto.h"
 #include "st_event.h"
 #include "st_profile.h"
 #include "st_term.h"
@@ -2405,6 +2406,8 @@ st_wren_connected_destroy(st_wren_connected_t *connected)
 		st_wren_session_object_dispose(connected->vm);
 		wrenFreeVM(connected->vm);
 	}
+	st_crypto_clear(connected->profile.password, sizeof(connected->profile.password));
+	st_crypto_clear(connected->profile.system_password, sizeof(connected->profile.system_password));
 	st_profile_dispose(&connected->profile);
 	free(connected);
 }

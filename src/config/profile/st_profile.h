@@ -181,6 +181,8 @@ bool st_profile_custom_screen_mode(struct st_custom_screen_mode *result, const i
 
 struct st_profile {
 	/* These path fields are owned; NULL represents an absent path. */
+	char    *password_ref;
+	char    *system_password_ref;
 	char    *download_directory;
 	char    *upload_directory;
 	char    *log_path;

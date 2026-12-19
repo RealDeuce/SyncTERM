@@ -15,6 +15,7 @@
 #include "st_app_state.h"
 #include "st_application.h"
 #include "st_audio_runtime.h"
+#include "st_crypto.h"
 #include "st_bbs_list.h"
 #include "st_builtin_fonts.h"
 #include "st_command_line.h"
@@ -1443,9 +1444,15 @@ run_selected(st_wren_host_t *host, st_console_display_t *display, st_console_t *
 	status = st_wren_host_begin_session_mode(host, st_term_profile_screen_mode(profile), profile);
 	int restore_status;
 
+	if (!status && (profile->password_ref || profile->system_password_ref))
+		status = st_wren_host_password_action(host, profile, "resolve");
 	if (status == 0)
 		status = run_session(host, display, console, profile, paths, audio, hyperlinks, history,
 		    disposition, font, controllers);
+	if (profile->password_ref)
+		st_crypto_clear(profile->password, sizeof(profile->password));
+	if (profile->system_password_ref)
+		st_crypto_clear(profile->system_password, sizeof(profile->system_password));
 	/* Restore after disconnect notices and CTerm destruction, even when
 	 * connection setup failed or the session requested application exit. */
 	restore_status = st_wren_host_end_session_mode(host);

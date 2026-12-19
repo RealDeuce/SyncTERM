@@ -35,6 +35,7 @@
 #include "st_http.h"
 #include "st_kdf.h"
 #include "st_music.h"
+#include "st_password.h"
 #include "st_pixel_image.h"
 #include "st_session_history.h"
 #include "st_settings.h"
@@ -312,6 +313,8 @@ finalize_menu_foreign(void *data)
 		st_settings_dispose(&((struct foreign_settings *)data)->settings);
 	else if (header->kind == MENU_FOREIGN_BBS && ((struct foreign_bbs *)data)->owned) {
 		struct foreign_bbs *bbs = data;
+		st_crypto_clear(bbs->record->profile.password, sizeof(bbs->record->profile.password));
+		st_crypto_clear(bbs->record->profile.system_password, sizeof(bbs->record->profile.system_password));
 		st_profile_dispose(&bbs->record->profile);
 		free(bbs->record);
 	}
@@ -1033,7 +1036,8 @@ st_wren_host_offer_save_profile(st_wren_host_t *host, const struct st_profile *p
 	if (host == NULL || profile == NULL || saved == NULL)
 		return IO_ERROR_INVALID_ARGUMENT;
 	*saved = false;
-	if (host->config.safe_mode || !st_settings.prompt_save || profile->hide_popups || profile->identifier >= 0)
+	if (*host->saved_password_name || host->password_session_only || host->config.safe_mode
+	    || !st_settings.prompt_save || profile->hide_popups || profile->identifier >= 0)
 		return 0;
 	prepare = wrenMakeCallHandle(host->vm, "prepare()");
 	offer   = wrenMakeCallHandle(host->vm, "offerSave(_,_)");
@@ -1065,6 +1069,217 @@ finished:
 	if (offer != NULL)
 		wrenReleaseHandle(host->vm, offer);
 	return status;
+}
+
+/* The trusted menu owns all keyring and persistence decisions. Only the
+ * current connection's credential fields are returned to the parked VM. */
+int
+st_wren_host_password_action(st_wren_host_t *host, struct st_profile *profile, const char *action)
+{
+	WrenVM *vm = host->vm;
+	if (!host->main_menu)
+		return IO_ERROR_NOT_SUPPORTED;
+	int         status = IO_ERROR_OUT_OF_MEMORY;
+	WrenHandle *call   = wrenMakeCallHandle(vm, "passwordAction_(_,_,_,_)");
+	if (!call)
+		return status;
+	wrenEnsureSlots(vm, 5);
+	wrenSetSlotHandle(vm, 0, host->main_menu);
+	if (!st_wren_profile_push(vm, 1, profile, false))
+		goto done;
+	wrenSetSlotString(vm, 2, action);
+	wrenSetSlotString(vm, 3, *host->saved_password_name ? host->saved_password_name : profile->name);
+	const char *source = "temporary";
+	if (*host->saved_password_name)
+		source = "personal";
+	else if (profile->identifier >= 0 && profile->source == ST_PROFILE_SOURCE_USER)
+		source = host->password_from_listing ? "copy" : "personal";
+	wrenSetSlotString(vm, 4, source);
+	status = IO_ERROR_INVALID_FORMAT;
+	if (wrenCall(vm, call) != WREN_RESULT_SUCCESS)
+		goto done;
+	if (wrenGetSlotType(vm, 0) == WREN_TYPE_NULL) {
+		status = IO_ERROR_CANCELLED;
+		goto done;
+	}
+	if (wrenGetSlotType(vm, 0) != WREN_TYPE_LIST || wrenGetListCount(vm, 0) != 2)
+		goto done;
+	wrenEnsureSlots(vm, 3);
+	wrenGetListElement(vm, 0, 0, 1);
+	wrenGetListElement(vm, 0, 1, 2);
+	struct st_profile copy;
+	st_profile_init(&copy);
+	if (wrenGetSlotType(vm, 2) == WREN_TYPE_STRING && st_wren_menu_copy_profile(vm, 1, &copy)) {
+		const char *name = wrenGetSlotString(vm, 2);
+		if (*name)
+			snprintf(host->saved_password_name, sizeof(host->saved_password_name), "%s", name);
+		else if (strcmp(action, "resolve"))
+			host->password_session_only = true;
+		memcpy(profile->password, copy.password, sizeof(profile->password));
+		memcpy(profile->system_password, copy.system_password, sizeof(profile->system_password));
+		free(profile->password_ref);
+		free(profile->system_password_ref);
+		profile->password_ref        = copy.password_ref;
+		profile->system_password_ref = copy.system_password_ref;
+		copy.password_ref = copy.system_password_ref = NULL;
+		status                                       = 0;
+	}
+	st_crypto_clear(copy.password, sizeof(copy.password));
+	st_crypto_clear(copy.system_password, sizeof(copy.system_password));
+	st_profile_dispose(&copy);
+done:
+	wrenReleaseHandle(vm, call);
+	return status;
+}
+
+static void
+fn_password_rules(WrenVM *vm)
+{
+	wrenSetSlotString(vm, 0, st_settings.password_rules);
+}
+
+static void
+fn_password_defaults(WrenVM *vm)
+{
+	struct st_settings candidate = st_settings;
+	if (!slot_fixed_string(vm, 1, candidate.password_rules, sizeof(candidate.password_rules)))
+		return;
+	int status =
+	    st_wren_host_from_vm(vm)->config.safe_mode ? IO_ERROR_READ_ONLY : st_settings_save_value(&candidate);
+	menu_result(vm, status, true, "Could not save password generator preferences.");
+}
+
+static void
+fn_generate_password(WrenVM *vm)
+{
+	int64_t                  n;
+	struct st_password_rules rules;
+	if (!slot_integer(vm, 1, 1, ST_PROFILE_PASSWORD_MAX, &n))
+		return;
+	rules.length = (size_t)n;
+	for (int i = 0; i < 4; ++i) {
+		if (!slot_integer(vm, i + 2, -1, ST_PROFILE_PASSWORD_MAX, &n))
+			return;
+		rules.minimum[i] = (int)n;
+	}
+	char symbols[95], exclude[95], password[ST_PROFILE_PASSWORD_MAX + 1];
+	if (!slot_fixed_string(vm, 6, symbols, sizeof(symbols))
+	    || !slot_fixed_string(vm, 7, exclude, sizeof(exclude)))
+		return;
+	rules.symbols = symbols;
+	rules.exclude = exclude;
+	int status    = st_password_generate(password, &rules);
+	if (status)
+		menu_error(vm, status, 0,
+		    status == IO_ERROR_NOT_SUPPORTED
+			? "Secure randomness is unavailable."
+			: "Check length, minimum counts, punctuation and exclusions. Use visible ASCII only.");
+	else
+		wrenSetSlotString(vm, 0, password);
+	st_crypto_clear(password, sizeof(password));
+}
+
+static void
+fn_secret_start(WrenVM *vm)
+{
+	struct st_wren_host *host = st_wren_host_from_vm(vm);
+	int64_t              action;
+	bool                 system;
+	const char          *reference, *password;
+	struct foreign_bbs  *bbs = bbs_value(vm, 2);
+	if (!bbs || !slot_integer(vm, 1, ST_SECRET_LIST, ST_SECRET_WRITE, &action) || !slot_bool(vm, 3, &system)
+	    || !slot_c_string(vm, 4, &reference) || !slot_c_string(vm, 5, &password))
+		return;
+	int status = host->config.safe_mode && action == ST_SECRET_WRITE
+	                 ? IO_ERROR_READ_ONLY
+	                 : st_secret_start(&host->secret_job, (enum st_secret_action)action, &bbs->record->profile,
+			       system, reference, password);
+	menu_result(vm, status, true,
+	    status == IO_ERROR_CONFLICT ? "The linked account or destination changed. Select the credential again."
+					: "A network address and account are required for system storage.");
+}
+
+static void
+fn_secret_poll(WrenVM *vm)
+{
+	struct st_wren_host *host = st_wren_host_from_vm(vm);
+	bool                 cancel;
+	if (!slot_bool(vm, 1, &cancel))
+		return;
+	if (!host->secret_job) {
+		menu_error(vm, IO_ERROR_INVALID_ARGUMENT, 0, "No pending password operation.");
+		return;
+	}
+	if (cancel)
+		st_secret_cancel(host->secret_job);
+	if (!st_secret_ready(host->secret_job)) {
+		wrenSetSlotNull(vm, 0);
+		return;
+	}
+	struct st_secret_result result;
+	st_secret_finish(&host->secret_job, &result);
+	if (result.status) {
+		const char *message =
+		    "Password storage operation failed. Check access and unlock the system store.";
+		switch (result.status) {
+			case IO_ERROR_NOT_SUPPORTED:
+				message = "System password storage is unavailable.";
+				break;
+			case IO_ERROR_NOT_CONNECTED:
+				message = "No Secret Service is available.";
+				break;
+			case IO_ERROR_NOT_FOUND:
+				message = "Credential or default keyring not found.";
+				break;
+			case IO_ERROR_CANCELLED:
+				message = "Password operation cancelled.";
+				break;
+			case IO_ERROR_ALREADY_EXISTS:
+				message = "Credential already exists. Link it first.";
+				break;
+			case IO_ERROR_INVALID_FORMAT:
+			case IO_ERROR_INVALID_ENCODING:
+				message = "This password cannot be used as SyncTERM login text.";
+				break;
+		}
+		menu_error(vm, result.status, 0, message);
+	}
+	else {
+		wrenEnsureSlots(vm, 4);
+		wrenSetSlotNewList(vm, 0);
+		wrenSetSlotString(vm, 1, result.password);
+		wrenInsertInList(vm, 0, -1, 1);
+		for (size_t i = 0; i < result.count; ++i) {
+			wrenSetSlotNewList(vm, 1);
+			wrenSetSlotString(vm, 2, result.items[i].reference);
+			wrenInsertInList(vm, 1, -1, 2);
+			wrenSetSlotString(vm, 2, result.items[i].label);
+			wrenInsertInList(vm, 1, -1, 2);
+			wrenInsertInList(vm, 0, -1, 1);
+		}
+	}
+	st_secret_result_dispose(&result);
+}
+
+static void
+fn_clear_passwords(WrenVM *vm)
+{
+	struct st_wren_host *host = st_wren_host_from_vm(vm);
+	int status = host->config.safe_mode ? IO_ERROR_READ_ONLY : st_bbs_list_clear_passwords(host->bbs_list);
+	if (!status) {
+		struct st_wren_bbs_model *model = &host->bbs_model;
+		for (size_t i = 0; i <= model->count; ++i) {
+			struct st_wren_bbs_record *r = i == model->count ? &model->defaults : model->entries[i];
+			if (r != &model->defaults && r->source != ST_BBS_SOURCE_PERSONAL)
+				continue;
+			struct st_profile *p = &r->profile;
+			if (p->connection_type != ST_CONNECTION_SSH_NO_AUTH
+			    && p->connection_type != ST_CONNECTION_MBBS_GHOST)
+				st_crypto_clear(p->password, sizeof(p->password));
+			st_crypto_clear(p->system_password, sizeof(p->system_password));
+		}
+	}
+	menu_result(vm, status, true, "Could not clear passwords. Reload the directory and try again.");
 }
 
 static void
@@ -5087,6 +5302,8 @@ fn_bbs_password_set(WrenVM *vm)
 		bbs_changed(bbs);
 	}
 }
+BBS_OWNED_PROPERTY(password_ref, password_ref)
+BBS_OWNED_PROPERTY(system_password_ref, system_password_ref)
 BBS_FIXED_PROPERTY(syspass, system_password)
 BBS_FIXED_PROPERTY(term_name, terminal_name)
 BBS_FIXED_PROPERTY(font, font)
@@ -5854,6 +6071,12 @@ static const struct binding bindings[] = {
     {"MenuError",          false, "nativeCode",                 fn_menu_error_native_code             },
     {"MenuError",          false, "message",                    fn_menu_error_message                 },
     {"MenuError",          false, "toString",                   fn_menu_error_string                  },
+    {"Menu", true, "passwordRules_", fn_password_rules},
+    {"Menu", true, "savePasswordRules_(_)", fn_password_defaults},
+    {"Menu", true, "generatePassword_(_,_,_,_,_,_,_)", fn_generate_password},
+    {"Menu", true, "secretStart_(_,_,_,_,_)", fn_secret_start},
+    {"Menu", true, "secretPoll_(_)", fn_secret_poll},
+    {"Menu", true, "clearPasswords_()", fn_clear_passwords},
     {"Menu",               true,  "activateFonts()",            fn_menu_activate_fonts                },
     {"Menu",               true,  "load(_)",                    fn_menu_load                          },
     {"Menu",               true,  "loadDiagnostics",            fn_menu_load_diagnostics              },
@@ -6115,6 +6338,8 @@ static const struct binding bindings[] = {
     BIND_GETSET("Profile", "port", bbs_port),
     BIND_GETSET("Profile", "connType", bbs_conn_type),
     BIND_GETSET("Profile", "user", bbs_user),
+    BIND_GETSET("Profile", "passwordRef", bbs_password_ref),
+    BIND_GETSET("Profile", "systemPasswordRef", bbs_system_password_ref),
     BIND_GETSET("Profile", "password", bbs_password),
     BIND_GETSET("Profile", "syspass", bbs_syspass),
     BIND_GETSET("Profile", "music", bbs_music),

@@ -50,6 +50,12 @@ foreign class CloudThemeEntry {
 }
 
 class Menu {
+  foreign static passwordRules_
+  foreign static savePasswordRules_(rules)
+  foreign static generatePassword_(length, upper, lower, digits, symbols, alphabet, excluded)
+  foreign static secretStart_(action, profile, system, reference, password)
+  foreign static secretPoll_(cancel)
+  foreign static clearPasswords_()
   // Transactionally replace the in-memory directory.  On failure the
   // previous generation remains active. Returns null/MenuError; password may be null.
   foreign static load(password)

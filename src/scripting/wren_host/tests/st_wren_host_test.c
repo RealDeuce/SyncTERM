@@ -6658,6 +6658,7 @@ exercise_build_options_contract(st_wren_host_t *public_host)
 	    {"Crypto", "DeuceSSH (SSH)", strcmp(crypto, "none") != 0},
 	    {"Crypto", "OpenSSL (TLS, symmetric ciphers)", strcmp(crypto, "OpenSSL") == 0},
 	    {"Crypto", "Botan 3 (TLS, symmetric ciphers)", strcmp(crypto, "Botan") == 0},
+	    {"Crypto", "System password storage", ST_WREN_TEST_SECRET},
 	    {"Crypto", "Encrypted BBS lists", st_list_crypto_encryption_available()},
 	    {"Terminal", "Telnet over WebSocket", true},
 	    {"Terminal", "Telnet over Secure WebSocket", strcmp(crypto, "none") != 0},

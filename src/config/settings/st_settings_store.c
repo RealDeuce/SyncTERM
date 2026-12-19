@@ -164,6 +164,7 @@ static const struct setting_key known_keys[] = {
     {"SyncTERM",     "BlockyScaling"                 },
     {"SyncTERM",     "ExternalScaling"               },
     {"SyncTERM",     "InvertMouseWheel"              },
+    {"SyncTERM",     "PasswordGenerator"             },
     {"SyncTERM",     "ColorEmoji"                    },
     {"SyncTERM",     "LeftJustify"                   },
     {"SyncTERM",     "KeyDerivationIterations"       },
@@ -379,6 +380,7 @@ decode_settings(struct st_settings *value, ini_document_t *document, const char 
 		    ST_SCALER_OPENGL);
 		if (scaler != (int)st_settings_scaler(value))
 			st_settings_set_scaler(value, (enum st_settings_scaler)scaler);
+		copy_fixed(value->password_rules, sizeof(value->password_rules), section, "PasswordGenerator", "");
 		value->color_emoji      = ini_section_get_bool(section, "ColorEmoji", value->color_emoji);
 		value->invert_wheel     = ini_section_get_bool(section, "InvertMouseWheel", false);
 		value->left_justify     = ini_section_get_bool(section, "LeftJustify", false);
@@ -685,6 +687,7 @@ encode_settings(ini_document_t *document, const struct st_settings *value)
 	SET(ini_section_set_double(section, "ScalingFactor", value->scaling_factor, &ini_default_style));
 	SET(ini_section_set_bool(section, "BlockyScaling", value->blocky_scaling, &ini_default_style));
 	SET(ini_section_set_bool(section, "ExternalScaling", value->external_scaling, &ini_default_style));
+	SET(ini_section_set_string(section, "PasswordGenerator", value->password_rules, &ini_default_style));
 	SET(ini_section_set_bool(section, "ColorEmoji", value->color_emoji, &ini_default_style));
 	SET(ini_section_set_bool(section, "InvertMouseWheel", value->invert_wheel, &ini_default_style));
 	SET(ini_section_set_bool(section, "LeftJustify", value->left_justify, &ini_default_style));

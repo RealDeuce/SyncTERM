@@ -560,6 +560,7 @@ class DosForms {
   }
 
   static entryPage_(key, label) {
+    if (label == "Password Manager") return 0
     if (["name", "addr", "connType", "addressFamily", "port", "flowControl", "bpsRate", "stopBits", "dataBits", "parity", "sortOrder"].contains(key)) return 0
     if (["user", "password", "syspass", "sftpPublicKey", "sshAllowAes128Cbc", "sshAcceptEarlyData", "localEcho", "telnetNoBinary", "deferTelnetNegotiation", "tlsTrustWebPki", "tlsTrustedCert", "tlsClientCert", "tlsClientKey", "tlsPskIdentity", "tlsPsk", "tlsPskVersion"].contains(key)) return 0
     if (["dlDir", "ulDir", "logFile", "appendLogFile", "xferLogLevel", "protocolLogLevel", "ctermLogLevel", "comment"].contains(key) || label == "Log Configuration") return 2
@@ -795,6 +796,7 @@ class DosForms {
       if (!connected && Menu.encryptionAvailable) {
         fields.add(managerField_("List Encryption", 8, action, SettingsMenu.encryptionHelp_()))
       }
+      if (!connected) fields.add(managerField_("Password Manager", 13, action, SettingsMenu.itemHelp(13)))
     } else if (page == 2) {
       fields.addAll(programFields_(app, s, connected, 6))
       fields.add(managerField_("Themes", 5, action,

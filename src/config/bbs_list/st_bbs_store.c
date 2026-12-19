@@ -20,7 +20,7 @@
 #include "st_hex.h"
 
 static const char *profile_keys[] = {"Address", "Port", "Added", "LastConnected", "TotalCalls", "UserName",
-    "Password", "SystemPassword", "ConnectionType", "FlowControl", "ScreenMode", "CustomScreenMode", "CommodoreBackground", "NoStatus", "DownloadPath",
+    "Password", "SystemPassword", "PasswordRef", "SystemPasswordRef", "ConnectionType", "FlowControl", "ScreenMode", "CustomScreenMode", "CommodoreBackground", "NoStatus", "DownloadPath",
     "UploadPath", "LogFile", "TransferLogLevel", "ProtocolLogLevel", "CTermLogLevel", "AppendLogFile", "BPSRate",
     "ANSIMusic", "AddressFamily", "Font", "Encoding", "HidePopups", "Graphics", "Comment", "AmigaFont",
     "DetectOOII", "DetectPIT", "DetectMK", "DetectLoD",
@@ -134,6 +134,23 @@ static int
 merge_profile_sections(ini_section_t *remote, const ini_section_t *remote_compare, const ini_section_t *base,
     const ini_section_t *local)
 {
+	/* Do not merge credentials into a concurrently repointed destination,
+	 * or a new credential reference with another editor's local password. */
+	static const char *const identity[]  = {"Address", "Port", "ConnectionType", "UserName", "Password",
+	     "SystemPassword", "PasswordRef", "SystemPasswordRef"};
+	bool                     local_login = false, remote_login = false, credentials = false;
+	for (size_t i = 0; i < sizeof(identity) / sizeof(identity[0]); ++i) {
+		const char *key      = identity[i];
+		const char *original = ini_section_find(base, key);
+		const char *incoming = ini_section_find(remote_compare, key);
+		const char *edited   = ini_section_find(local, key);
+		local_login |= !same_value(original, edited);
+		remote_login |= !same_value(original, incoming);
+		if (i >= 4)
+			credentials |= !same_value(incoming, edited);
+	}
+	if (local_login && remote_login && credentials)
+		return IO_ERROR_CONFLICT;
 	/* Materialize aliases before removing them, including unchanged values. */
 	static const char *const canonical[] = {"ConnectionType", "ProtocolLogLevel", "Graphics"};
 	for (size_t i = 0; i < sizeof(canonical) / sizeof(canonical[0]); ++i) {
@@ -525,6 +542,66 @@ st_bbs_list_remove(st_bbs_list_t *list, const char *name, struct st_bbs_mutation
 	ini_document_free(&remote);
 	st_bbs_view_dispose(&view);
 	st_profile_dispose(&remote_profile);
+	st_file_lock_release(lock);
+	return status;
+}
+
+struct password_rewrite {
+	st_bbs_list_t *list;
+	ini_document_t *document;
+};
+
+static int
+rewrite_passwords(FILE *stream, void *context)
+{
+	struct password_rewrite *rewrite = context;
+	st_bbs_list_t           *list    = rewrite->list;
+	return st_list_crypto_write(stream, rewrite->document, &list->write_options, list->password,
+	    list->password_size);
+}
+
+int
+st_bbs_list_clear_passwords(st_bbs_list_t *list)
+{
+	if (!list)
+		return IO_ERROR_INVALID_ARGUMENT;
+	struct password_rewrite    rewrite = {.list = list};
+	struct st_list_crypto_info info;
+	struct st_bbs_view         view      = {0};
+	st_file_lock_t            *lock      = NULL;
+	int                        status    = begin_write(list, &lock, &rewrite.document, &info);
+	bool                       unchanged = false;
+	if (!status)
+		status = documents_equal(&unchanged, rewrite.document, list->personal_document);
+	if (!status && !unchanged)
+		status = IO_ERROR_CONFLICT;
+	if (!status) {
+		/* Walk every physical section, including shadowed duplicates and defaults. */
+		size_t count = ini_document_section_count(rewrite.document);
+		for (size_t i = 0; i <= count; ++i) {
+			ini_section_t    *section = i == count ? ini_document_root(rewrite.document)
+			                                       : ini_document_section_at(rewrite.document, i);
+			struct st_profile p;
+			status   = st_bbs_decode_profile(&p, section, NULL, false, list->download_path);
+			int type = p.connection_type;
+			st_profile_dispose(&p);
+			if (status)
+				break;
+			if (type != ST_CONNECTION_MBBS_GHOST && type != ST_CONNECTION_SSH_NO_AUTH)
+				(void)ini_section_remove_key(section, "Password");
+			(void)ini_section_remove_key(section, "SystemPassword");
+		}
+	}
+	if (!status)
+		status = st_bbs_view_prepare(list, rewrite.document, &view);
+	if (!status)
+		status = fs_replace_file_with(list->personal_path, rewrite_passwords, &rewrite);
+	if (!status) {
+		crypto_info_for_options(&info, &list->write_options);
+		install_document(list, &rewrite.document, &info, &view);
+	}
+	ini_document_free(&rewrite.document);
+	st_bbs_view_dispose(&view);
 	st_file_lock_release(lock);
 	return status;
 }

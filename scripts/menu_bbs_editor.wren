@@ -1,5 +1,6 @@
 import "syncterm" for ConnType, GraphicsMode, FilePickerOptions, Host, Key, KeyEvent, Mod,
     MouseEvent, TLSVersion, Profile, Error, Text, Screen, ScreenMode, Font, Codepage, DoorDetection
+import "menu_password" for PasswordManager
 import "syncterm_menu" for Menu, DirectoryEntry
 import "menu_ui" for ChoiceViewState, MenuUi, MenuPanel
 import "ui_app" for App
@@ -447,6 +448,8 @@ class BbsEditor {
       "user": p.user,
       "password": p.password,
       "syspass": p.syspass,
+      "passwordRef": p.passwordRef,
+      "systemPasswordRef": p.systemPasswordRef,
       "addressFamily": p.addressFamily,
       "screenMode": p.graphics == 2 ? rip3Mode_(p.screenMode, p.customScreenMode) : p.screenMode,
       "customScreenMode": p.customScreenMode,
@@ -664,20 +667,20 @@ class BbsEditor {
           helpItem_("SSH Username", "The username used by SSH") +
           helpItem_("BBS Username", "The username sent by auto-login") +
           helpItem_("BBS Password",
-          "The password sent by auto-login; protected only by list encryption")
+          "The password sent by auto-login; manage local or linked values in Password Manager")
     } else if (d["connType"] == 11) {
       text = text +
           helpItem_("Username", "The username sent by GHost") +
           helpItem_("GHost Program", "The requested GHost program") +
           helpItem_("System Password",
-          "The password sent by auto-login; protected only by list encryption")
+          "The password sent by auto-login; manage local or linked values in Password Manager")
     } else {
       text = text +
           helpItem_("Username", "The username sent by auto-login") +
           helpItem_("Password",
-          "The password sent by auto-login; protected only by list encryption") +
+          "The password sent by auto-login; manage local or linked values in Password Manager") +
           helpItem_("System Password",
-          "The third auto-login response; protected only by list encryption")
+          "The third auto-login response; manage local or linked values in Password Manager")
     }
     if (ssh_(d["connType"])) {
       text = text + helpItem_("SFTP Public Key",
@@ -801,17 +804,17 @@ class BbsEditor {
       }
       return "# Password\n\nEnter the password used for auto-login. " +
           "For SSH, this must be the SSH password when one is required. " +
-          "It is protected at rest only when list encryption is enabled."
+          "Use Password Manager to generate a password or link a system credential. Local values use list encryption when enabled."
     }
     if (key == "syspass") {
       if (d["connType"] == 6) {
         return "# BBS Password\n\nEnter the password sent by auto-login. " +
-            "It is protected at rest only when list encryption is enabled."
+            "Use Password Manager to generate a password or link a system credential. Local values use list encryption when enabled."
       }
       return "# System Password\n\nThis value is sent after the username " +
           "and password during auto-login. It can also serve as a third " +
-          "response for non-Synchronet systems. It is protected at rest " +
-          "only when list encryption is enabled."
+          "response for non-Synchronet systems. Use Password Manager to " +
+          "generate a value or link a system credential."
     }
     if (key == "termName") return terminalTypeHelp_()
     if (key == "font") return fontHelp_()
@@ -1749,6 +1752,26 @@ class BbsEditor {
     rows.add(textRow_(app, d, "password", passLabel, 128,
         d["connType"] != 6 && d["connType"] != 11, false))
     rows.add(textRow_(app, d, "syspass", sysLabel, 128, true, false))
+    if (!defaults && d["connType"] != ConnType.mqtt && !Host.safeMode) {
+      var linked = d["passwordRef"] != "" || d["systemPasswordRef"] != ""
+      rows.add(row_("Password Manager", linked ? "System store" : "Manage", Fn.new {
+        var p = (b is DirectoryEntry ? b.profile : b).copy()
+        p.addr = d["addr"]
+        p.port = d["port"]
+        p.connType = d["connType"]
+        p.user = d["user"]
+        p.password = d["password"]
+        p.syspass = d["syspass"]
+        p.passwordRef = d["passwordRef"]
+        p.systemPasswordRef = d["systemPasswordRef"]
+        if (PasswordManager.overMenu(Fn.new { PasswordManager.manage_(p, false) })) {
+          d["password"] = p.password
+          d["syspass"] = p.syspass
+          d["passwordRef"] = p.passwordRef
+          d["systemPasswordRef"] = p.systemPasswordRef
+        }
+      }))
+    }
     if (ssh_(d["connType"])) {
       rows.add(boolRow_(d, "sftpPublicKey", "SFTP Public Key"))
       rows.add(boolRow_(d, "sshAllowAes128Cbc", "Allow AES128-CBC"))
@@ -1968,12 +1991,35 @@ class BbsEditor {
         return false
       }
     }
+    var changedEndpoint = d["addr"] != p.addr || d["port"] != p.port ||
+        d["connType"] != p.connType || d["user"] != p.user ||
+        (p.connType == ConnType.sshNoAuth && p.password != d["password"])
+    for (pair in [["password", "passwordRef", p.password, p.passwordRef],
+                  ["syspass", "systemPasswordRef", p.syspass, p.systemPasswordRef]]) {
+      if (pair[3] == "" || d[pair[1]] != pair[3]) continue
+      if (changedEndpoint || d[pair[0]] != pair[2]) {
+        if (!Confirm.show(app, "Unlink the system credential and use the local value for this change?")) {
+          d["addr"] = p.addr
+          d["port"] = p.port
+          d["connType"] = p.connType
+          d["user"] = p.user
+          d["password"] = p.password
+          d["syspass"] = p.syspass
+          d["passwordRef"] = p.passwordRef
+          d["systemPasswordRef"] = p.systemPasswordRef
+          return false
+        }
+        d[pair[1]] = ""
+      }
+    }
     p.addr = d["addr"]
     p.port = d["port"]
     p.connType = d["connType"]
     p.user = d["user"]
     p.password = d["password"]
     p.syspass = d["syspass"]
+    p.passwordRef = d["passwordRef"]
+    p.systemPasswordRef = d["systemPasswordRef"]
     p.addressFamily = d["addressFamily"]
     p.screenMode = d["screenMode"]
     p.customScreenMode = d["customScreenMode"]

@@ -828,8 +828,13 @@ GHost Program (GHost)::
 The program name to send to the remote.
 
 System Password::
-An additional password that can be sent after the
-first kbd:[Alt+L] using successive kbd:[Alt+L]s.
+An additional password sent at the end of the kbd:[Alt+L] login sequence.
+
+Password Manager::
+Generate a password or manage credentials for this entry. Choose Password
+or System Password where applicable. The ordinary password fields show
+local copies. A linked system credential takes precedence over its local
+copy. See <<password-manager>>.
 
 Initial local echo (Raw, modem, serial, and all Telnet connections)::
 Controls whether SyncTERM displays keyboard input as it sends it. Local echo interprets
@@ -1298,6 +1303,65 @@ List Encryption::
 Allows you to encrypt or decrypt the BBS list. Choose the encryption type
 you want or change the password, etc.
 
+Password Manager::
+Manage individual accounts, import or export credentials, or clear all local
+passwords. The Retro interface lists this under Connections.
+
+[[password-manager]]
+==== Password Manager
+
+At a new-user password prompt, press kbd:[Alt+K] (kbd:[Cmd+K] on macOS).
+If no password is set, the generator opens. Choose your requirements,
+select Generate and save the masked result. Reveal shows the result and
+Regenerate replaces the preview. Saving sends nothing. Press kbd:[Alt+K]
+once at each password prompt, including the confirmation prompt.
+Only the BBS can accept or change your account password.
+
+If a password already exists, use *Generate Password* in the Online Menu
+to replace it. A change made through the online password manager takes
+effect in that session immediately. Other open sessions retain their own
+credentials. A temporary connection offers to create a personal entry or
+keep the password for this session only. Safe mode allows session-only
+generation. GHost program names and MQTT connection secrets are excluded
+from the password shortcut.
+
+The generator starts with 16 characters and requires one uppercase letter,
+one lowercase letter and one digit. Symbols start disabled. Choose a length
+from 1 to 128, disable unwanted classes, set minimum counts, edit the
+punctuation alphabet or exclude individual characters. A zero minimum
+allows a class without requiring it. Use visible ASCII characters.
+SyncTERM remembers these settings globally. Generation requires a
+cryptographic random source.
+
+Local passwords are readable in the personal list unless you enable
+*List Encryption*. For system storage, set a network address and account
+name. Choose *Save to System Store* when generating a password, or link
+an existing credential through *Password Manager*. Check the service,
+account and port before selecting a match. Updating a shared credential
+also affects other applications that use it. You can unlink a credential
+without deleting it. A missing or locked credential prompts you to retry,
+enter a temporary password or cancel the connection.
+
+SyncTERM supports macOS Keychain Internet passwords and compatible Windows
+Credential Manager generic credentials. On FreeBSD and other Unix desktops,
+optional runtime-loaded libsecret accesses Secret Service providers such
+as GNOME Keyring. Only credentials with compatible host and account
+attributes can be found. The system store protects the saved copy.
+Connection security depends on the protocol, and connected scripts can
+access the current session's login information.
+
+From SyncTERM Settings, select *Password Manager* to transfer passwords
+for an entry or the whole personal list.
+
+* *Export* verifies and links each saved credential, keeping local copies.
+* *Import* makes the personal list the source of the selected password.
+  The system credential remains in place.
+* *Delete All Passwords from Personal List* removes local password values
+  from entries, duplicate sections and defaults, including MQTT password
+  fields. It preserves links, system credentials, usernames, GHost program
+  names, TLS keys and list encryption. Review the warning before confirming.
+  Entries without a working link may require manual login afterwards.
+
 ==== Current Screen Mode
 
 This temporarily sets the screen mode.  A screen mode defines the number
@@ -1584,6 +1648,11 @@ needs input, or finished a transfer. The list marks each affected connection.
 Visiting one clears its mark. A background disconnect keeps its final screen
 and scrollback available until you dismiss the disconnect notice.
 
+kbd:[Alt+K]::
+Send the BBS password once followed by the active emulation's Return key,
+just like kbd:[Alt+L]. For example, ATASCII sends 0x9B. If no password is
+configured, open the password generator. See <<password-manager>>.
+
 kbd:[Alt+L]::
 Send auto-login information.  For protocols that allow auto-
 login, only the system password is sent.  For all others, the
@@ -1724,6 +1793,15 @@ Opens the emoji picker on UTF-8 connections. Same as kbd:[Alt+P].
 
 Disconnect::
 Same as kbd:[Alt+H]
+
+Send Password::
+Same as kbd:[Alt+K].
+
+Generate Password::
+Generate a new password even if one is already saved.
+
+Password Manager::
+Manage the current BBS credentials and their storage.
 
 Send Login::
 Same as kbd:[Alt+L]

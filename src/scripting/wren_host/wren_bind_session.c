@@ -1690,6 +1690,23 @@ fn_cterm_throttle_down(WrenVM *vm)
 }
 
 static void
+fn_host_password_manager(WrenVM *vm)
+{
+	struct st_wren_context *context = st_wren_context_from_vm(vm);
+	if (!context->connected || !context->profile || wrenGetSlotType(vm, 1) != WREN_TYPE_BOOL) {
+		st_wren_abort(vm, "Password manager requires a connected session and a Bool");
+		return;
+	}
+	int status = st_wren_host_password_action(context->host, context->profile,
+	    wrenGetSlotBool(vm, 1) ? "generate" : "manage");
+	if (!status && context->profile_value) {
+		wrenReleaseHandle(vm, context->profile_value);
+		context->profile_value = NULL;
+	}
+	wrenSetSlotBool(vm, 0, !status);
+}
+
+static void
 fn_host_edit_bbs_list(WrenVM *vm)
 {
 	struct st_wren_context *context = st_wren_context_from_vm(vm);
@@ -1895,6 +1912,7 @@ static const struct session_binding bindings[] = {
     {"Host",       "musicHelp",           fn_music_help                },
     {"Host",       "outputRates",         fn_host_output_rates         },
     {"Host",       "outputRateNames",     fn_host_output_rate_names    },
+    {"Host",       "passwordManager_(_)", fn_host_password_manager},
     {"Host",       "editBBSList_()",      fn_host_edit_bbs_list        },
 };
 

@@ -2,6 +2,7 @@ import "syncterm" for Host, KeyEvent, MouseEvent, Key, Mouse, REPL, Screen, Mod,
 import "syncterm_menu" for Menu, MenuError, BBSListSource
 import "wren_console" for WrenConsole
 import "menu_ui" for MenuUi, StandaloneChoice
+import "menu_password" for PasswordManager
 import "menu_bbs_editor" for BbsEditor
 import "menu_settings_ui" for SettingsMenu
 import "menu_scrollback" for OfflineScrollbackView
@@ -1434,6 +1435,12 @@ class MainMenu {
     pane.bounds = Popup.centeredTitledBounds_(pane.title, message, 2, 24, false, font)
     pane.selected = 0
     return pane
+  }
+
+  static passwordAction_(profile, action, name, source) {
+    if (action == "resolve") return PasswordManager.resolve_(profile)
+    if (!Host.safeMode && !prepare()) return null
+    return PasswordManager.current(profile, name, source, action == "generate")
   }
 
   static offerSave(source, name) {

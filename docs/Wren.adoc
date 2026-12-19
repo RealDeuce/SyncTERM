@@ -850,9 +850,15 @@ The currently embedded scripts are:
 
 | `connected`
 | auto / connected
-| Alt+L send-login handler.  Sends username, password, and sysop
-  password from the directory entry, with the right send-order rules
-  per connection type.
+| Alt+L sends the protocol-specific login sequence. Alt+K sends the BBS
+  password and Enter once, opening the trusted generator when empty.
+  SSH no-auth uses `syspass` for the BBS password. GHost and MQTT have
+  no Alt+K password action.
+
+| `menu_password`
+| library / menu
+| Trusted generator, credential selection, import, export and local
+  password removal. The Online Menu invokes the same trusted UI.
 
 | `keys_default`
 | auto / connected
@@ -4866,7 +4872,7 @@ updating another entry's statistics.
 | `addressFamily` (`AddressFamily`)
 
 | Auth
-| `user`, `password`, `syspass`, `sftpPublicKey`,
+| `user`, `password`, `syspass`, `passwordRef`, `systemPasswordRef`, `sftpPublicKey`,
   `sshFingerprint`, `sshAllowAes128Cbc`, `sshAcceptEarlyData`, `tlsTrustWebPki`,
   `tlsTrustedCert`, `tlsClientCert`, `tlsClientKey`, `tlsPskIdentity`,
   `tlsPsk`, `tlsPskVersion`, `tlsVersionFloor`, `ghostProgram`
@@ -4922,6 +4928,39 @@ unchanged when terminal decoding changes. `CTerm.encoding` reports the live
 `entryId`, `entrySource`, `added`, `lastConnected` and `calls` describe the
 session's captured identity and connection statistics. `Conn.elapsedSeconds`
 is live elapsed time. The former BBS classes and static namespace are removed.
+
+The optional `passwordRef` and `systemPasswordRef` strings are opaque
+system-store selections. An empty string selects the local value. Directory
+profiles expose local copies only. A connected profile contains the resolved
+login values. After a successful online password change, reacquire
+`Session.current.profile` to see the new snapshot. Previously returned
+snapshots remain unchanged.
+
+The default connected script calls `Host.passwordManager_(generate)`
+inside `Screen.modalRun`. This opens the trusted menu for the active
+connection and returns a Boolean indicating success. The connected VM
+cannot supply an entry name, keyring reference or store query. The menu
+controller implements `MainMenu.passwordAction_(profile, action, name,
+source)` for `"resolve"`, `"generate"` and `"manage"`. The source is
+`"personal"`, `"copy"` for a personal copy of a read-only listing, or
+`"temporary"` for an unsaved connection. It returns
+`[profile, savedName]` or null on cancellation. Only credential changes
+and the personal entry name are accepted by the host.
+
+The following internal `syncterm_menu` bindings support the shipped UI.
+
+* `Menu.generatePassword_(length, upper, lower, digits, symbols, alphabet,
+  excluded)` returns a String or MenuError. Class counts use -1 for
+  disabled. `Menu.passwordRules_` and `Menu.savePasswordRules_(text)`
+  read and save the global rules as a WON list.
+* `Menu.secretStart_(action, profile, system, reference, password)`
+  starts one store operation per menu host. Actions 0, 1 and 2 list,
+  read and write respectively. The result is null or MenuError.
+  `Menu.secretPoll_(cancel)` returns null while pending, then MenuError or
+  `[password, [reference, label], ...]`. Listing returns an empty password.
+* `Menu.clearPasswords_()` removes local password values from the loaded
+  personal list after the trusted UI confirms the deletion. It returns
+  null or MenuError.
 
 === Menu BBS Model [[menu-bbs-model]]
 

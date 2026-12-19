@@ -29,6 +29,7 @@
 #include "st_utf8.h"
 #include "string_compat.h"
 #include "value_convert.h"
+#include "st_password.h"
 #include "wren_host_internal.h"
 #include "wren_package_internal.h"
 
@@ -1857,6 +1858,9 @@ st_wren_host_safe_mode(const st_wren_host_t *host)
 int
 st_wren_host_record_connection(st_wren_host_t *host, struct st_profile *profile)
 {
+	/* A statistics update can create a personal copy of a read-only listing. */
+	if (host && profile)
+		host->password_from_listing = profile->source == ST_PROFILE_SOURCE_SYSTEM;
 	host = st_wren_host_directory(host);
 	int status;
 	if (host == NULL || profile == NULL)
@@ -2362,6 +2366,7 @@ st_wren_host_destroy(st_wren_host_t *host)
 	if (host == NULL)
 		return;
 	(void)st_wren_host_status(host, NULL, NULL);
+	st_secret_finish(&host->secret_job, NULL);
 	forget_tls_observation(host, NULL);
 	if (host->hyperlink_root_registered) {
 		st_hyperlink_registry_unregister_root(host->config.hyperlinks, mark_host_hyperlinks, host);

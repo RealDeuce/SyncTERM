@@ -1415,7 +1415,141 @@ if (Console.entries.any {|entry| entry[1] == LogSource.runtimeError && entry[2].
         client.wait_text("Login: ")
         client.command_key(38)  # L on the desktop keyboard.
         receive(peer, b"demo\rtest\r", root / "wire.bin")
+        for _ in range(2):
+            client.command_key(37)  # K sends just the password, including on confirmation.
+            assert receive(peer, b"test\r") == b"test\r"
+        client.command_key(38)
+        receive(peer, b"demo\rtest\r", root / "wire.bin")
         assert b"removed_login.wren" in client.stderr
+
+
+def passwords(executable, reports):
+    for encoding in ("CP437", "UTF-8"):
+        options = "UserName=demo\nSystemPassword=extra\n"
+        with connection(executable, reports, encoding=encoding, options=options) as (client, root, peer, send):
+            send(b"Registration")
+            client.wait_text("Registration")
+            client.command_key(37)
+            client.wait_text("Generate Password")
+            client.key("escape")
+            client.wait_text("Registration")
+            client.command_key(37)
+            client.wait_text("Generate Password")
+            client.key("enter")
+            preview = client.wait_text("Generated Password")
+            assert "****************" in preview.text
+            client.key("enter")
+            client.wait_text("Registration")
+            contents = (root / "syncterm.lst").read_text(encoding="utf-8")
+            match = re.search(r"(?mi)^Password\s*=\s*([A-Za-z0-9]{16})$", contents)
+            assert match, "generated password not saved"
+            password = match[1].encode("ascii")
+            assert all(re.search(pattern, password) for pattern in (b"[A-Z]", b"[a-z]", b"[0-9]"))
+            assert password not in client.stderr
+            # A marker before either shortcut detects accidental transmission on save.
+            client.text("!")
+            assert receive(peer, b"!") == b"!"
+            for _ in range(2):
+                client.command_key(37)
+                assert receive(peer, password + b"\r") == password + b"\r"
+            client.command_key(38)
+            expected = b"demo\r" + password + b"\rextra\r"
+            assert receive(peer, expected) == expected
+
+    # ATASCII Return is 0x9b. Both shortcuts must use the terminal key mapping.
+    with listener() as server:
+        entries = ("[Atari]\nConnectionType=Raw\nAddress=127.0.0.1\n"
+                   f"Port={server.getsockname()[1]}\nScreenMode=Atari\nEncoding=ATASCII\n"
+                   "UserName=USER\nPassword=PASS\nSystemPassword=EXTRA\nHidePopups=true\n")
+        with fixture(executable, entries=entries, reports=reports) as (client, root):
+            client.wait_text("Atari")
+            client.key("enter")
+            with server.accept()[0] as peer:
+                client.wait_for(lambda s: s.application.get("connected") == 1)
+                client.key("enter")
+                assert receive(peer, b"\x9b") == b"\x9b"
+                for _ in range(2):
+                    client.command_key(37)
+                    assert receive(peer, b"\x9b") == b"PASS\x9b"
+                client.command_key(38)
+                login = b"USER\x9bPASS\x9bEXTRA\x9b"
+                assert receive(peer, login) == login
+            client.wait_text("Directory: Name")
+
+    # Regenerate from the Online Menu using the saved global rules.
+    rules = 'PasswordGenerator=[8,-1,-1,-1,8,"+!","!"]\n'
+    with connection(executable, reports, options="Password=existing\n", settings=rules) as (client, root, peer, send):
+        client.command_key(44)  # Z
+        client.wait_text("SyncTERM Online Menu")
+        client.key("end")
+        client.wait_text("Generate Password")
+        client.key("up")
+        client.key("enter")
+        client.wait_text("Length: 8")
+        client.key("enter")
+        client.wait_text("Generated Password")
+        client.key("enter")
+        client.wait_text("Replace the existing password?")
+        client.text("y")
+        client.command_key(37)
+        assert receive(peer, b"\r") == b"++++++++\r"
+
+    # An invalid link must not silently fall back to a stale local copy.
+    with listener() as server:
+        entries = ("[Changed]\nConnectionType=Raw\nAddress=127.0.0.1\nUserName=test\n"
+                   f"Port={server.getsockname()[1]}\nPassword=stale\nPasswordRef=other-host\n")
+        with fixture(executable, entries=entries, reports=reports) as (client, root):
+            client.wait_text("Changed")
+            client.key("enter")
+            client.wait_text("Enter for this session")
+            client.key("down")
+            client.key("down")
+            client.key("enter")
+            client.wait_text("Password Manager")
+            client.text("temporary")
+            client.key("enter")
+            with server.accept()[0] as peer:
+                client.wait_for(lambda s: s.application.get("connected") == 1)
+                client.command_key(37)
+                assert receive(peer, b"\r") == b"temporary\r"
+            client.wait_text("Directory: Name")
+            assert "temporary" not in (root / "syncterm.lst").read_text(encoding="utf-8")
+
+    with connection(executable, reports, extra=("-S",)) as (client, root, peer, send):
+        send(b"Session only")
+        client.wait_text("Session only")
+        client.command_key(37)
+        client.wait_text("Generate Password")
+        client.key("enter")
+        client.wait_text("Save for This Session")
+        client.key("enter")
+        client.wait_text("Session only")
+        client.command_key(37)
+        assert re.fullmatch(rb"[A-Za-z0-9]{16}\r", receive(peer, b"\r"))
+        assert "Password=" not in (root / "syncterm.lst").read_text(encoding="utf-8")
+
+    # A session-only Quick Connect must not re-offer the generated password at disconnect.
+    with listener() as server, fixture(
+            executable, reports=reports, quiet=False, settings="PromptSave=true\n",
+            extra=[f"raw://127.0.0.1:{server.getsockname()[1]}"]) as (client, root):
+        with server.accept()[0] as peer:
+            client.wait_for(lambda s: s.application.get("connected") == 1)
+            client.command_key(37)
+            client.wait_text("Save a personal entry")
+            client.key("down")
+            client.key("enter")
+            client.wait_text("Generate Password")
+            client.key("enter")
+            client.wait_text("Save for This Session")
+            client.key("enter")
+            client.command_key(37)
+            assert re.fullmatch(rb"[A-Za-z0-9]{16}\r", receive(peer, b"\r"))
+            client.command_key(35)
+            client.wait_text("Disconnect... Are you sure?")
+            client.text("y")
+        client.process.wait(timeout=10)
+        assert client.process.returncode == 0, client.diagnostics()
+        assert "Password=" not in (root / "syncterm.lst").read_text(encoding="utf-8")
 
 
 def recovery(executable, reports, close=False):
@@ -1610,7 +1744,7 @@ def emoji(executable, reports):
                     assert pixels <= {cell.foreground, cell.background}, "monochrome setting retained colour pixels"
 
 
-CASES = {"telnet_echo": telnet_echo,
+CASES = {"passwords": passwords, "telnet_echo": telnet_echo,
          "echo_cp437": lambda e, r: local_echo(e, "CP437", r),
          "echo_utf8": lambda e, r: local_echo(e, "UTF-8", r),
          "cterm_reset_cp437": lambda e, r: cterm_reset(e, "CP437", r),

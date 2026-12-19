@@ -281,6 +281,10 @@ st_bbs_decode_profile(struct st_profile *profile, const ini_section_t *section, 
 		if (status == 0)
 			status = replace_path(&profile->tls_client_key,
 			    ini_section_get_string(section, "TLSClientKey", ""));
+		if (!status && name != NULL)
+			status = replace_path(&profile->password_ref, ini_section_get_string(section, "PasswordRef", ""));
+		if (!status && name != NULL)
+			status = replace_path(&profile->system_password_ref, ini_section_get_string(section, "SystemPasswordRef", ""));
 		if (status < 0)
 			return status;
 	}
@@ -406,6 +410,14 @@ st_bbs_encode_profile(ini_section_t *section, const struct st_profile *profile, 
 		    &ini_default_style));
 		ENCODE(ini_section_set_string(section, "SystemPassword", profile->system_password,
 		    &ini_default_style));
+		if (profile->password_ref)
+			ENCODE_STRING("PasswordRef", password_ref);
+		else
+			(void)ini_section_remove_key(section, "PasswordRef");
+		if (profile->system_password_ref)
+			ENCODE_STRING("SystemPasswordRef", system_password_ref);
+		else
+			(void)ini_section_remove_key(section, "SystemPasswordRef");
 		ENCODE_STRING("DownloadPath", download_directory);
 		ENCODE_STRING("UploadPath", upload_directory);
 		ENCODE_STRING("LogFile", log_path);

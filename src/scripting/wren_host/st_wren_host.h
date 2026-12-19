@@ -91,6 +91,7 @@ void st_wren_host_destroy(st_wren_host_t *host);
 void st_wren_host_publish_history(st_wren_host_t *destination, st_wren_host_t *source);
 bool st_wren_host_safe_mode(const st_wren_host_t *host);
 /* Update session counters even in safe mode; persist only saved entries. */
+int st_wren_host_password_action(st_wren_host_t *host, struct st_profile *profile, const char *action);
 int  st_wren_host_record_connection(st_wren_host_t *host, struct st_profile *profile);
 void st_wren_connected_log_transfer(st_wren_connected_t *connected, int level, const char *message);
 /* Bit positions are RIP block-mode protocol numbers. */

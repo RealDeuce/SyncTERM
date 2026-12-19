@@ -1,7 +1,7 @@
 // Copyright (c) 2026 Stephen Hurd
 // SPDX-License-Identifier: BSD-2-Clause
 
-import "syncterm" for Conn, CTerm, Emulation, Error, FilePickerOptions, GraphicsMode, Hook, Host, Input, Key, Screen, Emoji, Mod
+import "syncterm" for Conn, ConnType, Session, CTerm, Emulation, Error, FilePickerOptions, GraphicsMode, Hook, Host, Input, Key, Screen, Emoji, Mod
 import "ui_app" for App
 import "ui_picker" for ListPicker
 import "ui_popup" for Alert
@@ -91,6 +91,12 @@ class OnlineMenu {
       ["Edit Dialing Directory", Fn.new { Host.editBBSList() }],
       ["Exit", Fn.new { Conn.endSession(true) }],
     ]
+    var type = Session.current.profile.connType
+    if (type != ConnType.mbbsGhost && type != ConnType.mqtt) {
+      entries.add(["Send Password (%(Host.altKeyShort)-K)", Fn.new { Connected.sendPassword() }])
+      entries.add(["Generate Password", Fn.new { Connected.manager(true) }])
+      entries.add(["Password Manager", Fn.new { Connected.manager(false) }])
+    }
     var textTerminal = Screen.checked_(Host.textTerminal)
     if (!textTerminal && CTerm.emulation == Emulation.ansiBbs) {
       if (CTerm.pitActive_) {

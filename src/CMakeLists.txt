@@ -34,7 +34,7 @@ target_link_libraries(st_application PUBLIC st_console st_audio
 	PRIVATE st_wren_host st_settings
 	st_app_startup st_audio st_fonts st_font_catalog st_term st_big_terminal st_skypix
 	st_session_history st_hyperlink st_bbs_list)
-target_link_libraries(st_application PRIVATE st_time syncterm_threads
+target_link_libraries(st_application PRIVATE st_time st_crypto syncterm_threads
 	syncterm_value_convert syncterm_filesystem syncterm_path)
 if(APPLE)
 	target_compile_definitions(st_application PRIVATE ST_APP_COMMAND_GUI)
@@ -1055,6 +1055,13 @@ if(BUILD_TESTING)
 					$<TARGET_FILE:syncterm_app> $<BOOL:$<TARGET_EXISTS:st_dep_libzip>>
 					--reports ${CMAKE_BINARY_DIR}/reports/test-control)
 			set_tests_properties(syncterm_wren_zip PROPERTIES TIMEOUT 60 LABELS "wren;filesystem")
+			get_target_property(_password_crypto st_crypto ST_CRYPTO_PROVIDER)
+			if(_password_crypto AND NOT _password_crypto STREQUAL "none")
+				add_test(NAME syncterm_behavior_passwords
+					COMMAND Python3::Interpreter -B ${CMAKE_CURRENT_SOURCE_DIR}/tests/st_migrated_control_test.py
+					$<TARGET_FILE:syncterm_app> passwords --reports ${CMAKE_BINARY_DIR}/reports/test-control)
+				set_tests_properties(syncterm_behavior_passwords PROPERTIES TIMEOUT 90)
+			endif()
 			foreach(_case draw widget radio input form color menubar spinbox
 					popup help progress menu logview console main_menu_address settings entry_editor
 					list style theme_indicator button checkbox date palette statusbar pixels
@@ -1203,7 +1210,7 @@ if(BUILD_TESTING)
 	if(NOT WIN32)
 		syncterm_add_test_case(st_host_tests st_app_session_mode_test
 			tests/st_app_session_mode_test.c)
-		target_link_libraries(st_app_session_mode_test PRIVATE st_application st_wren_host
+		target_link_libraries(st_app_session_mode_test PRIVATE st_application st_crypto st_wren_host
 			st_settings st_app_startup st_audio st_fonts st_font_catalog st_term st_big_terminal st_amiga_font
 			st_session_history st_hyperlink st_bbs_list st_time syncterm_threads syncterm_path
 			syncterm_filesystem syncterm_value_convert)

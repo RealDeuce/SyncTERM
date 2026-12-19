@@ -175,6 +175,8 @@ st_profile_dispose(struct st_profile *profile)
 {
 	if (profile == NULL)
 		return;
+	free(profile->password_ref);
+	free(profile->system_password_ref);
 	free(profile->download_directory);
 	free(profile->upload_directory);
 	free(profile->log_path);
@@ -194,13 +196,17 @@ st_profile_copy(struct st_profile *result, const struct st_profile *source)
 	if (result == source)
 		return true;
 	copy                         = *source;
+	copy.password_ref            = NULL;
+	copy.system_password_ref     = NULL;
 	copy.download_directory      = NULL;
 	copy.upload_directory        = NULL;
 	copy.log_path                = NULL;
 	copy.tls_trusted_certificate = NULL;
 	copy.tls_client_certificate  = NULL;
 	copy.tls_client_key          = NULL;
-	if (!copy_path(&copy.download_directory, source->download_directory)
+	if (!copy_path(&copy.password_ref, source->password_ref)
+	    || !copy_path(&copy.system_password_ref, source->system_password_ref)
+	    || !copy_path(&copy.download_directory, source->download_directory)
 	    || !copy_path(&copy.upload_directory, source->upload_directory)
 	    || !copy_path(&copy.log_path, source->log_path)
 	    || !copy_path(&copy.tls_trusted_certificate, source->tls_trusted_certificate)

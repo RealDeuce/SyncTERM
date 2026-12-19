@@ -1113,6 +1113,10 @@ main(void)
 	(void)strcpy(profile.address, "new-address.example");
 	CHECK(st_bbs_list_update(first, "Beta", &profile, NULL) == 0);
 	CHECK(st_bbs_list_find(first, "Alpha")->source == ST_BBS_SOURCE_PERSONAL);
+	(void)strcpy(other.password, "stale-password");
+	CHECK(st_bbs_list_update(second, "Beta", &other, NULL) == IO_ERROR_CONFLICT);
+	CHECK(st_bbs_list_clear_passwords(second) == IO_ERROR_CONFLICT);
+	(void)strcpy(other.password, profile.password);
 	(void)strcpy(other.username, "new-user");
 	CHECK(st_bbs_list_update(second, "Beta", &other, NULL) == 0);
 	st_profile_dispose(&profile);
@@ -1195,6 +1199,13 @@ main(void)
 	    "%s/[u18-f44e64e75f3948e9f73f8dfa94721c4ce8cbb4f265c4790c702b2d41cfbf2753]", cache);
 	CHECK(fs_get_info(&info, cache_item) == 0 && info.kind == FS_ENTRY_DIRECTORY);
 	CHECK(fs_get_info(&info, system_cache) == 0 && info.kind == FS_ENTRY_DIRECTORY);
+	st_profile_init(&profile);
+	CHECK(copy_named(&profile, first, "Beta") == 0);
+	strcpy(profile.password, "remove-me");
+	strcpy(profile.system_password, "remove-system");
+	profile.password_ref = strdup("retained-link");
+	CHECK(profile.password_ref && st_bbs_list_update(first, "Beta", &profile, NULL) == 0);
+	st_profile_dispose(&profile);
 	crypto.cost_log2 = 8;
 	status           = st_bbs_list_rewrite_encryption(first, &crypto, password, sizeof(password) - 1);
 	CHECK(status == 0 || status == IO_ERROR_NOT_SUPPORTED);
@@ -1227,6 +1238,13 @@ main(void)
 	CHECK(entry->profile->ssh_fingerprint_size == 20 && entry->profile->ssh_fingerprint[19] == 19);
 	CHECK(
 	    entry->profile->hide_status && entry->profile->expand_lf && entry->profile->defer_telnet_negotiation);
+	CHECK(entry->profile->password_ref && !strcmp(entry->profile->password_ref, "retained-link"));
+	CHECK(!strcmp(entry->profile->password, "remove-me"));
+	CHECK(st_bbs_list_clear_passwords(verify) == 0);
+	entry = st_bbs_list_find(verify, "Beta");
+	CHECK(!entry->profile->password[0] && !entry->profile->system_password[0]);
+	CHECK(entry->profile->password_ref && !strcmp(entry->profile->password_ref, "retained-link"));
+	CHECK(st_bbs_list_crypto_info(verify)->format == (status == 0 ? ST_LIST_CRYPTO_V2 : ST_LIST_CRYPTO_PLAIN));
 	if (status == 0) {
 		const struct st_list_crypto_options plain = {
 		    .cipher = ST_LIST_CIPHER_NONE,
@@ -1237,6 +1255,19 @@ main(void)
 		CHECK(!picker_key_available);
 		CHECK(!file_contains(personal, "WrenPickerHmacKey"));
 	}
+	st_bbs_list_close(verify);
+	verify = NULL;
+	static const char duplicates[] =
+	    "Password=discard-default\nSystemPassword=discard-default2\n"
+	    "[Repeat]\nPassword=discard-hidden\n[Repeat]\nPassword=discard1\nPassword=discard2\n"
+	    "PasswordRef=keep-link\n[Gateway]\nConnectionType=SSHNA\nPassword=keep-user\nSystemPassword=discard3\n"
+	    "[Launch]\nConnectionType=MBBSGhost\nPassword=keep-program\nSystemPassword=discard4\n";
+	CHECK(!fs_replace_file(personal, duplicates, sizeof(duplicates)-1));
+	CHECK(!st_bbs_list_open(&verify, &paths, NULL, 0));
+	CHECK(!st_bbs_list_clear_passwords(verify));
+	CHECK(!file_contains(personal, "discard"));
+	CHECK(file_contains(personal, "keep-user") && file_contains(personal, "keep-program"));
+	CHECK(file_contains(personal, "keep-link"));
 	st_bbs_list_close(verify);
 
 	(void)snprintf(cache_item, sizeof(cache_item), "%s/Beta/nested/item", cache);

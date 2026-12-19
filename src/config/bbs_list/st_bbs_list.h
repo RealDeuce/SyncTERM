@@ -122,6 +122,7 @@ int st_bbs_list_add(st_bbs_list_t *list, const struct st_profile *profile, struc
  * Successful persistence/rebuild returns zero even if subsequent cache
  * maintenance fails. Pass result to receive that secondary status.
  */
+int st_bbs_list_clear_passwords(st_bbs_list_t *list);
 int st_bbs_list_update(st_bbs_list_t *list, const char *old_name, const struct st_profile *profile,
     struct st_bbs_mutation_result *result);
 int st_bbs_list_remove(st_bbs_list_t *list, const char *name, struct st_bbs_mutation_result *result);

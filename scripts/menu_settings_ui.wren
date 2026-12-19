@@ -1,6 +1,7 @@
 import "syncterm" for Error
 import "syncterm" for Screen
 import "syncterm" for FilePickerOptions, Host, Key, KeyEvent, Input
+import "menu_password" for PasswordManager
 import "syncterm_menu" for Menu, MenuError, MenuEncryption, MenuFontSlot
 import "menu_ui" for ChoiceViewState, MenuUi
 import "ui_style" for Theme
@@ -19,6 +20,7 @@ class SettingsMenu {
     if (value == 1) return "Set the connection, terminal, and file defaults used when creating new directory entries."
     if (value == 2) return "Change the current display size and mode. This selects the local directory display."
     if (value == 3) return "Manage additional local font files and their assigned font slots."
+    if (value == 13) return "Generate passwords, link system credentials and manage local copies."
     if (value == 12) return "Browse registries, install and update packages, or build a release ZIP."
     if (value == 11) return "Run DOS programs. Type EXIT to return to Settings."
     if (value == 10) return "Configure the Amiga font families used by Amiga display modes."
@@ -46,7 +48,8 @@ class SettingsMenu {
         "Build Options\n:  Display features selected at build time\n" +
         "Licenses\n:  Read bundled software and font license notices"
     if (!connected) {
-      text = text + "\nPackage Manager\n:  Browse registries and manage packages\nAlt-B\n:  View scrollback of the last session"
+      text = text + "\nPassword Manager\n:  Generate, import, export or delete saved passwords" +
+          "\nPackage Manager\n:  Browse registries and manage packages\nAlt-B\n:  View scrollback of the last session"
     }
     if (!connected && Menu.dosShellAvailable) text = text + "\nDOS Shell\n:  Run DOS programs. Type EXIT to return."
     if (!connected && Menu.encryptionAvailable) {
@@ -74,6 +77,7 @@ class SettingsMenu {
     }
     if (!connected && Menu.dosShellAvailable) rows.add([11, "DOS Shell"])
     if (!connected) rows.add([12, "Package Manager"])
+    if (!connected) rows.add([13, "Password Manager"])
     return rows
   }
 
@@ -103,6 +107,7 @@ class SettingsMenu {
   }
 
   static runAction(app, picked, connected, onComment) {
+    if (picked == 13 && !connected) return PasswordManager.overMenu(Fn.new { PasswordManager.settings() }) == true
     if (picked == 0) return webLists_(app)
     if (picked == 12 && !connected) {
       PackageMenu.run(app)

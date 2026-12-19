@@ -27,6 +27,7 @@ set(_st_wren_scripts
 	${CMAKE_CURRENT_SOURCE_DIR}/../../../scripts/transfer_app.wren
 	${CMAKE_CURRENT_SOURCE_DIR}/../../../scripts/transfer_pick.wren
 	${CMAKE_CURRENT_SOURCE_DIR}/../../../scripts/pixel_vm_test.wren
+	${CMAKE_CURRENT_SOURCE_DIR}/../../../scripts/menu_password.wren
 	${CMAKE_CURRENT_SOURCE_DIR}/../../../scripts/menu_bbs_editor.wren
 	${CMAKE_CURRENT_SOURCE_DIR}/../../../scripts/menu_palette_picker.wren
 	${CMAKE_CURRENT_SOURCE_DIR}/../../../scripts/history_viewport.wren
@@ -144,7 +145,7 @@ target_link_libraries(st_wren_host
 		st_hyperlink st_sftp_client
 	PRIVATE st_wren_vm st_re1 st_transfer st_term st_rip3_storage st_connection st_codepage st_utf8 st_unicode_text st_unicode_width
 		st_unicode_compare st_emoji_catalog st_language
-		st_bbs_list st_http st_audio st_audio_file st_ooii
+		st_bbs_list st_password st_http st_audio st_audio_file st_ooii
 		st_fonts st_font_catalog st_settings st_theme st_time st_pixel_image st_serial
 		syncterm_io_error syncterm_path syncterm_file_map
 		syncterm_string_compat syncterm_filesystem
@@ -351,6 +352,7 @@ int main(void)
 		syncterm_threads st_audio_file st_pixel_image st_list_crypto st_crypto)
 	syncterm_target_atomics(st_wren_host_test)
 	target_compile_definitions(st_wren_host_test PRIVATE
+		ST_WREN_TEST_SECRET=$<NOT:$<STREQUAL:$<TARGET_PROPERTY:st_password,ST_SECRET_PROVIDER>,unavailable>>
 		ST_WREN_TEST_DOSBOX=$<TARGET_EXISTS:st_dosbox>
 		ST_WREN_TEST_LIBZIP=$<BOOL:${ST_DEP_LIBZIP_TARGET}>
 		ST_WREN_TEST_LIBZIP_LINKAGE="$<$<BOOL:${ST_DEP_LIBZIP_TARGET}>:${ST_DEP_LIBZIP_MODE}>"

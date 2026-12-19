@@ -3,6 +3,8 @@ Version 2.0
 Add UTF-8 connections and per-BBS character encoding
 Support wide characters, combining marks and colour emoji
 Keep multiple BBS connections open and switch between them with Alt+J
+Generate BBS passwords, send just the password with Alt+K, and manage
+    credentials in the personal list or the system password store
 Add Wren scripting with per-BBS scripts loaded in the configured order
 Add a package manager to browse, install and update add-ons
 Add a DOS-style Retro dialing directory and settings screen

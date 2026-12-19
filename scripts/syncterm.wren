@@ -1454,6 +1454,10 @@ foreign class Profile {
   foreign user=(value)
   foreign password
   foreign password=(value)
+  foreign passwordRef
+  foreign passwordRef=(value)
+  foreign systemPasswordRef
+  foreign systemPasswordRef=(value)
   foreign syspass
   foreign syspass=(value)
   foreign music
@@ -2112,6 +2116,7 @@ class Host {
   static editBBSList() {
     Screen.checked_(Screen.modalRun(Fn.new { editBBSList_() }))
   }
+  foreign static passwordManager_(generate)
   foreign static editBBSList_()
 
   // Wren console activity since the user last visited the REPL.
