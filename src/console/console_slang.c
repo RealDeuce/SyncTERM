@@ -219,8 +219,10 @@ st_slang_frame(struct st_slang *chain, size_t count, uint32_t source, uint32_t w
 	const uint32_t   rgba8   = 0x8058;
 	libra_image_gl_t input   = {source, rgba8, width, height};
 	libra_image_gl_t output  = {target, rgba8, output_width, output_height};
+	/* History resets create a fresh chain. On its first frame librashader
+	 * 0.12.1 would clear framebuffers before attaching their textures. */
 	frame_gl_opt_t   options = {.version = 2,
-	    .clear_history                   = count == 0,
+	    .clear_history                   = false,
 	    .frame_direction                 = 1,
 	    .total_subframes                 = 1,
 	    .current_subframe                = 1,
