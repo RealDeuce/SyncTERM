@@ -28,7 +28,7 @@ class PasswordManager {
       }
       if (valid) return r
     }
-    return [16, 1, 1, 1, -1, "!@#$\%^&*-_=+", ""]
+    return [16, 1, 1, 1, 1, "!@#$\%^&*-_=+", ""]
   }
 
   static generate_(p, sys, name, temporary) {

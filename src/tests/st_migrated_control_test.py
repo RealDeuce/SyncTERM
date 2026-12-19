@@ -1424,6 +1424,11 @@ if (Console.entries.any {|entry| entry[1] == LogSource.runtimeError && entry[2].
 
 
 def passwords(executable, reports):
+    def check_default_password(password):
+        assert re.fullmatch(rb"[A-Za-z0-9!@#$%^&*_=+-]{16}", password)
+        assert all(re.search(pattern, password) for pattern in (b"[A-Z]", b"[a-z]", b"[0-9]"))
+        assert not password.isalnum()
+
     # Only an exact, linked field match can be removed. Check both persistence and the live model.
     policy = """
 import "syncterm_menu" for Menu
@@ -1474,6 +1479,7 @@ if (Menu.saveDefaults(p) == null) Fiber.abort("defaults")
 if (PasswordManager.settings()) Fiber.abort("cancel")
 """
     with fixture(executable, reports=reports, entries="[Alpha]\nAddress=bbs.invalid\nUserName=test\n",
+                 settings='PasswordGenerator=[16,1,1,1,-1,"!@",""]\n',
                  prepare=lambda root: install_suite(root, policy)) as (client, root):
         assert "Import from System Store" not in client.wait_text("Manage Entry").text
         client.key("enter")
@@ -1489,7 +1495,7 @@ if (PasswordManager.settings()) Fiber.abort("cancel")
         client.wait_text("Link System Credential")
         client.key("home")
         client.key("enter")
-        client.wait_text("Length: 16")
+        assert "Symbols: Off" in client.wait_text("Length: 16").text
         client.key("enter")
         assert "Save to Personal List" not in client.wait_text("Save to System Store").text
         for label in ("Length: 16", "Link System Credential", "System Password", "Select entries",
@@ -1627,7 +1633,7 @@ if (!PasswordManager.exportAll_(Menu.entries, Store)) Fiber.abort("export failed
             send(b"Registration")
             client.wait_text("Registration")
             client.command_key(37)
-            client.wait_text("Generate Password")
+            client.wait_text("Symbols: Minimum 1")
             client.key("escape")
             client.wait_text("Registration")
             client.command_key(37)
@@ -1638,10 +1644,10 @@ if (!PasswordManager.exportAll_(Menu.entries, Store)) Fiber.abort("export failed
             client.key("enter")
             client.wait_text("Registration")
             contents = (root / "syncterm.lst").read_text(encoding="utf-8")
-            match = re.search(r"(?mi)^Password\s*=\s*([A-Za-z0-9]{16})$", contents)
+            match = re.search(r"(?mi)^Password\s*=\s*(\S{16})$", contents)
             assert match, "generated password not saved"
             password = match[1].encode("ascii")
-            assert all(re.search(pattern, password) for pattern in (b"[A-Z]", b"[a-z]", b"[0-9]"))
+            check_default_password(password)
             assert password not in client.stderr
             # A marker before either shortcut detects accidental transmission on save.
             client.text("!")
@@ -1722,7 +1728,9 @@ if (!PasswordManager.exportAll_(Menu.entries, Store)) Fiber.abort("export failed
         client.key("enter")
         client.wait_text("Session only")
         client.command_key(37)
-        assert re.fullmatch(rb"[A-Za-z0-9]{16}\r", receive(peer, b"\r"))
+        sent = receive(peer, b"\r")
+        assert sent.endswith(b"\r")
+        check_default_password(sent[:-1])
         assert "Password=" not in (root / "syncterm.lst").read_text(encoding="utf-8")
 
     # A session-only Quick Connect must not re-offer the generated password at disconnect.
@@ -1740,7 +1748,9 @@ if (!PasswordManager.exportAll_(Menu.entries, Store)) Fiber.abort("export failed
             client.wait_text("Save for This Session")
             client.key("enter")
             client.command_key(37)
-            assert re.fullmatch(rb"[A-Za-z0-9]{16}\r", receive(peer, b"\r"))
+            sent = receive(peer, b"\r")
+            assert sent.endswith(b"\r")
+            check_default_password(sent[:-1])
             client.command_key(35)
             client.wait_text("Disconnect... Are you sure?")
             client.text("y")

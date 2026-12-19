@@ -1325,8 +1325,8 @@ keep the password for this session only. Safe mode allows session-only
 generation. GHost program names and MQTT connection secrets are excluded
 from the password shortcut.
 
-The generator starts with 16 characters and requires one uppercase letter,
-one lowercase letter and one digit. Symbols start disabled. Choose a length
+The generator defaults to 16 characters with at least one uppercase
+letter, one lowercase letter, one digit and one symbol. Choose a length
 from 1 to 128, disable unwanted classes, set minimum counts, edit the
 punctuation alphabet or exclude individual characters. A zero minimum
 allows a class without requiring it. Use visible ASCII characters.
