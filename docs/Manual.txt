@@ -974,9 +974,10 @@ on the screen mode as one of `syncterm`, `PETSCII`, `ATASCII`, `Prestel`,
 `Beeb7`, or `AtariST+VT52`.
 
 Hide Status Line::
-Indicates that the "status line" at the bottom of
-the window when connected should not be displayed.  This allows
-for an extra line of text from the remote to be shown.
+Hide the status line to give the remote system an extra row of text.
+Selecting *IGS (2.21)* sets this option to *Yes* so graphics can use the
+full screen. You can set it back to *No*. Turning off IGS restores the
+value from *Default Connection Settings*.
 
 Download Path::
 The location to save downloaded files.

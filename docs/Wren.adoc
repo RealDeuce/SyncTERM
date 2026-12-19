@@ -6355,8 +6355,10 @@ character).
 | `turbo56k` | 8 | C64 Turbo56K v0.8. See link:PETSCII.adoc#turbo56k[Turbo56K].
 |===
 
-Selecting IGS presets `ScreenMode.atariSt80x25` (640x200 colour), Atari ST
-encoding and font. The ST 40x25 colour and 80x25 monochrome modes are
+Selecting IGS in the entry editor presets `ScreenMode.atariSt80x25`
+(640x200 colour), Atari ST encoding and font, and sets `noStatus` to true.
+The user can override this setting. Turning off IGS restores the configured
+connection default for `noStatus`. The ST 40x25 colour and 80x25 monochrome modes are
 also available. UTF-8 can be selected while retaining ST glyphs. IGS and RIP
 enter the same pre-ANSI receive stage. Ordinary bytes continue to the
 selected base emulation.

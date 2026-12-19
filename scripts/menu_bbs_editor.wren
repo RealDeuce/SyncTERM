@@ -354,6 +354,8 @@ class BbsEditor {
 
   static build_(app, bbs, isDefaults, standalone, initialSelected) {
     var draft = draft_(bbs)
+    // Classic edits the defaults in place, so remember the configured value.
+    if (isDefaults) draft["defaultNoStatus"] = draft["noStatus"]
     var state = {"saved": false, "navigate": 0,
         "selected": initialSelected}
     var pane = EditorPane.new()
@@ -996,7 +998,9 @@ class BbsEditor {
         "original Amiga rendering differences; tested Kick 2.04 matches 3.1. " +
         "SkyPix font choices come from Amiga Font Management. " +
         "IGS 2.21 starts in Atari ST 80x25 (640x200 colour) with Atari ST encoding " +
-        "and font. The 320x200 colour and 640x400 monochrome modes and UTF-8 " +
+        "and font. It hides the status line to use the full screen. You can show it " +
+        "again with Hide Status Line. Leaving IGS restores the connection default. " +
+        "The 320x200 colour and 640x400 monochrome modes and UTF-8 " +
         "encoding are also available. BIG 1.03 starts with EGA 640x350, " +
         "CP437 and the original IBM console font. CGA 640x200, 640x480 and UTF-8 " +
         "are also available. Commands are being implemented; see BIG conformance coverage. " +
@@ -1186,14 +1190,15 @@ class BbsEditor {
       selectFont_(d, 44)
       return
     }
-    if (d["graphics"] == 5) d["graphics"] = 0
     d["encoding"] = encoding
     var family = encodingFamily_(encoding)
     if (family_(d["screenMode"]) != family) {
       setScreenMode_(d, familyMode_(family))
       if (family == 0) d["noStatus"] = false
     }
-    if (family != 0 || d["graphics"] == 1) d["graphics"] = 0
+    if (family != 0 || d["graphics"] == 1 || d["graphics"] == GraphicsMode.igs221) {
+      changeGraphics_(d, GraphicsMode.none)
+    }
     if (family != 0) {
       selectFont_(d, fixedFont_(d["screenMode"], encoding))
     } else {
@@ -1286,7 +1291,8 @@ class BbsEditor {
       selectFont_(d, 44)
       return
     }
-    if (d["graphics"] == 5) d["graphics"] = 0
+    var leavingIgs = d["graphics"] == GraphicsMode.igs221
+    if (leavingIgs) changeGraphics_(d, GraphicsMode.none)
     var family = family_(mode)
     if (proterm_(mode)) {
       if (!proterm_(old)) d["noStatus"] = true
@@ -1299,7 +1305,7 @@ class BbsEditor {
       if (family_(old) != 0) {
         d["encoding"] = 0
         selectFont_(d, 0)
-        d["noStatus"] = false
+        if (!leavingIgs) d["noStatus"] = false
       }
       if (d["graphics"] == 1 && mode != 5) d["graphics"] = 0
       return
@@ -1348,11 +1354,21 @@ class BbsEditor {
     d["font"] = name
     if (d["graphics"] == 6 && index != 0) d["graphics"] = 0
     if (d["graphics"] == 1 && index != 45) d["graphics"] = 0
-    if (family_(d["screenMode"]) != 0 && !(d["graphics"] == 5 && index == 44)) d["graphics"] = 0
+    if (family_(d["screenMode"]) != 0 && !(d["graphics"] == GraphicsMode.igs221 && index == Font.atariSt)) {
+      changeGraphics_(d, GraphicsMode.none)
+    }
   }
 
   static changeGraphics_(d, version) {
     var wasSkyPix = skyPix_(d["graphics"])
+    if (version != d["graphics"]) {
+      if (version == GraphicsMode.igs221) {
+        d["noStatus"] = true
+      } else if (d["graphics"] == GraphicsMode.igs221) {
+        var defaults = Menu.defaults
+        d["noStatus"] = d.containsKey("defaultNoStatus") ? d["defaultNoStatus"] : defaults != null && defaults.noStatus
+      }
+    }
     d["graphics"] = version
     if (skyPix_(version) && !wasSkyPix) {
       setScreenMode_(d, 30)
@@ -1423,6 +1439,10 @@ class BbsEditor {
         values.add(isSkyPix ? "%(preview["amigaFont"]) %(preview["amigaFontSize"])" : preview["font"])
         fields.add("font")
         details.add("Font to %(values[-1])")
+      }
+      if (preview["noStatus"] != d["noStatus"]) {
+        details.add("Hide Status Line to " + yesNo_(preview["noStatus"]))
+        if (values.count == 0) values.add(preview["noStatus"] ? "hide status" : "show status")
       }
       if (values.count == 0) {
         compatible.add(row)

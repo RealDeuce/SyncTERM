@@ -111,8 +111,14 @@ def editor(executable, reports):
         saved = (root / 'syncterm.lst').read_text().splitlines()
         assert 'Graphics=IGS (2.21)' in saved and 'ScreenMode=AtariST80x25' in saved, saved
         assert 'Encoding=ATARI-ST' in saved and 'Font=Atari ST' in saved, saved
+        assert 'NoStatus=true' in saved, saved
 
         client.key('f2')
+        client.wait_text('Edit Directory Entry')
+        client.key('end')
+        click_text(client, client.wait_text('Hide Status Line'), 'Hide Status Line')
+        client.wait_for(lambda s: any('Hide Status Line' in line and 'No' in line for line in s.lines))
+        client.key('home')
         click_text(client, client.wait_text('Screen Mode'), 'Screen Mode')
         client.wait_text('Enter Select')
         client.key('home')
@@ -140,6 +146,7 @@ def editor(executable, reports):
         saved = (root / 'syncterm.lst').read_text()
         assert 'Graphics=IGS (2.21)' in saved and 'ScreenMode=AtariST80x25Mono' in saved, saved
         assert 'Encoding=UTF-8' in saved and 'Font=Atari ST' in saved, saved
+        assert 'NoStatus=false' in saved, saved
         client.grid_resize(40, 25)
         client.wait_for(lambda s: s.metadata['columns'] == 40)
         client.key('f2')

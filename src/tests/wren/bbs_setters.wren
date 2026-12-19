@@ -106,16 +106,37 @@ if (true) {
                "font": "Codepage 437 English", "noStatus": false}
   BbsEditor.changeGraphics_(draft, 5)
   if (draft["screenMode"] != 28 || draft["encoding"] != 28 || draft["font"] != "Atari ST") Fiber.abort("IGS preset")
+  if (!draft["noStatus"]) Fiber.abort("IGS should use the full canvas")
+  draft["noStatus"] = false
   BbsEditor.changeScreen_(draft, 27)
   if (draft["graphics"] != 5 || draft["screenMode"] != 27) Fiber.abort("IGS low resolution override")
   BbsEditor.changeScreen_(draft, 29)
   BbsEditor.changeEncoding_(draft, 255)
+  if (draft["noStatus"]) Fiber.abort("IGS status override lost")
   if (draft["graphics"] != 5 || draft["screenMode"] != 29 || draft["font"] != "Atari ST") Fiber.abort("IGS choices")
   BbsEditor.changeEncoding_(draft, 0)
   if (draft["graphics"] != 0 || draft["screenMode"] != 1) Fiber.abort("IGS incompatible encoding")
   BbsEditor.changeGraphics_(draft, 5)
   BbsEditor.changeScreen_(draft, 1)
   if (draft["graphics"] != 0 || draft["screenMode"] != 1) Fiber.abort("IGS incompatible mode")
+
+  import "syncterm_menu" for Menu
+  import "syncterm" for GraphicsMode, ScreenMode
+  var saved = Menu.defaults.noStatus
+  for (hide in [false, true]) {
+    Menu.defaults.noStatus = hide
+    for (leave in [Fn.new { BbsEditor.changeGraphics_(draft, GraphicsMode.none) },
+        Fn.new { BbsEditor.changeGraphics_(draft, GraphicsMode.big103) },
+        Fn.new { BbsEditor.changeScreen_(draft, ScreenMode.c80x25) },
+        Fn.new { BbsEditor.changeEncoding_(draft, 0) },
+        Fn.new { BbsEditor.changeFont_(draft, "Codepage 437 English") }]) {
+      BbsEditor.changeGraphics_(draft, GraphicsMode.igs221)
+      draft["noStatus"] = !hide
+      leave.call()
+      if (draft["graphics"] == GraphicsMode.igs221 || draft["noStatus"] != hide) Fiber.abort("IGS status default")
+    }
+  }
+  Menu.defaults.noStatus = saved
 }
 
 if (true) {
@@ -171,6 +192,7 @@ if (true) {
       !graphics[0].any {|row| row[0] == 6 && row[1] == "BIG (1.03) (EGA 80x25, CP437)" }) Fiber.abort("Graphics preset choice groups")
   if (!graphics[2].contains("Font to Ruby.font 12") ||
       !graphics[2].contains("Screen Mode to Atari ST 80x25") ||
+      !graphics[2].contains("Hide Status Line to Yes") ||
       !graphics[2].contains("Encoding to CP437")) Fiber.abort("Graphics preset details")
   if (graphics[0].any {|row| Screen.textWidth(row[1], 0) > 31 }) Fiber.abort("Narrow graphics preset labels")
   if (draft["graphics"] != 6 || draft["encoding"] != 255 || draft["screenMode"] != 32) Fiber.abort("Graphics preview changed profile")

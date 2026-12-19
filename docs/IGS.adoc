@@ -8,9 +8,13 @@ Selecting *IGS (2.21)* in Graphics sets *Atari ST 80x25* medium resolution
 (640x200, 4 colors) with Atari ST encoding and font. In *Screen Mode* you
 can also choose *Atari ST 40x25* for low resolution (320x200, 16 colors)
 or *Atari ST 80x25 Mono* for high resolution (640x400, 2 colors).
-Color modes have 8x8 console cells; high has 8x16. The status row, when shown,
-reserves part of that canvas. Host-window resizing scales the canvas rather
-than changing its protocol resolution.
+Color modes have 8x8 console cells and high resolution has 8x16 cells.
+Resizing the window scales the canvas without changing its protocol resolution.
+
+Selecting IGS sets *Hide Status Line* to *Yes* so artwork and input fields
+can use the entire screen. Set it to *No* to reserve the bottom row for
+the status line. Changing between Atari ST resolutions keeps this choice.
+Turning off IGS restores the value from *Default Connection Settings*.
 
 The target is the intended IGS 2.21 accessory serial dialect with US TOS 1.04
 software graphics. Older IGS, BIG and CONDOR are separate implementations.
