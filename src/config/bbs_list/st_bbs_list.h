@@ -117,12 +117,20 @@ const struct st_list_crypto_info *st_bbs_list_crypto_info(const st_bbs_list_t *l
 size_t                          st_bbs_list_diagnostic_count(const st_bbs_list_t *list);
 const struct st_bbs_diagnostic *st_bbs_list_diagnostic_at(const st_bbs_list_t *list, size_t index);
 
+/* Compare a successful store read with the specific field again under the list lock. */
+struct st_bbs_password_removal {
+	const struct st_profile *profile;
+	const char              *verified;
+	bool                     system;
+};
+int st_bbs_list_clear_passwords(st_bbs_list_t *list, const struct st_bbs_password_removal *items, size_t count);
+int st_bbs_list_check_passwords(st_bbs_list_t *list);
+
 int st_bbs_list_add(st_bbs_list_t *list, const struct st_profile *profile, struct st_bbs_mutation_result *result);
 /*
  * Successful persistence/rebuild returns zero even if subsequent cache
  * maintenance fails. Pass result to receive that secondary status.
  */
-int st_bbs_list_clear_passwords(st_bbs_list_t *list);
 int st_bbs_list_update(st_bbs_list_t *list, const char *old_name, const struct st_profile *profile,
     struct st_bbs_mutation_result *result);
 int st_bbs_list_remove(st_bbs_list_t *list, const char *name, struct st_bbs_mutation_result *result);

@@ -18,6 +18,7 @@
 #include "st_crypto.h"
 #include "st_file_lock.h"
 #include "st_hex.h"
+#include "st_settings.h"
 
 static const char *profile_keys[] = {"Address", "Port", "Added", "LastConnected", "TotalCalls", "UserName",
     "Password", "SystemPassword", "PasswordRef", "SystemPasswordRef", "ConnectionType", "FlowControl", "ScreenMode", "CustomScreenMode", "CommodoreBackground", "NoStatus", "DownloadPath",
@@ -275,6 +276,54 @@ baseline_personal(const st_bbs_list_t *list, const char *name)
 	return entry != NULL && entry->source == ST_BBS_SOURCE_PERSONAL ? entry->profile : NULL;
 }
 
+/* SSHNA stores the BBS user and GHost stores a program in Password. */
+static bool
+password_is_secret(const struct st_profile *p)
+{
+	return p->connection_type != ST_CONNECTION_SSH_NO_AUTH && p->connection_type != ST_CONNECTION_MBBS_GHOST;
+}
+
+static bool
+forbidden_password(const struct st_profile *p)
+{
+	return st_settings.require_system_passwords
+	    && ((password_is_secret(p) && *p->password) || *p->system_password);
+}
+
+/* Check every physical value, including shadowed sections and duplicate keys.
+ * Enabling the policy must never silently discard a password. */
+int
+st_bbs_list_check_passwords(st_bbs_list_t *list)
+{
+	if (!list)
+		return IO_ERROR_INVALID_ARGUMENT;
+	ini_document_t            *document = NULL;
+	struct st_list_crypto_info info;
+	st_file_lock_t            *lock = NULL;
+	int                        status = begin_write(list, &lock, &document, &info);
+	if (!status) {
+		size_t count = ini_document_section_count(document);
+		for (size_t i = 0; i <= count && !status; ++i) {
+			ini_section_t *section = i == count ? ini_document_root(document)
+			                                    : ini_document_section_at(document, i);
+			if (!ini_section_has_key(section, "Password") && !ini_section_has_key(section, "SystemPassword"))
+				continue;
+			struct st_profile p;
+			status = st_bbs_decode_profile(&p, section, NULL, false, list->download_path);
+			for (size_t j = 0; !status && j < ini_section_count(section); ++j) {
+				const struct name_value *pair = ini_section_at(section, j);
+				if (*pair->value && (st_bbs_name_equal(pair->name, "SystemPassword")
+				    || (password_is_secret(&p) && st_bbs_name_equal(pair->name, "Password"))))
+					status = IO_ERROR_PERMISSION_DENIED;
+			}
+			st_profile_dispose(&p);
+		}
+	}
+	ini_document_free(&document);
+	st_file_lock_release(lock);
+	return status;
+}
+
 int
 st_bbs_list_record_connection(st_bbs_list_t *list, const struct st_profile *profile, time_t connected,
     uint32_t *calls)
@@ -300,6 +349,8 @@ st_bbs_list_record_connection(st_bbs_list_t *list, const struct st_profile *prof
 		status = st_bbs_decode_profile(&value, section, profile->name, false, list->download_path);
 	else if (status == 0 && profile->source != ST_PROFILE_SOURCE_SYSTEM)
 		status = IO_ERROR_NOT_FOUND;
+	else if (status == 0 && forbidden_password(profile))
+		status = IO_ERROR_PERMISSION_DENIED;
 	else if (status == 0) {
 		if (!st_profile_copy(&value, profile))
 			status = IO_ERROR_OUT_OF_MEMORY;
@@ -351,6 +402,8 @@ st_bbs_list_add(st_bbs_list_t *list, const struct st_profile *profile, struct st
 	initialize_result(result);
 	if (list == NULL || profile == NULL || !st_bbs_name_valid(profile->name))
 		return IO_ERROR_INVALID_ARGUMENT;
+	if (forbidden_password(profile))
+		return IO_ERROR_PERMISSION_DENIED;
 	status = begin_write(list, &lock, &remote, &info);
 	if (status == 0 && st_bbs_find_profile_section(remote, profile->name) != NULL)
 		status = IO_ERROR_ALREADY_EXISTS;
@@ -408,6 +461,8 @@ st_bbs_list_update(st_bbs_list_t *list, const char *old_name, const struct st_pr
 	initialize_result(result);
 	if (list == NULL || profile == NULL || !st_bbs_name_valid(old_name) || !st_bbs_name_valid(profile->name))
 		return IO_ERROR_INVALID_ARGUMENT;
+	if (forbidden_password(profile))
+		return IO_ERROR_PERMISSION_DENIED;
 	base_profile = baseline_personal(list, old_name);
 	if (base_profile == NULL)
 		return IO_ERROR_INVALID_ARGUMENT;
@@ -561,9 +616,9 @@ rewrite_passwords(FILE *stream, void *context)
 }
 
 int
-st_bbs_list_clear_passwords(st_bbs_list_t *list)
+st_bbs_list_clear_passwords(st_bbs_list_t *list, const struct st_bbs_password_removal *items, size_t count)
 {
-	if (!list)
+	if (!list || !items || !count)
 		return IO_ERROR_INVALID_ARGUMENT;
 	struct password_rewrite    rewrite = {.list = list};
 	struct st_list_crypto_info info;
@@ -575,22 +630,25 @@ st_bbs_list_clear_passwords(st_bbs_list_t *list)
 		status = documents_equal(&unchanged, rewrite.document, list->personal_document);
 	if (!status && !unchanged)
 		status = IO_ERROR_CONFLICT;
-	if (!status) {
-		/* Walk every physical section, including shadowed duplicates and defaults. */
-		size_t count = ini_document_section_count(rewrite.document);
-		for (size_t i = 0; i <= count; ++i) {
-			ini_section_t    *section = i == count ? ini_document_root(rewrite.document)
-			                                       : ini_document_section_at(rewrite.document, i);
-			struct st_profile p;
-			status   = st_bbs_decode_profile(&p, section, NULL, false, list->download_path);
-			int type = p.connection_type;
-			st_profile_dispose(&p);
-			if (status)
-				break;
-			if (type != ST_CONNECTION_MBBS_GHOST && type != ST_CONNECTION_SSH_NO_AUTH)
-				(void)ini_section_remove_key(section, "Password");
-			(void)ini_section_remove_key(section, "SystemPassword");
+	for (size_t i = 0; !status && i < count; ++i) {
+		const struct st_profile *p = items[i].profile;
+		bool system = items[i].system;
+		if (!p || !items[i].verified || !*items[i].verified || p->connection_type == ST_CONNECTION_MQTT
+		    || (!system && !password_is_secret(p))) {
+			status = IO_ERROR_INVALID_ARGUMENT;
+			break;
 		}
+		const char *key = system ? "SystemPassword" : "Password";
+		const char *ref = system ? p->system_password_ref : p->password_ref;
+		const char *value = system ? p->system_password : p->password;
+		ini_section_t *section = st_bbs_find_profile_section(rewrite.document, p->name);
+		/* remove_key removes duplicates too. Discard the entire candidate
+		 * document if the selected key does not identify exactly one value. */
+		if (!section || !ref || !*ref || strcmp(value, items[i].verified)
+		    || !same_value(ini_section_find(section, system ? "SystemPasswordRef" : "PasswordRef"), ref)
+		    || !same_value(ini_section_find(section, key), value)
+		    || ini_section_remove_key(section, key) != 1)
+			status = IO_ERROR_CONFLICT;
 	}
 	if (!status)
 		status = st_bbs_view_prepare(list, rewrite.document, &view);
@@ -625,6 +683,8 @@ st_bbs_list_set_defaults(st_bbs_list_t *list, const struct st_profile *defaults)
 
 	if (list == NULL || defaults == NULL)
 		return IO_ERROR_INVALID_ARGUMENT;
+	if (forbidden_password(defaults))
+		return IO_ERROR_PERMISSION_DENIED;
 	status = begin_write(list, &lock, &remote, &info);
 	if (status == 0)
 		status = ini_document_clone(&canonical_base, list->personal_document);

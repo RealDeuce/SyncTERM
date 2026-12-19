@@ -560,7 +560,7 @@ class DosForms {
   }
 
   static entryPage_(key, label) {
-    if (label == "Password Manager") return 0
+    if (["Password Manager", "Password", "System Password", "BBS Password"].contains(label)) return 0
     if (["name", "addr", "connType", "addressFamily", "port", "flowControl", "bpsRate", "stopBits", "dataBits", "parity", "sortOrder"].contains(key)) return 0
     if (["user", "password", "syspass", "sftpPublicKey", "sshAllowAes128Cbc", "sshAcceptEarlyData", "localEcho", "telnetNoBinary", "deferTelnetNegotiation", "tlsTrustWebPki", "tlsTrustedCert", "tlsClientCert", "tlsClientKey", "tlsPskIdentity", "tlsPsk", "tlsPskVersion"].contains(key)) return 0
     if (["dlDir", "ulDir", "logFile", "appendLogFile", "xferLogLevel", "protocolLogLevel", "ctermLogLevel", "comment"].contains(key) || label == "Log Configuration") return 2
@@ -737,6 +737,8 @@ class DosForms {
       [Fn.new { s.mainUi }, Fn.new {|value| s.mainUi = value }],
       [Fn.new { s.confirmClose }, Fn.new {|value| s.confirmClose = value }],
       [Fn.new { s.promptSave }, Fn.new {|value| s.promptSave = value }],
+      [Fn.new { s.requireSystemPasswords }, Fn.new {|value| s.requireSystemPasswords = value }],
+      [Fn.new { s.preferSystemPasswords }, Fn.new {|value| s.preferSystemPasswords = value }],
       [Fn.new { s.colorEmoji }, Fn.new {|value| s.colorEmoji = value }],
       [Fn.new { s.invertWheel }, Fn.new {|value| s.invertWheel = value }],
       [Fn.new { s.atariStKeyClicks }, Fn.new {|value| s.atariStKeyClicks = value }],
@@ -1063,6 +1065,18 @@ class DosForms {
       fields.add(field_("Modem Dial String", "text", get, set, 1023, false, null, null, null, settingHelp_("Modem Dial String")))
     }
     if (page == 5) {
+      fields.add(field_("Require System Storage", "bool", Fn.new { s.requireSystemPasswords },
+          Fn.new {|value| s.requireSystemPasswords = value }, null, false, null, null, null,
+          settingHelp_("Require System Storage")))
+      var stores = SettingsMenu.passwordStores
+      var choose = Fn.new {
+        var next = MenuUi.choice(app, "Default Password Store", stores,
+            s.preferSystemPasswords ? 1 : 0, settingHelp_("Default Password Store"))
+        if (next != null) s.preferSystemPasswords = next == 1
+      }
+      fields.add(field_("Default Password Store", "enum",
+          Fn.new { stores[s.preferSystemPasswords ? 1 : 0] }, null, null, false, choose, null, null,
+          settingHelp_("Default Password Store"), stores))
       var get = Fn.new { s.kdfShift }
       var set = Fn.new {|value|
         if (value != s.kdfShift) s.kdfShift = value

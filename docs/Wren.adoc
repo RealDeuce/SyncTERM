@@ -4961,9 +4961,13 @@ The following internal `syncterm_menu` bindings support the shipped UI.
   the entry name, connection type and password field for storage.
   `Menu.secretPoll_(cancel)` returns null while pending, then MenuError or
   `[password, [reference, label], ...]`. Listing returns an empty password.
-* `Menu.clearPasswords_()` removes local password values from the loaded
-  personal list after the trusted UI confirms the deletion. It returns
-  null or MenuError.
+* `Menu.clearPasswords_(verified)` accepts a nonempty list of
+  `[entry, system, verifiedPassword]` triples from the trusted menu.
+  For each personal DirectoryEntry, the menu reads the linked credential
+  and supplies the matching value. The Bool selects the system password
+  when true and the login password when false. The host checks the list,
+  links and values under lock before removing the selected local copies
+  in one write. Returns null or MenuError.
 
 === Menu BBS Model [[menu-bbs-model]]
 
@@ -5524,6 +5528,16 @@ when `Menu.encryptionAvailable` is false.
 | Bool program options. `colorEmoji` defaults to true and enables intrinsic
   emoji colours in graphical output. Disabling it uses monochrome artwork
   without changing sequence matching or cell widths.
+
+| `requireSystemPasswords`, `preferSystemPasswords`
+| Both are Bool and default to false. Requiring system storage prevents
+  local password saves in personal entries and defaults. Applying or saving
+  this requirement fails if the personal list still contains passwords.
+  Switching lists while it is enabled requires the same check.
+  The preference selects the system store for new passwords by default.
+  The requirement takes precedence and preserves the preference.
+  The keys are `RequireSystemPasswords` and `PreferSystemPasswords` under
+  `[SyncTERM]`.
 
 | `modemDevice`, `modemInit`, `modemDial`, `shellTerm`
 | Modem strings and the terminal name exported to local shell

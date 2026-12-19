@@ -9,6 +9,7 @@
 #include "path.h"
 #include "st_app_paths.h"
 #include "st_bbs_list_internal.h"
+#include "st_settings.h"
 #include "string_compat.h"
 
 #ifndef ST_BBS_TEST_DIRECTORY
@@ -1115,7 +1116,8 @@ main(void)
 	CHECK(st_bbs_list_find(first, "Alpha")->source == ST_BBS_SOURCE_PERSONAL);
 	(void)strcpy(other.password, "stale-password");
 	CHECK(st_bbs_list_update(second, "Beta", &other, NULL) == IO_ERROR_CONFLICT);
-	CHECK(st_bbs_list_clear_passwords(second) == IO_ERROR_CONFLICT);
+	struct st_bbs_password_removal stale = {&other, "stale-password", false};
+	CHECK(st_bbs_list_clear_passwords(second, &stale, 1) == IO_ERROR_CONFLICT);
 	(void)strcpy(other.password, profile.password);
 	(void)strcpy(other.username, "new-user");
 	CHECK(st_bbs_list_update(second, "Beta", &other, NULL) == 0);
@@ -1240,9 +1242,12 @@ main(void)
 	    entry->profile->hide_status && entry->profile->expand_lf && entry->profile->defer_telnet_negotiation);
 	CHECK(entry->profile->password_ref && !strcmp(entry->profile->password_ref, "retained-link"));
 	CHECK(!strcmp(entry->profile->password, "remove-me"));
-	CHECK(st_bbs_list_clear_passwords(verify) == 0);
+	struct st_bbs_password_removal removal = {entry->profile, "different", false};
+	CHECK(st_bbs_list_clear_passwords(verify, &removal, 1) == IO_ERROR_CONFLICT);
+	removal.verified = "remove-me";
+	CHECK(st_bbs_list_clear_passwords(verify, &removal, 1) == 0);
 	entry = st_bbs_list_find(verify, "Beta");
-	CHECK(!entry->profile->password[0] && !entry->profile->system_password[0]);
+	CHECK(!entry->profile->password[0] && !strcmp(entry->profile->system_password, "remove-system"));
 	CHECK(entry->profile->password_ref && !strcmp(entry->profile->password_ref, "retained-link"));
 	CHECK(st_bbs_list_crypto_info(verify)->format == (status == 0 ? ST_LIST_CRYPTO_V2 : ST_LIST_CRYPTO_PLAIN));
 	if (status == 0) {
@@ -1258,16 +1263,60 @@ main(void)
 	st_bbs_list_close(verify);
 	verify = NULL;
 	static const char duplicates[] =
-	    "Password=discard-default\nSystemPassword=discard-default2\n"
-	    "[Repeat]\nPassword=discard-hidden\n[Repeat]\nPassword=discard1\nPassword=discard2\n"
-	    "PasswordRef=keep-link\n[Gateway]\nConnectionType=SSHNA\nPassword=keep-user\nSystemPassword=discard3\n"
-	    "[Launch]\nConnectionType=MBBSGhost\nPassword=keep-program\nSystemPassword=discard4\n";
-	CHECK(!fs_replace_file(personal, duplicates, sizeof(duplicates)-1));
+	    "Password=keep-default\nSystemPassword=keep-default2\n"
+	    "[Repeat]\nPassword=keep-hidden\n[Repeat]\nPassword=keep1\nPassword=keep2\n"
+	    "PasswordRef=keep-link\n[Gateway]\nConnectionType=SSHNA\nPassword=keep-user\n"
+	    "SystemPassword=remove-me\nSystemPasswordRef=system-link\n"
+	    "[Launch]\nConnectionType=MBBSGhost\nPassword=keep-program\nSystemPassword=keep-other\n"
+	    "[Broker]\nConnectionType=MQTT\nPassword=keep-broker\n";
+	CHECK(!fs_replace_file(personal, duplicates, sizeof(duplicates) - 1));
 	CHECK(!st_bbs_list_open(&verify, &paths, NULL, 0));
-	CHECK(!st_bbs_list_clear_passwords(verify));
-	CHECK(!file_contains(personal, "discard"));
+	CHECK(st_bbs_list_check_passwords(verify) == IO_ERROR_PERMISSION_DENIED);
+	removal.profile = st_bbs_list_find(verify, "Gateway")->profile;
+	removal.system = true;
+	CHECK(!st_bbs_list_clear_passwords(verify, &removal, 1));
+	CHECK(!file_contains(personal, "remove-me") && file_contains(personal, "system-link"));
 	CHECK(file_contains(personal, "keep-user") && file_contains(personal, "keep-program"));
-	CHECK(file_contains(personal, "keep-link"));
+	CHECK(file_contains(personal, "keep-hidden") && file_contains(personal, "keep1"));
+	CHECK(file_contains(personal, "keep-default") && file_contains(personal, "keep-broker"));
+	CHECK(file_contains(personal, "keep-other") && file_contains(personal, "keep-link"));
+	st_bbs_list_close(verify);
+	verify = NULL;
+	CHECK(!write_text(personal, "[Gateway]\nConnectionType=SSHNA\nPassword=user\n"
+	    "[Launch]\nConnectionType=MBBSGhost\nPassword=program\n"));
+	CHECK(!st_bbs_list_open(&verify, &paths, NULL, 0));
+	CHECK(!st_bbs_list_check_passwords(verify));
+	st_bbs_list_close(verify);
+	verify = NULL;
+	CHECK(!write_text(personal, "[Twice]\nPassword=first\nPassword=second\nPasswordRef=link\n"));
+	CHECK(!st_bbs_list_open(&verify, &paths, NULL, 0));
+	removal.profile = st_bbs_list_find(verify, "Twice")->profile;
+	removal.system = false;
+	removal.verified = removal.profile->password;
+	CHECK(st_bbs_list_clear_passwords(verify, &removal, 1) == IO_ERROR_CONFLICT);
+	CHECK(file_contains(personal, "Password=first") && file_contains(personal, "Password=second"));
+	st_bbs_list_close(verify);
+	verify = NULL;
+	CHECK(!write_text(personal, "[Hidden]\nPassword=private\nPassword=\n"));
+	CHECK(!st_bbs_list_open(&verify, &paths, NULL, 0));
+	CHECK(st_bbs_list_check_passwords(verify) == IO_ERROR_PERMISSION_DENIED);
+	st_bbs_list_close(verify);
+	verify = NULL;
+	CHECK(!write_text(personal, ""));
+	CHECK(!st_bbs_list_open(&verify, &paths, NULL, 0));
+	st_settings.require_system_passwords = true;
+	st_profile_init(&profile);
+	strcpy(profile.name, "Policy");
+	strcpy(profile.password, "private");
+	CHECK(st_bbs_list_add(verify, &profile, NULL) == IO_ERROR_PERMISSION_DENIED);
+	CHECK(st_bbs_list_set_defaults(verify, &profile) == IO_ERROR_PERMISSION_DENIED);
+	profile.password[0] = 0;
+	CHECK(!st_bbs_list_add(verify, &profile, NULL));
+	strcpy(profile.system_password, "private");
+	CHECK(st_bbs_list_update(verify, "Policy", &profile, NULL) == IO_ERROR_PERMISSION_DENIED);
+	CHECK(!file_contains(personal, "private"));
+	st_settings.require_system_passwords = false;
+	st_profile_dispose(&profile);
 	st_bbs_list_close(verify);
 
 	(void)snprintf(cache_item, sizeof(cache_item), "%s/Beta/nested/item", cache);

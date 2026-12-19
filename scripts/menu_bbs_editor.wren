@@ -1675,6 +1675,29 @@ class BbsEditor {
     }
   }
 
+  // Run password actions on the current draft, including unsaved endpoint edits.
+  static passwordDraft_(b, d, field) {
+    var p = (b is DirectoryEntry ? b.profile : b).copy()
+    p.addr = d["addr"]
+    p.port = d["port"]
+    p.connType = d["connType"]
+    p.user = d["user"]
+    p.password = d["password"]
+    p.syspass = d["syspass"]
+    p.passwordRef = d["passwordRef"]
+    p.systemPasswordRef = d["systemPasswordRef"]
+    var changed = PasswordManager.overMenu(Fn.new {
+      if (field == null) return PasswordManager.manage_(p, false, d["name"])
+      return PasswordManager.enter_(p, field == "syspass", d["name"])
+    })
+    if (changed) {
+      d["password"] = p.password
+      d["syspass"] = p.syspass
+      d["passwordRef"] = p.passwordRef
+      d["systemPasswordRef"] = p.systemPasswordRef
+    }
+  }
+
   static rows_(app, b, d, defaults) {
     var rows = []
     if (!defaults) rows.add(nameRow_(app, b, d))
@@ -1749,28 +1772,25 @@ class BbsEditor {
     }
     var sysLabel = d["connType"] == 6 ? "BBS Password" : "System Password"
     rows.add(textRow_(app, d, "user", userLabel, 30, false))
-    rows.add(textRow_(app, d, "password", passLabel, 128,
-        d["connType"] != 6 && d["connType"] != 11, false))
-    rows.add(textRow_(app, d, "syspass", sysLabel, 128, true, false))
-    if (!defaults && d["connType"] != ConnType.mqtt && !Host.safeMode) {
+    var settings = Menu.settings
+    var canStore = !defaults && d["connType"] != ConnType.mqtt && !Host.safeMode
+    for (field in [["password", passLabel, "passwordRef"], ["syspass", sysLabel, "systemPasswordRef"]]) {
+      var key = field[0]
+      var label = field[1]
+      var linked = d[field[2]] != ""
+      if (key == "password" && [ConnType.sshNoAuth, ConnType.mbbsGhost].contains(d["connType"])) {
+        rows.add(textRow_(app, d, key, label, 128, false))
+      } else if (canStore && (settings.requireSystemPasswords ||
+          (settings.preferSystemPasswords && d[key] == ""))) {
+        rows.add(row_(label, linked ? "System store" : "<none>", Fn.new { passwordDraft_(b, d, key) }))
+      } else if (!settings.requireSystemPasswords || Host.safeMode) {
+        rows.add(textRow_(app, d, key, label, 128, true, false))
+      }
+    }
+    if (canStore) {
       var linked = d["passwordRef"] != "" || d["systemPasswordRef"] != ""
-      rows.add(row_("Password Manager", linked ? "System store" : "Manage", Fn.new {
-        var p = (b is DirectoryEntry ? b.profile : b).copy()
-        p.addr = d["addr"]
-        p.port = d["port"]
-        p.connType = d["connType"]
-        p.user = d["user"]
-        p.password = d["password"]
-        p.syspass = d["syspass"]
-        p.passwordRef = d["passwordRef"]
-        p.systemPasswordRef = d["systemPasswordRef"]
-        if (PasswordManager.overMenu(Fn.new { PasswordManager.manage_(p, false, d["name"]) })) {
-          d["password"] = p.password
-          d["syspass"] = p.syspass
-          d["passwordRef"] = p.passwordRef
-          d["systemPasswordRef"] = p.systemPasswordRef
-        }
-      }))
+      rows.add(row_("Password Manager", linked ? "System store" : "Manage",
+          Fn.new { passwordDraft_(b, d, null) }))
     }
     if (ssh_(d["connType"])) {
       rows.add(boolRow_(d, "sftpPublicKey", "SFTP Public Key"))

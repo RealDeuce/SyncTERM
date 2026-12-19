@@ -1341,6 +1341,10 @@ also affects other applications that use it. You can unlink a credential
 without deleting it. A missing or locked credential prompts you to retry,
 enter a temporary password or cancel the connection.
 
+To type a password yourself, choose *Manage Entry*, select the BBS and
+password field, then choose *Enter Password*. For a linked password,
+SyncTERM asks before updating the system credential.
+
 To recover a password, choose *Manage Entry*, select the BBS and password
 field, then choose *Show Current Password*. A linked password is read from
 the system store even after local copies have been cleared. If neither a
@@ -1372,12 +1376,14 @@ previous menu.
   existing matches or differences. Use individual export to select or
   update a shared credential.
 * *Import* makes the personal list the source of the selected password.
-  The system credential remains in place.
-* *Delete All Passwords from Personal List* removes local password values
-  from entries, duplicate sections and defaults, including MQTT password
-  fields. It preserves links, system credentials, usernames, GHost program
-  names, TLS keys and list encryption. Review the warning before confirming.
-  Entries without a working link may require manual login afterwards.
+  The system credential remains in place. Import is available only when
+  local storage is allowed.
+* *Delete Verified Personal Passwords* reads each linked system credential
+  and removes the local copy only if the passwords match exactly. It checks
+  login and system passwords separately. Unlinked, unavailable and differing
+  passwords stay in the list, along with connection defaults and MQTT
+  passwords. Review the results for skipped entries. Links and system
+  credentials remain intact.
 
 ==== Current Screen Mode
 
@@ -1423,6 +1429,25 @@ Prompt To Save::
 If enabled, when SyncTERM is started with a URI that is
 not in a dialing directory, asks if you want to add the entry to the
 directory.
+
+Require System Storage::
+Enable this to allow saved BBS passwords only in the system password
+store. The personal list keeps links to the credentials. If the store
+is unavailable, SyncTERM will not save passwords locally. Session-only
+passwords are still available. This setting is off by default.
++
+Migrate all local passwords before enabling this setting. In *Password
+Manager*, choose *Export to System Store*, then *All Personal Entries*.
+Resolve any conflicts and run *Delete Verified Personal Passwords*.
+Safeguard and manually clear any remaining local passwords, including
+connection defaults and MQTT passwords. SyncTERM refuses to enable the
+setting while any local passwords remain, even in an encrypted list.
+
+Default Password Store::
+Choose *Personal List* (the default) or *System Store* as the first
+destination offered for new passwords. Existing links are unchanged.
+*Require System Storage* overrides this preference without changing it.
+In the Retro interface, both options are under *Connections*.
 
 Startup Screen Mode::
 The screen mode that is used when SyncTERM starts.

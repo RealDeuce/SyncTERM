@@ -1424,6 +1424,106 @@ if (Console.entries.any {|entry| entry[1] == LogSource.runtimeError && entry[2].
 
 
 def passwords(executable, reports):
+    # Only an exact, linked field match can be removed. Check both persistence and the live model.
+    policy = """
+import "syncterm_menu" for Menu
+import "menu_password" for PasswordManager
+class Store {
+  static request_(action, p, sys, ref, password, name) {
+    if (action != 1 || ref == "") Fiber.abort("unexpected lookup")
+    return [sys ? "mismatch" : "verified"]
+  }
+}
+if (Menu.load(null) != null) Fiber.abort("load")
+var s = Menu.settings
+s.requireSystemPasswords = true
+if (s.apply() == null || Menu.settings.requireSystemPasswords) Fiber.abort("migration bypassed")
+if (!PasswordManager.clear_(Store)) Fiber.abort("verification")
+var entry = Menu.entries[0]
+if (entry.profile.password != "" || entry.profile.syspass != "keep" ||
+    entry.profile.passwordRef != "login" || Menu.defaults.password != "default") Fiber.abort("unsafe removal")
+if (Menu.entries[1].profile.password != "unlinked") Fiber.abort("unlinked")
+if (s.save() == null || Menu.settings.requireSystemPasswords) Fiber.abort("partial migration accepted")
+"""
+    entries = ("Password=default\n[Alpha]\nAddress=test.invalid\nPassword=verified\nPasswordRef=login\n"
+               "SystemPassword=keep\nSystemPasswordRef=extra\n[Beta]\nPassword=unlinked\n")
+    with fixture(executable, reports=reports, entries=entries,
+                 prepare=lambda root: install_suite(root, policy)) as (client, root):
+        client.wait_text("Delete Verified Personal Passwords")
+        client.text("y")
+        client.wait_text("Deleted 1 verified")
+        client.key("enter")
+        client.wait_text("TEST-COMPLETE DONE")
+        saved = (root / "syncterm.lst").read_text()
+        assert "Password=verified" not in saved and "PasswordRef=login" in saved
+        assert all(text in saved for text in ("Password=default", "SystemPassword=keep", "Password=unlinked"))
+
+    policy = """
+import "syncterm_menu" for Menu, MenuError
+import "menu_password" for PasswordManager
+if (Menu.load(null) != null) Fiber.abort("load")
+var s = Menu.settings
+s.requireSystemPasswords = true
+if (s.save() != null || !Menu.settings.requireSystemPasswords) Fiber.abort("require")
+var entry = Menu.entries[0]
+var p = entry.profile.copy()
+p.password = "blocked"
+if (entry.saveDraft(p, entry.name, entry.sortOrder) == null) Fiber.abort("update")
+if (!(Menu.createFromProfile("Copy", p, entry.sortOrder) is MenuError)) Fiber.abort("create")
+if (Menu.saveDefaults(p) == null) Fiber.abort("defaults")
+if (PasswordManager.settings()) Fiber.abort("cancel")
+"""
+    with fixture(executable, reports=reports, entries="[Alpha]\nAddress=bbs.invalid\nUserName=test\n",
+                 prepare=lambda root: install_suite(root, policy)) as (client, root):
+        assert "Import from System Store" not in client.wait_text("Manage Entry").text
+        client.key("enter")
+        client.wait_text("Select entries")
+        client.key("enter")
+        client.wait_text("System Password")
+        client.key("enter")
+        assert "Import to Personal List" not in client.wait_text("Link System Credential").text
+        client.key("end")
+        client.key("enter")
+        client.wait_text("Enter Password - System Store")
+        client.key("escape")
+        client.wait_text("Link System Credential")
+        client.key("home")
+        client.key("enter")
+        client.wait_text("Length: 16")
+        client.key("enter")
+        assert "Save to Personal List" not in client.wait_text("Save to System Store").text
+        for label in ("Length: 16", "Link System Credential", "System Password", "Select entries",
+                      "Manage Entry", "TEST-COMPLETE DONE"):
+            client.key("escape")
+            client.wait_text(label)
+        assert "blocked" not in (root / "syncterm.lst").read_text()
+
+    # Follow the default in both editors, then cancel before any system store access.
+    editors = """
+import "syncterm_menu" for Menu
+import "menu_bbs_editor" for BbsEditor
+import "menu_dos_forms" for DosForms
+import "ui_app" for App
+if (Menu.load(null) != null) Fiber.abort("load")
+var app = App.new()
+var entry = Menu.entries[0]
+var draft = BbsEditor.draft_(entry)
+var rows = BbsEditor.rows_(app, entry, draft, false)
+rows.where {|r| r[3][0] == "Password" }.toList[0][1].call()
+var fields = DosForms.entryFields_(app, entry.profile.copy(), draft, false, 0)
+fields.where {|f| f[0] == "System Password" }.toList[0][6].call()
+if (!BbsEditor.sameDraft_(draft, BbsEditor.draft_(entry))) Fiber.abort("cancel modified the draft")
+"""
+    with fixture(executable, reports=reports, settings="PreferSystemPasswords=true\n",
+                 entries="[Alpha]\nConnectionType=Telnet\nAddress=test.invalid\nUserName=test\n",
+                 prepare=lambda root: install_suite(root, editors)) as (client, root):
+        for _ in range(2):
+            client.wait_text("Save password to")
+            client.key("enter")
+            client.wait_text("Enter Password - System Store")
+            client.key("escape")
+        client.wait_text("TEST-COMPLETE DONE")
+
     # Batch policy runs against a private in-memory store, never the desktop keyring.
     source = """
 import "menu_ui" for MenuUi

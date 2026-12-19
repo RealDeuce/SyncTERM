@@ -605,6 +605,8 @@ class SettingsMenu {
         helpItem_("Main Interface", "Select the built-in Classic or Retro directory and settings layout; the accepted choice is used without restarting") +
         helpItem_("Confirm Program Exit", "Prompt before exiting SyncTERM") +
         helpItem_("Prompt to Save", "Offer to save temporary URL entries") +
+        helpItem_("Require System Storage", "Block local passwords after migration to the system store") +
+        helpItem_("Default Password Store", "Select the preferred destination for new passwords") +
         helpItem_("Startup Screen Mode", "The initial screen size and mode") +
         helpItem_("Video Output Mode", "The video or terminal output implementation") +
         helpItem_("Default Cursor Style", "The cursor's normal appearance") +
@@ -643,7 +645,11 @@ class SettingsMenu {
         "Screen Mode under Program Settings instead."
   }
 
+  static passwordStores { ["Personal List", "System Store"] }
+
   static settingHelp_(title) {
+    if (title == "Require System Storage") return "# Require System Storage\n\nExport local passwords and delete verified copies in Password Manager before enabling. Clear password defaults and resolve skipped entries. When enabled, only the system store can save passwords. Session-only entry remains available."
+    if (title == "Default Password Store") return "# Default Password Store\n\nChoose the first destination offered for new passwords. Require System Storage overrides this preference."
     if (title == "Main Interface") {
       return "# Main Interface\n\nClassic keeps the original directory and settings panes. Retro uses a wide table and full-page forms. The choice applies when Settings closes and is remembered for subsequent launches. Custom main-menu script overrides take precedence."
     }
@@ -1259,6 +1265,8 @@ class SettingsMenu {
       if (!connected) rows.add([18, "Custom Screen Mode"])
       rows.add([19, settingsLine_("TLS Client Certificate", s.tlsClientCert)])
       rows.add([20, settingsLine_("TLS Client Key", s.tlsClientKey)])
+      rows.add([34, settingsLine_("Require System Storage", yesNo_(s.requireSystemPasswords))])
+      rows.add([35, settingsLine_("Default Password Store", passwordStores[s.preferSystemPasswords ? 1 : 0])])
 
       var commands = {}
       commands[Key.delete] = ["clear", false]
@@ -1270,6 +1278,11 @@ class SettingsMenu {
         if (command == "clear") {
           if (value == 19) s.tlsClientCert = ""
           if (value == 20) s.tlsClientKey = ""
+        } else if (value == 34) {
+          s.requireSystemPasswords = !s.requireSystemPasswords
+        } else if (value == 35) {
+          var next = pickSetting_(app, "Default Password Store", passwordStores, s.preferSystemPasswords ? 1 : 0)
+          if (next != null) s.preferSystemPasswords = next == 1
         } else if (value == 25) {
           controllerMapping(app)
         } else if (value == 24) {

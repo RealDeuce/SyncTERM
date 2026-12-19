@@ -414,6 +414,7 @@ main(void)
 	CHECK(st_settings.startup_mode == 31);
 	CHECK(st_settings.audio_output_modes == 0 && st_settings.midi_output_modes == 5);
 	CHECK(st_settings.prompt_save);
+	CHECK(!st_settings.require_system_passwords && !st_settings.prefer_system_passwords);
 	CHECK(st_settings.color_emoji);
 	CHECK(st_settings.atari_st_key_clicks);
 	CHECK(st_settings.download_system_list);
@@ -431,6 +432,13 @@ main(void)
 	CHECK(strcmp(st_settings_font_at(1)->path[ST_SETTINGS_FONT_12X20], "/fonts/tall.f20") == 0);
 	st_settings.startup_mode = ST_SCREEN_MODE_CGA_80X25;
 	CHECK(st_settings_save() == 0);
+	st_settings.prefer_system_passwords = true;
+	CHECK(st_settings_save() == 0 && st_settings_reload() == 0);
+	CHECK(st_settings.prefer_system_passwords && !st_settings.require_system_passwords);
+	st_settings.prefer_system_passwords = false;
+	st_settings.require_system_passwords = true;
+	CHECK(st_settings_save() == 0 && st_settings_reload() == 0);
+	CHECK(!st_settings.prefer_system_passwords && st_settings.require_system_passwords);
 	CHECK(read_document(settings_path, &document) == 0);
 	CHECK(strcmp(ini_section_get_string(ini_document_find_section(document, "SyncTERM"), "ScreenMode", ""),
 		  "CGA80x25")

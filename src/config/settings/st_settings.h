@@ -109,6 +109,8 @@ struct st_settings {
 	char     terminal_type[ST_SETTINGS_VALUE_MAX + 1];
 	char     key_derivation_iterations[ST_SETTINGS_KDF_MAX + 1];
 	bool     invert_wheel;
+	bool     require_system_passwords;
+	bool     prefer_system_passwords;
 	char     password_rules[1024];
 	bool     color_emoji;
 	bool     atari_st_key_clicks;

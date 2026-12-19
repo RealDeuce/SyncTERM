@@ -1266,21 +1266,54 @@ static void
 fn_clear_passwords(WrenVM *vm)
 {
 	struct st_wren_host *host = st_wren_host_from_vm(vm);
-	int status = host->config.safe_mode ? IO_ERROR_READ_ONLY : st_bbs_list_clear_passwords(host->bbs_list);
+	if (!menu_writable(vm, "Passwords cannot be cleared in safe mode."))
+		return;
+	int count = wrenGetSlotType(vm, 1) == WREN_TYPE_LIST ? wrenGetListCount(vm, 1) : 0;
+	if (count <= 0 || (size_t)count > 2 * host->bbs_model.count) {
+		menu_error(vm, IO_ERROR_INVALID_ARGUMENT, 0, "Expected verified password fields.");
+		return;
+	}
+	struct st_bbs_password_removal *items = calloc((size_t)count, sizeof(*items));
+	if (!items) {
+		menu_error(vm, IO_ERROR_OUT_OF_MEMORY, 0, "Cannot prepare password removal.");
+		return;
+	}
+	wrenEnsureSlots(vm, 6);
+	for (int i = 0; i < count; ++i) {
+		wrenGetListElement(vm, 1, i, 2);
+		if (wrenGetSlotType(vm, 2) != WREN_TYPE_LIST || wrenGetListCount(vm, 2) != 3) {
+			menu_error(vm, IO_ERROR_INVALID_ARGUMENT, 0, "Invalid password selection.");
+			goto done;
+		}
+		wrenGetListElement(vm, 2, 0, 3);
+		wrenGetListElement(vm, 2, 1, 4);
+		wrenGetListElement(vm, 2, 2, 5);
+		struct foreign_bbs *bbs = bbs_value(vm, 3);
+		if (!bbs || !slot_bool(vm, 4, &items[i].system) || !slot_c_string(vm, 5, &items[i].verified))
+			goto done;
+		if (bbs->owned || bbs->kind != ST_WREN_BBS_MODEL_ENTRY || bbs->record->dirty
+		    || bbs->record->source != ST_BBS_SOURCE_PERSONAL) {
+			menu_error(vm, IO_ERROR_CONFLICT, 0, "Reload the personal directory before cleanup.");
+			goto done;
+		}
+		items[i].profile = &bbs->record->profile;
+	}
+	int status = st_bbs_list_clear_passwords(host->bbs_list, items, (size_t)count);
 	if (!status) {
-		struct st_wren_bbs_model *model = &host->bbs_model;
-		for (size_t i = 0; i <= model->count; ++i) {
-			struct st_wren_bbs_record *r = i == model->count ? &model->defaults : model->entries[i];
-			if (r != &model->defaults && r->source != ST_BBS_SOURCE_PERSONAL)
-				continue;
-			struct st_profile *p = &r->profile;
-			if (p->connection_type != ST_CONNECTION_SSH_NO_AUTH
-			    && p->connection_type != ST_CONNECTION_MBBS_GHOST)
+		for (int i = 0; i < count; ++i) {
+			wrenGetListElement(vm, 1, i, 2);
+			wrenGetListElement(vm, 2, 0, 3);
+			struct foreign_bbs *bbs = wrenGetSlotForeign(vm, 3);
+			struct st_profile *p = &bbs->record->profile;
+			if (items[i].system)
+				st_crypto_clear(p->system_password, sizeof(p->system_password));
+			else
 				st_crypto_clear(p->password, sizeof(p->password));
-			st_crypto_clear(p->system_password, sizeof(p->system_password));
 		}
 	}
-	menu_result(vm, status, true, "Could not clear passwords. Reload the directory and try again.");
+	menu_result(vm, status, true, "No passwords cleared. Check for duplicate keys or reload the directory.");
+done:
+	free(items);
 }
 
 static void
@@ -4656,6 +4689,8 @@ fn_menu_settings(WrenVM *vm)
 SETTINGS_NUM_PROPERTY(main_ui, main_ui, enum st_main_ui, ST_MAIN_UI_CLASSIC, ST_MAIN_UI_DOS)
 SETTINGS_BOOL_PROPERTY(confirm_close, confirm_close)
 SETTINGS_BOOL_PROPERTY(prompt_save, prompt_save)
+SETTINGS_BOOL_PROPERTY(require_system_passwords, require_system_passwords)
+SETTINGS_BOOL_PROPERTY(prefer_system_passwords, prefer_system_passwords)
 SETTINGS_BOOL_PROPERTY(invert_wheel, invert_wheel)
 SETTINGS_BOOL_PROPERTY(color_emoji, color_emoji)
 SETTINGS_BOOL_PROPERTY(atari_st_key_clicks, atari_st_key_clicks)
@@ -4996,6 +5031,18 @@ prepare_settings_change(WrenVM *vm, struct foreign_settings *settings, struct pr
 			goto failed;
 		}
 		prepared->replace_bbs = true;
+	}
+	if (prepared->installed.require_system_passwords
+	    && (!st_settings.require_system_passwords || prepared->replace_bbs)) {
+		status = st_bbs_list_check_passwords(prepared->replace_bbs ? prepared->bbs_list : host->bbs_list);
+		if (status) {
+			*failure = (struct settings_failure) {status, true,
+			    status == IO_ERROR_PERMISSION_DENIED
+			        ? "Local passwords remain. Use Password Manager to export them and delete verified "
+			          "copies first. Check connection defaults and any skipped entries."
+			        : "Cannot verify the personal list. Reload it before requiring system storage."};
+			goto failed;
+		}
 	}
 	return true;
 
@@ -5852,7 +5899,9 @@ save_record(WrenVM *vm, struct foreign_bbs *bbs)
 		bbs->record->dirty = false;
 	else if (status == 0)
 		st_wren_bbs_model_saved(&host->bbs_model, bbs->record, fields, field_count);
-	menu_result(vm, status, true, "The directory entry or defaults could not be saved.");
+	menu_result(vm, status, true, status == IO_ERROR_PERMISSION_DENIED && st_settings.require_system_passwords
+	    ? "System storage is required. Use Password Manager instead of saving a local password."
+	    : "The directory entry or defaults could not be saved.");
 }
 
 static void
@@ -6077,7 +6126,7 @@ static const struct binding bindings[] = {
     {"Menu", true, "generatePassword_(_,_,_,_,_,_,_)", fn_generate_password},
     {"Menu", true, "secretStart_(_,_,_,_,_,_)", fn_secret_start},
     {"Menu", true, "secretPoll_(_)", fn_secret_poll},
-    {"Menu", true, "clearPasswords_()", fn_clear_passwords},
+    {"Menu", true, "clearPasswords_(_)", fn_clear_passwords},
     {"Menu",               true,  "activateFonts()",            fn_menu_activate_fonts                },
     {"Menu",               true,  "load(_)",                    fn_menu_load                          },
     {"Menu",               true,  "loadDiagnostics",            fn_menu_load_diagnostics              },
@@ -6267,6 +6316,8 @@ static const struct binding bindings[] = {
     BIND_GETSET("Settings", "mainUi", settings_main_ui),
     BIND_GETSET("Settings", "confirmClose", settings_confirm_close),
     BIND_GETSET("Settings", "promptSave", settings_prompt_save),
+    BIND_GETSET("Settings", "requireSystemPasswords", settings_require_system_passwords),
+    BIND_GETSET("Settings", "preferSystemPasswords", settings_prefer_system_passwords),
     BIND_GETSET("Settings", "invertWheel", settings_invert_wheel),
     BIND_GETSET("Settings", "colorEmoji", settings_color_emoji),
     BIND_GETSET("Settings", "atariStKeyClicks", settings_atari_st_key_clicks),

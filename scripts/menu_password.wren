@@ -40,7 +40,10 @@ class PasswordManager {
     } else if (ref == "" && Menu.encryptionInfo.algorithm == 0) {
       destination = destination + " (unencrypted)"
     }
+    var settings = Menu.settings
+    var requireStore = !temporary && settings.requireSystemPasswords
     var offerStore = !temporary && ref == "" && (!byEntry_(p) || name != "")
+    if (requireStore && ref == "" && !offerStore) return note_("Name the entry before saving a password.")
     var r = rules_()
     var labels = ["Length", "Uppercase", "Lowercase", "Digits", "Symbols",
         "Symbol alphabet", "Exclude"]
@@ -103,7 +106,10 @@ class PasswordManager {
         var preview = reveal ? password : "*" * r[0]
         var options = [["save", "Save " + destination], ["show", reveal ? "Hide" : "Reveal"],
             ["again", "Regenerate"], ["rules", "Requirements"], ["cancel", "Cancel"]]
-        if (offerStore) options.insert(1, ["store", "Save to System Store"])
+        if (offerStore) {
+          if (requireStore) options.removeAt(0)
+          options.insert(requireStore || settings.preferSystemPasswords ? 0 : 1, ["store", "Save to System Store"])
+        }
         action = MenuUi.choiceStandalone("Generated Password", preview, options, action)
         if (action == "cancel") return null
         if (action == null || action == "rules") break
@@ -112,7 +118,7 @@ class PasswordManager {
         if (action == "save" || action == "store") {
           if (replace && !MenuUi.confirmStandalone(title, "Replace the existing password?")) continue
           if (action == "store" || ref != "") {
-            if (!store_(p, sys, "generate", name, password)) continue
+            if (!store_(p, sys, "save", name, password)) continue
           } else {
             assign_(p, sys, password, "")
           }
@@ -185,9 +191,30 @@ class PasswordManager {
     return MenuUi.choiceStandalone(title, context_(p, sys, name), rows, null)
   }
 
+  static enter_(p, sys, name) {
+    var settings = Menu.settings
+    var linked = ref_(p, sys) != ""
+    var system = linked || settings.requireSystemPasswords
+    if (!system) {
+      var local = Menu.encryptionInfo.algorithm == 0 ? "Personal List (unencrypted)" : "Personal List"
+      var choice = MenuUi.choiceStandalone(title, "Save password to", [local, "System Store"],
+          settings.preferSystemPasswords ? 1 : 0)
+      if (choice == null) return false
+      system = choice == 1
+    }
+    var target = system ? "System Store" : "Personal List"
+    var password = MenuUi.promptStandalone("Enter Password - " + target, context_(p, sys, name), "", 128, true)
+    if (password == null || password == "") return false
+    if (password.bytes.count > 128) return note_("Passwords can use at most 128 bytes.")
+    if (system) return store_(p, sys, "save", name, password)
+    assign_(p, sys, password, "")
+    return true
+  }
+
   static transfer_(p, sys, action, name) {
     var value = value_(p, sys)
     var ref = ref_(p, sys)
+    if (action == "import" && Menu.settings.requireSystemPasswords) return false
     if (action == "unlink") {
       if (ref == "" || !MenuUi.confirmStandalone(title,
           "Use the local value and leave the system credential untouched?")) return false
@@ -195,6 +222,7 @@ class PasswordManager {
       return true
     }
     if (action == "generate") return generate_(p, sys, name, false)
+    if (action == "enter") return enter_(p, sys, name)
     if (action == "export" && value == "") {
       note_("There is no local password to export.")
       return false
@@ -203,7 +231,7 @@ class PasswordManager {
   }
 
   static store_(p, sys, action, name, value) {
-    var write = action == "export" || action == "generate"
+    var write = action == "export" || action == "save"
     var ref = ref_(p, sys)
     var choose = action == "link" || ref == ""
     while (!Host.exitRequested_) {
@@ -232,7 +260,7 @@ class PasswordManager {
     if (action == "import") {
       assign_(p, sys, result[0], "")
     } else {
-      assign_(p, sys, action == "generate" ? "" : value_(p, sys), ref)
+      assign_(p, sys, action == "save" ? "" : value_(p, sys), ref)
     }
     return true
   }
@@ -292,10 +320,11 @@ class PasswordManager {
       var local = value_(p, sys) != ""
       var source = ref != "" ? "System store" : local ? "Personal list" : "None"
       var rows = [["generate", "Generate Password"], ["show", "Show Current Password"],
-          ["link", "Link System Credential"],
-          ["import", "Import to Personal List"]]
+          ["link", "Link System Credential"]]
+      if (!Menu.settings.requireSystemPasswords) rows.add(["import", "Import to Personal List"])
       if (local) rows.add(["export", "Export to System Store"])
       if (ref != "") rows.add(["unlink", "Unlink System Credential"])
+      rows.add(["enter", "Enter Password"])
       var action = null
       while (!Host.exitRequested_) {
         action = MenuUi.choiceStandalone(title, context_(p, sys, name) + "\nSource: " + source, rows, action)
@@ -349,34 +378,46 @@ class PasswordManager {
     return system_(p) || p.connType == ConnType.mbbsGhost ? [true] : [false, true]
   }
 
-  static clear_() {
-    var missing = []
+  static clear_(store) {
+    if (!MenuUi.confirmStandalone("Delete Verified Personal Passwords",
+        "Delete only local copies that match their linked system credentials? " +
+        "Unverified passwords, defaults, links and system credentials will remain.")) return false
+    var verified = []
+    var skipped = []
     var defaults = Menu.defaults
-    if (defaults.password != "" || defaults.syspass != "") missing.add("Connection defaults")
-    var total = 0
+    if (defaults.syspass != "" || (defaults.password != "" &&
+        ![ConnType.sshNoAuth, ConnType.mbbsGhost].contains(defaults.connType))) skipped.add("Connection defaults")
     for (entry in Menu.entries) {
-      if (entry.readOnly) continue
+      if (Host.exitRequested_) return false
+      if (entry.readOnly || entry.id < 0) continue
       var p = entry.profile
-      if (p.connType == ConnType.mqtt && (p.password != "" || p.syspass != "")) missing.add(entry.name + " (MQTT)")
+      if (p.connType == ConnType.mqtt && (p.password != "" || p.syspass != "")) skipped.add(entry.name + " (MQTT)")
       for (sys in roles_(p)) {
-        if (value_(p, sys) == "") continue
-        total = total + 1
+        var value = value_(p, sys)
+        if (value == "") continue
         var ref = ref_(p, sys)
-        var result = ref == "" ? null : request_(1, p, sys, ref, "", entry.name)
+        var result = ref == "" ? null : store.request_(1, p, sys, ref, "", entry.name)
         if (result is MenuError && result.code == IOErr.cancelled) return false
-        if (!(result is List) || result[0] != value_(p, sys)) {
-          missing.add(entry.name + (sys ? " (system)" : ""))
+        if (result is List && result[0] == value) {
+          verified.add([entry, sys, result[0]])
+        } else {
+          var reason = ref == "" ? "No link" : result is MenuError ? "Unavailable" : "Password differs"
+          skipped.add(entry.name + (sys && !system_(p) ? " (system)" : "") + " - " + reason)
         }
       }
     }
-    var warning = "Clear all local passwords, including defaults, MQTT passwords and hidden duplicates? " +
-        "System credentials and links will remain. This cannot be undone.\n" +
-        "Checked %(total) visible BBS passwords. Unverified entries or fields: %(missing.count)."
-    if (missing.count > 0) warning = warning + "\n" + missing.take(10).join(", ")
-    if (!MenuUi.confirmStandalone("Delete All Personal Passwords", warning)) return false
-    var error = Menu.clearPasswords_()
-    if (error != null) note_(error.message)
-    return error == null
+    if (Host.exitRequested_) return false
+    if (verified.count > 0) {
+      var error = Menu.clearPasswords_(verified)
+      if (error != null) return note_(error.message)
+    }
+    var message = verified.count == 1 ? "Deleted 1 verified local copy." : "Deleted %(verified.count) verified local copies."
+    if (skipped.count == 0) {
+      note_(message)
+    } else {
+      MenuUi.choiceStandalone(title, message + " Kept the following items.", skipped, 0)
+    }
+    return verified.count > 0
   }
 
   // Only individual exports can select or overwrite a shared credential.
@@ -436,14 +477,15 @@ class PasswordManager {
 
   static settings() {
     if (Host.safeMode) return note_("The directory is read-only in safe mode.")
+    var operations = [[0, "Manage Entry"], [2, "Export to System Store"],
+        [3, "Delete Verified Personal Passwords"]]
+    if (!Menu.settings.requireSystemPasswords) operations.insert(1, [1, "Import from System Store"])
     var operation = 0
     while (!Host.exitRequested_) {
-      operation = MenuUi.choiceStandalone(title, "Personal dialing list",
-          ["Manage Entry", "Import from System Store", "Export to System Store",
-           "Delete All Passwords from Personal List"], operation)
+      operation = MenuUi.choiceStandalone(title, "Personal dialing list", operations, operation)
       if (operation == null) break
       if (operation == 3) {
-        if (clear_()) return true
+        if (clear_(PasswordManager)) return true
         continue
       }
       var entries = Menu.entries.where {|e| !e.readOnly && e.id >= 0 && e.profile.connType != ConnType.mqtt }.toList

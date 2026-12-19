@@ -55,7 +55,7 @@ class Menu {
   foreign static generatePassword_(length, upper, lower, digits, symbols, alphabet, excluded)
   foreign static secretStart_(action, profile, system, reference, password, name)
   foreign static secretPoll_(cancel)
-  foreign static clearPasswords_()
+  foreign static clearPasswords_(verified)
   // Transactionally replace the in-memory directory.  On failure the
   // previous generation remains active. Returns null/MenuError; password may be null.
   foreign static load(password)
@@ -315,6 +315,10 @@ foreign class Settings {
   foreign confirmClose=(value)
   foreign promptSave
   foreign promptSave=(value)
+  foreign requireSystemPasswords
+  foreign requireSystemPasswords=(value)
+  foreign preferSystemPasswords
+  foreign preferSystemPasswords=(value)
   foreign colorEmoji
   foreign colorEmoji=(value)
   foreign invertWheel
