@@ -428,6 +428,7 @@ run(const char *fixture, unsigned test, int log_level)
 		    : test == 24                             ? "keyboard-multi"
 		    : test == 25                             ? "keyboard-multi-cancel"
 		    : test == 26                             ? "keyboard-zero"
+		    : test == 27                             ? "publickey-reject"
 		                                             : "password",
 		    (char *)NULL);
 		_exit(127);
@@ -500,7 +501,8 @@ run(const char *fixture, unsigned test, int log_level)
 	          : test == 14 || test == 24 || test == 25 ? 2
 	          : test == 6                              ? 1
 	                                                   : 0));
-	CHECK(ui.alerts == (test == 2 || test == 9 || test == 11 || test >= 23 ? 1 : test == 10 ? 2 : 0));
+	bool expect_alert = test == 2 || test == 9 || test == 11 || (test >= 23 && test <= 26);
+	CHECK(ui.alerts == (test == 10 ? 2 : expect_alert ? 1 : 0));
 	CHECK(ui.errors == (test == 6 || test == 7 || test == 16 ? 1 : 0));
 	CHECK(!atomic_load(&log.invalid));
 	if (log_level < ST_PROFILE_LOG_DEBUG)
@@ -527,7 +529,7 @@ main(int argc, char **argv)
 		CHECK(strcmp(argv[2], "bulk") == 0);
 		return run(argv[1], 22, ST_PROFILE_LOG_DEBUG);
 	}
-	for (unsigned test = 0; test < 27; ++test) {
+	for (unsigned test = 0; test < 28; ++test) {
 		if (test == 22)
 			continue; /* Dedicated bulk-transfer CTest. */
 		fprintf(stderr, "SSH fixture %u\n", test);

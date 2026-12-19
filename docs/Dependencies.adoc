@@ -28,10 +28,11 @@ macOS does not supply a supported OpenSSL development installation.
 DeuceSSH itself comes either from an installed package or from the pinned
 source. `ST_DEP_DEUCESSH_SOURCE` accepts `AUTO`, `INSTALLED` or `BUNDLED`.
 `ST_DEP_DEUCESSH_LINKAGE` accepts `AUTO`, `SHARED` or `STATIC`. With the
-default source setting, SyncTERM uses an installed package when its
-dependencies and requested linkage are available and otherwise builds the
-pinned source. Automatic linkage prefers shared for installed packages and
-uses static for bundled builds. An installed package pins the crypto backend it was built against and does not export that
+default source setting, SyncTERM uses an installed package if it supports
+unsigned public-key offers and has the required dependencies and linkage.
+Otherwise it builds the pinned source. Automatic linkage prefers shared
+for installed packages and uses static for bundled builds.
+An installed package pins the crypto backend it was built against and does not export that
 provenance, so it is consumed as-is: SSH then runs on the package's backend
 rather than on `CRYPTO_BACKEND`, while SyncTERM's own crypto and TLS keep the
 selected provider. Explicit `none` retains the crypto-disabled configuration.

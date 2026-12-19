@@ -83,7 +83,8 @@ Fetched sources and builds live under the build tree;
 no DeuceSSH source is copied into SyncTERM. For an offline source checkout,
 set `FETCHCONTENT_SOURCE_DIR_DEUCESSH` to that checkout. An installed DeuceSSH
 package is used automatically when its dependencies and requested linkage
-are available. Use `-DST_DEP_DEUCESSH_SOURCE=BUNDLED` to select the pinned
+are available and `dssh_auth_publickey()` supports `DSSH_AUTH_PUBLICKEY_PROBE_FIRST`.
+Use `-DST_DEP_DEUCESSH_SOURCE=BUNDLED` to select the pinned
 source explicitly. An installed package keeps the crypto backend it was
 built against.
 A bundled DeuceSSH follows the selected TLS crypto provider; `CRYPTO_BACKEND=none`

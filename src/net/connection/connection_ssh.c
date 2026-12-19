@@ -640,8 +640,9 @@ authenticate(struct ssh_transport *t)
 		return status < 0 ? ssh_error(status) : IO_ERROR_PERMISSION_DENIED;
 	}
 	if (auth_method(methods, "publickey"))
-		status = auth_methods(t, dssh_auth_publickey(t->session, username, "ssh-ed25519"), methods,
-		    sizeof(methods), true);
+		status = auth_methods(t,
+		    dssh_auth_publickey(t->session, username, "ssh-ed25519", DSSH_AUTH_PUBLICKEY_PROBE_FIRST),
+		    methods, sizeof(methods), true);
 	if (status > 0 && auth_method(methods, "password")) {
 		password = strdup(t->profile->password);
 		if (password == NULL) {

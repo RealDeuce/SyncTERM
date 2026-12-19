@@ -34,6 +34,7 @@ int                st_connection_sftp_fixture(dssh_session session, dssh_channel
 static const char *mode;
 static const char *authorized_line;
 static unsigned    auth_round, password_attempts;
+static bool        key_offered;
 
 static int
 io(uint8_t *data, size_t size, dssh_session session, bool sending)
@@ -111,8 +112,16 @@ static int
 auth_publickey(const uint8_t *user, size_t user_size, const char *algorithm, const uint8_t *blob, size_t blob_size,
     bool signed_request, void *context)
 {
-	(void)signed_request;
-	(void)context;
+	/* Require an unsigned offer before the signed request. A refused
+	 * offer must go straight to the newly advertised password method. */
+	if (signed_request != key_offered)
+		return DSSH_AUTH_DISCONNECT;
+	key_offered = true;
+	if (strcmp(mode, "publickey-reject") == 0) {
+		struct dssh_auth_server_cbs *auth = context;
+		auth->methods_str                 = "password";
+		return signed_request ? DSSH_AUTH_DISCONNECT : DSSH_AUTH_FAILURE;
+	}
 	char   encoded[512];
 	size_t length;
 	if (authorized_line == NULL || user_size != 5 || memcmp(user, "guest", 5) != 0
@@ -326,7 +335,7 @@ main(int argc, char **argv)
 	CHECK(dssh_transport_handshake(session) == 0);
 	if (strcmp(mode, "banner") == 0)
 		CHECK(dssh_auth_set_banner(session, "Fixture banner", "en") == 0);
-	auth.methods_str = authorized_line != NULL             ? "publickey"
+	auth.methods_str = strncmp(mode, "publickey", 9) == 0  ? "publickey"
 	                   : strncmp(mode, "keyboard", 8) == 0 ? "keyboard-interactive"
 	                                                       : "password";
 	status           = dssh_auth_server(session, &auth, NULL, NULL);
@@ -335,6 +344,8 @@ main(int argc, char **argv)
 		close(descriptor);
 		return 0; /* client-side rejection cases */
 	}
+	if (strcmp(mode, "publickey-reject") == 0)
+		CHECK(key_offered);
 	CHECK(dssh_session_start(session) == 0);
 	channel = dssh_chan_accept(session, &accept_callbacks, 10000);
 	CHECK(channel != NULL);

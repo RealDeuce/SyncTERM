@@ -625,7 +625,9 @@ does not dump terminal input/output or subnegotiation payloads.
 | st_connection_connect_ssh(result, profile, current_screen, hooks, error)
 | Accepts SSH or SSH_NO_AUTH profiles. SSH probes none, then uses an Ed25519
 client key, password, or keyboard-interactive authentication as offered.
-Each completed authentication response supplies the current continuation
+SSH offers the key without a signature first. Only a matching
+`SSH_MSG_USERAUTH_PK_OK` triggers a signed request. Each authentication
+response, including a declined offer, supplies the current continuation
 methods. Partial success advances to the next offered factor; only explicit
 authentication success opens the shell. Operation errors stop authentication.
 SSH_NO_AUTH sends only none authentication. Opens a PTY shell using the

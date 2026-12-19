@@ -64,6 +64,26 @@ add_library(OpenSSL::Crypto INTERFACE IMPORTED)
 add_library(deucessh::deucessh_static INTERFACE IMPORTED)
 set_property(TARGET deucessh::deucessh_static PROPERTY
 	INTERFACE_LINK_LIBRARIES OpenSSL::Crypto)
+set_property(TARGET deucessh::deucessh_static PROPERTY
+	INTERFACE_INCLUDE_DIRECTORIES "${CMAKE_CURRENT_LIST_DIR}")
+]=])
+
+# Both signatures shipped under the same package version.
+file(WRITE "${package}/deucessh-auth.h" [=[
+int dssh_auth_publickey(void *session, const char *user, const char *algorithm);
+]=])
+run("${CMAKE_COMMAND}" -S "${CMAKE_CURRENT_LIST_DIR}/deucessh_provider"
+	-B "${TEST_ROOT}/old-api" "-DMODULES=${TEST_ROOT}/modules"
+	"-Ddeucessh_DIR=${package}" -DST_DEP_DEUCESSH_LINKAGE=STATIC
+	-DEXPECTED_TARGET=deucessh_static)
+
+file(WRITE "${package}/deucessh-auth.h" [=[
+#include <stdbool.h>
+#define DSSH_AUTH_PUBLICKEY_PROBE_FIRST true
+static inline int dssh_auth_publickey(void *session, const char *user, const char *algorithm, bool probe_first)
+{
+	return 0;
+}
 ]=])
 foreach(source AUTO INSTALLED)
 	run("${CMAKE_COMMAND}" -S "${CMAKE_CURRENT_LIST_DIR}/deucessh_provider"
