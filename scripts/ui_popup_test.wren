@@ -118,6 +118,7 @@ class UiPopupTest {
     testStandaloneChoiceEscReturnsNull_()
     testStandaloneChoiceKeepsActionsVisible_()
     testStandaloneChoiceScrollsMessage_()
+    testStandaloneChoicePagesList_()
     testStandaloneChoiceSingleActionNavigation_()
     testModalPaneEscDismisses_()
     testWrappingAscii_()
@@ -667,6 +668,26 @@ class UiPopupTest {
     var consumed = popup.handle(KeyEvent.new(Key.pageDown))
     check_(surface != null && consumed && popup.messageScrollTop > 0,
            "StandaloneChoice: PageDown scrolls the message viewport")
+  }
+
+  static testStandaloneChoicePagesList_() {
+    var entries = []
+    for (i in 0...60) entries.add("BBS %(i)")
+    var popup = StandaloneChoice.new("Select entries", entries)
+    popup.bounds = Rect.new(1, 1, 40, 14)
+    var step = popup.listBounds.h - 1
+    for (move in [[Key.pageDown, step], [Key.pageDown, step * 2],
+        [Key.pageUp, step], [Key.pageUp, 0]]) {
+      var consumed = popup.handle(KeyEvent.new(move[0]))
+      check_(consumed && popup.focusedChild.selected == move[1] && popup.messageScrollTop == 0,
+          "StandaloneChoice: page through entries under a short message")
+    }
+    popup = StandaloneChoice.new("Personal dialing list", ["Manage", "Import", "Export"])
+    popup.bounds = Rect.new(1, 1, 40, 10)
+    popup.handle(KeyEvent.new(Key.pageDown))
+    check_(popup.focusedChild.selected == 2, "StandaloneChoice: PageDown reaches the last action")
+    popup.handle(KeyEvent.new(Key.pageUp))
+    check_(popup.focusedChild.selected == 0, "StandaloneChoice: PageUp reaches the first action")
   }
 
   static testStandaloneChoiceSingleActionNavigation_() {

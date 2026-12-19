@@ -188,10 +188,13 @@ class StandaloneChoice is Popup {
     }
     if (event is KeyEvent && _messageView.visible) {
       var code = event.shortcut_
-      // With one action, these keys have no action-list navigation to do.
-      if (code == Key.pageUp || code == Key.pageDown ||
-          (_list.count == 1 && (code == Key.up || code == Key.down ||
-          code == Key.home || code == Key.end))) {
+      // A short prompt leaves the page keys for the focused list.
+      if (code == Key.pageUp || code == Key.pageDown) {
+        _messageView.ensureLayout_()
+        if (_messageView.overflowing_) return _messageView.handle(event)
+      }
+      if (_list.count == 1 && (code == Key.up || code == Key.down ||
+          code == Key.home || code == Key.end)) {
         return _messageView.handle(event)
       }
     }
