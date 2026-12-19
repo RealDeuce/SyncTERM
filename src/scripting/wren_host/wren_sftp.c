@@ -1881,6 +1881,7 @@ st_wren_connected_create(st_wren_connected_t **result, const struct st_wren_conn
 		st_wren_connected_destroy(connected);
 		return status;
 	}
+	st_wren_interpret_launch_script(connected->vm);
 	*result = connected;
 	if (connected->context.cterm != NULL) {
 		connected->context.poll_next   = connected->host->poll_contexts;

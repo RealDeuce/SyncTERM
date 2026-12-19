@@ -1098,7 +1098,10 @@ nothing.
 . For `connected`, root modules selected by the active personal directory
   entry run in their stored order.  A module already loaded by an earlier
   script or import is skipped because Wren modules execute only once per VM.
-. A command-line `-W` script runs last in the connected VM.
+. A command-line `-W` script runs last in the connected VM. SyncTERM uses
+  the filename without its final extension as the module name and skips
+  modules already loaded in this VM. Load errors go to standard error
+  and leave the connection open.
 
 `import` statements (whether from a script's top-level or inside its
 body) resolve through the lookup chain for the current VM:

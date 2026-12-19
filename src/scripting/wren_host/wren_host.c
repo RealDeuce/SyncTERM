@@ -1167,6 +1167,39 @@ st_wren_interpret_profile_scripts(WrenVM *vm, const struct st_profile *profile)
 	return 0;
 }
 
+void
+st_wren_interpret_launch_script(WrenVM *vm)
+{
+	const char *path = st_wren_host_from_vm(vm)->config.launch_script;
+	if (path == NULL)
+		return;
+
+	char *name = strdup(path_basename(path));
+	if (name == NULL) {
+		fprintf(stderr, "[wren-connected] out of memory loading %s\n", path);
+		return;
+	}
+	char *extension = strrchr(name, '.');
+	if (extension != NULL)
+		*extension = '\0';
+
+	/* An earlier import or entry script may already have run this module. */
+	if (*name == '\0' || !strcmp(name, "syncterm_menu") || !strcmp(name, "syncterm_picker")
+	    || !strcmp(name, "picker_bootstrap"))
+		fprintf(stderr, "[wren-connected] %s: invalid connected module name\n", path);
+	else if (!wrenHasModule(vm, name)) {
+		char *source = read_source(path);
+		if (source == NULL)
+			fprintf(stderr, "[wren-connected] cannot read %s\n", path);
+		else {
+			if (wrenInterpret(vm, name, source) != WREN_RESULT_SUCCESS)
+				fprintf(stderr, "[wren-connected] %s: load failed\n", path);
+			free(source);
+		}
+	}
+	free(name);
+}
+
 static WrenHandle *
 class_handle(WrenVM *vm, const char *module, const char *class_name)
 {

@@ -535,6 +535,7 @@ void                    st_wren_write_output(WrenVM *vm, const char *text);
 void st_wren_report_error(WrenVM *vm, WrenErrorType type, const char *module, int line, const char *message);
 int  st_wren_interpret_event_scripts(WrenVM *vm, const char *event);
 int  st_wren_interpret_profile_scripts(WrenVM *vm, const struct st_profile *profile);
+void st_wren_interpret_launch_script(WrenVM *vm);
 
 struct st_wren_context *st_wren_session_context(WrenVM *vm);
 void                    st_wren_wire_dispose(struct st_wren_context *context);

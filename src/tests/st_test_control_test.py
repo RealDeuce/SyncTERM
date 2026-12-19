@@ -17,7 +17,8 @@ import threading
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "tools" / "testing"))
 from syncterm_control import ALT, COMMAND, SHIFT, Cell, Client, CommandError, ProtocolError, Snapshot
-from syncterm_fixture import application, environment, fixture, click_cell, click_text, listener, receive, check_pixel_planes
+from syncterm_fixture import (application, environment, fixture, click_cell, click_text, listener,
+                              receive, check_pixel_planes, write_script)
 
 
 def basic(executable):
@@ -141,6 +142,57 @@ def session(executable, utf8):
             client.wait_for(lambda s: s.application.get("session_active") == 0)
             client.wait_text("Directory: Name")
             assert full.lines[0] == "A" * 80  # valid after session teardown
+
+
+def launch_script(executable):
+    auto = 'import "syncterm" for Host\nHost.print("RUN-auto")\n'
+    entry = 'import "syncterm" for Host\nHost.print("RUN-entry")\n'
+    launch = ('import "syncterm" for Host\n'
+              'if (Host.launchScript.endsWith("launch.wren")) Host.print("RUN-launch")\n')
+
+    def prepare(root):
+        write_script(root, "entry", entry)
+
+    with tempfile.TemporaryDirectory(prefix="syncterm-launch-") as directory, listener() as server:
+        path = Path(directory) / "launch.wren"
+        entries = ("[Launch test]\nConnectionType=Raw\nAddress=127.0.0.1\n"
+                   f"Port={server.getsockname()[1]}\nWrenScripts=entry\nHidePopups=true\n")
+
+        def run(options, count=1):
+            with fixture(executable, entries=entries, script=auto, prepare=prepare, extra=options) as (client, _):
+                for _ in range(count):
+                    client.wait_text("Launch test")
+                    client.key("enter")
+                    with server.accept()[0] as peer:
+                        peer.sendall(b"SESSION-READY")
+                        client.wait_text("SESSION-READY")
+                        client.key(ord("h"), COMMAND)
+                    client.wait_text("Directory: Name")
+            log = bytes(client.stderr)
+            assert b"continuing without scripts" not in log, log
+            return log
+
+        path.write_text(launch, encoding="utf-8")
+        for options, count in ((["-w", str(path)], 2), (["-W" + str(path)], 1)):
+            log = run(options, count)
+            assert [line for line in log.splitlines() if line.startswith(b"RUN-")] == [
+                b"RUN-auto", b"RUN-entry", b"RUN-launch"] * count, log
+
+        # A module already run by the directory entry must not run twice.
+        duplicate = Path(directory) / "entry.wren"
+        duplicate.write_text('Fiber.abort("duplicate launch")\n', encoding="utf-8")
+        log = run(["-w", str(duplicate)])
+        assert log.count(b"RUN-entry") == 1 and b"[wren-connected]" not in log, log
+
+        path.unlink()
+        log = run(["-w", str(path)])
+        assert b"cannot read" in log and b"launch.wren" in log, log
+        path.write_text("var Broken =\n", encoding="utf-8")
+        log = run(["-w", str(path)])
+        assert b"compile launch:" in log, log
+        path.write_text('Fiber.abort("launch failure")\n', encoding="utf-8")
+        log = run(["-w", str(path)])
+        assert b"runtime launch failure" in log, log
 
 
 def frame(serial, op, payload=b""):
@@ -821,6 +873,8 @@ if __name__ == "__main__":
         basic(executable)
     elif variant == "multiple":
         multiple(executable)
+    elif variant == "launch_script":
+        launch_script(executable)
     elif variant in ("cp437", "utf8"):
         session(executable, variant == "utf8")
     elif variant == "cp437_delivery":
