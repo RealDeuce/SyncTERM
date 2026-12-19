@@ -5,6 +5,7 @@
  * SPDX-License-Identifier: BSD-2-Clause
  */
 
+#include <float.h>
 #include <inttypes.h>
 #include <limits.h>
 #include <math.h>
@@ -14,6 +15,7 @@
 #include <time.h>
 
 #include "audio.h"
+#include "decimal_double.h"
 #include "filesystem.h"
 #include "io_error.h"
 #include "path.h"
@@ -4470,6 +4472,64 @@ SETTINGS_NUM_PROPERTY(lightbar_color, theme_lightbar_color, unsigned, 0, 16)
 SETTINGS_NUM_PROPERTY(lightbar_background_color, theme_lightbar_background_color, unsigned, 0, 8)
 
 SETTINGS_OWNED_PROPERTY(gl_preset, gl_preset)
+SETTINGS_OWNED_PROPERTY(gl_overrides, gl_parameters)
+
+static void
+gl_parameter_row(void *context, const struct st_console_gl_parameter *param)
+{
+	WrenVM *vm = context;
+	wrenSetSlotNewList(vm, 1);
+	wrenSetSlotString(vm, 2, param->name);
+	wrenInsertInList(vm, 1, -1, 2);
+	wrenSetSlotString(vm, 2, param->description);
+	wrenInsertInList(vm, 1, -1, 2);
+	const float fields[] = {param->value, param->initial, param->minimum, param->maximum, param->step};
+	for (size_t i = 0; i < sizeof(fields) / sizeof(*fields); ++i) {
+		/* Present a float's short decimal value to Wren, so a step such as
+		 * 0.1 doesn't become 0.100000001490116 when promoted to double.
+		 * Slang's binary32 values need at most nine significant digits. */
+		char   text[48];
+		double value = fields[i], rounded;
+		for (int digits = FLT_DIG; digits <= 9; ++digits) {
+			if (decimal_format_double(text, sizeof(text), value, digits)
+			    && decimal_parse_double(text, text + strlen(text), &rounded) && rounded >= -FLT_MAX
+			    && rounded <= FLT_MAX && (float)rounded == fields[i]) {
+				value = rounded;
+				break;
+			}
+		}
+		wrenSetSlotDouble(vm, 2, value);
+		wrenInsertInList(vm, 1, -1, 2);
+	}
+	wrenInsertInList(vm, 0, -1, 1);
+}
+
+static void
+fn_settings_gl_parameters(WrenVM *vm)
+{
+	struct foreign_settings *settings = settings_value(vm);
+	if (!settings)
+		return;
+	const char *selection = settings->settings.gl_preset;
+	char       *path = NULL, *parameters = NULL;
+	int         status = 0;
+	if (selection && *selection && strcmp(selection, "Nearest") && strcmp(selection, "Pointy")) {
+		status = st_app_paths_gl_preset(&path, st_wren_host_from_vm(vm)->config.paths, selection);
+		if (!status)
+			status = st_settings_gl_parameters(&settings->settings, &parameters);
+	}
+	wrenEnsureSlots(vm, 3);
+	wrenSetSlotNewList(vm, 0);
+	if (!status && path)
+		status = st_console_gl_parameters(path, parameters, gl_parameter_row, vm);
+	free(parameters);
+	free(path);
+	if (status)
+		menu_error(vm, status, status,
+		    status == IO_ERROR_NOT_SUPPORTED
+			? "Slang parameters require a compatible librashader runtime."
+			: "Could not read the selected Slang preset and its shader files.");
+}
 
 static void
 fn_settings_scaling_mode(WrenVM *vm)
@@ -4804,20 +4864,28 @@ settings_change(WrenVM *vm, struct foreign_settings *settings, bool save)
 		menu_error(vm, failure.portable ? failure.status : 0, failure.status, failure.message);
 		return;
 	}
-	bool  changing_gl     = prepared.installed.opengl_scaling
-	                        && (!st_settings.opengl_scaling
-				    || strcmp(prepared.installed.gl_preset ? prepared.installed.gl_preset : "",
-					   st_settings.gl_preset ? st_settings.gl_preset : "")
-					   != 0);
-	char *previous_preset = NULL;
-	int   status          = 0;
+	bool  changing_gl = prepared.installed.opengl_scaling
+	                    && (!st_settings.opengl_scaling
+				|| strcmp(prepared.installed.gl_preset ? prepared.installed.gl_preset : "",
+				       st_settings.gl_preset ? st_settings.gl_preset : "")
+				       != 0
+				|| strcmp(prepared.installed.gl_parameters ? prepared.installed.gl_parameters : "",
+				       st_settings.gl_parameters ? st_settings.gl_parameters : "")
+				       != 0);
+	char *previous_preset = NULL, *previous_parameters = NULL;
+	int   status = 0;
 	if (changing_gl && host->config.display) {
-		char *preset = NULL;
-		status       = st_app_paths_gl_preset(&preset, host->config.paths, prepared.installed.gl_preset);
-		if (!status && st_settings.opengl_scaling)
-			(void)st_app_paths_gl_preset(&previous_preset, host->config.paths, st_settings.gl_preset);
+		char *preset = NULL, *parameters = NULL;
+		status = st_app_paths_gl_preset(&preset, host->config.paths, prepared.installed.gl_preset);
 		if (!status)
-			status = st_console_display_set_gl_preset(host->config.display, preset, true);
+			status = st_settings_gl_parameters(&prepared.installed, &parameters);
+		if (!status && st_settings.opengl_scaling) {
+			(void)st_app_paths_gl_preset(&previous_preset, host->config.paths, st_settings.gl_preset);
+			status = st_settings_gl_parameters(&st_settings, &previous_parameters);
+		}
+		if (!status)
+			status = st_console_display_set_gl_preset(host->config.display, preset, parameters, true);
+		free(parameters);
 		if (status) {
 			char message[512];
 			snprintf(message, sizeof(message), "Could not apply OpenGL scaler %s (error %d).%s",
@@ -4825,12 +4893,14 @@ settings_change(WrenVM *vm, struct foreign_settings *settings, bool save)
 				? prepared.installed.gl_preset
 				: "SyncTERM Blocky",
 			    status,
-			    status == IO_ERROR_NOT_SUPPORTED && preset && strcmp(preset, "Nearest") && strcmp(preset, "Pointy")
+			    status == IO_ERROR_NOT_SUPPORTED && preset && strcmp(preset, "Nearest")
+				    && strcmp(preset, "Pointy")
 				? " Slang presets require OpenGL and a compatible librashader runtime."
 				: "");
 			menu_error(vm, status, status, message);
 			free(preset);
 			free(previous_preset);
+			free(previous_parameters);
 			prepared_settings_dispose(&prepared);
 			return;
 		}
@@ -4859,8 +4929,10 @@ settings_change(WrenVM *vm, struct foreign_settings *settings, bool save)
 		}
 	}
 	if (status && changing_gl && host->config.display && settings->dirty)
-		(void)st_console_display_set_gl_preset(host->config.display, previous_preset, false);
+		(void)st_console_display_set_gl_preset(host->config.display, previous_preset, previous_parameters,
+		    false);
 	free(previous_preset);
+	free(previous_parameters);
 	prepared_settings_dispose(&prepared);
 }
 
@@ -5991,6 +6063,8 @@ static const struct binding bindings[] = {
     BIND_GETSET("Settings", "transferFailureKeypressTimeout", settings_transfer_failure_keypress_timeout),
     BIND_GETSET("Settings", "modemRate", settings_modem_rate),
     BIND_GETSET("Settings", "openGLPreset", settings_gl_preset),
+    BIND_GETSET("Settings", "openGLOverrides_", settings_gl_overrides),
+    {"Settings",           false, "openGLParameters",            fn_settings_gl_parameters             },
     BIND_GETSET("Settings", "scalingMode", settings_scaling_mode),
     BIND_GETSET("Settings", "kdfShift", settings_kdf_shift),
     BIND_GETSET("Settings", "customRows", settings_custom_rows),

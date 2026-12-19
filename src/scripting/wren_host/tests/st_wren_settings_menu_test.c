@@ -1279,6 +1279,7 @@ main(void)
 	paths.cached_system_list     = cached;
 	paths.scripts_directory      = (char *)directory;
 	paths.themes_directory       = (char *)directory;
+	paths.scalers_directory      = ST_WREN_SETTINGS_SOURCE_DIRECTORY "/src/console/tests/slang";
 	paths.cache_directory        = (char *)directory;
 	paths.system_cache_directory = (char *)directory;
 	paths.download_directory     = (char *)directory;
@@ -1334,6 +1335,9 @@ main(void)
 	CHECK(fclose(stream) == 0);
 	source[size] = '\0';
 	interpret(host, "menu_settings_ui_test", source);
+	interpret(host, "scaler_parameters",
+	    "import \"menu_settings_ui_test\" for SettingsMenuTest\n"
+	    "SettingsMenuTest.testScalerParameters_()\n");
 	test_theme_results(host, directory);
 	st_wren_test_emoji_status = IO_ERROR_IO;
 	interpret(host, "settings_editor_partial",

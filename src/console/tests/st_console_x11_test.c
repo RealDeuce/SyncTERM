@@ -491,6 +491,15 @@ check_gl_scaler(st_console_t *console, Display *display, Window window, Visual *
 	return 0;
 }
 
+static void
+check_parameter(void *context, const struct st_console_gl_parameter *param)
+{
+	int *count = context;
+	if (!strcmp(param->name, "GAIN") && !strcmp(param->description, "Channel gain") && param->initial == 1
+	    && param->minimum == 0 && param->maximum == 1 && param->step == 0.25f && param->value == 0.25f)
+		++*count;
+}
+
 static int
 check_resize_pixels(enum st_console_scaling_mode mode, const char *preset, bool check_effect, bool animated,
     bool fallback)
@@ -550,9 +559,9 @@ check_resize_pixels(enum st_console_scaling_mode mode, const char *preset, bool 
 		CHECK(status == 0);
 	}
 	if (fallback)
-		CHECK(st_console_display_set_gl_preset(console->display, preset, false) == 0);
+		CHECK(st_console_display_set_gl_preset(console->display, preset, NULL, false) == 0);
 	else if (mode == ST_CONSOLE_SCALING_OPENGL) {
-		int status = st_console_display_set_gl_preset(console->display, NULL, true);
+		int status = st_console_display_set_gl_preset(console->display, NULL, NULL, true);
 		if (status == IO_ERROR_NOT_SUPPORTED) {
 			st_console_destroy(console);
 			XCloseDisplay(display);
@@ -560,7 +569,7 @@ check_resize_pixels(enum st_console_scaling_mode mode, const char *preset, bool 
 		}
 		CHECK(status == 0);
 		if (preset) {
-			status = st_console_display_set_gl_preset(console->display, preset, true);
+			status = st_console_display_set_gl_preset(console->display, preset, NULL, true);
 			if (status == IO_ERROR_NOT_SUPPORTED && strcmp(preset, "Pointy") != 0) {
 				st_console_destroy(console);
 				XCloseDisplay(display);
@@ -659,10 +668,31 @@ check_resize_pixels(enum st_console_scaling_mode mode, const char *preset, bool 
 				  preset && !fallback ? ST_PIXEL_SCALING_POINTY : ST_PIXEL_SCALING_BLOCKY)
 			      == 0);
 		else {
-			CHECK(st_console_display_set_gl_preset(console->display, "/missing/shader.slangp", true)
+			int count = 0;
+			CHECK(st_console_gl_parameters(preset, "GAIN=0.25", check_parameter, &count) == 0
+			      && count == 1);
+			CHECK(st_console_display_set_gl_preset(console->display, preset, "GAIN=0", true) == 0);
+			CHECK(wait_window_pixel(display, window, 256, 192, 200, 100,
+				  BlackPixel(display, DefaultScreen(display)))
+			      == 0);
+			CHECK(st_console_display_set_gl_preset(console->display, "/missing/shader.slangp", NULL,
+				  true)
 			      != 0);
 			CHECK(fill_pixels(console, second_colour) == 0);
 			CHECK(st_console_present(console) == 0);
+			CHECK(wait_window_pixel(display, window, 256, 192, 200, 100,
+				  BlackPixel(display, DefaultScreen(display)))
+			      == 0);
+			CHECK(st_console_display_set_gl_preset(console->display, preset, NULL, true) == 0);
+			CHECK(wait_window_pixel(display, window, 256, 192, 200, 100, second_pixel) == 0);
+			/* Recreating a chain must apply overrides, ignoring obsolete IDs and values. */
+			CHECK(st_console_display_set_gl_preset(console->display, "Nearest", NULL, true) == 0);
+			CHECK(
+			    st_console_display_set_gl_preset(console->display, preset, "OLD=1 GAIN=0", true) == 0);
+			CHECK(wait_window_pixel(display, window, 256, 192, 200, 100,
+				  BlackPixel(display, DefaultScreen(display)))
+			      == 0);
+			CHECK(st_console_display_set_gl_preset(console->display, preset, "GAIN=4", true) == 0);
 			CHECK(wait_window_pixel(display, window, 256, 192, 200, 100, second_pixel) == 0);
 		}
 	}

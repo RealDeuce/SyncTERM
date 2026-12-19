@@ -5504,6 +5504,14 @@ when `Menu.encryptionAvailable` is false.
   SyncTERM Blocky, `Pointy` selects the edge-aware scaler, `Nearest` selects nearest-neighbor scaling, and a relative
   `.slangp` path selects a local preset under `Menu.fileLocations["scalers"]`.
 
+| `openGLParameters`
+| Read-only List of `[name, description, value, default, minimum, maximum, step]`
+  rows for the snapshot's selected Slang preset. A zero step means that the
+  shader supplies no positive increment. The default includes overrides from
+  the preset file. Built-in scalers and presets without adjustable parameters
+  return an empty List. A missing runtime or unreadable preset returns
+  `MenuError`. Editing a returned row does not change the snapshot.
+
 | `scrollbackLines`, `modemRate`
 | Scrollback capacity is 1 through `INT_MAX`.  Modem DTE rate is 0 through
   `UINT32_MAX`; zero means the current or default communications-port rate.

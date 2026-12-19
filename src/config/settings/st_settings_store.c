@@ -160,6 +160,7 @@ static const struct setting_key known_keys[] = {
     {"SyncTERM",     "ScalingFactor"                 },
     {"SyncTERM",     "ScalingMode"                   },
     {"SyncTERM",     "OpenGLPreset"                  },
+    {"SyncTERM",     "OpenGLParameters"              },
     {"SyncTERM",     "BlockyScaling"                 },
     {"SyncTERM",     "ExternalScaling"               },
     {"SyncTERM",     "InvertMouseWheel"              },
@@ -396,6 +397,8 @@ decode_settings(struct st_settings *value, ini_document_t *document, const char 
 			status = copy_ini_string(&value->tls_client_key, section, "TLSClientKey");
 		if (status == 0)
 			status = copy_ini_string(&value->gl_preset, section, "OpenGLPreset");
+		if (status == 0)
+			status = copy_ini_string(&value->gl_parameters, section, "OpenGLParameters");
 		if (status == 0)
 			status = copy_ini_string(&value->theme_file, section, "ThemeFile");
 		if (status == 0)
@@ -668,6 +671,7 @@ encode_settings(ini_document_t *document, const struct st_settings *value)
 	SET_STRING("TLSClientKey", tls_client_key);
 	SET(ini_section_set_int64(section, "ScalingMode", st_settings_scaler(value), &ini_default_style));
 	SET_STRING("OpenGLPreset", gl_preset);
+	SET_STRING("OpenGLParameters", gl_parameters);
 	SET_STRING("ThemeFile", theme_file);
 	SET_STRING("ThemePackage", theme_package);
 	SET_STRING("SortOrder", sort_order);

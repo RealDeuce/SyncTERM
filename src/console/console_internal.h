@@ -92,7 +92,7 @@ struct st_console_display {
 	 * Native event handlers use their uploaded pixels and copied geometry. */
 	struct st_console_bitmap_presenter *window_presenter;
 	/* Preset requests are serialized by backend_mutex through frame handoff. */
-	char    *gl_preset;
+	char    *gl_preset, *gl_parameters;
 	uint64_t gl_revision;
 	bool     gl_preview;
 	int      gl_status;

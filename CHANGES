@@ -8,7 +8,7 @@ Add a package manager to browse, install and update add-ons
 Add a DOS-style Retro dialing directory and settings screen
 Report the line and byte position of invalid UTF-8 in dialing lists
 Add INI colour themes with preview and selection in SyncTERM Settings
-Add OpenGL scaling with support for RetroArch Slang shaders
+Add OpenGL scaling with adjustable RetroArch Slang shader presets
 Add a libretro core for running SyncTERM in RetroArch
 Add Telnet over WebSocket and Secure WebSocket
 Switch SSH connections to DeuceSSH with per-channel send queues and OpenSSL or Botan

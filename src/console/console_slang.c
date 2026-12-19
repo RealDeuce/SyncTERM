@@ -5,24 +5,32 @@
 #include "console_config.h"
 #include "console_slang.h"
 #include "io_error.h"
+#include "st_console.h"
 #if ST_CONSOLE_HAVE_SLANG
  #define LIBRA_RUNTIME_OPENGL
+ #include <float.h>
+ #include <math.h>
  #include <stdlib.h>
  #include <string.h>
 
  #include <librashader.h>
 
+ #include "decimal_double.h"
  #include "dynamic_library.h"
  #include "st_threads.h"
 
 struct st_slang {
-	libra_gl_filter_chain_t handle;
+	libra_gl_filter_chain_t   handle;
+	libra_preset_param_list_t params;
+	bool                      have_params;
 };
 
- #define SLANG_API(X)                                                                                            \
-	 X(instance_abi_version)                                                                                 \
-	 X(instance_api_version) X(error_write) X(error_free) X(error_free_string) X(preset_create_with_options) \
-	     X(preset_free) X(gl_filter_chain_create) X(gl_filter_chain_frame) X(gl_filter_chain_free)
+ #define SLANG_API(X)                                                                                   \
+	 X(instance_abi_version)                                                                        \
+	 X(instance_api_version)                                                                        \
+	 X(error_write) X(error_free) X(error_free_string) X(preset_create_with_options) X(preset_free) \
+	     X(preset_get_runtime_params) X(preset_free_runtime_params) X(gl_filter_chain_create)       \
+		 X(gl_filter_chain_set_param) X(gl_filter_chain_frame) X(gl_filter_chain_free)
 
  #define DECLARE(name) PFN_libra_##name name;
 
@@ -74,8 +82,8 @@ check(libra_error_t error)
 	return IO_ERROR_IO;
 }
 
-int
-st_slang_create(struct st_slang **result, const char *path, const void *(*symbol)(const char *))
+static int
+open_preset(const char *path, libra_shader_preset_t *preset)
 {
 	st_call_once(&once, load_runtime);
 	if (!api.ready) {
@@ -83,20 +91,110 @@ st_slang_create(struct st_slang **result, const char *path, const void *(*symbol
 		    (unsigned)LIBRASHADER_CURRENT_ABI);
 		return IO_ERROR_NOT_SUPPORTED;
 	}
-	struct st_slang *chain = calloc(1, sizeof(*chain));
-	if (!chain)
-		return IO_ERROR_OUT_OF_MEMORY;
-	libra_shader_preset_t preset = NULL;
 	libra_preset_opt_t options = {.version = 2, .original_aspect_uniforms = true, .frametime_uniforms = true};
-	int                status  = check(api.preset_create_with_options(path, NULL, &options, &preset));
-	if (!status) {
-		filter_chain_gl_opt_t gl = {.version = 2};
-		status                   = check(api.gl_filter_chain_create(&preset, symbol, &gl, &chain->handle));
+	return check(api.preset_create_with_options(path, NULL, &options, preset));
+}
+
+static bool
+adjustable(const libra_preset_param_t *p)
+{
+	return p->name && *p->name && !strpbrk(p->name, " =\t\r\n") && isfinite(p->initial) && isfinite(p->minimum)
+	       && isfinite(p->maximum) && p->minimum < p->maximum;
+}
+
+/* Match only parameters still present in the preset. A replacement pack may
+ * have changed a range or dropped a control since these overrides were saved. */
+static float
+parameter_value(const libra_preset_param_t *p, const char *values)
+{
+	size_t length = strlen(p->name);
+	for (const char *item = values; item && *item;) {
+		const char *end = item + strcspn(item, " ");
+		if ((size_t)(end - item) > length && item[length] == '=' && !memcmp(item, p->name, length)) {
+			double value;
+			if (decimal_parse_double(item + length + 1, end, &value) && value >= -FLT_MAX
+			    && value <= FLT_MAX && (float)value >= p->minimum && (float)value <= p->maximum)
+				return (float)value;
+		}
+		item = *end ? end + 1 : end;
 	}
+	return p->initial;
+}
+
+int
+st_console_gl_parameters(const char *path, const char *parameters, st_console_gl_parameter_fn visit, void *context)
+{
+	if (!path || !visit)
+		return IO_ERROR_INVALID_ARGUMENT;
+	libra_shader_preset_t preset = NULL;
+	int                   status = open_preset(path, &preset);
+	if (status)
+		return status;
+	libra_preset_param_list_t params;
+	status = check(api.preset_get_runtime_params(&preset, &params));
+	if (!status) {
+		for (uint64_t i = 0; i < params.length; ++i) {
+			const libra_preset_param_t *p = &params.parameters[i];
+			if (adjustable(p)) {
+				struct st_console_gl_parameter param = {
+				    .name        = p->name,
+				    .description = p->description ? p->description : "",
+				    .initial     = p->initial,
+				    .minimum     = p->minimum,
+				    .maximum     = p->maximum,
+				    .step        = isfinite(p->step) && p->step > 0 ? p->step : 0,
+				    .value       = parameter_value(p, parameters),
+				};
+				visit(context, &param);
+			}
+		}
+		check(api.preset_free_runtime_params(params));
+	}
+	check(api.preset_free(&preset));
+	return status;
+}
+
+int
+st_slang_set_parameters(struct st_slang *chain, const char *parameters)
+{
+	if (!chain->have_params)
+		return parameters && *parameters ? IO_ERROR_NOT_SUPPORTED : 0;
+	for (uint64_t i = 0; i < chain->params.length; ++i) {
+		const libra_preset_param_t *p = &chain->params.parameters[i];
+		if (adjustable(p)) {
+			int status = check(api.gl_filter_chain_set_param(&chain->handle, p->name,
+			    parameter_value(p, parameters)));
+			if (status)
+				return status;
+		}
+	}
+	return 0;
+}
+
+int
+st_slang_create(struct st_slang **result, const char *path, const void *(*symbol)(const char *),
+    const char *parameters)
+{
+	libra_shader_preset_t preset = NULL;
+	int                   status = open_preset(path, &preset);
+	if (status)
+		return status;
+	struct st_slang *chain = calloc(1, sizeof(*chain));
+	if (!chain) {
+		check(api.preset_free(&preset));
+		return IO_ERROR_OUT_OF_MEMORY;
+	}
+	/* Creating the filter chain consumes the preset. Keep the independently
+	 * owned parameter list for in-place changes and restoring defaults. */
+	chain->have_params       = check(api.preset_get_runtime_params(&preset, &chain->params)) == 0;
+	filter_chain_gl_opt_t gl = {.version = 2};
+	status                   = check(api.gl_filter_chain_create(&preset, symbol, &gl, &chain->handle));
 	if (preset)
 		check(api.preset_free(&preset));
+	if (!status && parameters && *parameters)
+		status = st_slang_set_parameters(chain, parameters);
 	if (status)
-		free(chain);
+		st_slang_free(chain);
 	else
 		*result = chain;
 	return status;
@@ -106,7 +204,10 @@ void
 st_slang_free(struct st_slang *chain)
 {
 	if (chain) {
-		check(api.gl_filter_chain_free(&chain->handle));
+		if (chain->have_params)
+			check(api.preset_free_runtime_params(chain->params));
+		if (chain->handle)
+			check(api.gl_filter_chain_free(&chain->handle));
 		free(chain);
 	}
 }
@@ -130,11 +231,31 @@ st_slang_frame(struct st_slang *chain, size_t count, uint32_t source, uint32_t w
 }
 #else
 int
-st_slang_create(struct st_slang **result, const char *path, const void *(*symbol)(const char *))
+st_console_gl_parameters(const char *path, const char *parameters, st_console_gl_parameter_fn visit, void *context)
+{
+	(void)path;
+	(void)parameters;
+	(void)visit;
+	(void)context;
+	return IO_ERROR_NOT_SUPPORTED;
+}
+
+int
+st_slang_set_parameters(struct st_slang *chain, const char *parameters)
+{
+	(void)chain;
+	(void)parameters;
+	return IO_ERROR_NOT_SUPPORTED;
+}
+
+int
+st_slang_create(struct st_slang **result, const char *path, const void *(*symbol)(const char *),
+    const char *parameters)
 {
 	(void)result;
 	(void)path;
 	(void)symbol;
+	(void)parameters;
 	fprintf(stderr, "Slang presets require a build with librashader support (ST_CONSOLE_SLANG).\n");
 	return IO_ERROR_NOT_SUPPORTED;
 }

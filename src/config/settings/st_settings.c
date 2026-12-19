@@ -7,6 +7,7 @@
 #include <string.h>
 
 #include "ini.h"
+#include "io_error.h"
 #include "st_settings.h"
 #include "st_settings_internal.h"
 #include "st_unicode_compare.h"
@@ -338,6 +339,7 @@ st_settings_dispose(struct st_settings *settings)
 	free(settings->tls_client_certificate);
 	free(settings->tls_client_key);
 	free(settings->gl_preset);
+	free(settings->gl_parameters);
 	free(settings->theme_file);
 	free(settings->theme_package);
 	free(settings->sort_order);
@@ -364,6 +366,7 @@ st_settings_copy(struct st_settings *result, const struct st_settings *source)
 	copy.tls_client_certificate = NULL;
 	copy.tls_client_key         = NULL;
 	copy.gl_preset              = NULL;
+	copy.gl_parameters          = NULL;
 	copy.theme_file             = NULL;
 	copy.theme_package          = NULL;
 	copy.sort_order             = NULL;
@@ -379,7 +382,9 @@ st_settings_copy(struct st_settings *result, const struct st_settings *source)
 	    || !copy_path(&copy.stored_list_path, source->stored_list_path)
 	    || !copy_path(&copy.tls_client_certificate, source->tls_client_certificate)
 	    || !copy_path(&copy.tls_client_key, source->tls_client_key)
-	    || !copy_path(&copy.gl_preset, source->gl_preset) || !copy_path(&copy.theme_file, source->theme_file)
+	    || !copy_path(&copy.gl_preset, source->gl_preset)
+	    || !copy_path(&copy.gl_parameters, source->gl_parameters)
+	    || !copy_path(&copy.theme_file, source->theme_file)
 	    || !copy_path(&copy.theme_package, source->theme_package)
 	    || !copy_path(&copy.sort_order, source->sort_order)
 	    || !copy_path(&copy.active_sort_profile, source->active_sort_profile)) {
@@ -520,6 +525,30 @@ const struct st_settings_font *
 st_settings_font_at(size_t index)
 {
 	return index < st_settings_font_count() ? st_settings.custom_fonts[index] : NULL;
+}
+
+int
+st_settings_gl_parameters(const struct st_settings *settings, char **result)
+{
+	/* One relative preset path per line, followed by ':' and NAME=value pairs.
+	 * The preset path resolver excludes colons. Parameter IDs are case-sensitive. */
+	if (!settings || !result)
+		return IO_ERROR_INVALID_ARGUMENT;
+	const char *path = settings->gl_preset;
+	*result          = NULL;
+	if (!path || !*path || !settings->gl_parameters)
+		return 0;
+	size_t length = strlen(path);
+	for (const char *line = settings->gl_parameters; *line;) {
+		const char *end = line + strcspn(line, "\n");
+		if ((size_t)(end - line) > length && line[length] == ':' && !memcmp(line, path, length)) {
+			const char *values = line + length + 1;
+			*result            = strndup(values, (size_t)(end - values));
+			return *result ? 0 : IO_ERROR_OUT_OF_MEMORY;
+		}
+		line = *end ? end + 1 : end;
+	}
+	return 0;
 }
 
 enum st_settings_scaler

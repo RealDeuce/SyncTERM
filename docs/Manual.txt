@@ -1424,6 +1424,15 @@ Select the preset in Program Settings after choosing OpenGL. Custom presets
 require librashader. If a saved preset cannot load at startup, SyncTERM keeps
 the preference and uses its built-in scaler.
 
+Scaler parameters::
+After selecting a Slang preset, open Scaler parameters below OpenGL scaler.
+Use Left and Right to adjust the highlighted value by one step, or press
+Enter to see its range and type a value. An asterisk marks a change from
+the preset default. Delete resets one value and F5 resets the whole preset.
+Press Esc to return. Classic shows changes immediately. In Retro, save the
+settings form to apply them. SyncTERM remembers adjustments separately for
+each preset in `syncterm.ini` and leaves the shader files unchanged.
+
 Invert Mouse Wheel::
 Toggles the direction the mouse wheel moves.
 

@@ -349,6 +349,9 @@ foreign class Settings {
   foreign modemRate=(value)
   foreign openGLPreset
   foreign openGLPreset=(value)
+  foreign openGLParameters
+  foreign openGLOverrides_
+  foreign openGLOverrides_=(value)
   foreign scalingMode
   foreign scalingMode=(value)
   foreign kdfShift

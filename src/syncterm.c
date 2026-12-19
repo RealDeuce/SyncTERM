@@ -1576,8 +1576,13 @@ run_application(int argc, char **argv, const struct st_application_host *fronten
 		if (resolved)
 			fprintf(stderr, "Invalid OpenGL preset %s, using SyncTERM Blocky\n",
 			    st_settings.gl_preset);
-		else
-			status = st_console_display_set_gl_preset(display, preset, false);
+		else {
+			char *parameters = NULL;
+			status           = st_settings_gl_parameters(&st_settings, &parameters);
+			if (!status)
+				status = st_console_display_set_gl_preset(display, preset, parameters, false);
+			free(parameters);
+		}
 		free(preset);
 	}
 	if (status == 0)

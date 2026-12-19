@@ -90,7 +90,8 @@ if(ST_CONSOLE_HAVE_OPENGL AND NOT ST_CONSOLE_SLANG STREQUAL "OFF")
 		_Static_assert(LIBRASHADER_CURRENT_ABI == 2, \"librashader ABI 2 required\");\n
 		int main(void) { libra_preset_opt_t options = {.version = 2, .original_aspect_uniforms = true, .frametime_uniforms = true}; (void)options;\n")
 	foreach(symbol instance_abi_version instance_api_version error_write error_free error_free_string
-		preset_create_with_options preset_free gl_filter_chain_create gl_filter_chain_frame gl_filter_chain_free)
+		preset_create_with_options preset_free preset_get_runtime_params preset_free_runtime_params
+		gl_filter_chain_create gl_filter_chain_set_param gl_filter_chain_frame gl_filter_chain_free)
 		string(APPEND probe "PFN_libra_${symbol} volatile p_${symbol} = libra_${symbol}; (void)p_${symbol};\n")
 	endforeach()
 	string(APPEND probe "return 0; }")

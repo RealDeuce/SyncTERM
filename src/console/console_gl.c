@@ -198,12 +198,12 @@ st_gl_destroy(struct st_gl_renderer *renderer)
 }
 
 int
-st_gl_select(struct st_gl_renderer *renderer, const char *preset)
+st_gl_select(struct st_gl_renderer *renderer, const char *preset, const char *parameters)
 {
 	if (!preset)
 		preset = "";
 	if (!strcmp(renderer->preset ? renderer->preset : "", preset))
-		return 0;
+		return renderer->slang ? st_slang_set_parameters(renderer->slang, parameters) : 0;
 	char *copy = strdup(preset);
 	if (!copy)
 		return IO_ERROR_OUT_OF_MEMORY;
@@ -223,7 +223,7 @@ st_gl_select(struct st_gl_renderer *renderer, const char *preset)
 		api->GenTextures(2, renderer->intermediate);
 	}
 	if (*preset && !pointy && strcmp(preset, "Nearest") != 0) {
-		int status = st_slang_create(&replacement, preset, renderer->host.symbol);
+		int status = st_slang_create(&replacement, preset, renderer->host.symbol, parameters);
 		if (status != 0) {
 			free(copy);
 			return status;
@@ -317,7 +317,7 @@ pointy_passes(struct st_gl_renderer *renderer, const struct st_console_rect *des
 
 int
 st_gl_draw(struct st_gl_renderer *renderer, const struct st_console_rect *dest, uint32_t width, uint32_t height,
-    uint32_t now, bool reset_history)
+    uint32_t now, bool reset_history, const char *parameters)
 {
 	struct st_gl_api *api    = &renderer->api;
 	GLuint            source = renderer->texture;
@@ -334,7 +334,7 @@ st_gl_draw(struct st_gl_renderer *renderer, const struct st_console_rect *dest, 
 		if (reset_history && renderer->frames) {
 			/* A new terminal must not inherit feedback or history textures. */
 			struct st_slang *fresh  = NULL;
-			int              status = st_slang_create(&fresh, renderer->preset, renderer->host.symbol);
+			int status = st_slang_create(&fresh, renderer->preset, renderer->host.symbol, parameters);
 			if (status)
 				return status;
 			st_slang_free(renderer->slang);

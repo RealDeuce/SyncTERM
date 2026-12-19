@@ -746,6 +746,7 @@ class DosForms {
       [Fn.new { s.outputMode }, Fn.new {|value| s.outputMode = value }],
       [Fn.new { s.cursorStyle }, Fn.new {|value| s.cursorStyle = value }],
       [Fn.new { s.openGLPreset }, Fn.new {|value| s.openGLPreset = value }],
+      [Fn.new { s.openGLOverrides_ }, Fn.new {|value| s.openGLOverrides_ = value }],
       [Fn.new { s.scalingMode }, Fn.new {|value| s.scalingMode = value }],
       [Fn.new { s.customColumns }, Fn.new {|value| s.customColumns = value }],
       [Fn.new { s.customRows }, Fn.new {|value| s.customRows = value }],
@@ -956,6 +957,11 @@ class DosForms {
         fields.add(field_("OpenGL scaler", "action", Fn.new { SettingsMenu.scalerLabel(s) },
             null, null, false, Fn.new { SettingsMenu.pickScaler(app, s) }, null, null,
             "Select a built-in scaler or a local RetroArch Slang preset."))
+        if (SettingsMenu.hasSlangPreset(s)) {
+          fields.add(field_("Scaler parameters", "action", Fn.new { "Adjust" }, null, null,
+              false, Fn.new { SettingsMenu.scalerParameters(app, s, false) }, null, null,
+              SettingsMenu.parameterHelp))
+        }
       }
     }
     if (page == 1 && !connected) {

@@ -554,9 +554,22 @@ int st_console_create(st_console_t **result, const struct st_console_display_con
  * created on it.  Its backend is opened when the first console is created.
  */
 int  st_console_display_create(st_console_display_t **result, const struct st_console_display_config *config);
+
+/* Metadata is borrowed for the duration of the callback. No GL context is required. */
+struct st_console_gl_parameter {
+	const char *name, *description;
+	float       initial, minimum, maximum, step, value;
+};
+
+typedef void (*st_console_gl_parameter_fn)(void *context, const struct st_console_gl_parameter *parameter);
+int          st_console_gl_parameters(const char *preset, const char *parameters, st_console_gl_parameter_fn visit,
+    void *context);
+
 /* Select a built-in (empty string, "Pointy" or "Nearest") or an absolute Slang preset.
+ * Parameters are space-separated NAME=value overrides, or NULL for preset defaults.
  * Validation previews the selection on the window thread and reports failures. */
-int  st_console_display_set_gl_preset(st_console_display_t *display, const char *preset, bool validate);
+int  st_console_display_set_gl_preset(st_console_display_t *display, const char *preset, const char *parameters,
+    bool validate);
 void st_console_display_destroy(st_console_display_t *display);
 int  st_console_create_on_display(st_console_t **result, st_console_display_t *display,
     const struct st_console_config *config);

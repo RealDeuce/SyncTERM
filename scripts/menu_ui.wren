@@ -492,6 +492,9 @@ class MenuUi {
     var hints = []
     if (hasHelp) hints.add(["F1", "Help"])
     hints.add(["Enter", "Select"])
+    if (commands.containsKey(Key.left) && commands.containsKey(Key.right)) {
+      hints.add(["Left/Right", "Adjust"])
+    }
     addCommandHint_(hints, commands, Key.f2, "F2")
     addCommandHint_(hints, commands, Key.f5, "F5")
     addCommandHint_(hints, commands, Key.f6, "F6")

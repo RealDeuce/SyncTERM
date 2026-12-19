@@ -961,16 +961,23 @@ st_console_display_set_scaler(st_console_display_t *display, enum st_console_sca
 }
 
 int
-st_console_display_set_gl_preset(st_console_display_t *display, const char *preset, bool validate)
+st_console_display_set_gl_preset(st_console_display_t *display, const char *preset, const char *parameters,
+    bool validate)
 {
 	if (!display)
 		return IO_ERROR_INVALID_ARGUMENT;
-	char *copy = preset ? strdup(preset) : NULL;
-	if (preset && !copy)
+	char *copy   = preset ? strdup(preset) : NULL;
+	char *values = parameters ? strdup(parameters) : NULL;
+	if ((preset && !copy) || (parameters && !values)) {
+		free(copy);
+		free(values);
 		return IO_ERROR_OUT_OF_MEMORY;
+	}
 	(void)st_mutex_lock(&display->backend_mutex);
-	char *previous     = display->gl_preset;
-	display->gl_preset = copy;
+	char *previous         = display->gl_preset;
+	char *old_values       = display->gl_parameters;
+	display->gl_preset     = copy;
+	display->gl_parameters = values;
 	++display->gl_revision;
 	int status = 0;
 	if (validate) {
@@ -983,14 +990,18 @@ st_console_display_set_gl_preset(st_console_display_t *display, const char *pres
 			status = display->gl_status;
 	}
 	if (status) {
-		display->gl_preset = previous;
+		display->gl_preset     = previous;
+		display->gl_parameters = old_values;
+		free(values);
 		++display->gl_revision;
 		free(copy);
 		if (display->window_presenter)
 			(void)display->backend_ops->show_frame(display);
 	}
-	else
+	else {
 		free(previous);
+		free(old_values);
+	}
 	(void)st_mutex_unlock(&display->backend_mutex);
 	return status;
 }
@@ -1005,6 +1016,7 @@ st_console_display_destroy(st_console_display_t *display)
 		return;
 	}
 	free(display->gl_preset);
+	free(display->gl_parameters);
 	st_mutex_destroy(&display->input_mutex);
 	st_mutex_destroy(&display->backend_mutex);
 	st_condition_destroy(&display->presentation_ready);

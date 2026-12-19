@@ -7,7 +7,7 @@ import "ui_style" for Theme
 import "menu_bbs_editor" for BbsEditor
 import "menu_theme_editor" for ThemeEditor
 import "menu_packages" for PackageMenu
-import "ui_popup" for Alert, Confirm, PopStatus
+import "ui_popup" for Alert, Confirm, PopStatus, Popup
 import "ui_help" for Help
 
 class SettingsMenu {
@@ -618,6 +618,7 @@ class SettingsMenu {
         helpItem_("TLS Client Key",
             "Select its unencrypted private key; Delete clears it") +
         helpItem_("Scaling", "Cycle the display scaling algorithm") +
+        helpItem_("Scaler parameters", "Adjust the selected OpenGL Slang preset. Each preset keeps its own values.") +
         helpItem_("Invert Mouse Wheel", "Reverse wheel-up and wheel-down") +
         helpItem_("Controller Mapping", "Assign physical buttons, sticks, triggers and hats to the inputs a BBS receives") +
         helpItem_("Colour Emoji", "Use intrinsic emoji colours in graphical output; disable for monochrome") +
@@ -861,6 +862,105 @@ class SettingsMenu {
   }
 
   static scalerLabel(s) { s.openGLPreset == "" ? "SyncTERM Blocky" : s.openGLPreset }
+
+  static hasSlangPreset(s) { s.openGLPreset.endsWith(".slangp") }
+
+  static parameterHelp {
+    return "# Scaler parameters\n\nLeft and Right adjust by one step. " +
+        "Enter lets you type a value within the displayed range. " +
+        "Delete restores one preset value. F5 restores them all.\n\n" +
+        "An asterisk marks a changed value. Each preset keeps its own settings. " +
+        "The shader files stay unchanged."
+  }
+
+  static parameterInput_(app, param) {
+    var title = param[1] == "" ? param[0] : param[1]
+    var hint = "%(param[4]) to %(param[5])   Default %(param[3])"
+    if (param[6] > 0) hint = hint + "   Step %(param[6])"
+    while (true) {
+      var text = MenuUi.prompt(app, title, hint, param[2].toString, 24, false, parameterHelp)
+      if (text == null) return null
+      var value = Num.fromString(text)
+      if (value != null && value >= param[4] && value <= param[5]) return value
+      Alert.show(app, title, "Enter a number from %(param[4]) through %(param[5]).")
+    }
+  }
+
+  static parameterLine_(p, width) {
+    var label = p[1] == "" ? p[0] : p[1]
+    var value = p[2].toString + (p[2] == p[3] ? "  " : " *")
+    var available = (width - value.count).max(2)
+    if (Screen.checked_(Screen.textWidth(label, 0)) >= available) {
+      label = Popup.fitPrefix_(label, available - 2, 0) + "…"
+    }
+    var gap = available - Screen.checked_(Screen.textWidth(label, 0))
+    return label + (" " * gap.max(1)) + value
+  }
+
+  static storeParameters_(s, params) {
+    var prefix = s.openGLPreset + ":"
+    var lines = s.openGLOverrides_.split("\n").where {|line|
+      return line != "" && !line.startsWith(prefix)
+    }.toList
+    var values = []
+    for (p in params) if (p[2] != p[3]) values.add("%(p[0])=%(p[2])")
+    if (values.count > 0) lines.add(prefix + values.join(" "))
+    var next = lines.join("\n")
+    if (next != s.openGLOverrides_) s.openGLOverrides_ = next
+  }
+
+  static scalerParameters(app, s, live) {
+    var params = s.openGLParameters
+    var title = "Scaler parameters"
+    if (params is MenuError || params.count == 0) {
+      Alert.show(app, title, params is MenuError ? params.message : "This preset has no adjustable parameters.")
+      return false
+    }
+    var commands = {}
+    commands[Key.left] = ["decrease", false]
+    commands[Key.right] = ["increase", false]
+    commands[Key.delete] = ["Reset", false]
+    commands[Key.f5] = ["Reset all", false]
+    var selected = 0
+    var view = ChoiceViewState.new()
+    var changed = false
+    while (true) {
+      var rows = []
+      var width = (Screen.checked_(Screen.size)[0] - 11).min(60)
+      for (i in 0...params.count) rows.add([i, parameterLine_(params[i], width)])
+      var picked = MenuUi.commandChoice(app, title, rows, selected, parameterHelp,
+          commands, Fn.new {|result|
+        var command = result[0]
+        selected = result[1]
+        var p = params[selected]
+        if (command == "Reset all") {
+          for (item in params) item[2] = item[3]
+        } else {
+          var next = p[3]
+          if (command == "select") {
+            next = parameterInput_(app, p)
+          } else if (command == "decrease" || command == "increase") {
+            var step = p[6] > 0 ? p[6] : (p[5] - p[4]) / 100
+            next = (p[2] + (command == "increase" ? step : -step)).clamp(p[4], p[5])
+            // Cancel decimal roundoff when stepping back through zero or the default.
+            if (next.abs < step * 1e-8 && p[4] <= 0 && p[5] >= 0) next = 0
+            if ((next - p[3]).abs < step * 1e-8) next = p[3]
+          }
+          if (next == null || next == p[2]) return
+          p[2] = next
+        }
+        storeParameters_(s, params)
+        if (live && s.dirty) {
+          if (applySettings_(app, s)) {
+            changed = true
+          } else {
+            params = null
+          }
+        }
+      }, view, 54)
+      if (picked == null || params == null) return changed
+    }
+  }
 
   static pickScaler(app, s) {
     var root = Menu.fileLocations["scalers"].replace("\\", "/")
@@ -1142,7 +1242,10 @@ class SettingsMenu {
       rows.add([12, settingsLine_("List Path", s.listPath)])
       rows.add([13, settingsLine_("TERM For Shell", s.shellTerm)])
       rows.add([14, settingsLine_("Scaling", Menu.scalingModes[s.scalingMode])])
-      if (s.scalingMode == 3) rows.add([32, settingsLine_("OpenGL scaler", scalerLabel(s))])
+      if (s.scalingMode == 3) {
+        rows.add([32, settingsLine_("OpenGL scaler", scalerLabel(s))])
+        if (hasSlangPreset(s)) rows.add([33, "Scaler parameters"])
+      }
       rows.add([15, settingsLine_("Invert Mouse Wheel", yesNo_(s.invertWheel))])
       rows.add([25, "Controller Mapping"])
       rows.add([21, settingsLine_("Colour Emoji", yesNo_(s.colorEmoji))])
@@ -1222,6 +1325,8 @@ class SettingsMenu {
           if (next != null) s.shellTerm = next
         } else if (value == 32) {
           pickScaler(app, s)
+        } else if (value == 33) {
+          if (scalerParameters(app, s, true)) changed = true
         } else if (value == 14) {
           s.scalingMode = (s.scalingMode + 1) % Menu.scalingModes.count
         } else if (value == 15) {

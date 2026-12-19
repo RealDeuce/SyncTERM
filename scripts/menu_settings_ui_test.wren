@@ -1,6 +1,6 @@
 // Drive shipped settings actions without a physical display or keyboard.
-import "syncterm" for Key, KeyEvent, AddressFamily, ScreenMode
-import "syncterm_menu" for Menu
+import "syncterm" for Key, KeyEvent, AddressFamily, ScreenMode, IOErr
+import "syncterm_menu" for Menu, MenuError
 import "menu_settings_ui" for SettingsMenu
 import "menu_theme_editor" for ThemeEditor
 import "menu_bbs_editor" for BbsEditor
@@ -69,6 +69,53 @@ class SettingsMenuTest {
     testInvalidNames_()
     testEncryption_()
     testThemeFilenames_()
+  }
+  static testScalerParameters_() {
+    var s = Menu.settings
+    s.scalingMode = 3
+    s.openGLPreset = "Pointy"
+    check_(s.openGLParameters.count == 0 && !SettingsMenu.hasSlangPreset(s), "built-in scaler")
+    s.openGLPreset = "crt/test.slangp"
+    var params = s.openGLParameters
+    if (params is MenuError) {
+      check_(params.code == IOErr.notSupported, "Slang parameter discovery")
+      return
+    }
+    check_(params.count == 1 && params[0].join(",") == "GAIN,Channel gain,1,1,0,1,0.25",
+        "preset value overrides the shader default")
+    var app = SettingsTestApp.new([
+      Fn.new {|pane| pane.handle(KeyEvent.new(Key.left)) },
+      Fn.new {|pane|
+        check_(s.openGLParameters[0][2] == 0.75, "left uses the declared step")
+        pane.handle(KeyEvent.new(Key.right))
+      },
+      row_("Channel gain"), answer_("1.5"), answer_("0.25"), cancel_
+    ])
+    var fields = DosForms.programFields_(app, s, false, 1)
+    var control = fields.where {|f| f[0] == "Scaler parameters" }.toList[0]
+    control[6].call()
+    check_(app.remaining == 0 && app.alerts == 1 && s.openGLParameters[0][2] == 0.25 &&
+        Menu.settings.openGLPreset != s.openGLPreset, "validate input and keep Retro edits in draft")
+    s.openGLPreset = "base.slangp"
+    check_(s.openGLParameters[0][2] == 0.5, "other presets keep their defaults")
+    app = SettingsTestApp.new([Fn.new {|pane| pane.handle(KeyEvent.new(Key.right)) }, cancel_])
+    SettingsMenu.scalerParameters(app, s, false)
+    check_(s.openGLParameters[0][2] == 0.75, "second preset adjustment")
+    s.openGLPreset = "crt/test.slangp"
+    check_(s.openGLParameters[0][2] == 0.25, "first preset adjustment retained")
+    app = SettingsTestApp.new([Fn.new {|pane| pane.handle(KeyEvent.new(Key.delete)) }, cancel_])
+    SettingsMenu.scalerParameters(app, s, false)
+    check_(app.remaining == 0 && s.openGLParameters[0][2] == 1, "reset to preset value")
+    s.openGLPreset = "base.slangp"
+    app = SettingsTestApp.new([Fn.new {|pane| pane.handle(KeyEvent.new(Key.f5)) }, cancel_])
+    SettingsMenu.scalerParameters(app, s, false)
+    check_(s.openGLOverrides_ == "", "reset all overrides")
+    s.openGLPreset = "frame.slangp"
+    app = SettingsTestApp.new([])
+    SettingsMenu.scalerParameters(app, s, false)
+    check_(app.alerts == 1, "preset without controls")
+    s.openGLPreset = "../outside.slangp"
+    check_(s.openGLParameters is MenuError, "invalid preset path")
   }
   static testProgram_() {
     var before = Menu.settings

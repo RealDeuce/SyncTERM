@@ -317,7 +317,12 @@ With `ST_CONSOLE_SCALING_OPENGL`, the window thread uploads native bitmap
 damage into a texture and draws the fitted viewport. Native windows own their
 GL contexts. The built-in Blocky, Pointy and Nearest scalers require OpenGL 3.3.
 `st_console_display_set_gl_preset()` selects a Slang preset by absolute path.
+Its parameter string contains space-separated `NAME=value` overrides or
+`NULL` for preset defaults. The window thread updates the active filter
+chain in place and reapplies overrides when rebuilding its history.
 Pass `validate=true` to try a live selection and receive a loading error.
+`st_console_gl_parameters()` enumerates the preset's adjustable controls
+and effective values without needing a window or GL context.
 Slang presets receive animation frames even while bitmap content stays still.
 The libretro frontend receives native pixels and owns its shader pipeline.
 

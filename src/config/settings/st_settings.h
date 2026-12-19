@@ -55,13 +55,14 @@ enum st_main_ui {
 
 struct st_settings {
 	enum st_main_ui main_ui;
-	/* These path fields are owned; NULL represents an absent path. */
+	/* These strings are owned. NULL represents an absent value. */
 	char                   *modem_device;
 	char                   *list_path;
 	char                   *stored_list_path;
 	char                   *tls_client_certificate;
 	char                   *tls_client_key;
 	char                   *gl_preset;
+	char                   *gl_parameters; /* Per-preset Slang overrides. */
 	char                   *theme_file;
 	char                   *theme_package;
 	char                   *sort_order;
@@ -124,6 +125,9 @@ enum st_settings_scaler {
 	ST_SCALER_EXTERNAL,
 	ST_SCALER_OPENGL
 };
+
+/* Copy the active Slang preset's overrides. The caller frees the result. */
+int                     st_settings_gl_parameters(const struct st_settings *settings, char **result);
 enum st_settings_scaler st_settings_scaler(const struct st_settings *settings);
 void                    st_settings_set_scaler(struct st_settings *settings, enum st_settings_scaler scaler);
 

@@ -1562,14 +1562,14 @@ st_console_bitmap_presenter_frame(struct st_console_bitmap_presenter *presenter,
 			presenter->upload_retry = true;
 		}
 		if (!status && select) {
-			int selected       = st_gl_select(presenter->gl, display->gl_preset);
+			int selected = st_gl_select(presenter->gl, display->gl_preset, display->gl_parameters);
 			display->gl_status = selected;
 			if (selected) {
 				fprintf(stderr, "OpenGL preset %s could not be loaded (%d)%s\n", display->gl_preset,
 				    selected, display->gl_preview ? "" : ", using built-in OpenGL Blocky");
 				if (display->gl_preview)
 					return selected;
-				status = st_gl_select(presenter->gl, NULL);
+				status = st_gl_select(presenter->gl, NULL, NULL);
 			}
 		}
 		if (!status)
@@ -1577,14 +1577,15 @@ st_console_bitmap_presenter_frame(struct st_console_bitmap_presenter *presenter,
 			    st_gl_upload, presenter->gl, frame);
 		if (!status && (frame->changed || select || st_gl_animated(presenter->gl))) {
 			status = st_gl_draw(presenter->gl, &frame->destination, presenter->drawable_width,
-			    presenter->drawable_height, now, presenter->reset_history);
+			    presenter->drawable_height, now, presenter->reset_history, display->gl_parameters);
 			if (status && !display->gl_preview && st_gl_animated(presenter->gl)) {
 				fprintf(stderr, "OpenGL preset failed to render (%d), using built-in OpenGL Blocky\n",
 				    status);
-				status = st_gl_select(presenter->gl, NULL);
+				status = st_gl_select(presenter->gl, NULL, NULL);
 				if (!status)
 					status = st_gl_draw(presenter->gl, &frame->destination,
-					    presenter->drawable_width, presenter->drawable_height, now, false);
+					    presenter->drawable_width, presenter->drawable_height, now, false,
+					    NULL);
 			}
 		}
 		if (!status) {

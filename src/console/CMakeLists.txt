@@ -505,6 +505,10 @@ if(NOT TARGET syncterm_dynamic_library)
 	add_subdirectory("${CMAKE_CURRENT_SOURCE_DIR}/../base/dynamic_library"
 		"${CMAKE_CURRENT_BINARY_DIR}/dynamic_library")
 endif()
+if(ST_CONSOLE_HAVE_SLANG AND NOT TARGET syncterm_value_convert)
+	add_subdirectory("${CMAKE_CURRENT_SOURCE_DIR}/../base/value_convert"
+		"${CMAKE_CURRENT_BINARY_DIR}/value_convert")
+endif()
 if(NOT TARGET syncterm_string_compat)
 	add_subdirectory("${CMAKE_CURRENT_SOURCE_DIR}/../base/string_compat"
 		"${CMAKE_CURRENT_BINARY_DIR}/string_compat")
@@ -622,6 +626,9 @@ target_include_directories(st_console PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/../inpu
 target_link_libraries(st_console PUBLIC syncterm_io_error syncterm_threads
 	st_pixels syncterm_event PRIVATE syncterm_array_list syncterm_dynamic_library st_utf8
 	st_time st_unicode_width st_unicode_text st_codepage syncterm_string_compat)
+if(ST_CONSOLE_HAVE_SLANG)
+	target_link_libraries(st_console PRIVATE syncterm_value_convert)
+endif()
 if(WIN32)
 	target_link_libraries(st_console PRIVATE st_windows_utf)
 endif()
