@@ -4,9 +4,10 @@
 
 == Selection and target
 
-Select *IGS (2.21)* in Graphics. The initial preferences are Atari ST low
-resolution, Atari ST encoding and the ST font. Low (320x200, 16 colors),
-medium (640x200, 4 colors) and monochrome high (640x400, 2 colors) are supported.
+Selecting *IGS (2.21)* in Graphics sets *Atari ST 80x25* medium resolution
+(640x200, 4 colors) with Atari ST encoding and font. In *Screen Mode* you
+can also choose *Atari ST 40x25* for low resolution (320x200, 16 colors)
+or *Atari ST 80x25 Mono* for high resolution (640x400, 2 colors).
 Color modes have 8x8 console cells; high has 8x16. The status row, when shown,
 reserves part of that canvas. Host-window resizing scales the canvas rather
 than changing its protocol resolution.

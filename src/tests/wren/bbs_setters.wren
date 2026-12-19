@@ -105,7 +105,9 @@ if (true) {
   var draft = {"graphics": 0, "encoding": 0, "screenMode": 1,
                "font": "Codepage 437 English", "noStatus": false}
   BbsEditor.changeGraphics_(draft, 5)
-  if (draft["screenMode"] != 27 || draft["encoding"] != 28 || draft["font"] != "Atari ST") Fiber.abort("IGS preset")
+  if (draft["screenMode"] != 28 || draft["encoding"] != 28 || draft["font"] != "Atari ST") Fiber.abort("IGS preset")
+  BbsEditor.changeScreen_(draft, 27)
+  if (draft["graphics"] != 5 || draft["screenMode"] != 27) Fiber.abort("IGS low resolution override")
   BbsEditor.changeScreen_(draft, 29)
   BbsEditor.changeEncoding_(draft, 255)
   if (draft["graphics"] != 5 || draft["screenMode"] != 29 || draft["font"] != "Atari ST") Fiber.abort("IGS choices")
@@ -168,7 +170,7 @@ if (true) {
   if (graphics[0][0][1] != "None" || graphics[0][1][1] != "DDO F/X 2.0" ||
       !graphics[0].any {|row| row[0] == 6 && row[1] == "BIG (1.03) (EGA 80x25, CP437)" }) Fiber.abort("Graphics preset choice groups")
   if (!graphics[2].contains("Font to Ruby.font 12") ||
-      !graphics[2].contains("Screen Mode to Atari ST 40x25") ||
+      !graphics[2].contains("Screen Mode to Atari ST 80x25") ||
       !graphics[2].contains("Encoding to CP437")) Fiber.abort("Graphics preset details")
   if (graphics[0].any {|row| Screen.textWidth(row[1], 0) > 31 }) Fiber.abort("Narrow graphics preset labels")
   if (draft["graphics"] != 6 || draft["encoding"] != 255 || draft["screenMode"] != 32) Fiber.abort("Graphics preview changed profile")

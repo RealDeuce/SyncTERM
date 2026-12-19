@@ -105,12 +105,21 @@ def editor(executable, reports):
         screen = client.wait_text('Graphics')
         click_text(client, screen, 'Graphics')
         click_text(client, client.wait_text('IGS (2.21)'), 'IGS (2.21)')
-        screen = client.wait_for(lambda s: 'Atari ST 40x25' in s.text and 'IGS (2.21)' in s.text)
-        click_text(client, screen, 'Screen Mode')
+        client.wait_for(lambda s: 'Atari ST 80x25' in s.text and 'IGS (2.21)' in s.text)
+        client.key('escape')
+        client.wait_text('Directory: Name')
+        saved = (root / 'syncterm.lst').read_text().splitlines()
+        assert 'Graphics=IGS (2.21)' in saved and 'ScreenMode=AtariST80x25' in saved, saved
+        assert 'Encoding=ATARI-ST' in saved and 'Font=Atari ST' in saved, saved
+
+        client.key('f2')
+        click_text(client, client.wait_text('Screen Mode'), 'Screen Mode')
         client.wait_text('Enter Select')
         client.key('home')
+        client.key('down')
         client.key('enter')
-        screen = client.wait_for(lambda s: 'Screen Mode         Atari ST 80x25' in s.text)
+        screen = client.wait_for(lambda s: 'Screen Mode         Atari ST 40x25' in s.text)
+        assert 'IGS (2.21)' in screen.text
         click_text(client, screen, 'Screen Mode')
         client.wait_text('Enter Select')
         client.key('home')

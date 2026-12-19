@@ -995,9 +995,9 @@ class BbsEditor {
         "Its initial preset is 640x200, Latin-1 and Pearl 8. Kick 1.3 and Kick 3.1 select the " +
         "original Amiga rendering differences; tested Kick 2.04 matches 3.1. " +
         "SkyPix font choices come from Amiga Font Management. " +
-        "IGS 2.21 uses Atari ST modes and the Atari ST font. Its initial preset is " +
-        "320x200 and Atari ST encoding. The 640x200 colour and 640x400 monochrome modes " +
-        "and UTF-8 encoding are also available. BIG 1.03 starts with EGA 640x350, " +
+        "IGS 2.21 starts in Atari ST 80x25 (640x200 colour) with Atari ST encoding " +
+        "and font. The 320x200 colour and 640x400 monochrome modes and UTF-8 " +
+        "encoding are also available. BIG 1.03 starts with EGA 640x350, " +
         "CP437 and the original IBM console font. CGA 640x200, 640x480 and UTF-8 " +
         "are also available. Commands are being implemented; see BIG conformance coverage. " +
         "DDO F/X 2.0 recognizes DDO commands within the selected terminal emulation. Turbo56K uses C64 PETSCII, bitmap graphics and sound."
@@ -1355,10 +1355,10 @@ class BbsEditor {
       d["screenMode"] = 23
       d["encoding"] = 0
       selectFont_(d, 0)
-    } else if (version == 5) {
-      d["screenMode"] = 27
-      d["encoding"] = 28
-      selectFont_(d, 44)
+    } else if (version == GraphicsMode.igs221) {
+      d["screenMode"] = ScreenMode.atariSt80x25
+      d["encoding"] = Codepage.atariSt
+      selectFont_(d, Font.atariSt)
     } else if (version == 1) {
       d["screenMode"] = 5
       d["encoding"] = 0
