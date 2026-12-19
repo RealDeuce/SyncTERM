@@ -288,6 +288,14 @@ feed_escape(struct cterm_rip_parser *parser, const struct cterm_rip_parser_sink 
 		parser->escape[parser->escape_length++] = byte;
 		return 0;
 	}
+	/* A disabled RIP text window has no lines to insert or delete.
+	 * Forwarding CSI L/M would scroll the graphics under fixed mouse fields.
+	 * Check before arming music since its payload would also be suppressed. */
+	if (parser->escape_length >= 2 && (byte == 'L' || byte == 'M')
+	    && sink->text_disabled != NULL && sink->text_disabled(sink->context)) {
+		parser->escape_length = 0;
+		return 0;
+	}
 	if (parser->escape_length == 2 && sink->music_introducer != NULL
 	    && sink->music_introducer(sink->context, byte))
 		parser->music_pending = true;

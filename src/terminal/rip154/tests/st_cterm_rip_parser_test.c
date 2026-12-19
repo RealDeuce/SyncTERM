@@ -284,6 +284,33 @@ test_disabled_passthrough(void)
 }
 
 static int
+test_disabled_window_line_edits(void)
+{
+	static const char edits[] = "\x1b[M\x1b[2L";
+	static const char wire[]  = "\x1b[MFT150C\x0e\x1b[2M\x1b[L\x1b[3L\x1b[!\x01|c0F\r\n\x1b[5n";
+	for (size_t split = 0; split < sizeof(wire); split++) {
+		struct cterm_rip_parser parser;
+		struct capture          capture = {.disabled = true};
+
+		cterm_rip_parser_init(&parser, true);
+		CHECK(write_bytes(&parser, &capture, wire, split) == 0);
+		CHECK(write_bytes(&parser, &capture, wire + split, sizeof(wire) - 1 - split) == 0);
+		CHECK(capture.text_size == 4 && memcmp(capture.text, "\x1b[5n", 4) == 0);
+		CHECK(capture.controls == 1 && capture.commands == 1 && capture.code == 'c');
+		capture.text_size = 0;
+		capture.music     = true;
+		CHECK(write_bytes(&parser, &capture, "\x1b[M", 3) == 0);
+		CHECK(!parser.music_pending && capture.text_size == 0);
+		capture.disabled = false;
+		capture.music    = false;
+		CHECK(write_bytes(&parser, &capture, edits, sizeof(edits) - 1) == 0);
+		CHECK(capture.text_size == sizeof(edits) - 1 && memcmp(capture.text, edits, sizeof(edits) - 1) == 0);
+		cterm_rip_parser_destroy(&parser);
+	}
+	return 0;
+}
+
+static int
 test_text_window_controls(void)
 {
 	struct cterm_rip_parser parser;
@@ -810,7 +837,7 @@ st_cterm_rip_parser_test_main(void)
 	    || test_v154_dispatch_vectors() != 0 || test_split_and_ebc() != 0 || test_ansi_and_bol() != 0
 	    || test_bogus_introducer_batch() != 0 || test_lone_introducer_splits() != 0
 	    || test_controls_and_disable() != 0 || test_disabled_passthrough() != 0
-	    || test_text_window_controls() != 0 || test_every_split() != 0
+	    || test_text_window_controls() != 0 || test_disabled_window_line_edits() != 0 || test_every_split() != 0
 	    || test_deferred_transfer_recognition() != 0 || test_plain_batch() != 0
 	    || test_escape_utf8_when_text_disabled() != 0 || test_lf_does_not_separate_commands() != 0
 	    || test_lf_inside_command() != 0 || test_continued_crlf_before_introducer() != 0

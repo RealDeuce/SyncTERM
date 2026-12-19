@@ -371,6 +371,15 @@ def wire_cases(t):
     t.case("text-window-disabled")
     frame = scene(t, b"!|w0000000000\r\nHIDDEN\r\n!|X2S2S\r\n")
     assert "HIDDEN" not in frame.text and pixel(frame, 100, 100) == 0xffffff
+    # Insert/delete line have no text rows to move until the window reopens.
+    for edit in (b"\x1b[L", b"\x1b[2M"):
+        frame = t.exchange(edit + b"\x1b[!", expected=b"RIPSCRIP015410")
+        for phase in ("primary", "alternate"):
+            assert pixel(frame, 100, 100, phase) == 0xffffff
+    t.check("reopen-text-window-line-edits",
+            b"\r!|w00001B0M10\r\nA\r\nB\x1b[H\x1b[M", (1, 1), [(1, 1, "B")], reset=False)
+    t.check("reset-text-window-line-edits", b"\r!|*\r\nX\x1b[H\x1b[L",
+            (1, 1), [(1, 1, " "), (1, 2, "X")], reset=False)
     t.case("invalid-polygon-count")
     before = scene(t)
     after = t.exchange(b"!|p052S2S322S3232\r\n")
@@ -422,6 +431,27 @@ def interaction_cases(t):
             t.input(b"\r")
             click_pixel(t, frame, 101, 101)
             t.input(b"\x0e")
+    # PhoneBBS sends CSI M after drawing its menu with the text window off.
+    # RIPterm 1.54.00 keeps the 124x24 face at (290,268) through the click.
+    t.case("disabled-window-showcase-button")
+    frame = scene(t, b"!|w0000000000|1B00000202ZM03000F0F080700000E00000000"
+                  b"|1U827GBI842B00<>RIP Showcase<>S\r\n\x1b[MFT150C\x0e")
+    def check_face(frame, colour):
+        for phase in ("primary", "alternate"):
+            for y in (260, 264, 295):
+                assert pixel(frame, 300, y, phase) == 0
+            for y in (268, 291):
+                assert pixel(frame, 300, y, phase) == colour
+    check_face(frame, 0xaaaaaa)
+    m = frame.metadata
+    x = m["destination_x"] + 350 * m["destination_width"] // m["plane_width"]
+    y = m["destination_y"] + 289 * m["destination_height"] // m["plane_height"]
+    t.client.mouse(x, y, action=1, buttons=1)
+    held = t.client.wait_for(lambda f: pixel(f, 300, 268) == 0x555555)
+    check_face(held, 0x555555)
+    t.exchange()
+    t.client.mouse(x, y, action=1, buttons=0)
+    check_face(t.input(b"S"), 0xaaaaaa)
     t.case("mouse-invert-and-command")
     frame = scene(t, b"!|1M002S2S2U2U1000000^M\r\n")
     before = frame.primary[:]

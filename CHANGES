@@ -80,6 +80,7 @@ Request 1 MiB send and receive buffers on TCP connections
 Remove PortAudio v1.8 support
 Remove the unused -e escape-delay option
 Stop session audio before disconnect notices and audio-device teardown
+Keep RIP graphics and buttons aligned when the text window is disabled
 Fix lost keyboard and button input and session callbacks after RIP screen resets
 Fix RIP command recognition when text and commands span packets
 Fix SkyPix font handling and drawing order (#299)
