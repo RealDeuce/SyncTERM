@@ -23,6 +23,7 @@ class MenuTest {
     testSkyPixSettings_()
     testBigSettings_()
     testC64Bank_()
+    testPaletteChanges_()
     return [__pass, __fail]
   }
 
@@ -39,6 +40,7 @@ class MenuTest {
     testSkyPixSettings_()
     testBigSettings_()
     testC64Bank_()
+    testPaletteChanges_()
     testDefaultsRejectScripts_()
     testEditorScripts_()
     testPersistence_()
@@ -69,6 +71,27 @@ class MenuTest {
   static pane_(scripts, changes) {
     return ScriptListPane.new(FakeApp.new(), scripts,
         Fn.new { changes[0] = changes[0] + 1 })
+  }
+
+  static testPaletteChanges_() {
+    var custom = [0xffffff, 0xff0000, 0x00ff00, 0x123456]
+    var d = {"graphics": GraphicsMode.igs221, "screenMode": ScreenMode.atariSt80x25,
+        "encoding": 28, "font": "Atari ST", "palette": custom}
+    var copy = BbsEditor.copyDraft_(d)
+    BbsEditor.changeScreen_(copy, ScreenMode.atariSt80x25Mono)
+    check_(copy["palette"].count == 0 && d["palette"].count == 4,
+        "Changing a copy to ST mono clears only the copy's palette")
+    BbsEditor.changeScreen_(d, ScreenMode.atariSt80x25)
+    check_(same_(d["palette"], custom), "Selecting the current mode keeps the palette")
+    BbsEditor.changeScreen_(d, ScreenMode.c80x25)
+    d["palette"] = custom
+    BbsEditor.changeScreen_(d, ScreenMode.c80x50)
+    check_(same_(d["palette"], custom), "Modes sharing a default palette retain custom colours")
+    BbsEditor.changeScreen_(d, ScreenMode.c64)
+    check_(d["palette"].count == 0, "Different palettes of the same size reset custom colours")
+    d["palette"] = custom
+    BbsEditor.changeGraphics_(d, GraphicsMode.igs221)
+    check_(d["palette"].count == 0, "A graphics preset also changes the palette")
   }
 
   static testC64Bank_() {

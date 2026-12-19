@@ -1065,7 +1065,9 @@ class BbsEditor {
   }
 
   static paletteHelp_() {
-    return "# Edit Palette\n\nSelect an existing color and press Enter or " +
+    return "# Edit Palette\n\nReset to Default restores the entire screen mode palette. " +
+        "Switching to a mode with a different default palette also resets it.\n\n" +
+        "Select an existing color and press Enter or " +
         "F2 to edit it. Select the blank final row or press Insert to append " +
         "the mode's default color. Delete removes the final color above the " +
         "minimum required by the screen mode. Short palettes repeat to fill " +
@@ -1188,7 +1190,7 @@ class BbsEditor {
     d["encoding"] = encoding
     var family = encodingFamily_(encoding)
     if (family_(d["screenMode"]) != family) {
-      d["screenMode"] = familyMode_(family)
+      setScreenMode_(d, familyMode_(family))
       if (family == 0) d["noStatus"] = false
     }
     if (family != 0 || d["graphics"] == 1) d["graphics"] = 0
@@ -1234,7 +1236,7 @@ class BbsEditor {
           continue
         }
         d["customScreenMode"] = selected == 5 ? g : null
-        if (d["graphics"] == 2) d["screenMode"] = rip3Mode_(d["screenMode"], d["customScreenMode"])
+        if (d["graphics"] == 2) setScreenMode_(d, rip3Mode_(d["screenMode"], d["customScreenMode"]))
         return
       }
       var minimum = [40, 14, 8, 1, 1]
@@ -1249,6 +1251,21 @@ class BbsEditor {
     return Menu.rip3ScreenModeChoices(custom).any {|row| row[0] == mode } ? mode : 4
   }
 
+  // Presets, fonts and encodings can also select a different screen mode.
+  static setScreenMode_(d, mode) {
+    if (mode == d["screenMode"]) return
+    if (d["palette"] is List && d["palette"].count > 0) {
+      var old = Menu.paletteDefaults(d["screenMode"])
+      var next = Menu.paletteDefaults(mode)
+      if (old == null || next == null || old[0] != next[0] ||
+          !sameDefaultPalette_(old[1], next[1], 16)) {
+        // Preview drafts share the original list.
+        d["palette"] = []
+      }
+    }
+    d["screenMode"] = mode
+  }
+
   static changeScreen_(d, mode) {
     if (d["graphics"] == GraphicsMode.turbo56k) {
       if (mode == ScreenMode.c64) return
@@ -1257,25 +1274,20 @@ class BbsEditor {
     if (d["graphics"] == 2 && !Menu.rip3ScreenModeChoices(d["customScreenMode"]).any {|row| row[0] == mode }) {
       d["graphics"] = 0
     }
-    if (skyPix_(d["graphics"])) {
-      d["screenMode"] = mode
-      return
-    }
+    var old = d["screenMode"]
+    setScreenMode_(d, mode)
+    if (skyPix_(d["graphics"])) return
     if (d["graphics"] == 6 && (mode == 32 || mode == 23 || mode == 4)) {
-      d["screenMode"] = mode
       selectFont_(d, 0)
       return
     }
     if (d["graphics"] == 6) d["graphics"] = 0
     if (d["graphics"] == 5 && family_(mode) == 4) {
-      d["screenMode"] = mode
       selectFont_(d, 44)
       return
     }
     if (d["graphics"] == 5) d["graphics"] = 0
-    var old = d["screenMode"]
     var family = family_(mode)
-    d["screenMode"] = mode
     if (proterm_(mode)) {
       if (!proterm_(old)) d["noStatus"] = true
       selectFont_(d, mode == ScreenMode.protermIIc ? Font.appleIIc : Font.appleIIgs)
@@ -1318,19 +1330,19 @@ class BbsEditor {
     var encoding = Menu.fontEncoding(name)
     if (encoding != null && d["encoding"] != 255) {
       if (encoding != d["encoding"]) changeEncoding_(d, encoding)
-      if (index >= 32 && index <= 33) d["screenMode"] = 17
+      if (index >= 32 && index <= 33) setScreenMode_(d, 17)
       if (index >= 34 && index <= 35 &&
           (d["screenMode"] < 18 || d["screenMode"] > 19)) {
-        d["screenMode"] = 18
+        setScreenMode_(d, 18)
       }
       if (index == 36 && family_(d["screenMode"]) != 2) {
-        d["screenMode"] = 20
+        setScreenMode_(d, 20)
       }
       if (index == 43 && family_(d["screenMode"]) != 3) {
-        d["screenMode"] = 25
+        setScreenMode_(d, 25)
       }
       if (index == 44 && family_(d["screenMode"]) != 4) {
-        d["screenMode"] = 28
+        setScreenMode_(d, 28)
       }
     }
     d["font"] = name
@@ -1343,24 +1355,24 @@ class BbsEditor {
     var wasSkyPix = skyPix_(d["graphics"])
     d["graphics"] = version
     if (skyPix_(version) && !wasSkyPix) {
-      d["screenMode"] = 30
+      setScreenMode_(d, 30)
       d["encoding"] = 17
     }
     if (version == GraphicsMode.turbo56k) {
-      d["screenMode"] = ScreenMode.c64
+      setScreenMode_(d, ScreenMode.c64)
       d["encoding"] = Codepage.petsciiUpper
       selectFont_(d, Font.commodore64Upper)
       d["noStatus"] = true
     } else if (version == 6) {
-      d["screenMode"] = 23
+      setScreenMode_(d, 23)
       d["encoding"] = 0
       selectFont_(d, 0)
     } else if (version == GraphicsMode.igs221) {
-      d["screenMode"] = ScreenMode.atariSt80x25
+      setScreenMode_(d, ScreenMode.atariSt80x25)
       d["encoding"] = Codepage.atariSt
       selectFont_(d, Font.atariSt)
     } else if (version == 1) {
-      d["screenMode"] = 5
+      setScreenMode_(d, 5)
       d["encoding"] = 0
       selectFont_(d, 45)
     } else if (version == 2) {
@@ -1368,7 +1380,7 @@ class BbsEditor {
         d["encoding"] = 0
         selectFont_(d, 0)
       }
-      d["screenMode"] = rip3Mode_(d["screenMode"], d["customScreenMode"])
+      setScreenMode_(d, rip3Mode_(d["screenMode"], d["customScreenMode"]))
     }
   }
 
@@ -1587,7 +1599,7 @@ class BbsEditor {
     var view = ChoiceViewState.new()
     while (colors.count < minimum) colors.add(defaults[colors.count])
     while (true) {
-      var choices = []
+      var choices = [[-1, "Reset to Default"]]
       for (i in 0...colors.count) {
         choices.add([i, "Color %(i): #%(hexColor_(colors[i]))"])
       }
@@ -1601,7 +1613,9 @@ class BbsEditor {
         var command = value[0]
         var picked = value[1]
         selected = picked
-        if (command == "delete") {
+        if (picked == -1 && command != "insert") {
+          if (command == "select") colors = []
+        } else if (command == "delete") {
           if (colors.count > minimum) {
             colors.removeAt(-1)
             selected = selected.min(colors.count - 1).max(0)
@@ -1622,7 +1636,7 @@ class BbsEditor {
           }
         }
       }, view)
-      if (result == null) {
+      if (result == null || colors.count == 0) {
         if (sameDefaultPalette_(colors, defaults, minimum)) colors = []
         d["palette"] = colors
         onChange.call()
@@ -1930,9 +1944,11 @@ class BbsEditor {
     var paletteCount = d["palette"].count
     var paletteLabel = "Default"
     if (paletteCount != 0) paletteLabel = "%(paletteCount) custom colors"
-    rows.add(row_("Palette", paletteLabel, Fn.new {
+    var paletteRow = row_("Palette", paletteLabel, Fn.new {
       editPalette_(app, d, Fn.new { update_(app, b, d, defaults) })
-    }))
+    })
+    if (paletteCount != 0) paletteRow[2] = Fn.new { d["palette"] = [] }
+    rows.add(paletteRow)
     return rows
   }
 

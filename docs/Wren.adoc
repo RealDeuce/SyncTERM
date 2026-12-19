@@ -1365,6 +1365,10 @@ Clearing the Terminal Type field writes the empty override, so a subsequent
 directory reload uses automatic terminal-type selection.  In the palette
 component editor, `%` resets all three components of the selected colour from
 the mode palette without moving focus to another field.
+*Reset to Default* in the palette list clears the entire override, as does
+Delete on the Classic editor's Palette field. When an edit changes the
+screen mode, the editor clears the override if the minimum colour count or
+any of the 16 default RGB values change.
 Creating or copying a personal entry with the same name as a read-only entry
 replaces that row immediately.  The model stores the read-only entry beneath
 the personal override.  Deleting the override exposes the read-only entry;

@@ -50,7 +50,8 @@ Switch to a standalone CMake build and remove the UIFC dependency
 Windows launchers now require syncterm.dll in the same directory
 Hold Alt while dragging to copy a rectangular region
 Remember the directory search across connections (Ctrl+G to find next)
-Add an RGB/HSV picker for editing palette entries
+Add an RGB/HSV palette editor with a reset option and restore default
+    colours when switching to a screen mode with a different palette
 Add a theme editor with import, cascade inspection and undo/redo
 Add an online theme catalog with caching and automatic updates
 Scale SyncTERM-drawn mouse pointers with the terminal window

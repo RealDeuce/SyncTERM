@@ -1109,17 +1109,17 @@ at least OpenSSH and new versions of Synchronet.  This option
 requires SFTP support from the remote side, and may cause connection
 stability issues if SFTP is not available or does not work correctly.
 
-Edit Palette::
-This opens a menu allowing you to cusomize the palette for the entry. If
-the default palette has fewer than 16 colours, you can add additional
-palette entries. When you select a colour, you can enter the red, green,
-and blue values separately, and the resulting colour is shown when
-possible.
-
-If there are fewer than sixteen entries in the list, the list will be
-repeated to fill all 16 palette slots. This allows for example, the use
-16 colour Amiga VT-52 mode.
-
+Palette::
+Select a colour to edit it. The colour picker lets you adjust RGB and HSV
+values or enter a hexadecimal RGB value. Choose *Default* in the picker
+to restore that colour. If the list has fewer than 16 colours, select the
+blank final row or press kbd:[Insert] to add a colour. Short palettes
+repeat to fill all 16 slots.
++
+Select *Reset to Default* at the top of the palette list to remove the
+entire custom palette. In Classic you can also press kbd:[Delete] on the
+*Palette* field in the entry editor. When you switch screen modes, SyncTERM
+keeps your custom colours only if both modes use the same default palette.
 
 ==== Managing Sort Profiles
 

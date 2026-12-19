@@ -1370,6 +1370,30 @@ def bbs_setters(executable, reports):
                  prepare=lambda root: install_suite(root, source, "bbs-setters"), reports=reports) as (client, root):
         client.wait_text("TEST-COMPLETE bbs-setters")
 
+    # A palette saved in a different screen mode may have extra entries.
+    # A whole-palette reset must remove the override from the saved profile.
+    entries = ("[Mono]\nAddress=test.invalid\nScreenMode=AtariST80x25Mono\n"
+               "Graphics=IGS (2.21)\nPalette=16777215,16711680,65280,0\n")
+    for shortcut in (False, True):
+        with fixture(executable, entries=entries, reports=reports) as (client, root):
+            client.wait_text("Directory: Name")
+            client.key("f2")
+            client.wait_text("Edit Directory Entry")
+            client.key("end")
+            client.wait_text("4 custom colors")
+            if shortcut:
+                client.key("delete")
+            else:
+                client.key("enter")
+                client.wait_text("Reset to Default")
+                client.key("home")
+                client.key("enter")
+            client.wait_for(lambda s: any("Palette" in line and "Default" in line for line in s.lines))
+            client.key("escape")
+            client.wait_text("Directory: Name")
+            saved = (root / "syncterm.lst").read_text()
+            assert "Palette=" not in saved and "ScreenMode=AtariST80x25Mono" in saved
+
 
 def autoload(executable, reports):
     def prepare(root):
