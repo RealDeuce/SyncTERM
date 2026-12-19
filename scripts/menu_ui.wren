@@ -159,7 +159,8 @@ class StandaloneChoice is Popup {
     super.bounds = value
     var cb = contentBounds
     if (cb == null) return
-    var listHeight = _list.count.min(cb.h).max(1)
+    var reserved = _message.count > 0 && cb.h >= 3 ? 2 : 0
+    var listHeight = _list.count.min(cb.h - reserved).max(1)
     var gap = _message.count > 0 && cb.h > listHeight ? 1 : 0
     var messageHeight = (cb.h - listHeight - gap).max(0)
     _messageView.bounds = Rect.new(cb.x, cb.y, cb.w, messageHeight)
@@ -608,7 +609,8 @@ class MenuUi {
   static choiceStandalone(title, message, rows, current, hotkeys, required) {
     if (rows.count == 0) return null
     var app = App.new()
-    var longest = Screen.checked_(Screen.textWidth(title, 0)) + 12
+    var font = Popup.appMessageFont_(app)
+    var longest = Screen.checked_(Screen.textWidth(title, font)) + 12
     var labels = []
     for (row in rows) {
       var label = row is List ? row[1] : row
@@ -616,14 +618,20 @@ class MenuUi {
         label = "%(label) [%(String.fromCodePoint(hotkeys[labels.count]))]"
       }
       labels.add(label)
-      var labelWidth = Screen.checked_(Screen.textWidth(label, 0)) + 4
+      // Two cells each for frame, popup padding and the ListView insets.
+      var labelWidth = Screen.checked_(Screen.textWidth(label, font)) + 6
       if (labelWidth > longest) longest = labelWidth
     }
     var popup = StandaloneChoice.new(message, labels)
     popup.ripOptions = [hotkeys, required]
     popup.title = title
     popup.bounds = Popup.centeredBounds_(message, labels.count + 1,
-        longest.max(24), false, Popup.appMessageFont_(app))
+        longest.max(24), false, font)
+    // A scrollbar and its separator replace the right inset on long lists.
+    if (popup.listBounds.h < labels.count && popup.bounds.w < longest + 1) {
+      popup.bounds = Popup.centeredBounds_(message, labels.count + 1,
+          (longest + 1).max(24), false, font)
+    }
     if (current == null) {
       popup.selected = 0
     } else if (rows[0] is List) {

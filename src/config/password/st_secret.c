@@ -64,13 +64,16 @@ run(void *arg)
 }
 
 int
-st_secret_start(struct st_secret_job **out, enum st_secret_action action, const struct st_profile *p, bool system,
-    const char *reference, const char *password)
+st_secret_start(struct st_secret_job **out, enum st_secret_action action, const struct st_profile *p,
+    const char *entry, bool system, const char *reference, const char *password)
 {
 	static const char *const protocols[] = {NULL, "rlogin", "rlogin-reversed", "telnet", "raw", "ssh", "sshna",
-	    NULL, NULL, NULL, NULL, "ghost", "telnets", NULL, "ws", "wss"};
+	    "modem", "serial", "serial-3wire", "shell", "ghost", "telnets", NULL, "ws", "wss"};
 	const char *user = p->connection_type == ST_CONNECTION_SSH_NO_AUTH ? p->password : p->username;
-	if (*out || !*p->address || !*user
+	bool by_entry = !*p->address || !*user || p->connection_type == ST_CONNECTION_MODEM
+	    || p->connection_type == ST_CONNECTION_SERIAL || p->connection_type == ST_CONNECTION_SERIAL_3WIRE
+	    || p->connection_type == ST_CONNECTION_SHELL;
+	if (*out || (by_entry && (!entry || !*entry || strlen(entry) > ST_PROFILE_NAME_MAX))
 	    || (unsigned)p->connection_type >= sizeof(protocols) / sizeof(*protocols)
 	    || !protocols[p->connection_type]
 	    || (!system
@@ -87,16 +90,33 @@ st_secret_start(struct st_secret_job **out, enum st_secret_action action, const 
 	job->protocol = protocols[p->connection_type];
 	job->system   = system && p->connection_type != ST_CONNECTION_SSH_NO_AUTH;
 	strcpy(job->host, p->address);
-	for (char *c = job->host; *c; ++c)
-		if (*c >= 'A' && *c <= 'Z')
-			*c += 'a' - 'A';
+	/* Device paths and shell commands are case sensitive and can be shared by many BBSs. */
+	if (by_entry) {
+		strcpy(job->entry, entry);
+		snprintf(job->service, sizeof(job->service), "SyncTERM:%s:%s", job->protocol,
+		    job->system ? "system" : "login");
+	}
+	else {
+		for (char *c = job->host; *c; ++c)
+			if (*c >= 'A' && *c <= 'Z')
+				*c += 'a' - 'A';
+	}
 	strcpy(job->user, user);
 	if (action == ST_SECRET_WRITE)
 		strcpy(job->input, password);
 	/* Bind a selection to the destination even if the directory was edited externally. */
-	snprintf(job->prefix, sizeof(job->prefix), "%s:%u:%d:%zu:%s:%zu:%s:", job->protocol, job->port, system,
-	    strlen(job->host), job->host, strlen(user), user);
-	int    status = IO_ERROR_CONFLICT;
+	int status = IO_ERROR_OUT_OF_RANGE;
+	int n = snprintf(job->prefix, sizeof(job->prefix), "%s:%u:%d:%zu:%s:%zu:%s:", job->protocol, job->port,
+	    system, strlen(job->host), job->host, strlen(user), user);
+	if (n < 0 || (size_t)n >= sizeof(job->prefix))
+		goto fail;
+	if (by_entry) {
+		size_t left = sizeof(job->prefix) - (size_t)n;
+		n = snprintf(job->prefix + n, left, "%zu:%s:", strlen(entry), entry);
+		if (n < 0 || (size_t)n >= left)
+			goto fail;
+	}
+	status = IO_ERROR_CONFLICT;
 	size_t len    = strlen(job->prefix);
 	if (*reference && (strncmp(reference, job->prefix, len) || !reference[len]))
 		goto fail;

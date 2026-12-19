@@ -1764,7 +1764,7 @@ class BbsEditor {
         p.syspass = d["syspass"]
         p.passwordRef = d["passwordRef"]
         p.systemPasswordRef = d["systemPasswordRef"]
-        if (PasswordManager.overMenu(Fn.new { PasswordManager.manage_(p, false) })) {
+        if (PasswordManager.overMenu(Fn.new { PasswordManager.manage_(p, false, d["name"]) })) {
           d["password"] = p.password
           d["syspass"] = p.syspass
           d["passwordRef"] = p.passwordRef

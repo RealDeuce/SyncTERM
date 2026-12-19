@@ -21,7 +21,7 @@ target(struct st_secret_job *job, const char *name, bool create)
 	PCREDENTIALW cred   = NULL;
 	int          status = st_windows_utf8_to_utf16(&wide, name);
 	if (!status)
-		status = st_windows_utf8_to_utf16(&user, job->user);
+		status = st_windows_utf8_to_utf16(&user, *job->entry ? job->entry : job->user);
 	if (status)
 		goto done;
 	if (!CredReadW(wide, CRED_TYPE_GENERIC, 0, &cred)) {
@@ -108,7 +108,14 @@ done:
 int
 st_secret_backend(struct st_secret_job *job)
 {
-	char own[320], endpoint[96];
+	char own[sizeof(job->prefix) + sizeof("SyncTERM:")], endpoint[96];
+	if (*job->entry) {
+		snprintf(own, sizeof(own), "%s:%s", job->service, job->entry);
+		if (*job->id && strcmp(job->id, own))
+			return IO_ERROR_NOT_FOUND;
+		int status = target(job, own, job->action == ST_SECRET_WRITE && !*job->id);
+		return job->action == ST_SECRET_LIST && status == IO_ERROR_NOT_FOUND ? 0 : status;
+	}
 	snprintf(own, sizeof(own), "SyncTERM:%s", job->prefix);
 	snprintf(endpoint, sizeof(endpoint), "%s:%u", job->host, job->port);
 	if (job->action == ST_SECRET_WRITE && !*job->id)

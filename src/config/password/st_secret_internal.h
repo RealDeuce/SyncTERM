@@ -18,7 +18,8 @@ struct st_secret_job {
 	const char             *protocol;
 	unsigned                port;
 	bool                    system;
-	char                    prefix[256];
+	char                    service[64], entry[ST_PROFILE_NAME_MAX + 1];
+	char                    prefix[320];
 	char                   *id;
 	char                    input[ST_PROFILE_PASSWORD_MAX + 1];
 	struct st_secret_result result;

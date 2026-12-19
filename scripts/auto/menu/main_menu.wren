@@ -1438,7 +1438,7 @@ class MainMenu {
   }
 
   static passwordAction_(profile, action, name, source) {
-    if (action == "resolve") return PasswordManager.resolve_(profile)
+    if (action == "resolve") return PasswordManager.resolve_(profile, name)
     if (!Host.safeMode && !prepare()) return null
     return PasswordManager.current(profile, name, source, action == "generate")
   }

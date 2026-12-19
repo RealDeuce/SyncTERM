@@ -1185,18 +1185,19 @@ fn_secret_start(WrenVM *vm)
 	struct st_wren_host *host = st_wren_host_from_vm(vm);
 	int64_t              action;
 	bool                 system;
-	const char          *reference, *password;
+	const char          *reference, *password, *entry;
 	struct foreign_bbs  *bbs = bbs_value(vm, 2);
 	if (!bbs || !slot_integer(vm, 1, ST_SECRET_LIST, ST_SECRET_WRITE, &action) || !slot_bool(vm, 3, &system)
-	    || !slot_c_string(vm, 4, &reference) || !slot_c_string(vm, 5, &password))
+	    || !slot_c_string(vm, 4, &reference) || !slot_c_string(vm, 5, &password)
+	    || !slot_c_string(vm, 6, &entry))
 		return;
 	int status = host->config.safe_mode && action == ST_SECRET_WRITE
 	                 ? IO_ERROR_READ_ONLY
 	                 : st_secret_start(&host->secret_job, (enum st_secret_action)action, &bbs->record->profile,
-			       system, reference, password);
+			       entry, system, reference, password);
 	menu_result(vm, status, true,
 	    status == IO_ERROR_CONFLICT ? "The linked account or destination changed. Select the credential again."
-					: "A network address and account are required for system storage.");
+					: "Choose a named personal entry for system storage.");
 }
 
 static void
@@ -6074,7 +6075,7 @@ static const struct binding bindings[] = {
     {"Menu", true, "passwordRules_", fn_password_rules},
     {"Menu", true, "savePasswordRules_(_)", fn_password_defaults},
     {"Menu", true, "generatePassword_(_,_,_,_,_,_,_)", fn_generate_password},
-    {"Menu", true, "secretStart_(_,_,_,_,_)", fn_secret_start},
+    {"Menu", true, "secretStart_(_,_,_,_,_,_)", fn_secret_start},
     {"Menu", true, "secretPoll_(_)", fn_secret_poll},
     {"Menu", true, "clearPasswords_()", fn_clear_passwords},
     {"Menu",               true,  "activateFonts()",            fn_menu_activate_fonts                },

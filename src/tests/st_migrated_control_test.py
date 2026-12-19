@@ -1424,6 +1424,103 @@ if (Console.entries.any {|entry| entry[1] == LogSource.runtimeError && entry[2].
 
 
 def passwords(executable, reports):
+    # Batch policy runs against a private in-memory store, never the desktop keyring.
+    source = """
+import "menu_ui" for MenuUi
+import "syncterm_menu" for Menu
+import "menu_password" for PasswordManager
+class Store {
+  static request_(action, p, sys, ref, password, name) {
+    if (p.user == "existing") {
+      if (action != 0) Fiber.abort("unselected match accessed")
+      return ["", ["external", "Shared account"]]
+    }
+    if (ref != "") {
+      if (action != 1) Fiber.abort("overwrote a linked credential")
+      return ["other"]
+    }
+    if (action == 0) return [""]
+    if (action != 2 || password == "") Fiber.abort("unexpected operation")
+    return [password, [sys ? "system-link" : "login-link", "Test"]]
+  }
+}
+if (Menu.load(null) != null) Fiber.abort("load failed")
+if (PasswordManager.settings()) Fiber.abort("back navigation saved a change")
+MenuUi.choiceStandalone("Password Manager", "System password for test@sbbs:10023",
+    ["telnet 10023  test@sbbs (telnet:10023 system)", "Create a new credential"], null)
+if (PasswordManager.exportAll_(Menu.entries, Store)) Fiber.abort("cancel exported")
+if (!PasswordManager.exportAll_(Menu.entries, Store)) Fiber.abort("export failed")
+"""
+    entries = ("[First]\nUserName=test\nAddress=one.invalid\nPassword=first\nSystemPassword=second-fixture\n"
+               "[Second]\nUserName=test\nAddress=two.invalid\nPassword=third\n"
+               "[Unlinked]\nUserName=existing\nAddress=three.invalid\nPassword=local\n"
+               "[Linked]\nUserName=test\nAddress=four.invalid\nPassword=local\nPasswordRef=linked\n"
+               "[Empty]\nUserName=test\nAddress=five.invalid\n")
+    with fixture(executable, reports=reports, entries=entries,
+                 prepare=lambda root: install_suite(root, source)) as (client, root):
+        def navigate(key, expected):
+            client.key(key)
+            client.wait_text(expected)
+
+        client.wait_text("Manage Entry")
+        navigate("enter", "Select entries")
+        client.key("down")
+        client.key("down")
+        navigate("enter", "System Password")
+        navigate("escape", "Select entries")
+        navigate("enter", "four.invalid")
+        navigate("enter", "Unlink System Credential")
+        navigate("enter", "Length: 16")
+        client.key("down")
+        client.key("down")
+        navigate("enter", "Set minimum")
+        navigate("enter", "Enter 0 to 128")
+        navigate("escape", "Set minimum")
+        navigate("escape", "Length: 16")
+        client.key("home")
+        navigate("enter", "Generated Password")
+        navigate("enter", "Replace the existing password?")
+        navigate("escape", "Generated Password")
+        navigate("escape", "Length: 16")
+        navigate("escape", "Unlink System Credential")
+        navigate("escape", "System Password")
+        navigate("escape", "Select entries")
+        client.key("up")
+        navigate("enter", "one.invalid")
+        client.key("down")
+        navigate("enter", "Show Current Password")
+        client.key("down")
+        navigate("enter", "Current Password")
+        client.wait_text("second-fixture")
+        navigate("escape", "Show Current Password")
+        assert "second-fixture" not in client.capture().text
+        navigate("escape", "System Password")
+        navigate("escape", "Select entries")
+        navigate("escape", "Manage Entry")
+        client.key("down")
+        client.key("down")
+        navigate("enter", "All Personal Entries")
+        navigate("enter", "Export all")
+        navigate("escape", "All Personal Entries")
+        navigate("escape", "Manage Entry")
+        client.key("escape")
+        client.wait_text("telnet 10023  test@sbbs (telnet:10023 system)")
+        client.key("escape")
+        client.wait_text("Export all")
+        client.text("n")
+        assert (root / "syncterm.lst").read_text() == entries
+        client.wait_text("Export all")
+        assert b"second-fixture" not in client.stderr
+        client.text("y")
+        summary = client.wait_text("3 passwords exported")
+        assert "Existing match" in summary.text and "Linked password differs" in summary.text
+        client.key("enter")
+        client.wait_text("TEST-COMPLETE DONE")
+        saved = (root / "syncterm.lst").read_text()
+        assert saved.count("login-link") == 2 and saved.count("system-link") == 1
+        assert "PasswordRef=linked" in saved and "external" not in saved
+        assert all(value in saved for value in ("first", "second", "third"))
+
     for encoding in ("CP437", "UTF-8"):
         options = "UserName=demo\nSystemPassword=extra\n"
         with connection(executable, reports, encoding=encoding, options=options) as (client, root, peer, send):

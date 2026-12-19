@@ -14,7 +14,7 @@ main(int argc, char **argv)
 		    .username                           = "Test"};
 	struct st_secret_job   *job = NULL;
 	struct st_secret_result result;
-	if (st_secret_start(&job, ST_SECRET_LIST, &p, false, "", ""))
+	if (st_secret_start(&job, ST_SECRET_LIST, &p, p.name, false, "", ""))
 		return 1;
 	st_secret_finish(&job, &result);
 	int status = result.status;

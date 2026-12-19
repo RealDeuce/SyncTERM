@@ -150,8 +150,12 @@ create_item(struct st_secret_job *job, SecretService *service, GCancellable *can
 		return IO_ERROR_NOT_FOUND;
 	char port[8], label[320];
 	snprintf(port, sizeof(port), "%u", job->port);
-	snprintf(label, sizeof(label), "%s@%s (%s:%s%s)", job->user, job->host, job->protocol, port,
-	    job->system ? " system" : "");
+	if (*job->entry)
+		snprintf(label, sizeof(label), "SyncTERM %s (%s%s)", job->entry, job->protocol,
+		    job->system ? " system" : "");
+	else
+		snprintf(label, sizeof(label), "%s@%s (%s:%s%s)", job->user, job->host, job->protocol, port,
+		    job->system ? " system" : "");
 	api.g_hash_table_insert(attrs, "protocol", (void *)job->protocol);
 	api.g_hash_table_insert(attrs, "port", port);
 	api.g_hash_table_insert(attrs, "syncterm-role", job->system ? "system" : "login");
@@ -186,8 +190,15 @@ st_secret_backend(struct st_secret_job *job)
 	int            status  = IO_ERROR_NOT_CONNECTED;
 	if (service) {
 		GHashTable *attrs = api.g_hash_table_new(api.g_str_hash, api.g_str_equal);
-		api.g_hash_table_insert(attrs, "server", job->host);
-		api.g_hash_table_insert(attrs, "user", job->user);
+		if (*job->entry) {
+			api.g_hash_table_insert(attrs, "application", "SyncTERM");
+			api.g_hash_table_insert(attrs, "syncterm-entry", job->entry);
+			api.g_hash_table_insert(attrs, "syncterm-service", job->service);
+		}
+		else {
+			api.g_hash_table_insert(attrs, "server", job->host);
+			api.g_hash_table_insert(attrs, "user", job->user);
+		}
 		SecretValue *replacement =
 		    job->action == ST_SECRET_WRITE ? api.secret_value_new(job->input, -1, "text/plain") : NULL;
 		if (replacement && !*job->id)

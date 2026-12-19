@@ -1334,26 +1334,43 @@ SyncTERM remembers these settings globally. Generation requires a
 cryptographic random source.
 
 Local passwords are readable in the personal list unless you enable
-*List Encryption*. For system storage, set a network address and account
-name. Choose *Save to System Store* when generating a password, or link
-an existing credential through *Password Manager*. Check the service,
+*List Encryption*. Choose *Save to System Store* when generating a password,
+or link an existing credential through *Password Manager*. Check the service,
 account and port before selecting a match. Updating a shared credential
 also affects other applications that use it. You can unlink a credential
 without deleting it. A missing or locked credential prompts you to retry,
 enter a temporary password or cancel the connection.
 
-SyncTERM supports macOS Keychain Internet passwords and compatible Windows
-Credential Manager generic credentials. On FreeBSD and other Unix desktops,
-optional runtime-loaded libsecret accesses Secret Service providers such
-as GNOME Keyring. Only credentials with compatible host and account
-attributes can be found. The system store protects the saved copy.
+To recover a password, choose *Manage Entry*, select the BBS and password
+field, then choose *Show Current Password*. A linked password is read from
+the system store even after local copies have been cleared. If neither a
+link nor a local value remains, select a matching system credential.
+Press kbd:[Esc] or select *Hide* to conceal the password. Viewing it
+does not save, import or send it.
+
+SyncTERM finds compatible network credentials by host and account.
+For shell, serial and modem connections, or when the address or account
+is empty, SyncTERM uses the personal entry name, connection type and
+password field instead. Each BBS has its own credentials even when
+several use the same device. Before renaming one of these entries,
+import its linked passwords and export them again under the new name.
+
+SyncTERM supports macOS Keychain Internet and generic passwords and
+compatible Windows Credential Manager generic credentials. On FreeBSD
+and other Unix desktops, optional runtime-loaded libsecret accesses
+Secret Service providers such as GNOME Keyring. The system store
+protects the saved copy.
 Connection security depends on the protocol, and connected scripts can
 access the current session's login information.
 
 From SyncTERM Settings, select *Password Manager* to transfer passwords
-for an entry or the whole personal list.
+for an entry or the whole personal list. Press kbd:[Esc] to return to the
+previous menu.
 
 * *Export* verifies and links each saved credential, keeping local copies.
+  *All Personal Entries* asks once, creates missing credentials and reports
+  existing matches or differences. Use individual export to select or
+  update a shared credential.
 * *Import* makes the personal list the source of the selected password.
   The system credential remains in place.
 * *Delete All Passwords from Personal List* removes local password values

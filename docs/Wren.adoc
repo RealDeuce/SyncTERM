@@ -4953,9 +4953,12 @@ The following internal `syncterm_menu` bindings support the shipped UI.
   excluded)` returns a String or MenuError. Class counts use -1 for
   disabled. `Menu.passwordRules_` and `Menu.savePasswordRules_(text)`
   read and save the global rules as a WON list.
-* `Menu.secretStart_(action, profile, system, reference, password)`
+* `Menu.secretStart_(action, profile, system, reference, password, name)`
   starts one store operation per menu host. Actions 0, 1 and 2 list,
   read and write respectively. The result is null or MenuError.
+  Supply the personal entry name for the selected profile. Shell, modem
+  and serial connections and profiles without a host or account use
+  the entry name, connection type and password field for storage.
   `Menu.secretPoll_(cancel)` returns null while pending, then MenuError or
   `[password, [reference, label], ...]`. Listing returns an empty password.
 * `Menu.clearPasswords_()` removes local password values from the loaded

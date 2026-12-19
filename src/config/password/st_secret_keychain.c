@@ -129,7 +129,10 @@ search(struct st_secret_job *job, CFMutableDictionaryRef query, CFDataRef replac
 			CFStringGetCString(scheme, proto, sizeof(proto), kCFStringEncodingUTF8);
 		if (number)
 			CFNumberGetValue(number, kCFNumberIntType, &port);
-		snprintf(label, sizeof(label), "%s %d  %s", proto, port, name);
+		if (*job->entry)
+			snprintf(label, sizeof(label), "%s (%s)", job->entry, job->service);
+		else
+			snprintf(label, sizeof(label), "%s %d  %s", proto, port, name);
 		status = visit(job, CFDictionaryGetValue(item, kSecValuePersistentRef), replacement, label, false);
 		if (job->action == ST_SECRET_LIST ? status != 0 : status != IO_ERROR_NOT_FOUND)
 			break;
@@ -142,14 +145,15 @@ int
 st_secret_backend(struct st_secret_job *job)
 {
 	CFMutableDictionaryRef query  = dictionary();
-	CFStringRef            server = CFStringCreateWithCString(NULL, job->host, kCFStringEncodingUTF8);
-	CFStringRef            user   = CFStringCreateWithCString(NULL, job->user, kCFStringEncodingUTF8);
+	bool                   local  = *job->entry != 0;
+	CFStringRef server = CFStringCreateWithCString(NULL, local ? job->service : job->host, kCFStringEncodingUTF8);
+	CFStringRef user   = CFStringCreateWithCString(NULL, local ? job->entry : job->user, kCFStringEncodingUTF8);
 	CFDataRef              data   = NULL;
 	int                    status = IO_ERROR_OUT_OF_MEMORY;
 	if (!query || !server || !user)
 		goto done;
-	CFDictionarySetValue(query, kSecClass, kSecClassInternetPassword);
-	CFDictionarySetValue(query, kSecAttrServer, server);
+	CFDictionarySetValue(query, kSecClass, local ? kSecClassGenericPassword : kSecClassInternetPassword);
+	CFDictionarySetValue(query, local ? kSecAttrService : kSecAttrServer, server);
 	CFDictionarySetValue(query, kSecAttrAccount, user);
 	if (job->action == ST_SECRET_WRITE) {
 		data = CFDataCreate(NULL, (const UInt8 *)job->input, (CFIndex)strlen(job->input));
@@ -160,28 +164,33 @@ st_secret_backend(struct st_secret_job *job)
 		status = IO_ERROR_CANCELLED;
 	}
 	else if (data && !*job->id) {
-		int         port   = (int)job->port;
-		CFNumberRef number = CFNumberCreate(NULL, kCFNumberIntType, &port);
-		CFStringRef path   = CFStringCreateWithFormat(NULL, NULL, CFSTR("/syncterm/%s/%s"), job->protocol,
-                    job->system ? "system" : "login");
-		if (number && path) {
+		if (!local) {
+			int         port   = (int)job->port;
+			CFNumberRef number = CFNumberCreate(NULL, kCFNumberIntType, &port);
+			CFStringRef path   = CFStringCreateWithFormat(NULL, NULL, CFSTR("/syncterm/%s/%s"),
+			    job->protocol, job->system ? "system" : "login");
+			if (!number || !path) {
+				if (number)
+					CFRelease(number);
+				if (path)
+					CFRelease(path);
+				goto done;
+			}
 			CFDictionarySetValue(query, kSecAttrProtocol, protocol(job));
 			CFDictionarySetValue(query, kSecAttrPort, number);
 			CFDictionarySetValue(query, kSecAttrPath, path);
 			CFDictionarySetValue(query, kSecAttrAuthenticationType, kSecAttrAuthenticationTypeDefault);
-			CFDictionarySetValue(query, kSecValueData, data);
-			CFDictionarySetValue(query, kSecReturnPersistentRef, kCFBooleanTrue);
-			CFTypeRef reference = NULL;
-			status              = translate(SecItemAdd(query, &reference));
-			if (!status) {
-				status = visit(job, reference, NULL, job->host, true);
-				CFRelease(reference);
-			}
-		}
-		if (number)
 			CFRelease(number);
-		if (path)
 			CFRelease(path);
+		}
+		CFDictionarySetValue(query, kSecValueData, data);
+		CFDictionarySetValue(query, kSecReturnPersistentRef, kCFBooleanTrue);
+		CFTypeRef reference = NULL;
+		status              = translate(SecItemAdd(query, &reference));
+		if (!status) {
+			status = visit(job, reference, NULL, local ? job->entry : job->host, true);
+			CFRelease(reference);
+		}
 	}
 	else {
 		status = search(job, query, data);
