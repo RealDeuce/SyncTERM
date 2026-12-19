@@ -42,28 +42,31 @@ st_midi_sink_open(struct st_midi_sink *sink, enum st_midi_backend kind, bool (*c
 	memset(sink->pan, 64, sizeof(sink->pan));
 	sink->cancelled      = cancelled;
 	sink->cancel_context = context;
+	/* Fixed PCM gains measured offline against the classic A440 tone.
+	 * Compare K-weighted power over 0.5..1.5 s of GM Lead 2, velocity
+	 * and CC7 both 100. Leave the user's synth and channel gains intact. */
 	switch (kind) {
 		case ST_MIDI_ALSA:
 			status = st_midi_alsa_open(sink);
 			break;
 		case ST_MIDI_FLUIDSYNTH:
-			status = st_midi_fluid_open(sink);
+			sink->pcm_gain_db = 24.810f; /* FluidR3 GM, default synth gain */
+			status            = st_midi_fluid_open(sink);
 			break;
 		case ST_MIDI_ADLMIDI:
-			status = st_midi_adl_open(sink);
+			sink->pcm_gain_db = 30.395f; /* libADLMIDI 1.6.1, bank 0 */
+			status            = st_midi_adl_open(sink);
 			break;
 		case ST_MIDI_WINMM:
 			status = st_midi_winmm_open(sink);
 			break;
 		case ST_MIDI_APPLE:
+			/* Keep unity gain until a native DLS measurement is available. */
 			status = st_midi_apple_open(sink);
 			break;
 		default:
 			status = IO_ERROR_NOT_SUPPORTED;
 	}
-	/* FluidSynth calibrates before restoring its configured live gain. */
-	if (status == 0 && kind != ST_MIDI_FLUIDSYNTH)
-		status = st_midi_sink_calibrate(sink);
 	if (status != 0)
 		st_midi_sink_close(sink);
 	return status;
@@ -156,8 +159,7 @@ st_midi_sink_reset(struct st_midi_sink *sink)
 int
 st_midi_sink_ansi(struct st_midi_sink *sink)
 {
-	/* Use a sustained sawtooth voice for short ANSI notes.
-	 * Select the same bank and voice for playback and source calibration. */
+	/* Use a sustained sawtooth voice for short ANSI notes. */
 	const uint8_t synth[] = {0xb0, 0, 0, 0xb0, 32, 0, 0xc0, 81};
 	int           status  = st_midi_sink_send(sink, synth, sizeof(synth));
 	if (status == 0 && sink->set_ansi != NULL)

@@ -168,8 +168,7 @@ st_musicomm_start(struct st_musicomm **receiver, const struct st_musicomm_config
 	if (m->midi)
 		m->midi = st_music_reset_midi(m->config.player) == 0;
 	if (m->midi) {
-		/* Select a square lead explicitly: software MIDI calibration leaves
-		 * the ANSI sawtooth voice selected. Queue before any note events. */
+		/* Select a square lead before any note events. */
 		const uint8_t instrument[] = {0xb0, 0, 0, 0xb0, 32, 0, 0xc0, 80};
 		if (st_music_queue_midi(m->config.player, instrument, sizeof(instrument)) != 0)
 			m->midi = false;

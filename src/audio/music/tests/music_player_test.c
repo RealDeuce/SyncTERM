@@ -216,7 +216,7 @@ internal(void)
 }
 
 static void
-calibrated(void)
+source_gain(void)
 {
 	st_audio_runtime_t *runtime;
 	audio_stream_t     *stream = NULL;
@@ -476,7 +476,7 @@ int
 main(void)
 {
 	internal();
-	calibrated();
+	source_gain();
 	external();
 	files();
 	return 0;

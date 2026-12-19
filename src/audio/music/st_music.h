@@ -83,7 +83,7 @@ int st_music_queue_midi(st_music_t *music, const uint8_t *bytes, size_t count);
  * requests also quiesce/detach it; controls/finite fades use the same stream.
  * Replacement cancels older waits/requests even if PCM opening then fails.
  * Concurrent submissions during worker handoff return BUSY. No MIDI device
- * selection, decoding, calibration or additional worker is involved.
+ * selection, decoding or additional worker is involved.
  * output=false selects a logical source without opening PCM; its owner
  * advances muted state. Busy/volume/flush still work, and inaudible volume
  * changes apply their target immediately. Reattach with output=true when

@@ -222,15 +222,7 @@ st_midi_fluid_open(struct st_midi_sink *sink)
 	sink->render   = render;
 	sink->close    = close_synth;
 	sink->set_ansi = set_ansi;
-	/* Calibrate at the library's default gain, then restore the user's gain.
-	 * Otherwise calibration would cancel an explicit synth.gain setting. */
-	double configured = api.fluid_synth_get_gain(f->synth), baseline;
-	if (api.fluid_settings_getnum_default(f->settings, "synth.gain", &baseline) != FLUID_OK)
-		return IO_ERROR_IO;
-	(void)api.fluid_settings_setnum(f->settings, "synth.gain", baseline);
-	int status = st_midi_sink_calibrate(sink);
-	(void)api.fluid_settings_setnum(f->settings, "synth.gain", configured);
-	return status;
+	return 0;
 }
 #else
 int

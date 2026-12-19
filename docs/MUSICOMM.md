@@ -24,7 +24,7 @@ MIDI playback selects bank 0, **Lead 1 (square)** on channel 1 (program 80,
 or instrument 81 in one-based GM numbering) at the start of each session.
 This is SyncTERM's approximation of the speaker preset; the original accessory
 sends no instrument selection. It replaces any previously selected MIDI voice,
-including the sawtooth used by ANSI music calibration.
+including the sawtooth used by ANSI music.
 
 Each startup establishes a separate MIDI session: it cancels old playback,
 performs GM System On and controller resets, consumes cached software-renderer

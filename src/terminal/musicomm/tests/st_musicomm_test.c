@@ -145,8 +145,7 @@ exercise(bool stop_runtime, bool midi)
 		while (first < r.size && r.bytes[first] != 0x90)
 			++first;
 		CHECK(first >= 8);
-		/* Literal bank-zero / Lead 1 (square) selection precedes the first
-		 * note, replacing the prior ANSI calibration voice. */
+		/* Literal bank-zero / Lead 1 (square) selection precedes the first note. */
 		const uint8_t instrument[] = {0xb0, 0, 0, 0xb0, 32, 0, 0xc0, 80};
 		CHECK(memcmp(r.bytes + first - sizeof(instrument), instrument, sizeof(instrument)) == 0);
 		CHECK(r.size - first == (sizeof(notes) + 1) * sizeof(notes) * 3);

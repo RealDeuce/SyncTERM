@@ -6,13 +6,15 @@
 #include <string.h>
 
 #include "music_internal.h"
+#include "st_audio_weighting.h"
 #include "st_threads.h"
 #include "st_time.h"
 
 /* Consume the actual player/mixer path without opening an audio device.
  * The player takes ownership of the supplied sink, including on errors. */
 static int
-capture(struct st_midi_sink *sink, double *rms, double dc[AUDIO_CHANNELS], int *peak, FILE *dump)
+capture(struct st_midi_sink *sink, double *rms, double dc[AUDIO_CHANNELS], int *peak, double *weighted_energy,
+    FILE *dump)
 {
 	st_audio_runtime_t *runtime;
 	int                 status = st_audio_runtime_create_pull(&runtime);
@@ -37,10 +39,11 @@ capture(struct st_midi_sink *sink, double *rms, double dc[AUDIO_CHANNELS], int *
 		if (status != 0)
 			free(note);
 	}
-	/* Independently measure AC power with Welford's central moments. Do not
-	 * repeat calibration's sum-of-squares implementation here. */
-	double energy[AUDIO_CHANNELS]  = {0};
-	size_t samples[AUDIO_CHANNELS] = {0};
+	/* Measure AC power with Welford's central moments. */
+	struct st_audio_weighting filter[AUDIO_CHANNELS] = {0};
+	*weighted_energy                                 = 0;
+	double energy[AUDIO_CHANNELS]                    = {0};
+	size_t samples[AUDIO_CHANNELS]                   = {0};
 	for (size_t ch = 0; ch < AUDIO_CHANNELS; ++ch)
 		dc[ch] = 0;
 	*peak = 0;
@@ -82,8 +85,11 @@ capture(struct st_midi_sink *sink, double *rms, double dc[AUDIO_CHANNELS], int *
 			if (abs(frames[i]) > *peak)
 				*peak = abs(frames[i]);
 			size_t position = at + i / AUDIO_CHANNELS;
+			size_t ch       = i % AUDIO_CHANNELS;
+			/* Warm both filters before comparing the sustained note. */
+			double value = st_audio_weight_sample(&filter[ch], frames[i]);
 			if (position >= AUDIO_SAMPLE_RATE / 2 && position < AUDIO_SAMPLE_RATE * 3U / 2) {
-				size_t ch    = i % AUDIO_CHANNELS;
+				*weighted_energy += value * value;
 				double delta = frames[i] - dc[ch];
 				dc[ch] += delta / ++samples[ch];
 				energy[ch] += delta * (frames[i] - dc[ch]);
@@ -315,20 +321,24 @@ main(int argc, char **argv)
 		}
 		float  gain = sink.pcm_gain_db;
 		double synth_rms, classic_rms, synth_dc[AUDIO_CHANNELS], classic_dc[AUDIO_CHANNELS];
+		double synth_energy, classic_energy;
 		int    synth_peak, classic_peak;
-		status                      = capture(&sink, &synth_rms, synth_dc, &synth_peak, midi_dump);
+		status = capture(&sink, &synth_rms, synth_dc, &synth_peak, &synth_energy, midi_dump);
 		struct st_midi_sink classic = {0};
 		if (status == 0)
-			status = capture(&classic, &classic_rms, classic_dc, &classic_peak, classic_dump);
+			status = capture(&classic, &classic_rms, classic_dc, &classic_peak, &classic_energy,
+			    classic_dump);
 		if (midi_dump != NULL && fclose(midi_dump) != 0)
 			status = IO_ERROR_IO;
 		if (classic_dump != NULL && fclose(classic_dump) != 0)
 			status = IO_ERROR_IO;
-		if (status == 0 && synth_rms > 0 && classic_rms > 0) {
+		if (status == 0 && synth_rms > 0 && classic_rms > 0 && synth_energy > 0 && classic_energy > 0) {
 			printf(
 			    "source gain %.3f dB; mixed ANSI synth AC RMS %.3f, peak %d; classic AC RMS %.3f, peak %d; difference %+.3f dB\n",
 			    gain, synth_rms, synth_peak, classic_rms, classic_peak,
 			    20.0 * log10(synth_rms / classic_rms));
+			printf("K-weighted difference from classic %+.3f dB\n",
+			    10.0 * log10(synth_energy / classic_energy));
 			printf("output DC: synth L/R %.3f/%.3f; classic L/R %.3f/%.3f\n", synth_dc[0], synth_dc[1],
 			    classic_dc[0], classic_dc[1]);
 			return 0;
