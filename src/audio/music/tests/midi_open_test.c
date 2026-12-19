@@ -87,7 +87,7 @@ main(void)
 {
 	check_gain(ST_MIDI_ADLMIDI, 30.395f);
 	check_gain(ST_MIDI_FLUIDSYNTH, 24.810f);
-	check_gain(ST_MIDI_APPLE, 0);
+	check_gain(ST_MIDI_APPLE, 11.656f);
 	check_gain(ST_MIDI_ALSA, 0);
 	check_gain(ST_MIDI_WINMM, 0);
 	return 0;

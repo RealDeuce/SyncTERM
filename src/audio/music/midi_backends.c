@@ -61,8 +61,8 @@ st_midi_sink_open(struct st_midi_sink *sink, enum st_midi_backend kind, bool (*c
 			status = st_midi_winmm_open(sink);
 			break;
 		case ST_MIDI_APPLE:
-			/* Keep unity gain until a native DLS measurement is available. */
-			status = st_midi_apple_open(sink);
+			sink->pcm_gain_db = 11.656f; /* macOS DLS, measured at unity gain */
+			status            = st_midi_apple_open(sink);
 			break;
 		default:
 			status = IO_ERROR_NOT_SUPPORTED;
