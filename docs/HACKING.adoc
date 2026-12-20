@@ -76,17 +76,18 @@ loaded at runtime by default on POSIX targets other than macOS; explicit
 dependency linkage choices are described above.
 
 SSH uses the external https://github.com/RealDeuce/DeuceSSH/[DeuceSSH]
-library. CMake uses an installed package when its dependencies and requested
-linkage are available and `dssh_auth_publickey()` supports
-`DSSH_AUTH_PUBLICKEY_PROBE_FIRST`. An installed package keeps its crypto backend.
-Otherwise FetchContent verifies the release archive against the SHA-256 in
+library. CMake checks installed packages for the requested linkage, dependencies,
+`DSSH_AUTH_PUBLICKEY_PROBE_FIRST` support in `dssh_auth_publickey()` and
+`dssh_register_aead_aes_256_gcm()`. A suitable package keeps its crypto backend.
+Otherwise FetchContent verifies the pinned archive against the SHA-256 in
 `cmake/dependencies/lock.json` and builds it with SyncTERM's TLS provider.
 `CRYPTO_BACKEND=none` keeps only the unencrypted transports available.
 
 Use `-DST_DEP_DEUCESSH_SOURCE=BUNDLED` to select the source build explicitly.
-To supply the release tarball before configuring, set `ST_DEP_DEUCESSH_ARCHIVE`
+To supply the pinned tarball before configuring, set `ST_DEP_DEUCESSH_ARCHIVE`
 to its path or place it in `SYNCTERM_DEPENDENCY_CACHE` as
-`DEUCESSH-<version>.tar` without unpacking it. To use a source checkout instead,
+`DEUCESSH-<version>.tar` without unpacking it. Use the full commit ID from
+the lock file for `<version>` when pinning a commit. To use a source checkout,
 set `FETCHCONTENT_SOURCE_DIR_DEUCESSH` to its directory. Archive extraction
 leaves older checkouts in `build/_deps/deucessh-src` untouched.
 

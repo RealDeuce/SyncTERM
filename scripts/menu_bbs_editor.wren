@@ -688,7 +688,7 @@ class BbsEditor {
       text = text + helpItem_("SFTP Public Key",
           "Open SFTP and transfer the public key to `.ssh/authorized_keys`") +
           helpItem_("Allow AES128-CBC",
-          "Offer legacy `aes128-cbc` for old servers while preferring `aes256-ctr`") +
+          "Offer legacy `aes128-cbc` for old servers after AES-256-GCM and `aes256-ctr`") +
           helpItem_("Accept Early Data",
           "Accept data before PTY and shell requests finish; a workaround for " +
           "servers that otherwise drop their welcome banner")

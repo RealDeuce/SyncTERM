@@ -632,7 +632,9 @@ methods. Partial success advances to the next offered factor; only explicit
 authentication success opens the shell. Operation errors stop authentication.
 SSH_NO_AUTH sends only none authentication. Opens a PTY shell using the
 terminal name, usable geometry, legacy terminal modes, and encoding-derived
-IUTF8 flag. CBC and early channel data follow their profile opt-ins.
+IUTF8 flag. SSH offers `AEAD_AES_256_GCM`, `aes256-gcm@openssh.com` and
+`aes256-ctr` in that order. Enabling `ssh_allow_aes128_cbc` adds `aes128-cbc`
+last. Early channel data also requires an explicit opt-in.
 First contact records the SHA-256 fingerprint. A changed key offers the
 v1.10a choices Disconnect, Update (persist and continue), and Ignore (continue
 for this session). Legacy MD5-based fingerprints are recognized and upgraded.

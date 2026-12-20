@@ -75,6 +75,8 @@ set_property(TARGET deucessh::deucessh_static PROPERTY
 ]=])
 
 # Both signatures shipped under the same package version.
+set(gcm_api "static inline int dssh_register_aead_aes_256_gcm(void) { return 0; }\n")
+file(WRITE "${package}/deucessh-algorithms.h" "${gcm_api}")
 file(WRITE "${package}/deucessh-auth.h" [=[
 int dssh_auth_publickey(void *session, const char *user, const char *algorithm);
 ]=])
@@ -92,6 +94,15 @@ static inline int dssh_auth_publickey(void *session, const char *user, const cha
 	return 0;
 }
 ]=])
+# The 1.0.0 release supports unsigned offers but predates AES-256-GCM.
+file(WRITE "${package}/deucessh-algorithms.h" "")
+run("${CMAKE_COMMAND}" -S "${CMAKE_CURRENT_LIST_DIR}/deucessh_provider"
+	-B "${TEST_ROOT}/no-gcm" "-DMODULES=${TEST_ROOT}/modules"
+	"-DST_DEP_DEUCESSH_ARCHIVE=${archive}"
+	"-Ddeucessh_DIR=${package}" -DST_DEP_DEUCESSH_LINKAGE=STATIC
+	-DEXPECTED_TARGET=deucessh_static)
+
+file(WRITE "${package}/deucessh-algorithms.h" "${gcm_api}")
 foreach(source AUTO INSTALLED)
 	run("${CMAKE_COMMAND}" -S "${CMAKE_CURRENT_LIST_DIR}/deucessh_provider"
 		-B "${TEST_ROOT}/installed-${source}" "-DMODULES=${TEST_ROOT}/modules"

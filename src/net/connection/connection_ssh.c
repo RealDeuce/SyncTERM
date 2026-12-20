@@ -172,6 +172,7 @@ initialize_algorithms(const char *key_file)
 		    dssh_register_sntrup761x25519_sha512,
 		    dssh_register_curve25519_sha256,
 		    dssh_register_dh_gex_sha256,
+		    dssh_register_aead_aes_256_gcm,
 		    dssh_register_aes256_ctr,
 		    dssh_register_aes128_cbc,
 		    dssh_register_hmac_sha2_256,
@@ -951,7 +952,6 @@ st_connection_connect_ssh(st_connection_t **result, const struct st_profile *pro
 	bool                           key_rejected = false;
 	const char                    *detail       = "SSH transport negotiation failed";
 	enum st_connection_setup_phase phase        = ST_CONNECTION_SETUP_NEGOTIATING;
-	const char                    *allowed[]    = {"aes256-ctr"};
 	if (result == NULL || profile == NULL || profile->address[0] == '\0'
 	    || (profile->connection_type != ST_CONNECTION_SSH
 	        && profile->connection_type != ST_CONNECTION_SSH_NO_AUTH)
@@ -1011,8 +1011,10 @@ st_connection_connect_ssh(st_connection_t **result, const struct st_profile *pro
 		    profile->protocol_log_level <= ST_PROFILE_LOG_ERROR  ? DSSH_LOG_ERROR
 		    : profile->protocol_log_level < ST_PROFILE_LOG_DEBUG ? DSSH_LOG_WARNING
 		                                                         : DSSH_LOG_DEBUG);
-	if (status == 0 && !profile->ssh_allow_aes128_cbc)
-		status = dssh_session_set_enc_filter(t->session, allowed, 1);
+	if (status == 0 && !profile->ssh_allow_aes128_cbc) {
+		static const char *const allowed[] = {"AEAD_AES_256_GCM", "aes256-gcm@openssh.com", "aes256-ctr"};
+		status = dssh_session_set_enc_filter(t->session, allowed, sizeof(allowed) / sizeof(allowed[0]));
+	}
 	if (status == 0)
 		status = dssh_transport_handshake(t->session);
 	status = ssh_error(status);

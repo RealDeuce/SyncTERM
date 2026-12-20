@@ -301,7 +301,11 @@ main(int argc, char **argv)
 	if (argc == 3)
 		authorized_line = argv[2];
 	(void)signal(SIGPIPE, SIG_IGN);
-	CHECK(dssh_register_curve25519_sha256() == 0);
+	bool openssh = strcmp(mode, "gcm-openssh") == 0;
+	bool gcm     = openssh || strcmp(mode, "gcm") == 0;
+	CHECK((openssh ? dssh_register_sntrup761x25519_sha512() : dssh_register_curve25519_sha256()) == 0);
+	if (gcm)
+		CHECK(dssh_register_aead_aes_256_gcm() == 0);
 	bool weak = strncmp(mode, "weak", 4) == 0;
 	CHECK((weak ? dssh_register_rsa_sha2_256() : dssh_register_ssh_ed25519()) == 0);
 	CHECK(dssh_register_aes256_ctr() == 0);
@@ -331,8 +335,28 @@ main(int argc, char **argv)
 	CHECK(dssh_session_set_timeout(session, 10000) == 0);
 	if (strcmp(mode, "rekey") == 0)
 		CHECK(dssh_session_set_rekey_seconds(session, 1) == 0);
+	if (gcm) {
+		/* Require the compatibility KEX name and leave CTR available to test client preference. */
+		const char *kex = openssh ? "sntrup761x25519-sha512@openssh.com" : "curve25519-sha256@libssh.org";
+		CHECK(dssh_session_set_kex_filter(session, &kex, 1) == 0);
+		if (openssh) {
+			const char *ciphers[] = {"aes256-gcm@openssh.com", "aes256-ctr"};
+			CHECK(dssh_session_set_enc_filter(session, ciphers, 2) == 0);
+		}
+	}
 	CHECK(dssh_session_set_terminate_cb(session, terminate, NULL) == 0);
 	CHECK(dssh_transport_handshake(session) == 0);
+	if (gcm) {
+		const char               *expected_cipher = openssh ? "aes256-gcm@openssh.com" : "AEAD_AES_256_GCM";
+		const char               *expected_mac    = openssh ? "<implicit>" : "AEAD_AES_256_GCM";
+		const enum dssh_direction directions[]    = {DSSH_CLIENT_TO_SERVER, DSSH_SERVER_TO_CLIENT};
+		for (size_t i = 0; i < sizeof(directions) / sizeof(directions[0]); ++i) {
+			const char *cipher = dssh_transport_get_enc_name(session, directions[i]);
+			const char *mac    = dssh_transport_get_mac_name(session, directions[i]);
+			CHECK(cipher != NULL && strcmp(cipher, expected_cipher) == 0);
+			CHECK(mac != NULL && strcmp(mac, expected_mac) == 0);
+		}
+	}
 	if (strcmp(mode, "banner") == 0)
 		CHECK(dssh_auth_set_banner(session, "Fixture banner", "en") == 0);
 	auth.methods_str = strncmp(mode, "publickey", 9) == 0  ? "publickey"

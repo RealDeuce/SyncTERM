@@ -56,7 +56,7 @@ capture_log(void *context, enum st_connection_log_level level, const char *sourc
 		atomic_store(&log->invalid, true);
 	if (strstr(message, "Handshake complete:") != NULL)
 		atomic_fetch_add(&log->handshakes, 1);
-	if (strstr(message, "Authentication operation completed successfully") != NULL)
+	if (strstr(message, "Authentication completed with ") != NULL)
 		atomic_fetch_add(&log->authentications, 1);
 	if (strstr(message, "Connection demultiplexer started") != NULL)
 		atomic_fetch_add(&log->demux_starts, 1);
@@ -429,6 +429,8 @@ run(const char *fixture, unsigned test, int log_level)
 		    : test == 25                             ? "keyboard-multi-cancel"
 		    : test == 26                             ? "keyboard-zero"
 		    : test == 27                             ? "publickey-reject"
+		    : test == 28                             ? "gcm"
+		    : test == 29                             ? "gcm-openssh"
 		                                             : "password",
 		    (char *)NULL);
 		_exit(127);
@@ -529,7 +531,7 @@ main(int argc, char **argv)
 		CHECK(strcmp(argv[2], "bulk") == 0);
 		return run(argv[1], 22, ST_PROFILE_LOG_DEBUG);
 	}
-	for (unsigned test = 0; test < 28; ++test) {
+	for (unsigned test = 0; test < 30; ++test) {
 		if (test == 22)
 			continue; /* Dedicated bulk-transfer CTest. */
 		fprintf(stderr, "SSH fixture %u\n", test);
