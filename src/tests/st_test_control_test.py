@@ -444,7 +444,8 @@ def automatic_zmodem(executable):
                 client.wait_text("prompt**↑B0X")
                 # The four-byte upload trigger has neither padding nor a header CRC.
                 peer.sendall(b"\x18B01")
-                client.wait_text("Pick a file")
+                picker = client.wait_text("Pick a file")
+                assert picker.title == "SyncTERM - Transfer peer", picker.title
                 client.key("escape")
                 receive(peer, b"\x18" * 8)
                 peer.sendall(b"\x18B00")
@@ -745,6 +746,7 @@ Conn.sendText(SftpQueue.FILENAME)
             with connect(0, b"FIRST") as a:
                 client.resize(901, 619)
                 frame = client.wait_for(lambda f: f.lines[-1].startswith(" Alpha "))
+                assert frame.title == "SyncTERM - Alpha", frame.title
                 row = len(frame.lines) - 1
                 click_cell(client, frame, 6, row)  # Padding immediately after Alpha.
                 client.text("P")
@@ -764,6 +766,7 @@ Conn.sendText(SftpQueue.FILENAME)
                 frame = client.wait_for(lambda f: f.lines[-1].startswith(" Alpha ") and "menu" in f.lines[-1])
                 click_cell(client, frame, 5, row)  # Last character of the local BBS name.
                 popup = client.wait_text("New connection...")
+                assert popup.title == "SyncTERM - Connections", popup.title
                 new_row = next(line for line in popup.lines if "New connection..." in line)
                 alpha_row = next(line for line in popup.lines if "Alpha (Online)" in line)
                 assert alpha_row.index("Alpha") == new_row.index("New connection..."), popup.lines
@@ -790,9 +793,11 @@ Conn.sendText(SftpQueue.FILENAME)
                     a.sendall(b"\x1b[12l\r\nBACKGROUND\x1b[6n")
                     receive(a, b"\x1b[2;11R")
                     client.key("enter", ALT)
-                    client.wait_for(lambda f: f.metadata["fullscreen"] == 1)
+                    frame = client.wait_for(lambda f: f.metadata["fullscreen"] == 1)
+                    assert frame.title == "SyncTERM - Beta", frame.title
                     client.key("page_up", COMMAND)
                     frame = client.wait_text("BACKGROUND")
+                    assert frame.title == "SyncTERM - Alpha", frame.title
                     assert frame.metadata["fullscreen"] == 1
                     client.key("enter", ALT)
                     frame = client.wait_for(lambda f: f.metadata["fullscreen"] == 0)
@@ -803,6 +808,7 @@ Conn.sendText(SftpQueue.FILENAME)
                     receive(b, b"\x1b[0n")
                     client.key("page_down", COMMAND)
                     frame = client.wait_text("SECOND")
+                    assert frame.title == "SyncTERM - Beta", frame.title
                     pixel = frame.primary[100 * frame.metadata["plane_width"] + 100]
                     rgb = pixel if pixel & 0x80000000 else frame.palette[pixel]
                     assert rgb & 0xffffff == 0xaa0000, hex(rgb)

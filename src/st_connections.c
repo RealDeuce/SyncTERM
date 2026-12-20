@@ -103,11 +103,22 @@ st_connections_stopping(void)
 	return current && current->manager->stopping;
 }
 
+static const char *
+connection_name(const struct owner *owner)
+{
+	return owner->profile.name[0] ? owner->profile.name : owner->profile.address;
+}
+
 static void
 select_view(void *context, st_console_t *console)
 {
 	struct owner *owner = context;
 	owner->view         = console;
+	if (owner->number) {
+		char title[sizeof("SyncTERM - ") + ST_PROFILE_NAME_MAX + ST_PROFILE_ADDRESS_MAX];
+		(void)snprintf(title, sizeof(title), "SyncTERM - %s", connection_name(owner));
+		(void)st_console_set_title(console, title);
+	}
 }
 
 /* Transport EOF can arrive while the owning VM is parked in a modal
@@ -335,8 +346,7 @@ list_rows(st_wren_connection_row_fn append, void *context)
 	for (struct owner *o = m->first; o; o = o->next) {
 		if (o->finished)
 			continue;
-		append(context, o->number, o->profile.name[0] ? o->profile.name : o->profile.address,
-		    states[o->state], o->changed);
+		append(context, o->number, connection_name(o), states[o->state], o->changed);
 	}
 }
 
@@ -556,7 +566,8 @@ st_connections_open(st_connections_t *m, const struct st_profile *profile)
 		status = new_console(m, &o->console);
 	if (!status)
 		status = st_audio_runtime_create_session(&o->audio, m->config.directory.audio_runtime);
-	o->view = o->console;
+	if (!status)
+		select_view(o, o->console);
 	if (!status && !activate(m, o))
 		status = IO_ERROR_IO;
 	if (!status && st_thread_create(&o->thread, session_worker, o) != ST_THREAD_SUCCESS) {
