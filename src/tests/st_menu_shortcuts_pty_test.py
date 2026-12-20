@@ -24,6 +24,7 @@ def main():
     assert ESCAPES.sub(b"", b"\x1b]4;1;rgb:00/00/aa\x1b\\Directory: Name"
                        b"\x1b]4;2;rgb:aa/00/00\x1b\\") == b"Directory: Name"
     executable, backend = str(Path(sys.argv[1]).resolve()), sys.argv[2]
+    redirect = sys.argv[3:] == ["--redirect-stderr"]
     with tempfile.TemporaryDirectory(prefix="syncterm-shortcut-pty-") as directory, contextlib.ExitStack() as stack:
         root = Path(directory)
         env = dict(os.environ)
@@ -38,6 +39,8 @@ def main():
         (config / "syncterm.ini").write_text("[SyncTERM]\nAudioModes=0\nMidiModes=0\nConfirmClose=false\n")
         entries = "[Alpha]\n"
         connections = backend in ("a", "c")
+        diagnostics = root / "diagnostics.log"
+        missing = root / "missing-launch.wren"
         if connections:
             server = stack.enter_context(socket.socket())
             server.bind(("127.0.0.1", 0))
@@ -58,6 +61,13 @@ MainMenu.registerCommand(121, Mod.control, "Ctrl-Y", "Capture selection", Fn.new
         if pid == 0:
             fcntl.ioctl(0, termios.TIOCSWINSZ, struct.pack("HHHH", 25, 80, 0, 0))
             args = [executable, "-q"]
+            if connections:
+                # Produce a predictable diagnostic during each connection without
+                # needing an audio device or a particular library installation.
+                args.extend(["-w", str(missing)])
+            if redirect:
+                with diagnostics.open("wb") as log:
+                    os.dup2(log.fileno(), 2)
             if backend != "auto":
                 args.append("-i" + backend)
             os.execve(executable, args, env)
@@ -147,6 +157,9 @@ MainMenu.registerCommand(121, Mod.control, "Ctrl-Y", "Capture selection", Fn.new
                     wait(returned)
                 first.close()
                 second.close()
+                assert missing.name.encode() not in transcript, transcript[-6000:]
+                if redirect:
+                    assert diagnostics.read_bytes().count(missing.name.encode()) == 2
             send(b"\x06")
             wait("Find")
             send(b"Target\r")

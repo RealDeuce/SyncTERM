@@ -39,6 +39,7 @@ Add playback of MIDI files, tracker modules and Musicomm streams
 Play seven-octave ANSI music through MIDI
 Switch to 16-bit 44.1 kHz stereo audio
 Initialize sound and supported MIDI output while connecting to a BBS
+Keep standard error messages off the curses and ANSI display on POSIX systems
 Add PipeWire support
 Preserve graphics and different screen widths in scrollback
 Add a session log viewer (Alt+V)

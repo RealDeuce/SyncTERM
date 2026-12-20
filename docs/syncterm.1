@@ -143,6 +143,11 @@ X11, and Wayland if they are present, but not fail to run if they are not.
 The macOS Quartz backend links directly against AppKit/Core Graphics
 frameworks and does not use run-time linking.
 .SH TEXT MODE CAVEATS
+On POSIX systems, curses and ANSI modes suppress standard error when it
+shares the display terminal so that library diagnostics cannot overwrite
+the screen. To keep diagnostics, redirect standard error to a file, for
+example with \fBsyncterm \-iC 2>syncterm.log\fP.
+.PP
 When running in one of the text modes such as curses or ANSI, many of the
 control functions are modified since there is no reliable way to use extra
 modifier keys. As a result, CTRL-S and CTRL-Q can not be sent to the remote

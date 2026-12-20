@@ -1099,6 +1099,14 @@ if(BUILD_TESTING)
 							$<TARGET_FILE:syncterm_app> ${_mode})
 						set_tests_properties(syncterm_menu_shortcuts_pty_${_mode}
 							PROPERTIES TIMEOUT 60)
+						if(_mode MATCHES "^(a|c)$")
+							add_test(NAME syncterm_redirect_stderr_${_mode}
+								COMMAND ${Python3_EXECUTABLE}
+									${CMAKE_CURRENT_SOURCE_DIR}/tests/st_menu_shortcuts_pty_test.py
+									$<TARGET_FILE:syncterm_app> ${_mode} --redirect-stderr)
+							set_tests_properties(syncterm_redirect_stderr_${_mode}
+								PROPERTIES TIMEOUT 60)
+						endif()
 					endif()
 				endforeach()
 			endif()
