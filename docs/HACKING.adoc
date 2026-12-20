@@ -76,35 +76,19 @@ loaded at runtime by default on POSIX targets other than macOS; explicit
 dependency linkage choices are described above.
 
 SSH uses the external https://github.com/RealDeuce/DeuceSSH/[DeuceSSH]
-library. CMake uses FetchContent at a pinned revision, against the exact crypto
-provider target already selected for SyncTERM and TLS, using DeuceSSH's
-Botan target hint or OpenSSL package interface without patching its source.
-Fetched sources and builds live under the build tree;
-no DeuceSSH source is copied into SyncTERM. For an offline source checkout,
-set `FETCHCONTENT_SOURCE_DIR_DEUCESSH` to that checkout. An installed DeuceSSH
-package is used automatically when its dependencies and requested linkage
-are available and `dssh_auth_publickey()` supports `DSSH_AUTH_PUBLICKEY_PROBE_FIRST`.
-Use `-DST_DEP_DEUCESSH_SOURCE=BUNDLED` to select the pinned
-source explicitly. An installed package keeps the crypto backend it was
-built against.
-A bundled DeuceSSH follows the selected TLS crypto provider; `CRYPTO_BACKEND=none`
-keeps the unencrypted transports available and reports encrypted transports
-as unavailable.
+library. CMake uses an installed package when its dependencies and requested
+linkage are available and `dssh_auth_publickey()` supports
+`DSSH_AUTH_PUBLICKEY_PROBE_FIRST`. An installed package keeps its crypto backend.
+Otherwise FetchContent verifies the release archive against the SHA-256 in
+`cmake/dependencies/lock.json` and builds it with SyncTERM's TLS provider.
+`CRYPTO_BACKEND=none` keeps only the unencrypted transports available.
 
-If an older build fails with `Failed to unstash changes` in DeuceSSH, its
-checkout may still contain the former build-time patch. Preserve that checkout
-(including its Git stashes) and let CMake fetch a clean copy:
-
-[source,sh]
-----
-mkdir build/deucessh-recovery
-mv build/_deps/deucessh-src build/_deps/deucessh-subbuild build/_deps/deucessh-build build/deucessh-recovery/
-cmake -S . -B build
-cmake --build build
-----
-
-Adjust `build` if using a different build directory. Keep the recovery directory
-until any local edits or stashes have been inspected.
+Use `-DST_DEP_DEUCESSH_SOURCE=BUNDLED` to select the source build explicitly.
+To supply the release tarball before configuring, set `ST_DEP_DEUCESSH_ARCHIVE`
+to its path or place it in `SYNCTERM_DEPENDENCY_CACHE` as
+`DEUCESSH-<version>.tar` without unpacking it. To use a source checkout instead,
+set `FETCHCONTENT_SOURCE_DIR_DEUCESSH` to its directory. Archive extraction
+leaves older checkouts in `build/_deps/deucessh-src` untouched.
 
 To iterate on a component, build its library or test target and select its
 CTest name:

@@ -1,6 +1,5 @@
 # Copyright (c) 2026 Stephen Hurd; SPDX-License-Identifier: BSD-2-Clause
 file(MAKE_DIRECTORY "${TEST_ROOT}")
-find_package(Git REQUIRED)
 function(run)
 	execute_process(COMMAND ${ARGV}
 		RESULT_VARIABLE result OUTPUT_VARIABLE output ERROR_VARIABLE error)
@@ -9,38 +8,44 @@ function(run)
 	endif()
 endfunction()
 
-# Exercise the real FetchContent declaration with a local repository so an
-# upgrade never needs network access. Preserve all options except URL and pin.
-set(repository "${TEST_ROOT}/repository")
-file(MAKE_DIRECTORY "${repository}" "${TEST_ROOT}/modules")
-file(COPY "${CMAKE_CURRENT_LIST_DIR}/deucessh_provider/dependency/"
-	DESTINATION "${repository}")
-run("${GIT_EXECUTABLE}" init "${repository}")
-file(COPY "${CMAKE_CURRENT_LIST_DIR}/../deucessh" DESTINATION "${TEST_ROOT}/modules")
-file(READ "${CMAKE_CURRENT_LIST_DIR}/../DeuceSSH.cmake" integration)
-string(REPLACE "https://github.com/RealDeuce/DeuceSSH.git" "${repository}"
-	integration "${integration}")
+# Exercise pin changes in one build tree without contacting the network.
+set(source "${TEST_ROOT}/dependency")
+file(MAKE_DIRECTORY "${source}" "${TEST_ROOT}/modules/dependencies" "${TEST_ROOT}/cache")
+set(fixture "${CMAKE_CURRENT_LIST_DIR}/deucessh_provider/dependency")
+file(COPY "${fixture}/consumer.c" DESTINATION "${source}")
+file(READ "${fixture}/CMakeLists.txt" project)
+file(COPY "${CMAKE_CURRENT_LIST_DIR}/../DeuceSSH.cmake"
+	"${CMAKE_CURRENT_LIST_DIR}/../deucessh" DESTINATION "${TEST_ROOT}/modules")
 foreach(revision first second)
-	file(APPEND "${repository}/CMakeLists.txt" "\n# ${revision} revision\n")
-	run("${GIT_EXECUTABLE}" -C "${repository}" add CMakeLists.txt consumer.c)
-	run("${GIT_EXECUTABLE}" -C "${repository}"
-		-c user.name=Fixture -c user.email=fixture@example.invalid
-		-c commit.gpgsign=false commit -m "${revision}")
-	execute_process(COMMAND "${GIT_EXECUTABLE}" -C "${repository}" rev-parse HEAD
-		OUTPUT_VARIABLE pin OUTPUT_STRIP_TRAILING_WHITESPACE COMMAND_ERROR_IS_FATAL ANY)
-	string(REGEX REPLACE "GIT_TAG [0-9a-f]+" "GIT_TAG ${pin}" current "${integration}")
-	file(WRITE "${TEST_ROOT}/modules/DeuceSSH.cmake" "${current}")
+	file(WRITE "${source}/CMakeLists.txt" "${project}" "\n# ${revision} revision\n")
+	set(archive "${TEST_ROOT}/cache/DEUCESSH-${revision}.tar")
+	execute_process(COMMAND "${CMAKE_COMMAND}" -E tar czf "${archive}" -- dependency
+		WORKING_DIRECTORY "${TEST_ROOT}" COMMAND_ERROR_IS_FATAL ANY)
+	file(SHA256 "${archive}" hash)
+	file(WRITE "${TEST_ROOT}/modules/dependencies/lock.json"
+		"{\"dependencies\":{\"DEUCESSH\":{\"version\":\"${revision}\",\"url\":\"${TEST_ROOT}/missing.tar\",\"sha256\":\"${hash}\"}}}")
 	file(REMOVE "${TEST_ROOT}/build/provider-include/provider.h")
 	run("${CMAKE_COMMAND}" -S "${CMAKE_CURRENT_LIST_DIR}/deucessh_provider"
 		-B "${TEST_ROOT}/build" "-DMODULES=${TEST_ROOT}/modules"
+		"-DSYNCTERM_DEPENDENCY_CACHE=${TEST_ROOT}/cache" -DSYNCTERM_DEPENDENCY_DOWNLOADS=OFF
 		-DST_DEP_DEUCESSH_SOURCE=BUNDLED -DEXPECTED_TARGET=deucessh_static)
 	run("${CMAKE_COMMAND}" --build "${TEST_ROOT}/build" --config Debug)
-	execute_process(COMMAND "${GIT_EXECUTABLE}" -C "${TEST_ROOT}/build/_deps/deucessh-src"
-		status --porcelain OUTPUT_VARIABLE changes COMMAND_ERROR_IS_FATAL ANY)
-	if(changes)
-		message(FATAL_ERROR "DeuceSSH ${revision} checkout was modified: ${changes}")
-	endif()
+	foreach(file CMakeLists.txt consumer.c)
+		run("${CMAKE_COMMAND}" -E compare_files "${source}/${file}"
+			"${TEST_ROOT}/build/_deps/deucessh-archive-src/${file}")
+	endforeach()
 endforeach()
+
+# The previous archive is valid, but must fail the current pin even when
+# explicitly supplied by the user.
+execute_process(COMMAND "${CMAKE_COMMAND}" -S "${CMAKE_CURRENT_LIST_DIR}/deucessh_provider"
+	-B "${TEST_ROOT}/wrong-pin" "-DMODULES=${TEST_ROOT}/modules"
+	-DST_DEP_DEUCESSH_SOURCE=BUNDLED -DEXPECTED_TARGET=deucessh_static
+	"-DST_DEP_DEUCESSH_ARCHIVE=${TEST_ROOT}/cache/DEUCESSH-first.tar"
+	RESULT_VARIABLE result OUTPUT_VARIABLE output ERROR_VARIABLE error)
+if(result EQUAL 0 OR NOT "${output}${error}" MATCHES "${hash}")
+	message(FATAL_ERROR "Expected a DeuceSSH archive hash mismatch: ${output}\n${error}")
+endif()
 
 # An installed config may fail fatally while resolving its own dependencies.
 # AUTO must still reach the pinned source and honor explicit shared linkage.
@@ -55,6 +60,7 @@ message(FATAL_ERROR "Installed DeuceSSH fixture has a missing crypto dependency"
 ]=])
 run("${CMAKE_COMMAND}" -S "${CMAKE_CURRENT_LIST_DIR}/deucessh_provider"
 	-B "${TEST_ROOT}/auto-shared" "-DMODULES=${TEST_ROOT}/modules"
+	"-DST_DEP_DEUCESSH_ARCHIVE=${archive}"
 	"-Ddeucessh_DIR=${package}" -DST_DEP_DEUCESSH_LINKAGE=SHARED
 	-DEXPECTED_TARGET=deucessh_shared)
 run("${CMAKE_COMMAND}" --build "${TEST_ROOT}/auto-shared" --config Debug)
@@ -74,6 +80,7 @@ int dssh_auth_publickey(void *session, const char *user, const char *algorithm);
 ]=])
 run("${CMAKE_COMMAND}" -S "${CMAKE_CURRENT_LIST_DIR}/deucessh_provider"
 	-B "${TEST_ROOT}/old-api" "-DMODULES=${TEST_ROOT}/modules"
+	"-DST_DEP_DEUCESSH_ARCHIVE=${archive}"
 	"-Ddeucessh_DIR=${package}" -DST_DEP_DEUCESSH_LINKAGE=STATIC
 	-DEXPECTED_TARGET=deucessh_static)
 

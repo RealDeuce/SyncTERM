@@ -11,6 +11,7 @@ get_property(_st_crypto_dependency TARGET st_crypto PROPERTY ST_CRYPTO_DEPENDENC
 set(ST_DEP_DEUCESSH_SOURCE AUTO CACHE STRING
 	"DeuceSSH source: AUTO, INSTALLED, BUNDLED")
 set_property(CACHE ST_DEP_DEUCESSH_SOURCE PROPERTY STRINGS AUTO INSTALLED BUNDLED)
+set(ST_DEP_DEUCESSH_ARCHIVE "" CACHE FILEPATH "Local copy of the pinned DeuceSSH source archive")
 set(ST_DEP_DEUCESSH_LINKAGE AUTO CACHE STRING
 	"DeuceSSH linkage: AUTO, STATIC, SHARED")
 set_property(CACHE ST_DEP_DEUCESSH_LINKAGE PROPERTY STRINGS AUTO STATIC SHARED)
@@ -62,6 +63,29 @@ function(_st_deucessh_probe_package out)
 		message(VERBOSE "DeuceSSH package probe failed:\n${output}${error}")
 		set(${out} FALSE PARENT_SCOPE)
 	endif()
+endfunction()
+
+function(_st_deucessh_declare)
+	if(POLICY CMP0135)
+		cmake_policy(SET CMP0135 NEW)
+	endif()
+	set(lock_file "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/dependencies/lock.json")
+	set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${lock_file}")
+	file(READ "${lock_file}" lock)
+	foreach(field IN ITEMS version url sha256)
+		string(JSON ${field} GET "${lock}" dependencies DEUCESSH ${field})
+	endforeach()
+	set(archive "DEUCESSH-${version}.tar")
+	if(ST_DEP_DEUCESSH_ARCHIVE)
+		set(url "${ST_DEP_DEUCESSH_ARCHIVE}")
+	elseif(NOT SYNCTERM_DEPENDENCY_DOWNLOADS)
+		set(url "${SYNCTERM_DEPENDENCY_CACHE}/${archive}")
+	endif()
+	# Keep extraction away from older Git checkouts and their local stashes.
+	FetchContent_Declare(deucessh
+		SOURCE_DIR "${FETCHCONTENT_BASE_DIR}/deucessh-archive-src"
+		DOWNLOAD_DIR "${SYNCTERM_DEPENDENCY_CACHE}" DOWNLOAD_NAME "${archive}"
+		URL "${url}" URL_HASH "SHA256=${sha256}" TLS_VERIFY ON)
 endfunction()
 
 set(_st_deucessh_installed FALSE)
@@ -130,9 +154,7 @@ else()
 		set(BOTAN3_VENDORED_TARGET "${_st_crypto_dependency}")
 		set(BOTAN3_VENDORED_BUILD_TARGET "${_st_crypto_dependency}")
 	endif()
-	FetchContent_Declare(deucessh
-		GIT_REPOSITORY https://github.com/RealDeuce/DeuceSSH.git
-		GIT_TAG 974ee8377925a0481f59527cf46fabb1b4b248e3) # 1.0.0
+	_st_deucessh_declare()
 	# DeuceSSH's OpenSSL package lookup must consume our resolved provider,
 	# including when its headers and libraries will only exist at build time.
 	set(_st_deucessh_module_path "${CMAKE_MODULE_PATH}")
