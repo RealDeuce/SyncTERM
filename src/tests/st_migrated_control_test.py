@@ -1453,6 +1453,37 @@ def passwords(executable, reports):
         assert all(re.search(pattern, password) for pattern in (b"[A-Z]", b"[a-z]", b"[0-9]"))
         assert not password.isalnum()
 
+    # Force a pending poll for each linked field without accessing a real store.
+    # The next connection popup must not inherit a password dialog underneath it.
+    def pending_lookup(root):
+        store = """
+class Store {
+  static secretStart_(action, p, sys, ref, password, name) {
+    __pending = true
+    __value = ref
+  }
+  static secretPoll_(cancel) {
+    if (cancel) Fiber.abort("unexpected cancellation")
+    if (!__pending) return [__value]
+    __pending = false
+  }
+}
+"""
+        module = (SOURCE / "scripts/menu_password.wren").read_text(encoding="utf-8")
+        write_script(root, "menu_password", store + module.replace("Menu.secret", "Store.secret"))
+        install_suite(root, """
+import "syncterm_menu" for Menu
+import "menu_password" for PasswordManager
+if (Menu.load(null) != null) Fiber.abort("load")
+var p = PasswordManager.resolve_(Menu.entries[0].profile.copy(), "Alpha")[0]
+if (p.password != "login" || p.syspass != "extra") Fiber.abort("lookup")
+""")
+
+    with fixture(executable, reports=reports, prepare=pending_lookup,
+                 entries="[Alpha]\nPasswordRef=login\nSystemPasswordRef=extra\n") as (client, _):
+        frame = client.wait_text("TEST-COMPLETE DONE")
+        assert "Password Manager" not in frame.text and "Escape cancels" not in frame.text, frame.text
+
     # Only an exact, linked field match can be removed. Check both persistence and the live model.
     policy = """
 import "syncterm_menu" for Menu

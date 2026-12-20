@@ -4,7 +4,7 @@ import "syncterm" for Host, Input, Key, KeyEvent, Screen, Text, WON, ConnType, I
 import "syncterm_menu" for Menu, MenuError
 import "menu_ui" for MenuUi
 import "ui_app" for App
-import "ui_popup" for Alert, Popup
+import "ui_popup" for Popup
 
 class PasswordManager {
   static title { "Password Manager" }
@@ -158,19 +158,11 @@ class PasswordManager {
     return "%(field) for %(account_(p))@%(p.addr):%(p.port)"
   }
 
-  // Wait in the menu console's timed input path so other sessions can run.
+  // Yield to other sessions without painting over the caller's screen.
   static request_(action, p, sys, ref, password, name) {
     var error = Menu.secretStart_(action, p, sys, ref, password, name)
     if (error != null) return error
     var result = Menu.secretPoll_(false)
-    if (result != null) return result
-    var app = App.new()
-    var message = "Waiting for the system password store. Escape cancels."
-    var pane = Alert.new(title, message)
-    pane.bounds = Popup.centeredTitledBounds_(title, message, 1, 24, false,
-        Popup.appMessageFont_(app))
-    app.pushModal(pane)
-    app.drawAll_()
     while (result == null) {
       var ev = Input.nextForWidget_(false, 40)
       result = Menu.secretPoll_(Host.exitRequested_ || (ev is KeyEvent && ev.key == Key.escape))
