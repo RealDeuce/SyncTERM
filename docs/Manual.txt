@@ -1570,7 +1570,7 @@ panelling around the picture to fit the available space.
 |Atari ST colour, monochrome |SC1224, SM124 respectively
 |PC 200-line, 350-line |IBM 5153 (CGA), IBM 5154 (EGA) respectively
 |Other PC modes including 640×400 and 640×480 |ViewSonic-style VGA
-|ProTERM IIc, IIgs |Monochrome and colour monitors respectively
+|ProTERM IIc, IIgs |Shared Apple Monitor IIc and AppleColor RGB design
 |===
 
 Scaler parameters::

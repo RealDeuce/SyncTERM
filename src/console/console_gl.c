@@ -353,6 +353,7 @@ static const struct {
     [ST_MONITOR_SC1224] = {70, 15, 14},
     [ST_MONITOR_SM124]  = {70, 15, 14},
     [ST_MONITOR_LCD]    = {84, 8, 6},
+    [ST_MONITOR_APPLE]  = {70, 15, 15},
 };
 
 void

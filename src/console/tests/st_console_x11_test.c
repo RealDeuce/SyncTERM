@@ -567,6 +567,25 @@ check_retro(char *const presets[])
 	CHECK(brightest - darkest > 0.125);
 	unsigned long vga = XGetPixel(image, 120, 300);
 	XDestroyImage(image);
+	/* The two ProTERM modes share a centred 70% opening, with the
+	 * diagonal green power light below the right side of the glass. */
+	config.monitor = ST_MONITOR_APPLE;
+	CHECK(st_console_reconfigure(console, &config) == 0);
+	CHECK(st_console_set_cursor(console, false, ST_CONSOLE_CURSOR_BLOCK) == 0);
+	CHECK(fill_pixels(console, white) == 0);
+	CHECK(st_console_present(console) == 0);
+	CHECK(st_console_display_set_gl_preset(console->display, "Nearest", NULL, automatic, true) == 0);
+	image = XGetImage(display, window, 0, 0, 960, 600, AllPlanes, ZPixmap);
+	CHECK(image && XGetPixel(image, 200, 90) == on && XGetPixel(image, 759, 509) == on);
+	CHECK(XGetPixel(image, 199, 90) != on && XGetPixel(image, 760, 509) != on);
+	/* Across the upper-left diagonal, the corner transitions from the
+	 * background to the pale shell between two and six pixels in. */
+	CHECK((XGetPixel(image, 98, 12) & attr.visual->red_mask) < visual_component(145, attr.visual->red_mask));
+	CHECK((XGetPixel(image, 102, 16) & attr.visual->red_mask) > visual_component(155, attr.visual->red_mask));
+	unsigned long light = XGetPixel(image, 736, 562);
+	CHECK((light & attr.visual->green_mask) > visual_component(170, attr.visual->green_mask));
+	CHECK((light & attr.visual->red_mask) < visual_component(125, attr.visual->red_mask));
+	XDestroyImage(image);
 	config.monitor = ST_MONITOR_1702;
 	CHECK(st_console_reconfigure(console, &config) == 0);
 	CHECK(st_console_set_cursor(console, false, ST_CONSOLE_CURSOR_BLOCK) == 0);

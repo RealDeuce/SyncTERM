@@ -358,6 +358,10 @@ the incoming raster, including when the original monitor used another mode.
   The Atari housings use the slanted plates seen on the
   [SC1224](https://forums.atariage.com/topic/310573-atari-pc1-pcm124-monitor-on-ebay/page/2/)
   and [SM124](https://www.atari-computermuseum.de/bilder/st/sm124_front.JPG).
+* ProTERM IIc and IIgs share a case based on the
+  [Monitor IIc](https://retrocomputing.stackexchange.com/questions/13850/is-it-possible-to-swap-the-apple-iics-monochrome-crt-tube-for-a-color-one)
+  and [AppleColor RGB](https://crtdatabase.com/crts/apple/apple-applecolor-rgb-monitor-a2m6014).
+  Both have a recessed screen, rainbow badge and diagonal power light.
 * The VGA key row follows the [ViewSonic 17GS](https://www.etsy.com/listing/4321749808/viewsonic-17gs-1769gs-2-crt-monitor-vga).
   The generic TV, amber terminal and laptop take cues from a
   [woodgrain RCA](https://capsga.com/item/a8Imtg03TeTj7sawSkgm),

@@ -3,12 +3,18 @@
 uniform int opening;
 uniform ivec2 inset;
 const int c1702 = 1, c1084 = 2, cga = 3, ega = 4, vga = 5, mda = 6;
-const int amber = 7, television = 8, sc1224 = 9, sm124 = 10, laptop = 11;
+const int amber = 7, television = 8, sc1224 = 9, sm124 = 10, laptop = 11, apple = 12;
 
 float box(vec2 p, vec2 halfSize, float radius)
 {
 	vec2 d = abs(p) - halfSize + radius;
-	return min(max(d.x, d.y), 0.0) + length(max(d, 0.0)) - radius;
+	vec2 corner = max(d, 0.0);
+	float arc = length(corner);
+	// Apple cases ease away from the straight sides more gradually than
+	// a circular fillet. Blend circular and fourth-power profiles.
+	if (bezel == apple)
+		arc = mix(arc, sqrt(length(corner * corner)), 0.60);
+	return min(max(d.x, d.y), 0.0) + arc - radius;
 }
 
 // Spatial noise only. Keep the grain fixed to the object when resizing.
@@ -247,6 +253,32 @@ vec3 commodore1702(vec3 body, vec3 plastic, vec2 p, vec2 halfSize, vec2 shell, f
 	return body;
 }
 
+// The Monitor IIc and AppleColor RGB share a plain lower lip with an
+// inset six-colour badge and a slanted green indicator.
+vec3 applePanel(vec3 body, vec2 p, vec2 frame, float aa)
+{
+	vec2 badge = (p - frame * vec2(-0.32, 0.435)) / 0.039;
+	if (abs(badge.x) < 1.0 && abs(badge.y) < 1.2) {
+		vec2 lobe = vec2(abs(badge.x) - 0.29 + 0.14 * badge.y, badge.y - 0.13);
+		float fruit = length(lobe * vec2(1.9, 1.44)) - 1.0;
+		float bite = length(badge - vec2(0.87, -0.15)) - 0.35;
+		vec2 leaf = badge - vec2(0.17, -0.82);
+		float tip = max(length(leaf - 0.24), length(leaf + 0.24)) - 0.45;
+		float d = min(max(fruit, -bite), tip) * 0.039;
+		const vec3 stripes[6] = vec3[6](vec3(0.31,0.62,0.19), vec3(1.0,0.76,0.05),
+		    vec3(0.97,0.42,0.09), vec3(0.85,0.10,0.12), vec3(0.55,0.16,0.52), vec3(0.04,0.52,0.79));
+		vec3 enamel = stripes[clamp(int((badge.y + 0.54) * 4.4), 0, 5)];
+		body *= 0.46 + 0.54 * smoothstep(0.0, 0.002 + aa, d);
+		body = mix(enamel, body, smoothstep(-aa, aa, d));
+	}
+	vec2 lamp = p - frame * vec2(0.32, 0.4375);
+	lamp.x += 0.37 * lamp.y;
+	float slot = box(lamp, vec2(0.005, 0.026), 0.002);
+	body = mix(vec3(0.055, 0.14, 0.10), body, smoothstep(-aa, aa, slot));
+	body += vec3(0.28, 0.84, 0.19) * (1.0 - smoothstep(-0.003 - aa, -0.001 + aa, slot));
+	return body;
+}
+
 vec3 cabinet(vec2 point, vec2 glass, vec2 extent)
 {
 	// Physical details scale uniformly even for non-4:3 terminals.
@@ -264,6 +296,9 @@ vec3 cabinet(vec2 point, vec2 glass, vec2 extent)
 	vec2 frame = 200.0 * halfSize / float(opening);
 	vec2 q = p + halfSize + frame * (vec2(inset) * 0.01 - 0.5);
 	vec2 shell = frame * vec2(0.48, 0.483);
+	// The corner spans roughly 6% of the IIc face height and 3.5%
+	// on the AppleColor RGB. Use their midpoint for the shared case.
+	if (bezel == apple) radius = 2.0 * shell.y * 0.0475;
 	if (bezel == c1702) shell.x = frame.x * 0.435;
 	if (bezel == c1084 || st) shell.x = frame.x * 0.456;
 	if (ibm) shell.x = frame.x * 0.495;
@@ -279,6 +314,7 @@ vec3 cabinet(vec2 point, vec2 glass, vec2 extent)
 
 	vec3 plastic = vec3(0.805, 0.775, 0.694);
 	if (bezel == c1702) plastic = vec3(0.78, 0.712, 0.634);
+	if (bezel == apple) plastic = vec3(0.855, 0.842, 0.794);
 	if (bezel == cga) plastic = vec3(0.73, 0.69, 0.605);
 	if (bezel == vga) plastic = vec3(0.84, 0.838, 0.799);
 	if (st) plastic = vec3(0.72, 0.727, 0.708);
@@ -294,15 +330,17 @@ vec3 cabinet(vec2 point, vec2 glass, vec2 extent)
 	if (bezel == laptop) plastic = vec3(0.17, 0.173, 0.201);
 
 	// Broad roll at the edge, a narrow assembly joint, then the front fascia.
-	float roll = bezel == vga ? 0.027 : bezel == laptop ? 0.010 : 0.016;
+	float roll = bezel == vga ? 0.027 : bezel == laptop || bezel == apple ? 0.010 : 0.016;
 	vec2 normal = edgeNormal(q, shell, radius);
 	float slope = smoothstep(-roll, 0.002, outside);
 	float joint = outside + roll * 0.49;
 	float wear = mottling(p * 14.0) + 0.5 * mottling(p * 55.0);
 	plastic *= 0.951 - 0.17 * p.x - 0.13 * p.y + 0.055 * wear;
 	vec3 body = moulding(plastic, normal, slope);
-	body *= 1.0 - 0.62 * bell(joint / (aa + 0.0007));
-	body += 0.12 * bell((joint + 0.002) / (aa + 0.00055));
+	if (bezel != apple) {
+		body *= 1.0 - 0.62 * bell(joint / (aa + 0.0007));
+		body += 0.12 * bell((joint + 0.002) / (aa + 0.00055));
+	}
 	body = mix(body, wall, smoothstep(-aa, aa, outside));
 
 	if (bezel == laptop) {
@@ -397,16 +435,21 @@ vec3 cabinet(vec2 point, vec2 glass, vec2 extent)
 	if (tv && border.x < 0.083 && border.y < 0.092)
 		body = vec3(0.13 + 0.54 * bell((max(border.x, border.y) - 0.071) * 422.0));
 	float width = ibm ? 0.085 : bezel == c1702 ? 0.067 : tv ? 0.064 : st ? 0.031 :
-	    bezel == vga ? 0.036 : bezel == amber ? 0.033 : 0.055;
-	float rim = box(p, halfSize + width, 0.022);
+	    bezel == vga ? 0.036 : bezel == amber ? 0.033 : bezel == apple ? 0.046 : 0.055;
+	float rim = box(p, halfSize + width, bezel == apple ? 0.024 : 0.022);
 	if (rim < 0.006) {
 		vec3 trim = bezel == c1702 || bezel == amber ? vec3(0.134, 0.128, 0.125) :
 		    tv ? vec3(0.32, 0.33, 0.34) : plastic * (ibm ? 0.82 : 0.92);
 		float depth = clamp(gap / max(0.0001, gap - rim), 0.0, 1.0);
 		vec2 inward = -sign(p) * smoothstep(vec2(-0.034), vec2(0.002), edge - gap);
 		float incline = 0.68 - 0.28 * depth - 0.38 * smoothstep(0.76, 1.0, depth);
+		if (bezel == apple) {
+			// The Apple recess has four flat bevels meeting at mitred corners.
+			inward = -sign(p) * smoothstep(vec2(-0.005), vec2(0.0), edge - gap);
+			incline = 0.46;
+		}
 		vec3 recess = moulding(trim, inward, incline);
-		recess *= 0.48 + 0.52 * smoothstep(0.0, 0.57, depth);
+		recess *= bezel == apple ? 0.78 + 0.22 * depth : 0.48 + 0.52 * smoothstep(0.0, 0.57, depth);
 		// A thin rubber seal with a reflection from the nearest lit pixels.
 		vec2 reflected = clamp(0.5 + point / (2.0 * extent), vec2(0.005), vec2(0.995));
 		vec3 glow = textureLod(pixels, reflected, 0.0).rgb;
@@ -414,10 +457,12 @@ vec3 cabinet(vec2 point, vec2 glass, vec2 extent)
 		recess = mix(seal, recess, smoothstep(0.006 - aa, 0.007 + aa, gap));
 		recess += 0.118 * glow * exp(-gap * 71.0);
 		body = mix(recess, body, smoothstep(-aa, aa, rim));
-		body *= 1.0 - 0.62 * bell(rim / (aa + 0.0008));
+		if (bezel != apple)
+			body *= 1.0 - 0.62 * bell(rim / (aa + 0.0008));
 		body += 0.108 * bell((rim - 0.0025) / (aa + 0.0009));
 	}
 
+	if (bezel == apple) return applePanel(body, p, frame, aa) + 0.028 * grain;
 	if (ibm || bezel == c1702) return body + 0.048 * grain;
 	if (tv) {
 		vec2 controls = p - vec2(halfSize.x * 1.38, 0.0);

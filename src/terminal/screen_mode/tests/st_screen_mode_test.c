@@ -100,9 +100,11 @@ main(void)
 	CHECK(mode->console.columns == 22 && mode->console.rows == 23);
 	CHECK(mode->console.aspect_width == 223 && mode->console.aspect_height == 155);
 	mode = st_screen_mode_get(ST_SCREEN_MODE_PROTERM_IIC);
+	CHECK(mode->console.monitor == ST_MONITOR_APPLE);
 	CHECK(strcmp(mode->name, "ProTERM (Apple IIc)") == 0 && mode->font_selector == 46);
 	CHECK(mode->palette_count == 2 && mode->palette_rgb[0] == 0 && mode->palette_rgb[1] == 0x00ff7c);
 	mode = st_screen_mode_get(ST_SCREEN_MODE_PROTERM_IIGS);
+	CHECK(mode->console.monitor == ST_MONITOR_APPLE);
 	CHECK(strcmp(mode->name, "ProTERM (Apple IIgs)") == 0 && mode->font_selector == 47);
 	CHECK(mode->palette_count == 2 && mode->palette_rgb[0] == 0x2222ff && mode->palette_rgb[1] == 0xffffff);
 	CHECK(mode->console.columns == 80 && mode->console.rows == 24);
