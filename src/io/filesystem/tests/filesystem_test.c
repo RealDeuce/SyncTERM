@@ -140,7 +140,11 @@ main(void)
 #endif
 
 	write_text(replacement, "replacement");
+	CHECK(fs_publish_new_file(replacement, destination) == IO_ERROR_ALREADY_EXISTS);
+	CHECK(fs_get_info(&info, destination) == 0 && info.size == strlen("source contents"));
 	CHECK(fs_rename(replacement, destination) == 0);
+	CHECK(fs_publish_new_file(destination, replacement) == 0);
+	CHECK(fs_publish_new_file(replacement, destination) == 0);
 	CHECK(fs_get_info(&info, replacement) == IO_ERROR_NOT_FOUND);
 	CHECK(fs_get_info(&info, destination) == 0);
 	CHECK(info.size == strlen("replacement"));

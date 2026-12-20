@@ -477,9 +477,13 @@ choice index or a negative error/cancellation. Labels and strings are borrowed
 only during the callback. Setup invokes these callbacks on the connecting
 thread; live SSH key changes invoke them only from
 `st_connection_process_requests()` on the owner/UI thread.
-The optional `ssh_key_file` is the Ed25519 private-key path used by the first
-SSH connection; a missing key is generated and saved there. It is borrowed
-only during setup. `remember_hostkey(ui_context, sha256, explicit_update)`
+The first SSH connection borrows the optional `ssh_key_file` path during
+setup and selects the process-wide client identity. It accepts Ed25519
+and RSA PEM files and SyncTERM 1.x cryptlib RSA keysets. Importing a
+keyset leaves it unchanged and uses an encrypted temporary PEM in the
+same directory. A missing file gets a new Ed25519 key. If an existing
+file cannot be loaded, public-key authentication is skipped and the
+file is preserved. `remember_hostkey(ui_context, sha256, explicit_update)`
 records the 32-byte fingerprint and returns zero or an `IO_ERROR_*`.
 Automatic first contact or legacy migration passes false; the user's Update
 choice passes true. The application automatically persists personal entries;
@@ -624,7 +628,7 @@ does not dump terminal input/output or subnegotiation payloads.
 
 | st_connection_connect_ssh(result, profile, current_screen, hooks, error)
 | Accepts SSH or SSH_NO_AUTH profiles. SSH probes none, then uses an Ed25519
-client key, password, or keyboard-interactive authentication as offered.
+or RSA (rsa-sha2-256) client key, password, or keyboard-interactive authentication as offered.
 SSH offers the key without a signature first. Only a matching
 `SSH_MSG_USERAUTH_PK_OK` triggers a signed request. Each authentication
 response, including a declined offer, supplies the current continuation

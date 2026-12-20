@@ -75,7 +75,7 @@ st_app_paths_init(struct st_app_paths *paths, const struct st_app_path_overrides
 
 	if (paths == NULL)
 		return IO_ERROR_INVALID_ARGUMENT;
-	status = st_app_paths_platform_init(&value);
+	status = st_app_paths_platform_init(&value, overrides);
 	if (status < 0)
 		goto fail;
 	if (overrides != NULL) {

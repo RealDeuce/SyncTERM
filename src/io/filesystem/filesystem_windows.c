@@ -353,8 +353,8 @@ fs_remove_directory(const char *path)
 	return error;
 }
 
-int
-fs_rename(const char *source, const char *destination)
+static int
+move_file(const char *source, const char *destination, DWORD flags)
 {
 	wchar_t *wide_source;
 	wchar_t *wide_destination;
@@ -366,13 +366,31 @@ fs_rename(const char *source, const char *destination)
 		free(wide_source);
 		return error;
 	}
-	if (!MoveFileExW(wide_source, wide_destination, MOVEFILE_REPLACE_EXISTING))
+	if (!MoveFileExW(wide_source, wide_destination, flags))
 		error = fs_windows_error(GetLastError());
 	else
 		error = 0;
 	free(wide_destination);
 	free(wide_source);
 	return error;
+}
+
+int
+fs_rename(const char *source, const char *destination)
+{
+	return move_file(source, destination, MOVEFILE_REPLACE_EXISTING);
+}
+
+int
+fs_create_key_temp(char **result, FILE **stream, const char *path)
+{
+	return fs_create_sibling_temp(result, stream, path);
+}
+
+int
+fs_publish_new_file(const char *source, const char *destination)
+{
+	return move_file(source, destination, 0);
 }
 
 int

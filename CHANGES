@@ -9,8 +9,8 @@ Generate and view BBS passwords, send just the password with Alt+K,
 Add Wren scripting with per-BBS scripts loaded in the configured order
 Add a package manager to browse, install and update add-ons
 Add a DOS-style Retro dialing directory and settings screen
-On macOS, look for settings and dialing lists in Application Support first,
-    then use existing files in Preferences
+On macOS, copy settings, dialing lists and the SSH key from Preferences
+    to Application Support when the corresponding file is missing
 Warn about duplicate personal BBS names and preserve hidden entries when
     editing, renaming or deleting the visible entry
 Report the line and byte position of invalid UTF-8 in dialing lists
@@ -20,6 +20,8 @@ Add OpenGL scaling with adjustable RetroArch Slang presets, five bundled
 Add a libretro core for running SyncTERM in RetroArch
 Add Telnet over WebSocket and Secure WebSocket
 Switch SSH connections to DeuceSSH with per-channel send queues and OpenSSL or Botan
+Keep using existing SyncTERM RSA keys for SSH and generate Ed25519 keys
+    for new installations
 Prefer AES-256-GCM for SSH and accept OpenSSH and libssh key exchange aliases
 Check whether the SSH server accepts a public key before signing to avoid login delays
 Add an SFTP browser (Alt+S) and transfer queue (Alt+Q)

@@ -57,8 +57,13 @@ int fs_remove_directory(const char *path);
 /* Create an exclusive sibling file. The caller owns its path and stream
  * and must rename or remove the file when finished. */
 int fs_create_sibling_temp(char **result, FILE **stream, const char *path);
+/* As above, with mode 0600 from creation on POSIX. On Windows use only
+ * for ciphertext or an empty file until the key writer sets its private ACL. */
+int fs_create_key_temp(char **result, FILE **stream, const char *path);
 /* Replaces an existing non-directory destination; never copies volumes. */
 int fs_rename(const char *source, const char *destination);
+/* Publish a completed sibling temporary file only if destination is absent. */
+int fs_publish_new_file(const char *source, const char *destination);
 /*
  * Atomically replaces path after completely writing and closing a sibling
  * temporary file. The previous path remains intact on every pre-rename

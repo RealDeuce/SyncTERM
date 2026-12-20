@@ -171,11 +171,17 @@ In edit submenus (Edit Directory Entry, Font Management, Sort Profiles),
 press \fB[\fP or \fB]\fP to navigate to the previous or next item
 without returning to the parent list.
 .SH FILES
-On macOS, SyncTERM looks for syncterm.ini and syncterm.lst in
+On macOS, SyncTERM stores syncterm.ini, syncterm.lst and syncterm.ssh in
 .I ~/Library/Application Support/SyncTERM/
-and checks for SyncTERM.ini and SyncTERM.lst in
+and copies each missing file from
 .I ~/Library/Preferences/SyncTERM/
-when the corresponding file is missing. It uses each file in place.
+using the older names SyncTERM.ini, SyncTERM.lst and SyncTERM.ssh.
+The originals and existing destination files are left untouched.
+The same rule applies to the shared dialing list under /Library when
+permissions allow.
+SyncTERM can use the RSA identity in a legacy cryptlib keyset.
+If an existing key cannot be loaded, SyncTERM skips public-key authentication
+and leaves the key file alone.
 If both lists exist, use
 .B \-b
 with the full path to open the older one. The two lists are never merged

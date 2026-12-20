@@ -36,6 +36,7 @@ else()
 #include <dirent.h>
 #include <fcntl.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <sys/stat.h>
 #include <sys/statvfs.h>
 #include <sys/types.h>
@@ -59,6 +60,8 @@ int main(void)
 	(void)unlinkat(AT_FDCWD, ".", 0);
 	(void)linkat(AT_FDCWD, ".", AT_FDCWD, ".", 0);
 	(void)fdopendir(0);
+	char temporary[] = "test-XXXXXX";
+	(void)fdopen(mkstemp(temporary), "wb");
 	(void)lstat(".", &status);
 	(void)ftruncate(0, (off_t)0);
 	(void)ftello(stdin);

@@ -446,6 +446,47 @@ fs_rename(const char *source, const char *destination)
 	return 0;
 }
 
+int
+fs_create_key_temp(char **result, FILE **stream, const char *path)
+{
+	static const char suffix[] = ".syncterm-XXXXXX";
+	if (!result || !stream || !path || !*path)
+		return IO_ERROR_INVALID_ARGUMENT;
+	size_t n = strlen(path);
+	if (n > SIZE_MAX - sizeof(suffix))
+		return IO_ERROR_OUT_OF_RANGE;
+	char *name = malloc(n + sizeof(suffix));
+	if (!name)
+		return IO_ERROR_OUT_OF_MEMORY;
+	memcpy(name, path, n);
+	memcpy(name + n, suffix, sizeof(suffix));
+	/* Restrict access at creation. A later chmod cannot revoke open handles. */
+	int fd = mkstemp(name);
+	FILE *out = fd < 0 ? NULL : fdopen(fd, "wb");
+	if (!out) {
+		int status = fs_errno_error(errno);
+		if (fd >= 0) {
+			(void)close(fd);
+			(void)unlink(name);
+		}
+		free(name);
+		return status;
+	}
+	*result = name;
+	*stream = out;
+	return 0;
+}
+
+int
+fs_publish_new_file(const char *source, const char *destination)
+{
+	if (source == NULL || *source == '\0' || destination == NULL || *destination == '\0')
+		return IO_ERROR_INVALID_ARGUMENT;
+	if (link(source, destination) != 0)
+		return fs_errno_error(errno);
+	return fs_remove_file(source);
+}
+
 static int
 fs_same_file(const struct stat *source, const char *destination)
 {

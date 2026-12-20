@@ -26,8 +26,9 @@ environment_or_home(const char *environment, const char *home_suffix, bool requi
 }
 
 int
-st_app_paths_platform_init(struct st_app_paths *paths)
+st_app_paths_platform_init(struct st_app_paths *paths, const struct st_app_path_overrides *overrides)
 {
+	(void)overrides;
 	char *config   = NULL;
 	char *cache    = NULL;
 	char *download = NULL;

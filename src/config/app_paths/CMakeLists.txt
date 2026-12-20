@@ -76,11 +76,10 @@ if(BUILD_TESTING)
 		# The macOS selector uses only POSIX paths. Exercise it with a private
 		# HOME even when the native platform selects a different implementation.
 		add_executable(st_app_paths_macos_test tests/st_app_paths_macos_test.c)
-		if(NOT APPLE)
-			target_sources(st_app_paths_macos_test PRIVATE st_app_paths_macos.c)
-		endif()
+		target_sources(st_app_paths_macos_test PRIVATE st_app_paths_macos.c)
 		target_link_libraries(st_app_paths_macos_test PRIVATE st_app_paths)
 		target_compile_definitions(st_app_paths_macos_test PRIVATE
+			ST_MACOS_SYSTEM_ROOT="${CMAKE_CURRENT_BINARY_DIR}/macos-home/system"
 			ST_MACOS_TEST_HOME="${CMAKE_CURRENT_BINARY_DIR}/macos-home")
 		set_target_properties(st_app_paths_macos_test PROPERTIES C_STANDARD ${SYNCTERM_C_STANDARD}
 			C_STANDARD_REQUIRED YES C_EXTENSIONS NO)

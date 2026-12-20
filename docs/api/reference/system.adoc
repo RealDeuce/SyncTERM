@@ -128,6 +128,8 @@ int fs_set_modified_time(const char *path, int64_t modified_time);
 int fs_remove_file(const char *path);
 int fs_remove_directory(const char *path);
 int fs_rename(const char *source, const char *destination);
+int fs_create_key_temp(char **result, FILE **stream, const char *path);
+int fs_publish_new_file(const char *source, const char *destination);
 int fs_replace_file(const char *path, const void *data, size_t size);
 int fs_copy_file(const char *source, const char *destination);
 int fs_create_directory(const char *path);
@@ -171,6 +173,16 @@ negative `IO_ERROR_*` as `int64_t`.
 
 | fs_remove_file(path), fs_remove_directory(path)
 | Remove only the expected object kind and translate native errors.
+
+| fs_create_key_temp(result, stream, path)
+| Creates an exclusive sibling file for key handling. POSIX creates it
+with mode 0600. Windows callers must keep the contents encrypted until
+the private key writer sets the access control list. Close the stream,
+publish or remove the file, and free its allocated name.
+
+| fs_publish_new_file(source, destination)
+| Publishes a completed sibling temporary file without replacing an existing
+entry. The caller cleans up the temporary path on failure.
 
 | fs_rename(source, destination)
 | Renames without cross-volume copying and replaces an existing
@@ -218,6 +230,13 @@ and return zero or negative `IO_ERROR_*`.
 `st_app_paths_init(paths, overrides)` allocates every selected path into a
 caller-provided struct; `overrides` and its strings are borrowed only during
 initialization.  Dispose with `st_app_paths_dispose(paths)`.
+
+On macOS, initialization copies missing default settings, dialing lists
+and SSH key files from Preferences to Application Support. Explicit path
+overrides skip migration for the corresponding files. A personal copy
+failure stops initialization so defaults cannot mask the original on the
+next run. The system list is optional and copying it requires write
+access under `/Library`.
 
 `script_data_directory` defaults to the per-user `script-data/` directory.
 It has its own path override. The Wren host prepares it when issuing a

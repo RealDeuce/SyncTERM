@@ -13,6 +13,8 @@
 
 #include "client.h"
 #include "connection_stream.h"
+#include "filesystem.h"
+#include "ssh_pkcs15.h"
 #include "st_crypto.h"
 #include "st_digest.h"
 #include "st_time.h"
@@ -128,6 +130,8 @@ static st_once_flag_t init_once = ST_ONCE_FLAG_INIT;
 static st_mutex_t     init_mutex;
 static bool           init_mutex_valid, algorithms_ready;
 static int            initialization_status;
+/* Published once with algorithms_ready, before DeuceSSH freezes the registry. */
+static const char    *client_algorithm;
 static int            ssh_tx(uint8_t *, size_t, dssh_session, void *);
 static int            ssh_rx(uint8_t *, size_t, dssh_session, void *);
 
@@ -158,6 +162,53 @@ initialize_mutex(void)
 	init_mutex_valid = st_mutex_init(&init_mutex, ST_MUTEX_PLAIN) == ST_THREAD_SUCCESS;
 }
 
+static const char *
+load_identity(const char *path)
+{
+	if (dssh_ed25519_load_key_file(path, NULL, NULL) == 0)
+		return "ssh-ed25519";
+	if (dssh_rsa_sha2_256_load_key_file(path, NULL, NULL) == 0 || st_ssh_import_pkcs15(path))
+		return "rsa-sha2-256";
+	return NULL;
+}
+
+static const char *
+initialize_identity(const char *path)
+{
+	struct fs_info info;
+	if (path != NULL) {
+		int status = fs_get_link_info(&info, path);
+		if (status == 0) {
+			if (info.kind == FS_ENTRY_LINK && fs_get_info(&info, path) != 0)
+				return NULL;
+			return info.kind == FS_ENTRY_FILE ? load_identity(path) : NULL;
+		}
+		if (status != IO_ERROR_NOT_FOUND)
+			return NULL;
+	}
+	if (dssh_ed25519_generate_key() != 0)
+		return NULL;
+	if (path == NULL)
+		return "ssh-ed25519";
+
+	/* DeuceSSH saves by truncating. Only give it a private staging path,
+	 * and adopt the winning identity if a concurrent launch got there first. */
+	FILE *stream;
+	char *temporary;
+	if (fs_create_parent_directories(path) != 0
+	    || fs_create_key_temp(&temporary, &stream, path) != 0)
+		return NULL;
+	int status = IO_ERROR_IO;
+	if (fclose(stream) == 0 && dssh_ed25519_save_key_file(temporary, NULL, NULL) == 0)
+		status = fs_publish_new_file(temporary, path);
+	if (status != 0)
+		(void)fs_remove_file(temporary);
+	free(temporary);
+	if (status == IO_ERROR_ALREADY_EXISTS && fs_get_link_info(&info, path) == 0 && info.kind == FS_ENTRY_FILE)
+		return load_identity(path);
+	return status == 0 ? "ssh-ed25519" : NULL;
+}
+
 static int
 initialize_algorithms(const char *key_file)
 {
@@ -186,11 +237,8 @@ initialize_algorithms(const char *key_file)
 			status = functions[i]();
 		if (status == 0)
 			status = dssh_transport_set_callbacks(ssh_tx, ssh_rx, NULL, NULL);
-		if (status == 0 && (key_file == NULL || dssh_ed25519_load_key_file(key_file, NULL, NULL) != 0)) {
-			status = dssh_ed25519_generate_key();
-			if (status == 0 && key_file != NULL)
-				(void)dssh_ed25519_save_key_file(key_file, NULL, NULL);
-		}
+		if (status == 0)
+			client_algorithm = initialize_identity(key_file);
 		initialization_status = status;
 		algorithms_ready      = true;
 	}
@@ -640,9 +688,9 @@ authenticate(struct ssh_transport *t)
 		free(username);
 		return status < 0 ? ssh_error(status) : IO_ERROR_PERMISSION_DENIED;
 	}
-	if (auth_method(methods, "publickey"))
+	if (client_algorithm && auth_method(methods, "publickey"))
 		status = auth_methods(t,
-		    dssh_auth_publickey(t->session, username, "ssh-ed25519", DSSH_AUTH_PUBLICKEY_PROBE_FIRST),
+		    dssh_auth_publickey(t->session, username, client_algorithm, DSSH_AUTH_PUBLICKEY_PROBE_FIRST),
 		    methods, sizeof(methods), true);
 	if (status > 0 && auth_method(methods, "password")) {
 		password = strdup(t->profile->password);
@@ -849,18 +897,20 @@ st_connection_ssh_public_key(void)
 	if (!init_mutex_valid)
 		return NULL;
 	(void)st_mutex_lock(&init_mutex);
-	if (!algorithms_ready || initialization_status != 0) {
+	if (!algorithms_ready || initialization_status != 0 || !client_algorithm) {
 		(void)st_mutex_unlock(&init_mutex);
 		return NULL;
 	}
-	int64_t size = dssh_ed25519_get_pub_str(NULL, 0);
+	int64_t (*get_public)(char *, size_t) = strcmp(client_algorithm, "ssh-ed25519") == 0
+	    ? dssh_ed25519_get_pub_str : dssh_rsa_sha2_256_get_pub_str;
+	int64_t size = get_public(NULL, 0);
 	if (size > 0 && (uint64_t)size >= SIZE_MAX) {
 		(void)st_mutex_unlock(&init_mutex);
 		return NULL;
 	}
 	char *key = size <= 0 ? NULL : malloc((size_t)size + 1);
 	if (key != NULL) {
-		if (dssh_ed25519_get_pub_str(key, (size_t)size + 1) < 0) {
+		if (get_public(key, (size_t)size + 1) < 0) {
 			free(key);
 			key = NULL;
 		}
@@ -963,6 +1013,9 @@ st_connection_connect_ssh(st_connection_t **result, const struct st_profile *pro
 	if (status != 0)
 		return st_connection_fail(error, IO_ERROR_IO, ST_CONNECTION_SETUP_NONE,
 		    "DeuceSSH initialization failed");
+	if (!client_algorithm && profile->protocol_log_level >= ST_PROFILE_LOG_WARNING)
+		st_connection_log_hooks(hooks, "SSH", ST_CONNECTION_LOG_WARNING,
+		    "SSH client identity unavailable. Skipping public-key authentication.");
 	t = calloc(1, sizeof(*t));
 	if (t == NULL)
 		return IO_ERROR_OUT_OF_MEMORY;

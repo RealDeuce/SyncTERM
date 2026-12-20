@@ -92,7 +92,7 @@ struct st_connection_hooks {
 	int   (*choice)(void *context, const char *title, const char *message, const char *const *choices,
 	    size_t count);
 	void *ui_context;
-	/* Optional Ed25519 client key path, borrowed during setup. */
+	/* Optional Ed25519 or RSA client key path, borrowed during setup. */
 	const char *ssh_key_file;
 	/* Records first contact/migration or the user's explicit Update choice.
 	 * Runs during setup or owner-thread process_requests, never on a worker. */

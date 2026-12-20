@@ -228,7 +228,8 @@ int
 st_kdf_pbkdf2(enum st_digest_algorithm digest, const void *password, size_t password_size, const void *salt,
     size_t salt_size, uint64_t iterations, void *result, size_t result_size)
 {
-	const EVP_MD *md = digest == ST_DIGEST_SHA256   ? EVP_sha256()
+	const EVP_MD *md = digest == ST_DIGEST_SHA1     ? EVP_sha1()
+	                   : digest == ST_DIGEST_SHA256 ? EVP_sha256()
 	                   : digest == ST_DIGEST_SHA384 ? EVP_sha384()
 	                   : digest == ST_DIGEST_SHA512 ? EVP_sha512()
 	                                                : NULL;

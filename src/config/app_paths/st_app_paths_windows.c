@@ -33,8 +33,9 @@ known_folder(REFKNOWNFOLDERID identifier)
 }
 
 int
-st_app_paths_platform_init(struct st_app_paths *paths)
+st_app_paths_platform_init(struct st_app_paths *paths, const struct st_app_path_overrides *overrides)
 {
+	(void)overrides;
 	char *roaming  = known_folder(&FOLDERID_RoamingAppData);
 	char *program  = known_folder(&FOLDERID_ProgramData);
 	char *cache    = known_folder(&FOLDERID_InternetCache);

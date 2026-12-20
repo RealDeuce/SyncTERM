@@ -25,8 +25,9 @@ haiku_directory(directory_which which, dev_t device)
 }
 
 int
-st_app_paths_platform_init(struct st_app_paths *paths)
+st_app_paths_platform_init(struct st_app_paths *paths, const struct st_app_path_overrides *overrides)
 {
+	(void)overrides;
 	dev_t device = dev_for_path("/boot");
 	char *user_settings;
 	char *system_settings;

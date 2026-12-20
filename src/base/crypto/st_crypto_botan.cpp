@@ -209,7 +209,8 @@ st_kdf_pbkdf2(enum st_digest_algorithm digest, const void *password, size_t pass
     size_t salt_size, uint64_t iterations, void *result, size_t result_size)
 {
 	const char *digest_value =
-	    digest == ST_DIGEST_SHA256 || digest == ST_DIGEST_SHA384 || digest == ST_DIGEST_SHA512
+	    digest == ST_DIGEST_SHA1 || digest == ST_DIGEST_SHA256 || digest == ST_DIGEST_SHA384
+	        || digest == ST_DIGEST_SHA512
 	        ? digest_name(digest)
 	        : nullptr;
 	if ((password == nullptr && password_size != 0) || (salt == nullptr && salt_size != 0)

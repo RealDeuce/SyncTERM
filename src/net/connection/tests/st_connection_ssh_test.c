@@ -7,6 +7,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/stat.h>
 #include <sys/wait.h>
 #include <time.h>
 #include <unistd.h>
@@ -23,6 +24,15 @@
 			return 1;                                             \
 		}                                                             \
 	} while (0)
+
+/* Disposable cryptlib keyset generated with the 1.9 ssh_key label and
+ * cryptAddPrivateKey. Expected text from its public SPKI via ssh-keygen -i. */
+static const char original_rsa[] =
+    "ssh-rsa AAAAB3NzaC1yc2EAAAADAQABAAAAwQC/vDJa6iq1Y2T1m2Ua15S3E7T6ujWt/zcDx027fQhx"
+    "x3wUtW979wvE88lDGlK4ci906l1YuP2N2F+5yzaJlpe2jJ4hpIeA9HDwXBeJPNT79GqKBzpMJOnepSYS"
+    "gQid3YYCPFJgLaE3lZcHXuqZDFQiizGUTqHUjoEU7qisr/I/VjACqUN1PGnbWzCmCHBnAbg4fKCUO6f9"
+    "/09lrHroAkmN1tAW0Lcp6xy/VUiCQ7FEm0Ldk9MnVGYDjTt1WF4QwJ8=";
+static const char *identity_path;
 
 struct ui_state {
 	int                selection, choices, saves, alerts, prompts, errors;
@@ -389,6 +399,7 @@ run(const char *fixture, unsigned test, int log_level)
 	atomic_init(&log.invalid, false);
 	struct ui_state ui = {.selection = test == 3 ? 2 : test == 4 ? 1 : 0, .profile = &profile, .test = test};
 	struct st_connection_hooks hooks = {
+	    .ssh_key_file     = identity_path,
 	    .choice           = choice,
 	    .remember_hostkey = save_key,
 	    .ui_context       = &ui,
@@ -430,9 +441,10 @@ run(const char *fixture, unsigned test, int log_level)
 		    : test == 26                             ? "keyboard-zero"
 		    : test == 27                             ? "publickey-reject"
 		    : test == 28                             ? "gcm"
+		    : test == 30                             ? "publickey-rsa"
 		    : test == 29                             ? "gcm-openssh"
 		                                             : "password",
-		    (char *)NULL);
+		    test == 30 ? original_rsa : NULL, (char *)NULL);
 		_exit(127);
 	}
 	fixture_child = child;
@@ -526,7 +538,49 @@ main(int argc, char **argv)
 {
 	(void)signal(SIGPIPE, SIG_IGN);
 	CHECK(atexit(cleanup_fixture) == 0);
-	CHECK(argc == 2 || argc == 3);
+	CHECK(argc == 2 || argc == 3 || argc == 5);
+	if (argc == 5 && (!strcmp(argv[2], "new") || !strcmp(argv[2], "reload"))) {
+		bool create = !strcmp(argv[2], "new");
+		identity_path = argv[4];
+		if (create)
+			(void)remove(identity_path);
+		CHECK(run(argv[1], 0, ST_PROFILE_LOG_DEBUG) == 0);
+		char *key = st_connection_ssh_public_key();
+		CHECK(key && !strncmp(key, "ssh-ed25519 ", 12));
+		struct stat st;
+		CHECK(stat(identity_path, &st) == 0 && (st.st_mode & 0777) == 0600);
+		if (create) {
+			/* The global DeuceSSH registry freezes on first use. */
+			execl(argv[0], argv[0], argv[1], "reload", key, identity_path, (char *)NULL);
+			CHECK(false);
+		}
+		CHECK(!strcmp(key, argv[3]));
+		free(key);
+		CHECK(remove(identity_path) == 0);
+		return 0;
+	}
+	if (argc == 5) {
+		unsigned char input[2048], after[2048];
+		FILE *file = fopen(argv[3], "rb");
+		CHECK(file != NULL);
+		size_t size = fread(input, 1, sizeof(input), file);
+		CHECK(feof(file) && size == 1283 && fclose(file) == 0);
+		bool damaged = !strcmp(argv[2], "damaged");
+		if (damaged)
+			input[957] ^= 1; /* First byte of the MAC. */
+		identity_path = argv[4];
+		file = fopen(identity_path, "wb");
+		CHECK(file != NULL && fwrite(input, 1, size, file) == size && fclose(file) == 0);
+		CHECK(run(argv[1], damaged ? 0 : 30, ST_PROFILE_LOG_DEBUG) == 0);
+		char *key = st_connection_ssh_public_key();
+		CHECK(damaged ? key == NULL : (key != NULL && !strcmp(key, original_rsa)));
+		free(key);
+		file = fopen(identity_path, "rb");
+		CHECK(file != NULL && fread(after, 1, sizeof(after), file) == size && fclose(file) == 0);
+		CHECK(!memcmp(input, after, size));
+		CHECK(remove(identity_path) == 0);
+		return 0;
+	}
 	if (argc == 3) {
 		CHECK(strcmp(argv[2], "bulk") == 0);
 		return run(argv[1], 22, ST_PROFILE_LOG_DEBUG);

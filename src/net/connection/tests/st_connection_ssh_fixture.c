@@ -122,14 +122,19 @@ auth_publickey(const uint8_t *user, size_t user_size, const char *algorithm, con
 		auth->methods_str                 = "password";
 		return signed_request ? DSSH_AUTH_DISCONNECT : DSSH_AUTH_FAILURE;
 	}
+	bool rsa = strcmp(mode, "publickey-rsa") == 0;
+	const char *prefix = rsa ? "ssh-rsa " : "ssh-ed25519 ";
+	size_t offset = strlen(prefix);
 	char   encoded[512];
 	size_t length;
 	if (authorized_line == NULL || user_size != 5 || memcmp(user, "guest", 5) != 0
-	    || strcmp(algorithm, "ssh-ed25519") != 0 || strncmp(authorized_line, "ssh-ed25519 ", 12) != 0
+	    || strcmp(algorithm, rsa ? "rsa-sha2-256" : "ssh-ed25519") != 0
+	    || strncmp(authorized_line, prefix, offset) != 0
 	    || !st_base64_encoded_size(blob_size, &length) || length + 1 > sizeof(encoded)
 	    || !st_base64_encode(encoded, sizeof(encoded), blob, blob_size))
 		return DSSH_AUTH_FAILURE;
-	return strncmp(authorized_line + 12, encoded, length) == 0 && authorized_line[12 + length] == ' '
+	return strncmp(authorized_line + offset, encoded, length) == 0
+	        && authorized_line[offset + length] == (rsa ? '\0' : ' ')
 		   ? DSSH_AUTH_SUCCESS
 		   : DSSH_AUTH_FAILURE;
 }
@@ -308,6 +313,8 @@ main(int argc, char **argv)
 		CHECK(dssh_register_aead_aes_256_gcm() == 0);
 	bool weak = strncmp(mode, "weak", 4) == 0;
 	CHECK((weak ? dssh_register_rsa_sha2_256() : dssh_register_ssh_ed25519()) == 0);
+	if (strcmp(mode, "publickey-rsa") == 0)
+		CHECK(dssh_register_rsa_sha2_256() == 0);
 	CHECK(dssh_register_aes256_ctr() == 0);
 	CHECK(dssh_register_hmac_sha2_256() == 0);
 	CHECK(dssh_register_none_comp() == 0);
@@ -378,7 +385,7 @@ main(int argc, char **argv)
 		CHECK(send_bulk(channel) == 0);
 		CHECK(receive_bulk(channel) == 0);
 	}
-	if (authorized_line != NULL) {
+	if (authorized_line != NULL && strcmp(mode, "publickey-rsa") != 0) {
 		uint8_t done;
 		CHECK((dssh_chan_poll(channel, DSSH_POLL_READ, 10000) & DSSH_POLL_READ) != 0);
 		CHECK(dssh_chan_read(channel, 0, &done, 1) == 1 && done == 'q');
