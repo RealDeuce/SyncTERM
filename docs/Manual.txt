@@ -1553,7 +1553,8 @@ presets that draw their own surround.
 Green phosphor selects a monochrome IBM 5151-style monitor and Amber
 phosphor selects an unbranded terminal. LCD3x selects a laptop with a
 recessed screen and hinges. Otherwise SyncTERM chooses the surround
-when the screen mode changes. The designs are stylized.
+when the screen mode changes. The shader draws the cabinet, desk and wood
+panelling around the picture to fit the available space.
 +
 [cols="1,1",options="header"]
 |===

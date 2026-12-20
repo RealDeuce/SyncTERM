@@ -551,7 +551,20 @@ check_retro(char *const presets[])
 	unsigned long on = visual_pixel(attr.visual, white);
 	CHECK(XGetPixel(image, 144, 36) == on && XGetPixel(image, 815, 539) == on);
 	CHECK(XGetPixel(image, 143, 36) != on && XGetPixel(image, 816, 539) != on);
-	CHECK(XGetPixel(image, 5, 300) != BlackPixel(display, DefaultScreen(display)));
+	/* The side margins show shaded wood. Check for warm tones and
+	 * contrast across the boards without pinning the grain to a GPU. */
+	double darkest = 1.0, brightest = 0.0;
+	for (int x = 2; x < 100; ++x) {
+		unsigned long pixel = XGetPixel(image, x, 300);
+		double red  = (double)(pixel & attr.visual->red_mask) / (double)attr.visual->red_mask;
+		double blue = (double)(pixel & attr.visual->blue_mask) / (double)attr.visual->blue_mask;
+		if (red < darkest)
+			darkest = red;
+		if (red > brightest)
+			brightest = red;
+		CHECK(red >= blue);
+	}
+	CHECK(brightest - darkest > 0.125);
 	unsigned long vga = XGetPixel(image, 120, 300);
 	XDestroyImage(image);
 	config.monitor = ST_MONITOR_1702;
