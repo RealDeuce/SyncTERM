@@ -38,8 +38,8 @@ $cmake = (Get-Command cmake.exe).Source
 if ($Compiler -eq 'msvc') {
     $env:CMAKE_GENERATOR = 'Visual Studio 17 2022'
     $env:CMAKE_GENERATOR_PLATFORM = if ($Architecture -eq 'x86') { 'Win32' } else { 'x64' }
-    # Both download pages point to this build. AUTO omits Slang on a clean SDK.
-    if ($Architecture -eq 'x64' -and $env:CI_PROFILE -eq 'libdosbox') {
+    # AUTO omits Slang on a clean SDK. Include it in both MSVC packages.
+    if ($env:CI_PROFILE -eq 'libdosbox') {
         $env:CI_EXTRA_CMAKE_ARGS += ';-DST_CONSOLE_SLANG=ON;-DST_DEP_LIBRASHADER_SOURCE=BUNDLED;-DST_DEP_LIBRASHADER_LINKAGE=STATIC'
     }
     # Let the Visual Studio generator choose its matching C and C++ compilers.
