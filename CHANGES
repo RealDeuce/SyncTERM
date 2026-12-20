@@ -53,6 +53,8 @@ Hold Alt while dragging to copy a rectangular region
 Remember the directory search across connections (Ctrl+G to find next)
 Add an RGB/HSV palette editor with a reset option and restore default
     colours when switching to a screen mode with a different palette
+Allow BBSs to set and query palette entries through 65519 with OSC 4
+    and select the same colours with colon or semicolon SGR syntax (CTerm 2.1)
 Add a theme editor with import, cascade inspection and undo/redo
 Add an online theme catalog with caching and automatic updates
 Scale SyncTERM-drawn mouse pointers with the terminal window

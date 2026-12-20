@@ -116,6 +116,20 @@ palette_banks(struct fixture *f)
 	CHECK(colours[8] == 0xff0000 && colours[9] == 0x0000ff);
 	text(f, "\033P7;1q#0@\033\\");
 	pixels(f, 1, 1, 0, 0);
+
+	/* OSC 4 and the last sixel register share the final native slot. */
+	const char *osc = offset ? "\033]4;65519;rgb:ff/00/00\033\\" : "\033]4;65535;rgb:ff/00/00\033\\";
+	for (size_t split = 0; split <= strlen(osc); ++split) {
+		const uint32_t black = 0;
+		CHECK(st_console_set_palette(f->console, UINT16_MAX, &black, 1) == 0);
+		feed(f, osc, split);
+		feed(f, osc + split, strlen(osc) - split);
+		CHECK(st_console_get_palette(f->console, UINT16_MAX, colours, 1) == 0);
+		CHECK(colours[0] == 0xff0000);
+	}
+	reset(f);
+	text(f, offset ? "\033P7;1q#65229@\033\\" : "\033P7;1q#65245@\033\\");
+	pixels(f, 1, 1, 0, 0);
 }
 
 static void

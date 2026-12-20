@@ -122,14 +122,22 @@ compound_sgr(st_cterm_t *terminal)
 		CHECK((terminal->cell_flags & ST_CONSOLE_CELL_UNDERLINE) != 0);
 	}
 
-	feed(terminal, "\x1b[38;5:42;48:5:17;24m", 7);
-	CHECK(terminal->fg_color == 42 && terminal->bg_color == 17);
-	CHECK((terminal->cell_flags & ST_CONSOLE_CELL_UNDERLINE) == 0);
+	const unsigned offset = (terminal->screen.capabilities & ST_CONSOLE_CAP_EXTENDED_PALETTE) ? 16 : 0;
+	const char *indexed[] = {"\x1b[38;5:42;48:5:17;24m", "\x1b[38:5:42;48;5:17;24m",
+	    "\x1b[38;5;42;48;5;17;24m"};
+	for (size_t i = 0; i < sizeof(indexed) / sizeof(indexed[0]); ++i) {
+		for (size_t split = 0; split <= strlen(indexed[i]); ++split) {
+			feed(terminal, "\x1b[0;4m", 0);
+			feed(terminal, indexed[i], split);
+			CHECK(terminal->fg_color == 42 + offset && terminal->bg_color == 17 + offset);
+			CHECK((terminal->cell_flags & ST_CONSOLE_CELL_UNDERLINE) == 0);
+		}
+	}
 
 	/* The empty element after blue still belongs to the colour parameter. */
 	feed(terminal, "\x1b[38:2::11:22:33:m", 0);
 	CHECK(terminal->fg_color == ST_CONSOLE_COLOR_RGB_VALUE(11, 22, 33));
-	CHECK(terminal->bg_color == 17);
+	CHECK(terminal->bg_color == 17 + offset);
 }
 
 static void
@@ -169,7 +177,7 @@ st_cterm_numeric_test_main(void)
 	/* Pull-only runtime cannot open a physical audio device. */
 	CHECK(st_audio_runtime_create_pull(&audio) == 0);
 	for (unsigned utf8 = 0; utf8 < 2; ++utf8) {
-		const struct st_cterm_config config = {
+		struct st_cterm_config config = {
 		    .console   = console,
 		    .fonts     = fonts,
 		    .audio     = audio,
@@ -181,6 +189,10 @@ st_cterm_numeric_test_main(void)
 		CHECK(st_cterm_create(&terminal, &config) == 0);
 		music_numbers(terminal, audio);
 		font_and_macro_numbers(terminal);
+		compound_sgr(terminal);
+		st_cterm_destroy(&terminal);
+		config.disabled_capabilities = ST_CONSOLE_CAP_EXTENDED_PALETTE;
+		CHECK(st_cterm_create(&terminal, &config) == 0);
 		compound_sgr(terminal);
 		st_cterm_destroy(&terminal);
 	}

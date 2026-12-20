@@ -30,6 +30,8 @@
 
 #include <limits.h>
 #include <stdarg.h>
+#include <stdbool.h>
+#include <stdint.h>
 #include <stdlib.h>
 #include <string.h>
 
@@ -768,6 +770,17 @@ cterm_cterm_handle_font_dcs(struct cterminal *cterm)
 	}
 }
 
+/* OSC 4 and indexed SGR share the palette above the console's reserved slots. */
+static bool
+palette_entry(const struct cterminal *cterm, uint64_t index, uint32_t *entry)
+{
+	const unsigned offset = (cterm->screen.capabilities & ST_CONSOLE_CAP_EXTENDED_PALETTE) ? 16 : 0;
+	if (index > UINT16_MAX - offset)
+		return false;
+	*entry = (uint32_t)index + offset;
+	return true;
+}
+
 /* ------------------------------------------------------------------------
  * cterm_cterm_osc_finish — OSC-content dispatcher
  *
@@ -782,27 +795,24 @@ cterm_cterm_osc_finish(struct cterminal *cterm)
 {
 	char  *p, *p2;
 	size_t i;
-	int    palette_offset = 0;
-
-	if (cterm->screen.capabilities & ST_CONSOLE_CAP_EXTENDED_PALETTE)
-		palette_offset = 16;
 
 	/* OSC 4 — Change colour palette */
 	if (cterm->strbuf[0] == '4' && cterm->strbuf[1] == ';') {
 		unsigned long index = ULONG_MAX;
+		uint32_t      entry = 0;
 		char         *seqlast;
 		p2 = &cterm->strbuf[2];
 		while ((p = strtok_r(p2, ";", &seqlast)) != NULL) {
 			p2 = NULL;
 			if (index == ULONG_MAX) {
 				index = strtoul(p, NULL, 10);
-				if (index == ULONG_MAX || index > 13200)
+				if (!palette_entry(cterm, index, &entry))
 					break;
 			}
 			else {
 				if (p[0] == '?' && p[1] == 0) {
 					uint8_t qr, qg, qb;
-					if (cterm_render_get_palette(cterm, index + palette_offset, &qr, &qg, &qb))
+					if (cterm_render_get_palette(cterm, entry, &qr, &qg, &qb))
 						cterm_respond_printf(cterm, "\033]4;%lu;rgb:%02x/%02x/%02x\033\\",
 						    index, qr, qg, qb);
 				}
@@ -845,8 +855,7 @@ cterm_cterm_osc_finish(struct cterminal *cterm)
 						ccount++;
 					}
 					if (ccount == 3 && !broken)
-						cterm_setpalette(cterm, index + palette_offset, rgb[0], rgb[1],
-						    rgb[2]);
+						cterm_setpalette(cterm, entry, rgb[0], rgb[1], rgb[2]);
 				}
 				else
 					break;
@@ -1097,17 +1106,9 @@ cterm_parse_extended_colour(struct cterminal *cterm, int *i, bool fg)
 	struct sub_params sub = {0};
 	uint32_t          nc;
 	uint32_t         *co;
-	int               palette_offset = 0;
-
-	if (cterm->screen.capabilities & ST_CONSOLE_CAP_EXTENDED_PALETTE)
-		palette_offset = 16;
 
 	if (cterm == NULL || i == NULL)
 		return;
-	if (fg)
-		CTERM_FREE_AND_CLEAR(cterm->fg_tc_str);
-	else
-		CTERM_FREE_AND_CLEAR(cterm->bg_tc_str);
 	co = fg ? (&cterm->fg_color) : (&cterm->bg_color);
 	if (*i >= cterm->seq_param_count)
 		return;
@@ -1122,8 +1123,8 @@ cterm_parse_extended_colour(struct cterminal *cterm, int *i, bool fg)
 		/* CSI 38 : 5 : X m   (indexed)
 		 * CSI 38 : 2 : Z? : R : G : B m   (RGB with optional colour-space id) */
 		if (cterm_parse_sub_parameters(&sub, cterm, *i)) {
-			if (sub.param_count == 3 && sub.param_int[1] == 5) {
-				*co = (uint32_t)sub.param_int[2];
+			if (sub.param_count == 3 && sub.param_int[1] == 5
+			    && palette_entry(cterm, sub.param_int[2], co)) {
 				cterm_save_extended_colour_seq(cterm, fg, *i, 1);
 			}
 			else if (sub.param_count >= 5 && sub.param_int[1] == 2) {
@@ -1148,16 +1149,15 @@ cterm_parse_extended_colour(struct cterminal *cterm, int *i, bool fg)
 	         && cterm->seq_param_strs[(*i) + 1][1] == ':') {
 		/* CSI 38 ; 5 : X m */
 		if (cterm_parse_sub_parameters(&sub, cterm, (*i) + 1)) {
-			if (sub.param_count == 2)
-				*co = (uint32_t)sub.param_int[1];
-			cterm_save_extended_colour_seq(cterm, fg, *i, 2);
+			if (sub.param_count == 2 && palette_entry(cterm, sub.param_int[1], co))
+				cterm_save_extended_colour_seq(cterm, fg, *i, 2);
 			(*i)++;
 		}
 	}
 	else if ((*i) + 2 < cterm->seq_param_count && cterm->seq_param_int[(*i) + 1] == 5) {
 		/* CSI 38 ; 5 ; X m */
-		*co = (uint32_t)cterm->seq_param_int[(*i) + 2] + palette_offset;
-		cterm_save_extended_colour_seq(cterm, fg, *i, 3);
+		if (palette_entry(cterm, cterm->seq_param_int[(*i) + 2], co))
+			cterm_save_extended_colour_seq(cterm, fg, *i, 3);
 		*i += 2;
 	}
 	else if ((*i) + 1 < cterm->seq_param_count && cterm->seq_param_int[(*i) + 1] == 2

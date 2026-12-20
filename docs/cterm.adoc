@@ -839,6 +839,9 @@ later.
 MIDI feature queries, `QueueMIDI`, and the complete ANSI note range 0..83
 are available in revision 1.333 and later.
 
+Starting with revision 2.1, OSC 4 accepts palette indices above 13200
+and all indexed SGR 38 and 48 forms use the same indices as OSC 4.
+
 SOURCE: <<ECMA-48>>
 
 === `CSI < Ps c` CTerm Device Attributes (`CTDA`)
@@ -1948,6 +1951,11 @@ would send:
 
 The default palette is the XTerm 256-colour palette.  <<colors256,[256colors]>>
 
+The forms `CSI 38;5;N m`, `CSI 38:5:N m` and `CSI 38;5:N m` select the
+same palette entry N defined by OSC 4. The same applies to background
+colour selection with 48. An out-of-range index leaves the current
+colour unchanged. Subsequent SGR parameters still take effect.
+
 For direct colour selection, an additional four parameters are required
 after that value.  They are considered part of the 38/48, not separate
 values.  The first additional parameter must be a 2.  The second,
@@ -2836,6 +2844,11 @@ If `pY` is `?`, CTerm responds with the current colour for palette
 index `pX` in the form `OSC 4;pX;rgb:RR/GG/BB ST` where
 `RR`, `GG`, and `BB` are two hex digit colour values reflecting
 the 8-bit-per-channel storage precision.
+
+On backends with an extended palette, indices 0–65519 are available.
+SyncTERM reserves the first 16 internal slots for its own display.
+Without that reservation the index range is 0–65535.
+An out-of-range index ends processing of the current OSC 4 command.
 
 Entries 282–289 hold the faint versions of black, red, green, yellow,
 blue, magenta, cyan, and white. Each defaults to half of each RGB

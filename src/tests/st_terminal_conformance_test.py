@@ -827,6 +827,34 @@ def attributes(t):
     assert colour(frame, cell_at(frame, 0, 0)) == 0x00ff00
     frame = t.exchange(ESC + b"]104;1" + ST)
     assert colour(frame, cell_at(frame, 0, 0)) == 0xa80000
+    # The bitmap backend reserves 16 slots before the terminal palette.
+    # An out-of-range pair stops that OSC, and the next sequence still works.
+    frame = t.check("OSC4", ESC + b"]4;65519;rgb:12/34/56;13201;rgb:ab/cd/ef" + ST
+                    + ESC + b"]4;65520;rgb:ff/00/00;65519;rgb:00/00/00" + ST
+                    + ESC + b"]4;65520;?" + ST + ESC + b"]104" + ST
+                    + ESC + b"]4;65519;?;13201;?" + ST
+                    + b"\x1b[38;5;65519;48;5;13201mX\x1b[0;38:5:65519;48:5:13201mX"
+                    + b"\x1b[0;38;5:65519;48;5:13201mX",
+                    (4, 1), [(1, 1, "XXX")],
+                    expected=ESC + b"]4;65519;rgb:12/34/56" + ST + ESC + b"]4;13201;rgb:ab/cd/ef" + ST)
+    for x in range(3):
+        cell = cell_at(frame, x, 0)
+        assert (cell.foreground, cell.background) == (65535, 13217), (x, cell)
+        assert (colour(frame, cell), colour(frame, cell, True)) == (0x123456, 0xabcdef)
+        assert set(tile(frame, x+1)) == {65535, 13217}
+        assert tile(frame, x+1) == tile(frame, x+1, alternate=True)
+    # Invalid indices must not wrap, replace the saved rendition or swallow underline.
+    frame = t.check("compound-sgr-colour",
+                    b"\x1b[38:5:0;48;5:1m\x1b[38;5;65520;48:5:65520;4mX"
+                    + b"\x1b[38:5:4294967297;48;5:65520mX" + ESC + b"P$qm" + ST
+                    + b"\x1b[0mX", (4, 1), [(1, 1, "XXX")],
+                    expected=ESC + b"P1$r0;4;38:5:0;48;5:1m" + ST)
+    for x in range(2):
+        cell = cell_at(frame, x, 0)
+        assert (cell.foreground, cell.background) == (16, 17)
+        assert set(tile(frame, x+1)) == {16, 17}
+    cell = cell_at(frame, 2, 0)
+    assert (colour(frame, cell), colour(frame, cell, True)) == (0xa8a8a8, 0)
     t.case("OSC104All")
     frame = t.exchange(ESC + b"]4;4;rgb:ff/ff/00" + ST + ESC + b"[34mX", reset=True)
     assert colour(frame, cell_at(frame, 0, 0)) == 0xffff00
@@ -909,7 +937,7 @@ def queries(t):
     t.exchange(begin + ESC + b"c" + query, off)
     for name, data, expected in (
         ("DSR", b"[5n", FENCE), ("BCDSR", b"[255n", ESC + b"[25;80R"),
-        ("DA", b"[c", re.compile(rb"\x1b\[=67;84;101;114;109;[0-9]+;[0-9]+c")),
+        ("DA", b"[c", ESC + b"[=67;84;101;114;109;2;1c"),
         ("CTDA", b"[<0c", re.compile(rb"\x1b\[<0(?:;[0-9]+)+c")),
         ("CTSMRR", b"[=3n", ESC + b"[=3;16;8n"),
         ("DECDSR", b"[?62n", ESC + b"[32767*{"),
