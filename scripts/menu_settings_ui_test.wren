@@ -80,6 +80,14 @@ class SettingsMenuTest {
     SettingsMenu.pickScaler(chooser, s)
     check_(s.openGLBezel && s.openGLPreset == "Green phosphor" &&
         SettingsMenu.hasSlangPreset(s), "independent monitor and phosphor choices")
+    var compiled = Menu.buildOptions.any {|row| row[1] == "Slang presets (librashader)" && row[2] }
+    if (!compiled) {
+      for (failure in [s.openGLParameters, s.apply()]) {
+        check_(failure is MenuError && failure.code == IOErr.notSupported &&
+            failure.message.contains("built without Slang"), "missing Slang build diagnostic")
+      }
+      check_(Menu.settings.openGLPreset != s.openGLPreset, "failed preview leaves settings intact")
+    }
     s.openGLPreset = "crt/test.slangp"
     var params = s.openGLParameters
     if (params is MenuError) {

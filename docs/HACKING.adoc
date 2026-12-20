@@ -182,7 +182,11 @@ Runners need Git, CMake/CTest 3.22 or newer, a C17 compiler and its native
 build tool. Jobs request a two-hour limit, subject to the runner's own cap.
 Provide a matching C++20 compiler when Botan is detected, and
 Objective-C/Apple SDK tools on macOS. Windows MSVC jobs use Visual Studio
-2022's Win32/x64 C++ tools; its bundled CMake is accepted. MinGW Windows jobs
+2022's Win32/x64 C++ tools and can use its bundled CMake. The MSVC x64
+downloads on GitLab and GitHub also require Cargo and Rust with the
+`x86_64-pc-windows-msvc` target on the runner. These builds statically link
+the pinned librashader so bundled and local Slang presets work without a
+separate DLL. MinGW Windows jobs
 download the release pinned in link:../ci/mingw-toolchains.json[the toolchain
 manifest], verify its SHA256 even on cache hits, and extract it into the job
 workspace. Native tests use the toolchain runtime DLLs on PATH. MinGW

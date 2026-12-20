@@ -4762,6 +4762,14 @@ gl_parameter_row(void *context, const struct st_console_gl_parameter *param)
 	wrenInsertInList(vm, 0, -1, 1);
 }
 
+static const char *
+slang_requirement(void)
+{
+	if (!(st_console_build_features() & ST_CONSOLE_BUILD_SLANG))
+		return "This copy of SyncTERM was built without Slang preset support (librashader).";
+	return "Slang presets require OpenGL and a compatible librashader runtime.";
+}
+
 static void
 fn_settings_gl_parameters(WrenVM *vm)
 {
@@ -4785,7 +4793,7 @@ fn_settings_gl_parameters(WrenVM *vm)
 	if (status)
 		menu_error(vm, status, status,
 		    status == IO_ERROR_NOT_SUPPORTED
-			? "Slang parameters require a compatible librashader runtime."
+			? slang_requirement()
 			: "Could not read the selected Slang preset and its shader files.");
 }
 
@@ -5164,15 +5172,13 @@ settings_change(WrenVM *vm, struct foreign_settings *settings, bool save)
 		free(parameters);
 		if (status) {
 			char message[512];
-			snprintf(message, sizeof(message), "Could not apply OpenGL scaler %s (error %d).%s",
+			bool slang = status == IO_ERROR_NOT_SUPPORTED && preset && strcmp(preset, "Nearest")
+			             && strcmp(preset, "Pointy");
+			snprintf(message, sizeof(message), "Could not apply OpenGL scaler %s (error %d).%s%s",
 			    prepared.installed.gl_preset && *prepared.installed.gl_preset
 				? prepared.installed.gl_preset
 				: "SyncTERM Blocky",
-			    status,
-			    status == IO_ERROR_NOT_SUPPORTED && preset && strcmp(preset, "Nearest")
-				    && strcmp(preset, "Pointy")
-				? " Slang presets require OpenGL and a compatible librashader runtime."
-				: "");
+			    status, slang ? " " : "", slang ? slang_requirement() : "");
 			menu_error(vm, status, status, message);
 			free(preset);
 			free(previous_preset);
