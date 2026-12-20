@@ -937,7 +937,7 @@ def queries(t):
     t.exchange(begin + ESC + b"c" + query, off)
     for name, data, expected in (
         ("DSR", b"[5n", FENCE), ("BCDSR", b"[255n", ESC + b"[25;80R"),
-        ("DA", b"[c", ESC + b"[=67;84;101;114;109;2;1c"),
+        ("DA", b"[c", ESC + b"[=67;84;101;114;109;2;2c"),
         ("CTDA", b"[<0c", re.compile(rb"\x1b\[<0(?:;[0-9]+)+c")),
         ("CTSMRR", b"[=3n", ESC + b"[=3;16;8n"),
         ("DECDSR", b"[?62n", ESC + b"[32767*{"),

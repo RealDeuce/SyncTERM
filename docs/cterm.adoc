@@ -842,6 +842,10 @@ are available in revision 1.333 and later.
 Starting with revision 2.1, OSC 4 accepts palette indices above 13200
 and all indexed SGR 38 and 48 forms use the same indices as OSC 4.
 
+Starting with revision 2.2, channel 16 supports ambient playlists.
+`Flush` on channels 0 and 1 also stops door music and sound effects,
+respectively.
+
 SOURCE: <<ECMA-48>>
 
 === `CSI < Ps c` CTerm Device Attributes (`CTDA`)

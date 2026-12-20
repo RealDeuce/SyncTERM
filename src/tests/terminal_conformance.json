@@ -133,7 +133,7 @@
     {"id": "HPA", "source_line": 754, "suite": "movement", "scope": "Expected cursor coordinates; defaults, clamping and tab stops"},
     {"id": "HPR", "source_line": 767, "suite": "movement", "scope": "Expected cursor coordinates; defaults, clamping and tab stops"},
     {"id": "REP", "source_line": 780, "suite": "movement", "scope": "Repeated graphic cells and resulting cursor"},
-    {"id": "DA", "source_line": 795, "suite": "queries", "scope": "Exact CTerm 2.1 device attributes reply"},
+    {"id": "DA", "source_line": 795, "suite": "queries", "scope": "Exact CTerm 2.2 device attributes reply"},
     {"id": "CTDA", "source_line": 804, "suite": "queries", "scope": "Exact reply; version and optional capability formats validated"},
     {"id": "VPA", "source_line": 813, "suite": "movement", "scope": "Expected cursor coordinates; defaults, clamping and tab stops"},
     {"id": "TSR", "source_line": 821, "suite": "movement", "scope": "Expected cursor coordinates; defaults, clamping and tab stops"},

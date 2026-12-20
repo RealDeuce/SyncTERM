@@ -2001,7 +2001,7 @@ cterm_init(int height, int width, int xpos, int ypos, int backlines, int emulati
     const struct cterm_render_state *screen, const struct st_cterm_config *initial)
 {
 	static bool       key_tables_verified = false;
-	char             *revision            = "$Revision: 2.1 $";
+	char             *revision            = "$Revision: 2.2 $";
 	char             *in;
 	char             *out;
 	struct cterminal *cterm;
