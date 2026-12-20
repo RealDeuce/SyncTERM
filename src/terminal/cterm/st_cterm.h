@@ -35,6 +35,14 @@ enum st_cterm_emulation {
  * audio users may acquire it independently of terminal Quiet. */
 struct st_music *st_cterm_music_player(st_cterm_t *terminal, bool create);
 
+#define ST_CTERM_AMBIENT_CHANNEL 16
+
+/* Local audio controls run on the terminal owner thread. Inspection never
+ * opens a device. The ambient player is borrowed until terminal teardown. */
+struct st_music *st_cterm_ambient_player(st_cterm_t *);
+bool st_cterm_channel_busy(st_cterm_t *, unsigned channel);
+void st_cterm_flush_channel(st_cterm_t *, unsigned channel, size_t fade_frames);
+
 enum st_cterm_encoding {
 	ST_CTERM_ENCODING_UTF8,
 	ST_CTERM_ENCODING_CODEPAGE,
@@ -166,6 +174,9 @@ struct st_cterm_config {
 	void                      *output_context;
 	st_cterm_apc_callback_t    apc;
 	void                      *apc_context;
+	/* Other session audio grouped under music (0) or effects (1).
+	 * Uses apc_context and returns activity before the optional stop. */
+	bool (*channel_audio)(void *, unsigned channel, bool flush);
 	st_cterm_size_callback_t   size_changed;
 	void                      *size_context;
 	/* Optional session-owned emulated speed, in BPS (zero is unlimited).

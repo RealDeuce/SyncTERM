@@ -665,3 +665,16 @@ st_ddofx_samples_command(struct st_ddofx *ddo, const struct st_ddofx_sink *sink,
 	}
 	return true;
 }
+
+bool
+st_ddofx_sample_audio(struct st_ddofx *ddo, bool flush)
+{
+	struct st_ddofx_samples *s = ddo->samples;
+	if (!s)
+		return false;
+	bool busy = s->real.file || !audio_stream_is_idle(s->main.stream)
+	            || !audio_stream_is_idle(s->animation.stream) || !audio_stream_is_idle(s->motion.stream);
+	if (flush)
+		stop(s);
+	return busy;
+}

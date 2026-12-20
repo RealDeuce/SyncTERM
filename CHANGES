@@ -83,7 +83,8 @@ Implement RIP_COPY_REGION (1G) with RIPv1 alignment and overlap handling
 Let BBSs select screen modes with the ScreenMode APC
 Add support for querying and switching graphics engines
 Add scaling, mirroring and clipping to graphics APC draws
-Add APC commands for audio playback and mixing
+Add APC audio playback and mixing with sequential or shuffled ambient playlists
+Let users and BBSs stop lingering door audio by channel and skip or remove ambient tracks
 Support UTF-8 (-iAU or -iA) and CP437 (-iAC) for ANSI output to stdout
 Add a Wren REPL (Ctrl+`) and main menu entries for the REPL and script errors
 Add Wren pixel buffers, masks, image decoding, capture and integer blitting

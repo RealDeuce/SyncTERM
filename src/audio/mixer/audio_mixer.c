@@ -383,6 +383,20 @@ audio_mixer_stream_source_active(audio_mixer_stream_t *stream, bool active)
 	return status;
 }
 
+static void
+fade_source_locked(audio_mixer_stream_t *stream, size_t frames)
+{
+	/* Replacing a finite fade cancels existing drains. The new sequence
+	 * belongs only to drains which start after this request. */
+	++stream->clear_generation;
+	stream->source_fade_total    = frames;
+	stream->source_fade_elapsed  = 0;
+	stream->source_fade_sequence = stream->next_sequence++;
+	if (frames == 0)
+		stream->source_active = false;
+	(void)st_condition_broadcast(&stream->condition);
+}
+
 int
 audio_mixer_stream_fade_source(audio_mixer_stream_t *stream, size_t frames)
 {
@@ -393,17 +407,8 @@ audio_mixer_stream_fade_source(audio_mixer_stream_t *stream, size_t frames)
 	int status = stream->status;
 	if (status == 0 && !stream->source_active)
 		status = IO_ERROR_NOT_SUPPORTED;
-	if (status == 0) {
-		/* Replacing a finite fade cancels existing drains. The new sequence
-		 * belongs only to drains which start after this request. */
-		++stream->clear_generation;
-		stream->source_fade_total    = frames;
-		stream->source_fade_elapsed  = 0;
-		stream->source_fade_sequence = stream->next_sequence++;
-		if (frames == 0)
-			stream->source_active = false;
-		(void)st_condition_broadcast(&stream->condition);
-	}
+	if (status == 0)
+		fade_source_locked(stream, frames);
 	(void)st_mutex_unlock(&stream->mutex);
 	return status;
 }
@@ -476,14 +481,36 @@ audio_mixer_stream_append(audio_mixer_stream_t *stream, const int16_t *frames, s
 int
 audio_mixer_stream_clear(audio_mixer_stream_t *stream)
 {
+	return audio_mixer_stream_flush(stream, 0);
+}
+
+int
+audio_mixer_stream_flush(audio_mixer_stream_t *stream, size_t fade_frames)
+{
 	if (stream == NULL)
 		return IO_ERROR_INVALID_ARGUMENT;
 	if (st_mutex_lock(&stream->mutex) != ST_THREAD_SUCCESS)
 		return IO_ERROR_IO;
+	if (fade_frames && stream->source_active) {
+		fade_source_locked(stream, fade_frames);
+		(void)st_mutex_unlock(&stream->mutex);
+		return 0;
+	}
+	/* Keep only the audible head. A silent tail buffer would fade the
+	 * last queued sound and allocate memory proportional to the duration. */
+	struct audio_mixer_buffer *head = fade_frames ? stream->head : NULL;
+	if (head)
+		stream->head = head->next;
 	++stream->clear_generation;
 	stream->source_active     = false;
 	stream->source_fade_total = stream->source_fade_elapsed = 0;
 	drop_buffers_locked(stream);
+	if (head) {
+		head->next            = NULL;
+		head->overlay_elapsed = 0;
+		head->overlay_total   = fade_frames;
+		stream->head = stream->tail = head;
+	}
 	(void)st_condition_broadcast(&stream->condition);
 	(void)st_mutex_unlock(&stream->mutex);
 	return 0;
@@ -524,7 +551,9 @@ audio_mixer_stream_buffered_frames(audio_mixer_stream_t *stream)
 	}
 	for (struct audio_mixer_buffer *b = stream->head; b != NULL; b = b->next) {
 		size_t left = b->frame_count - b->consumed;
-		if (b->loop || left > SIZE_MAX - total) {
+		if (b->overlay_total && (b->loop || left > b->overlay_total - b->overlay_elapsed))
+			left = b->overlay_total - b->overlay_elapsed;
+		if ((b->loop && !b->overlay_total) || left > SIZE_MAX - total) {
 			total = SIZE_MAX;
 			break;
 		}

@@ -23,6 +23,22 @@ put32(uint8_t *p, uint32_t value)
 		p[i] = (uint8_t)(value >> (i * 8));
 }
 
+struct blocks {
+	const int16_t *expected;
+	size_t         remaining;
+};
+
+static int
+verify_block(void *context, const int16_t *pcm, size_t frames)
+{
+	struct blocks *b = context;
+	CHECK(frames > 0 && frames <= b->remaining);
+	CHECK(memcmp(b->expected, pcm, frames * 2 * sizeof(*pcm)) == 0);
+	b->expected += 2 * frames;
+	b->remaining -= frames;
+	return 0;
+}
+
 static int
 check_codec(const char *extension, uint32_t major, uint32_t subtype)
 {
@@ -36,6 +52,8 @@ check_codec(const char *extension, uint32_t major, uint32_t subtype)
 	FILE *stream = fopen(path, "rb");
 	CHECK(stream != NULL);
 	CHECK(st_audio_file_decode_stream(&samples, &frames, stream) == 0);
+	struct blocks b = {samples, frames};
+	CHECK(st_audio_file_decode_blocks(stream, verify_block, &b) == 0 && !b.remaining);
 	CHECK(fclose(stream) == 0);
 	/* Independently encoded 0.1 s, 1 kHz, quarter-scale mono tone. MP3
 	 * decoders may retain encoder padding; inspect the middle 50 ms. */
@@ -57,7 +75,7 @@ static int
 check_wave(unsigned channels, unsigned rate, const int16_t *samples, size_t count, const int16_t *expected,
     size_t expected_frames)
 {
-	uint8_t  wave[256] = {0};
+	uint8_t  wave[44 + 8192 * 2] = {0};
 	size_t   size      = 44 + count * 2;
 	int16_t *memory = NULL, *file = NULL;
 	size_t   memory_count = 0, file_count = 0;
@@ -82,11 +100,14 @@ check_wave(unsigned channels, unsigned rate, const int16_t *samples, size_t coun
 	}
 	CHECK(st_audio_file_decode_memory(&memory, &memory_count, wave, size) == 0);
 	CHECK(memory_count == expected_frames);
-	CHECK(memcmp(memory, expected, expected_frames * 2 * sizeof(int16_t)) == 0);
+	if (expected)
+		CHECK(memcmp(memory, expected, expected_frames * 2 * sizeof(int16_t)) == 0);
 	CHECK(fwrite(wave, 1, size, stream) == size);
 	CHECK(st_audio_file_decode_stream(&file, &file_count, stream) == 0);
 	CHECK(file_count == memory_count);
 	CHECK(memcmp(file, memory, file_count * 2 * sizeof(int16_t)) == 0);
+	struct blocks b = {memory, expected_frames};
+	CHECK(st_audio_file_decode_blocks(stream, verify_block, &b) == 0 && !b.remaining);
 	CHECK(fclose(stream) == 0);
 	free(file);
 	free(memory);
@@ -119,6 +140,13 @@ main(int argc, char **argv)
 	const int16_t multi[]     = {1, 2, 3, 4, 5, 6};
 	const int16_t first_two[] = {1, 2, 4, 5};
 	CHECK(check_wave(3, 44100, multi, 6, first_two, 2) == 0);
+	/* Include a partial block and an exact input boundary at a high rate. */
+	int16_t ramp[8192];
+	for (size_t i = 0; i < 8192; ++i)
+		ramp[i] = (int16_t)i;
+	CHECK(check_wave(2, 32000, ramp, 8192, NULL, 5645) == 0);
+	CHECK(check_wave(1, 220500, ramp, 8192, NULL, 1638) == 0);
+	CHECK(check_wave(3, 48000, ramp, 8190, NULL, 2508) == 0);
 	if (argc > 1 && strcmp(argv[1], "--require-codecs") == 0) {
 		CHECK(check_codec("flac", 0x17, 2) == 0);
 		CHECK(check_codec("ogg", 0x20, 0x60) == 0);

@@ -156,7 +156,7 @@ if(BUILD_TESTING)
 	add_test(NAME cterm_music_render COMMAND st_terminal_tests st_cterm_music_render_test)
 	set_tests_properties(cterm_music_render PROPERTIES TIMEOUT 60)
 	syncterm_add_test_case(st_terminal_tests st_cterm_midi_test ARGS tests/st_cterm_midi_test.c)
-	target_link_libraries(st_cterm_midi_test PRIVATE st_cterm syncterm_filesystem syncterm_threads st_time)
+	target_link_libraries(st_cterm_midi_test PRIVATE st_cterm st_audio_file syncterm_filesystem syncterm_threads st_time)
 	configure_file(../ddofx/tests/MUSIC/BARS.MOD midi-cache/tracker.bin COPYONLY)
 	target_compile_definitions(st_cterm_midi_test PRIVATE ST_TEST_OPENMPT=$<TARGET_EXISTS:st_dep_openmpt>
 		ST_MIDI_TEST_DIRECTORY="${CMAKE_CURRENT_BINARY_DIR}/midi-cache")

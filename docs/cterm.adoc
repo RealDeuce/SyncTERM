@@ -2069,7 +2069,7 @@ it is not.
 When `Ps` is 7, CTerm will respond with an Audio State Report of the form
 `CSI = 7 [ ; pI ; pS ]... n`
 where zero or more `(pI, pS)` pairs are packed into one sequence.
-`pI` is a channel number (0..15) or a feature ID (100+).  States are
+`pI` is a channel number (0..16) or a feature ID (100+).  States are
 `0` for stopped/unavailable and `1` for running/available.  Feature IDs
 defined:
 
@@ -3544,7 +3544,7 @@ addressed by slot number 0..255.  Slots are filled by `Load` (decoding
 a file via libsndfile), `Synth` (in-terminal tone generator), or `Copy`
 (duplicating an existing slot).
 
-*Channels* — 16 logical playback channels, addressed 0..15. Channel 0 is
+*Channels* — Logical playback channels are numbered 0..16. Channel 0 is
 cterm's music FIFO (ANSI/BananANSI/SyncTERM music, MIDI files and tracker modules), including MIDI
 which sounds outside the PCM mixer. Channel 1 is the foreground-SFX stream
 (RIP / OOII); the BBS can use
@@ -3563,7 +3563,9 @@ Volume and fades still act on the channel. Native MIDI outputs bypass the
 PCM mixer.
 
 Channels 2..15 are APC-dedicated and lazy-opened at
--12 dB base level on first use.
+-12 dB base level on first use. Channel 16 is
+the ambient playlist and starts at -15 dB per side. It supports state
+queries, `Volume` and `Flush`. `Wait` and `Update` have no effect on it.
 
 A `Queue` moves a slot's buffer into a channel's FIFO, after which the
 slot is empty.  The mixer plays channels concurrently with sample-accurate
@@ -3583,9 +3585,9 @@ mere inclusion in the token list sets the flag; they take no value.
 |`W`   |Waveform / shape                             |Synth
 |`F`   |Frequency in Hz                              |Synth
 |`T`   |Time / duration (ms default, see below)      |Synth
-|`C`   |Channel number (0..15)                       |Queue, Flush, Volume, Wait, Update
+|`C`   |Channel number (0..16)                       |Queue, Flush, Volume, Wait, Update
 |`I`   |Fade-in duration                             |Queue
-|`O`   |Fade-out duration                            |Queue, Flush
+|`O`   |Fade-out duration                            |Queue, Flush, AmbientSkip, AmbientRemove
 |`X`   |Crossfade (presence flag, no value)          |Queue
 |`L`   |Loop (presence flag, no value)               |Queue
 |`V`   |Volume, both channels                        |Queue, Volume
@@ -3679,9 +3681,41 @@ state and update requests apply during playback.
 Use `APC SyncTERM:Q;module ST` to check availability. An unavailable decoder
 or PCM output, an invalid file, or a full FIFO leaves earlier music queued.
 
+==== Ambient playlist (channel 16)
+
+Append up to 128 entries from the current BBS cache. Each command takes
+one filename, using the same path rules as `Load`. Entries can be added
+during playback.
+
+* `APC SyncTERM:A;AmbientPCM;<filename> ST` streams audio through libsndfile.
+* `APC SyncTERM:A;AmbientMIDI;<filename> ST` plays a MIDI file using the configured MIDI methods.
+* `APC SyncTERM:A;AmbientModule;<filename> ST` plays a tracker module through libopenmpt.
+
+`APC SyncTERM:A;AmbientSequence ST` repeats the list in insertion order.
+`APC SyncTERM:A;AmbientShuffle ST` plays each entry once in random order
+before reshuffling. Either command starts playback or changes the order
+after the current track. Selecting a mode on an empty list arms playback
+for the first addition.
+
+SyncTERM reopens each file when its turn arrives. It skips missing or
+unplayable tracks until the next mode command. Playback goes idle if no
+track can play. Tracks do not overlap. Native MIDI output is exclusive.
+If another player is using it, an enabled software renderer can be used.
+
+* `APC SyncTERM:A;AmbientSkip[;O=<dur>] ST` advances without removing the current entry.
+* `APC SyncTERM:A;AmbientRemove[;O=<dur>][;<filename>] ST` removes the
+  current entry or one matching name. A playing match takes priority over
+  the first match in list order. Removing a different entry leaves playback
+  uninterrupted.
+* `APC SyncTERM:A;Flush;C=16[;O=<dur>] ST` clears the playlist and stops
+  playback. Select a mode again to start a new list.
+
+For skip, removal of the playing entry or flush, `O=` fades the current
+track out before stopping it. Without `O=` the stop is immediate.
+
 ==== `APC SyncTERM:A;Queue;C=#;S=N;... ST` Queue patch on channel (`CTAQ`)
 Moves slot `N`'s buffer onto channel `C`'s FIFO.  Slot becomes empty.
-Rejected when `C=0` or `C=1` (those channels are cterm-owned).
+Only channels 2..15 accept patches.
 Optional parameters: `I=` (fade-in), `O=` (fade-out), `X` (crossfade),
 `L` (loop), `V=` / `VL=` / `VR=` (per-buf volume).
 
@@ -3694,9 +3728,24 @@ Loop (`L`): the buf's mixer cursor wraps at end.  A subsequent Queue
 (plain or crossfade) ends the loop.
 
 ==== `APC SyncTERM:A;Flush;C=#[;O=<dur>] ST` Flush channel (`CTAFL`)
-Drains channel `C`'s queue.  If `O=` is provided, applies an overlay
-fade-out of that length on the current head buf first; otherwise stops
-immediately.
+Stops playback and discards queued items on channel `C`. Optional `O=`
+requests a fade-out. A flush leaves the channel ready for new sounds.
+
+After a door exits, a BBS can send both commands to stop lingering audio,
+even without a working cache. Use `ESC _` for APC in ANSI mode or `ESC ;`
+in Atari ST VT52 mode. End each command with ST (`ESC \`).
+
+----
+APC SyncTERM:A;Flush;C=0 ST
+APC SyncTERM:A;Flush;C=1 ST
+----
+
+Channel 0 includes door music such as DDO F/X MOD, S3M and CMF playback,
+BIG music and IGS MIDI. Channel 1 includes sound effects such as DDO F/X
+samples, BIG speaker tones, IGS PSG, SkyPix samples, RIP 3 sounds and the
+Thieves' Guild ocean. State reports include these players. Independent
+players stop immediately even if a fade is requested. The playlist on 16
+and patches on 2..15 continue until flushed individually.
 
 ==== `APC SyncTERM:A;Volume;C=#;... ST` Set channel volume (`CTAV`)
 Updates the channel's base dB.  `V=` sets both channels; `VL=` / `VR=`

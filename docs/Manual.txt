@@ -1906,6 +1906,13 @@ Same as kbd:[Alt+C]
 ANSI Music Control::
 Same as kbd:[Alt+M]
 
+Audio Channels::
+Lists active channels. Choose Flush to stop a channel and clear its queue.
+For music left playing by a door, flush 0. For sound effects, flush 1.
+New sounds can still play. On channel 16 you can skip an ambient track,
+remove the current track or choose one by name. Flushing 16 clears the
+playlist. Choose Refresh to update the list while the menu is open.
+
 Wren Console::
 Opens the Wren console.  In ANSI and Curses modes, both kbd:[Ctrl+Q] and
 kbd:[Ctrl+S] close the console and return to the connected session.

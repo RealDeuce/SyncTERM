@@ -1848,6 +1848,8 @@ cterm_reset(struct cterminal *cterm)
 	cterm_pad_mode(cterm, false);
 	cterm_dec_sixel_cancel(cterm);
 	(void)st_music_flush(cterm->music_player, 0);
+	if (cterm->apc)
+		(void)st_music_flush(cterm->apc->ambient, 0);
 	/* Retained history and all three ring indices are session state;
 	 * resetting only the write position corrupts its chronological order. */
 	cterm_text_forget(cterm);

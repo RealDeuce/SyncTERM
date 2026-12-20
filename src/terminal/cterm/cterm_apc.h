@@ -30,6 +30,8 @@ struct cterm_apc_state {
 	struct st_pixel_mask   *mask;
 	struct cterm_apc_patch  patches[256];
 	audio_stream_t         *channels[14];
+	struct st_music        *ambient;
+	audio_stream_t         *ambient_stream;
 	bool                    notify[16];
 	bool                    was_running[16];
 };

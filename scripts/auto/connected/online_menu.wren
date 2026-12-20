@@ -25,6 +25,50 @@ class OnlineMenu {
     }
   }
 
+  static audioChannels_() {
+    Screen.checked_(Screen.modalRun(Fn.new {
+      while (true) {
+        var channels = CTerm.audioChannels
+        var tracks = CTerm.ambientPlaylist
+        var labels = []
+        var actions = []
+        for (channel in channels) {
+          var label = "Flush %(channel)"
+          if (channel == 0) label = label + "  Music"
+          if (channel == 1) label = label + "  Effects"
+          if (channel == 16) label = label + "  Ambient playlist"
+          labels.add(label)
+          actions.add(Fn.new { CTerm.flushAudio(channel) })
+        }
+        if (tracks.count > 0) {
+          if (!channels.contains(16)) {
+            labels.add("Clear 16  Inactive ambient playlist")
+            actions.add(Fn.new { CTerm.flushAudio(16) })
+          }
+          if (tracks.any {|t| t[1] }) {
+            labels.add("Skip ambient track")
+            actions.add(Fn.new { CTerm.skipAmbient() })
+            labels.add("Remove current ambient track")
+            actions.add(Fn.new { CTerm.removeAmbient(null) })
+          }
+          labels.add("Remove ambient track by name...")
+          actions.add(Fn.new {
+            var names = tracks.map {|t| (t[1] ? "* " : "  ") + t[0] }.toList
+            var choice = ListPicker.pick("Remove Ambient Track",
+                "# Remove Ambient Track\n\nSelect a track to remove. The current track is marked with *.", names)
+            if (choice >= 0) CTerm.removeAmbient(tracks[choice][0])
+          })
+        }
+        labels.add(channels.isEmpty ? "No active channels - Refresh" : "Refresh")
+        var picked = ListPicker.pick("Audio Channels",
+            "# Audio Channels\n\nFlush stops playback and clears the channel. New sounds can play immediately.",
+            labels)
+        if (picked < 0) break
+        if (picked < actions.count) actions[picked].call()
+      }
+    }))
+  }
+
   static logLevel_() {
     var picked = -1
     Screen.checked_(Screen.modalRun(Fn.new {
@@ -73,6 +117,7 @@ class OnlineMenu {
       ["Download", Fn.new { TransferFlow.download() }],
       ["ANSI Music Control", Fn.new { MusicMenu.run() }],
       ["Start Musicomm (any key stops)", Fn.new { Screen.checked_(CTerm.startMusicomm()) }],
+      ["Audio Channels", Fn.new { audioChannels_() }],
       ["Capture Control", Fn.new { CaptureMenu.run() }],
       ["Font Setup", Fn.new { FontApp.run() }],
       ["Output Rate", Fn.new { outputRate_() }],

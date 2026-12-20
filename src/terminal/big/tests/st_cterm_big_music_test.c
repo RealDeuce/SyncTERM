@@ -358,6 +358,13 @@ sample_progress_and_channel(void)
 	CHECK(state(&f).running == 0 && b->music_memory == 1 && !st_music_busy(f.terminal->music_player));
 	string(&f, "I#N 2:");
 	CHECK(state(&f).position_low == 2 && st_music_busy(f.terminal->music_player));
+	string(&f, "\033_SyncTERM:A;Flush;C=1\033\\");
+	CHECK(st_cterm_channel_busy(f.terminal, 0));
+	string(&f, "\033_SyncTERM:A;Flush;C=0\033\\");
+	poll(&f);
+	CHECK(!st_cterm_channel_busy(f.terminal, 0));
+	string(&f, "I#N 2:");
+	CHECK(st_music_busy(f.terminal->music_player));
 	CHECK(cterm_big_finish(f.big) == 0 && !st_music_busy(f.terminal->music_player));
 	string(&f, "I#N 2:");
 	CHECK(cterm_big_reset_terminal(f.big) == 0 && !st_music_busy(f.terminal->music_player)

@@ -136,6 +136,7 @@ bool st_ddofx_key(struct st_ddofx *, const struct st_console_event *);
 uint32_t st_ddofx_wait_ms(const struct st_ddofx *);
 bool     st_ddofx_busy(const struct st_ddofx *);
 int      st_ddofx_poll(struct st_ddofx *, const struct st_ddofx_sink *);
+bool st_ddofx_music_audio(struct st_ddofx *ddo, bool flush);
 void     st_ddofx_reset(struct st_ddofx *);
 int      st_ddofx_feed(struct st_ddofx *, const struct st_ddofx_sink *, const uint8_t *, size_t, size_t *);
 

@@ -1,4 +1,4 @@
-/* Logical channel zero. The mutex owns FIFO, generation, controls and source
+/* Session music and ambient playlist. The mutex owns FIFO, generation, controls and source
  * attachment. The worker owns ANSI/MIDI synthesis; an exclusive external
  * PCM source runs on the existing mixer consumer instead. Source callbacks
  * never acquire this mutex or call music/audio APIs. */
@@ -8,9 +8,12 @@
 #include <string.h>
 
 #include "music_internal.h"
+#include "st_audio_file.h"
+#include "st_libc_random.h"
 #include "st_threads.h"
 #include "st_time.h"
 #include "st_tracker.h"
+#include "string_compat.h"
 
 #define EXTERNAL_MIDI      (ST_MIDI_ALSA | ST_MIDI_WINMM)
 #define REQUEST_LIMIT      128
@@ -22,6 +25,65 @@
  * 2048 frames also covers 1024-frame callbacks plus worker wake-up jitter,
  * while bounding live synthesis lookahead to about 46 ms at 44.1 kHz. */
 #define LIVE_FRAMES 2048U
+
+/* The player mutex protects the list, cursor and shuffle pass. Only the
+ * terminal edits names. The worker takes a copy before dropping the lock. */
+struct track {
+	char               *name;
+	enum st_music_track type;
+	bool                played, failed;
+};
+
+struct playlist {
+	struct track items[ST_MUSIC_PLAYLIST_LIMIT];
+	size_t       count, current, next;
+	bool         enabled, shuffle;
+	FILE        *(*open_file)(const char *, const char *);
+	const char  *directory;
+	st_music_t  *foreground;
+};
+
+static void
+clear_playlist(struct playlist *list)
+{
+	if (!list)
+		return;
+	for (size_t i = 0; i < list->count; ++i)
+		free(list->items[i].name);
+	list->current = SIZE_MAX;
+	list->next = list->count = 0;
+	list->enabled            = false;
+}
+
+static void
+select_track(struct playlist *list)
+{
+	list->current = SIZE_MAX;
+	if (!list->enabled || !list->count)
+		return;
+	size_t candidates[ST_MUSIC_PLAYLIST_LIMIT];
+	size_t n = 0;
+	for (size_t i = 0; i < list->count; ++i) {
+		size_t index = (list->next + i) % list->count;
+		if (!list->items[index].failed && (!list->shuffle || !list->items[index].played))
+			candidates[n++] = index;
+	}
+	if (!n && list->shuffle) {
+		for (size_t i = 0; i < list->count; ++i) {
+			list->items[i].played = false;
+			if (!list->items[i].failed)
+				candidates[n++] = i;
+		}
+	}
+	if (!n)
+		return;
+	unsigned int random = 0;
+	if (list->shuffle && n > 1)
+		(void)st_libc_random_values(&random, 1, NULL);
+	list->current                     = candidates[random % n];
+	list->items[list->current].played = true;
+	list->next                        = list->current + 1;
+}
 
 struct request {
 	FILE                 *file;
@@ -38,13 +100,14 @@ struct completion {
 };
 
 struct st_music {
+	struct playlist    *playlist;
 	st_audio_runtime_t *runtime;
 	audio_stream_t    **pcm;
 	st_mutex_t          mutex;
 	st_condition_t      changed;
 	st_thread_t         thread;
 	bool                started, stopping, active, injected, was_file;
-	bool                playing_module, reset_requested;
+	bool                playing_pcm_file, reset_requested;
 	int                 reset_result;
 	bool                external, external_output, switching;
 	void               *source_context; /* Borrowed until quiescent detach, protected by mutex. */
@@ -271,7 +334,7 @@ controls(st_music_t *m, uint64_t clock)
 		return IO_ERROR_CANCELLED;
 	if (!m->sink.render && !st_audio_runtime_audible(m->runtime))
 		left = right = -192;
-	if (!m->playing_module && m->sink.send != NULL
+	if (!m->playing_pcm_file && m->sink.send != NULL
 	    && (!m->gain_valid || left != m->applied_left || right != m->applied_right)) {
 		int result = st_midi_sink_gain(&m->sink, left, right);
 		if (result != 0)
@@ -285,7 +348,7 @@ controls(st_music_t *m, uint64_t clock)
 
 struct playback {
 	st_music_t *music;
-	uint64_t    start_ns, rendered, origin, progress, base;
+	uint64_t    start_ns, rendered, origin, progress, base, duration;
 	bool        pcm;
 	struct st_tracker *decoder;
 };
@@ -360,7 +423,7 @@ advance(struct playback *p, uint64_t target, int pitch, uint64_t tone_start, con
 				return 0;
 			}
 		}
-		else if (m->sink.render != NULL)
+		else if (!m->playing_pcm_file && m->sink.render != NULL)
 			result = m->sink.render(m->sink.state, frames, count);
 		else if (pitch >= 0 && tone != NULL)
 			memcpy(frames, tone + (size_t)(p->rendered - tone_start) * AUDIO_CHANNELS,
@@ -369,7 +432,7 @@ advance(struct playback *p, uint64_t target, int pitch, uint64_t tone_start, con
 		if (m->stopping || m->generation != m->working_generation)
 			result = IO_ERROR_CANCELLED;
 		struct audio_buffer_options options = AUDIO_BUFFER_OPTIONS_INIT;
-		if (p->decoder == NULL && m->sink.render != NULL)
+		if (!m->playing_pcm_file && m->sink.render != NULL)
 			options.volume_left_db = options.volume_right_db = m->sink.pcm_gain_db;
 		if (result == 0)
 			result = audio_stream_append_take(*m->pcm, frames, count, &options);
@@ -419,8 +482,10 @@ play(struct playback *p, struct request *r)
 		}
 		if (result == 0 && next < 0)
 			result = next;
-		if (result == 0)
-			result = advance(p, ns_frames(event.time_ns), -1, 0, 0);
+		if (result == 0) {
+			p->duration = ns_frames(event.time_ns);
+			result      = advance(p, p->duration, -1, 0, 0);
+		}
 		st_midi_file_close(file);
 		if (result == 0)
 			st_midi_sink_release(&m->sink, false);
@@ -477,9 +542,9 @@ drain_pcm(struct playback *p, bool *continuing)
 		st_mutex_lock(&m->mutex);
 		if (result != 0)
 			return result;
-		bool next = m->head != NULL && m->playing_module == m->head->module
+		bool next = m->head != NULL && m->playing_pcm_file == m->head->module
 		            && !m->fading && !m->stopping && m->generation == m->working_generation;
-		if (next && !m->playing_module)
+		if (next && !m->playing_pcm_file)
 			next = (m->injected || m->policy == st_audio_runtime_midi_allowed(m->runtime))
 			       && (m->head->file == NULL || m->sink.send != NULL);
 		if (next) {
@@ -660,16 +725,124 @@ live(st_music_t *m)
 	st_condition_broadcast(&m->changed);
 }
 
+/* The foreground player can have a native port open from connection setup.
+ * Only yield a completely idle reservation. Native output remains exclusive. */
+static void
+release_port(st_music_t *m)
+{
+	if (!m->injected && (m->sink.kind & EXTERNAL_MIDI)) {
+		m->attempted &= ~(uint32_t)m->sink.kind;
+		st_midi_sink_close(&m->sink);
+		st_audio_runtime_release_midi(m->runtime, m);
+	}
+}
+
+static void
+yield_idle_port(st_music_t *foreground)
+{
+	if (!foreground)
+		return;
+	st_mutex_lock(&foreground->mutex);
+	if (!foreground->active && !foreground->head && !foreground->switching && !foreground->reset_requested)
+		release_port(foreground);
+	st_mutex_unlock(&foreground->mutex);
+}
+
+static int
+pcm_block(void *context, const int16_t *frames, size_t count)
+{
+	struct playback *p = context;
+	return advance(p, p->rendered + count, 0, p->rendered, frames);
+}
+
+/* One complete track per turn. Drain before choosing a successor so that
+ * edits, mode switches and skips always address the audible track. Enter
+ * and return holding the player mutex. */
+static void
+play_track(st_music_t *m)
+{
+	struct playlist *list = m->playlist;
+	struct track     item = list->items[list->current];
+	char            *name = strdup(item.name);
+	m->active             = true;
+	m->working_generation = m->generation;
+	m->playing_pcm_file   = item.type != ST_MUSIC_MIDI;
+	m->gain_valid         = false;
+	m->controls_changed   = true;
+	struct playback p     = {.music = m, .origin = m->clock};
+	st_mutex_unlock(&m->mutex);
+	FILE *file = name ? list->open_file(list->directory, name) : NULL;
+	free(name);
+	if (file && item.type == ST_MUSIC_MIDI)
+		yield_idle_port(list->foreground);
+	st_mutex_lock(&m->mutex);
+	int status = file ? 0 : IO_ERROR_NOT_FOUND;
+	if (m->stopping || m->working_generation != m->generation || st_audio_runtime_stopped(m->runtime))
+		status = IO_ERROR_CANCELLED;
+	if (!status && !m->playing_pcm_file && !select_locked(m))
+		status = IO_ERROR_NOT_SUPPORTED;
+	p.pcm = m->playing_pcm_file || m->sink.render != NULL;
+	if (!status && p.pcm)
+		status = pcm_locked(m);
+	st_mutex_unlock(&m->mutex);
+	if (!status)
+		status = st_time_monotonic_ns(&p.start_ns);
+	if (!status) {
+		if (item.type == ST_MUSIC_PCM)
+			status = st_audio_file_decode_blocks(file, pcm_block, &p);
+		else {
+			struct request r = {.file = file, .module = item.type == ST_MUSIC_MODULE};
+			status           = play(&p, &r);
+		}
+	}
+	if (file)
+		fclose(file);
+	st_mutex_lock(&m->mutex);
+	if (!status && p.pcm) {
+		bool more;
+		status = drain_pcm(&p, &more);
+	}
+	if (status && *m->pcm)
+		(void)audio_stream_clear(*m->pcm);
+	if (item.type == ST_MUSIC_MIDI)
+		release_port(m);
+	/* Do not spin on an empty song, a missing file or an unavailable
+	 * decoder. Explicit mode selection retries skipped entries. */
+	if (list->current != SIZE_MAX && m->generation == m->working_generation && !m->fading
+	    && (status || (!p.rendered && !p.duration)))
+		list->items[list->current].failed = true;
+	if (m->fading) {
+		m->fading = false;
+		if (*m->pcm)
+			(void)audio_stream_set_volume(*m->pcm, m->left, m->right);
+	}
+	m->active = m->playing_pcm_file = false;
+	if (st_audio_runtime_stopped(m->runtime) || m->stopping)
+		list->enabled = false;
+	select_track(list);
+	st_condition_broadcast(&m->changed);
+}
+
+static bool
+track_ready(const st_music_t *m)
+{
+	return m->playlist && m->playlist->current != SIZE_MAX;
+}
+
 static int
 worker(void *context)
 {
 	st_music_t *m = context;
 	st_mutex_lock(&m->mutex);
 	for (;;) {
-		while (m->head == NULL && !m->stopping && !m->reset_requested)
+		while (m->head == NULL && !track_ready(m) && !m->stopping && !m->reset_requested)
 			st_condition_wait(&m->changed, &m->mutex);
 		if (m->stopping)
 			break;
+		if (track_ready(m)) {
+			play_track(m);
+			continue;
+		}
 		if (m->reset_requested) {
 			m->active             = true;
 			m->working_generation = m->generation;
@@ -698,7 +871,7 @@ worker(void *context)
 		bool continuing       = m->active;
 		m->active             = true;
 		m->working_generation = m->generation;
-		m->playing_module     = r->module;
+		m->playing_pcm_file  = r->module;
 		bool midi             = !r->module && (continuing ? m->sink.send != NULL : select_locked(m));
 		int  result           = r->file != NULL && !r->module && !midi ? IO_ERROR_NOT_SUPPORTED : 0;
 		bool pcm              = !midi || m->sink.render != NULL;
@@ -745,7 +918,7 @@ worker(void *context)
 			result = IO_ERROR_CANCELLED;
 		if (result == 0 && pcm && more)
 			continue;
-		if (result != 0 && !m->playing_module) {
+		if (result != 0 && !m->playing_pcm_file) {
 			st_mutex_unlock(&m->mutex);
 			st_midi_sink_release(&m->sink, true);
 			st_mutex_lock(&m->mutex);
@@ -753,7 +926,7 @@ worker(void *context)
 		if (result != 0 && *m->pcm != NULL)
 			(void)audio_stream_clear(*m->pcm);
 		complete_markers(m, 0, true);
-		m->active = m->playing_module = false;
+		m->active = m->playing_pcm_file = false;
 		if (m->completed < sequence)
 			m->completed = sequence;
 		if (m->fading) {
@@ -904,6 +1077,8 @@ st_music_destroy(st_music_t *m)
 	st_mutex_unlock(&m->mutex);
 	if (m->started)
 		(void)st_thread_join(m->thread, NULL);
+	clear_playlist(m->playlist);
+	free(m->playlist);
 	st_midi_sink_close(&m->sink);
 	st_audio_runtime_release_midi(m->runtime, m);
 	audio_stream_destroy(*m->pcm);
@@ -919,7 +1094,7 @@ st_music_available(st_music_t *m)
 	if (m == NULL || st_audio_runtime_stopped(m->runtime))
 		return false;
 	st_mutex_lock(&m->mutex);
-	bool result = m->active && !m->playing_module ? m->sink.send != NULL : select_locked(m);
+	bool result = m->active && !m->playing_pcm_file ? m->sink.send != NULL : select_locked(m);
 	st_mutex_unlock(&m->mutex);
 	return result;
 }
@@ -1210,32 +1385,16 @@ st_music_busy(st_music_t *m)
 	if (m == NULL)
 		return false;
 	st_mutex_lock(&m->mutex);
-	bool busy = m->active || m->head != NULL
+	bool busy = m->active || track_ready(m) || m->head != NULL
 	            || (m->external && (!m->external_output || audio_stream_buffered_frames(*m->pcm) != 0));
 	st_mutex_unlock(&m->mutex);
 	return busy;
 }
 
-int
-st_music_flush(st_music_t *m, size_t fade_frames)
+static void
+stop_locked(st_music_t *m, size_t fade_frames)
 {
-	if (m == NULL)
-		return 0;
-	st_mutex_lock(&m->mutex);
 	uint64_t cutoff = m->accepted;
-	drop_pending(m);
-	if (m->external) {
-		int status = fade_frames == 0 || !m->external_output
-		                 ? IO_ERROR_NOT_SUPPORTED
-		                 : audio_stream_fade_source(*m->pcm, fade_frames);
-		if (status != 0) {
-			status = clear_source_locked(m);
-			++m->generation;
-		}
-		st_condition_broadcast(&m->changed);
-		st_mutex_unlock(&m->mutex);
-		return status;
-	}
 	if (fade_frames != 0 && m->active) {
 		m->fading           = true;
 		m->fade_frames      = fade_frames;
@@ -1243,7 +1402,7 @@ st_music_flush(st_music_t *m, size_t fade_frames)
 		m->fade_cutoff      = cutoff;
 		m->controls_changed = true;
 		st_condition_signal(&m->changed);
-		if (*m->pcm != NULL && (m->playing_module || m->sink.send == NULL || m->sink.render != NULL)) {
+		if (*m->pcm != NULL && (m->playing_pcm_file || m->sink.send == NULL || m->sink.render != NULL)) {
 			(void)audio_stream_ramp_volume(*m->pcm, -192, -192, fade_frames);
 			m->controls_changed = false;
 		}
@@ -1258,8 +1417,163 @@ st_music_flush(st_music_t *m, size_t fade_frames)
 		if (m->completed < cutoff)
 			m->completed = cutoff;
 	}
+}
+
+int
+st_music_flush(st_music_t *m, size_t fade_frames)
+{
+	if (m == NULL)
+		return 0;
+	st_mutex_lock(&m->mutex);
+	clear_playlist(m->playlist);
+	drop_pending(m);
+	if (m->external) {
+		int status = fade_frames == 0 || !m->external_output
+		                 ? IO_ERROR_NOT_SUPPORTED
+		                 : audio_stream_fade_source(*m->pcm, fade_frames);
+		if (status != 0) {
+			status = clear_source_locked(m);
+			++m->generation;
+		}
+		st_condition_broadcast(&m->changed);
+		st_mutex_unlock(&m->mutex);
+		return status;
+	}
+	stop_locked(m, fade_frames);
 	st_mutex_unlock(&m->mutex);
 	return 0;
+}
+
+int
+st_music_playlist_init(st_music_t *m, FILE *(*open_file)(const char *, const char *), const char *directory,
+    st_music_t *foreground)
+{
+	if (!m || m == foreground || !open_file || !directory || m->started || m->playlist)
+		return IO_ERROR_INVALID_ARGUMENT;
+	struct playlist *list = calloc(1, sizeof(*list));
+	if (!list)
+		return IO_ERROR_OUT_OF_MEMORY;
+	list->current    = SIZE_MAX;
+	list->open_file  = open_file;
+	list->directory  = directory;
+	list->foreground = foreground;
+	m->playlist      = list;
+	return 0;
+}
+
+int
+st_music_playlist_add(st_music_t *m, enum st_music_track type, const char *name)
+{
+	if (!m || !m->playlist || !name || !*name)
+		return IO_ERROR_INVALID_ARGUMENT;
+	struct playlist *list = m->playlist;
+	st_mutex_lock(&m->mutex);
+	int status = IO_ERROR_BUSY;
+	if (list->count < ST_MUSIC_PLAYLIST_LIMIT) {
+		char *copy = strdup(name);
+		if (copy) {
+			list->items[list->count++] = (struct track) {.name = copy, .type = type};
+			if (!m->active && !track_ready(m))
+				select_track(list);
+			st_condition_signal(&m->changed);
+			status = 0;
+		}
+		else
+			status = IO_ERROR_OUT_OF_MEMORY;
+	}
+	st_mutex_unlock(&m->mutex);
+	return status;
+}
+
+int
+st_music_playlist_start(st_music_t *m, bool shuffle)
+{
+	if (!m || !m->playlist)
+		return IO_ERROR_INVALID_ARGUMENT;
+	struct playlist *list = m->playlist;
+	st_mutex_lock(&m->mutex);
+	if (!m->started && st_thread_create(&m->thread, worker, m) != ST_THREAD_SUCCESS) {
+		st_mutex_unlock(&m->mutex);
+		return IO_ERROR_IO;
+	}
+	m->started = true;
+	for (size_t i = 0; i < list->count; ++i) {
+		list->items[i].failed = false;
+		if (!list->enabled || shuffle != list->shuffle)
+			list->items[i].played = i == list->current;
+	}
+	list->shuffle = shuffle;
+	list->enabled = true;
+	if (!m->active && !track_ready(m))
+		select_track(list);
+	st_condition_signal(&m->changed);
+	st_mutex_unlock(&m->mutex);
+	return 0;
+}
+
+size_t
+st_music_playlist_tracks(st_music_t *m, const char **names, size_t *current)
+{
+	*current = SIZE_MAX;
+	if (!m || !m->playlist)
+		return 0;
+	st_mutex_lock(&m->mutex);
+	size_t count = m->playlist->count;
+	for (size_t i = 0; i < count; ++i)
+		names[i] = m->playlist->items[i].name;
+	*current = m->playlist->current;
+	st_mutex_unlock(&m->mutex);
+	return count;
+}
+
+static void
+skip_locked(st_music_t *m, size_t fade_frames)
+{
+	if (m->active)
+		stop_locked(m, fade_frames);
+	else
+		select_track(m->playlist);
+}
+
+void
+st_music_playlist_skip(st_music_t *m, size_t fade_frames)
+{
+	if (!m || !m->playlist)
+		return;
+	st_mutex_lock(&m->mutex);
+	if (track_ready(m))
+		skip_locked(m, fade_frames);
+	st_mutex_unlock(&m->mutex);
+}
+
+void
+st_music_playlist_remove(st_music_t *m, const char *name, size_t fade_frames)
+{
+	if (!m || !m->playlist)
+		return;
+	struct playlist *list = m->playlist;
+	st_mutex_lock(&m->mutex);
+	size_t index = list->current;
+	if (name && (index == SIZE_MAX || strcmp(name, list->items[index].name))) {
+		for (index = 0; index < list->count; ++index)
+			if (!strcmp(name, list->items[index].name))
+				break;
+	}
+	if (index < list->count) {
+		free(list->items[index].name);
+		--list->count;
+		memmove(list->items + index, list->items + index + 1,
+		    (list->count - index) * sizeof(*list->items));
+		if (index < list->next)
+			--list->next;
+		if (index == list->current) {
+			list->current = SIZE_MAX;
+			skip_locked(m, fade_frames);
+		}
+		else if (list->current != SIZE_MAX && index < list->current)
+			--list->current;
+	}
+	st_mutex_unlock(&m->mutex);
 }
 
 int
@@ -1354,7 +1668,7 @@ st_music_volume(st_music_t *m, float left, float right, size_t ramp)
 	}
 	m->controls_changed = true;
 	st_condition_signal(&m->changed);
-	if (*m->pcm != NULL && (m->playing_module || m->sink.send == NULL || m->sink.render != NULL)) {
+	if (*m->pcm != NULL && (m->playing_pcm_file || m->sink.send == NULL || m->sink.render != NULL)) {
 		(void)audio_stream_ramp_volume(*m->pcm, left, right, m->ramp_frames);
 		m->controls_changed = false;
 	}

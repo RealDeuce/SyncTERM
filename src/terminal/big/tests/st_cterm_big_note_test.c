@@ -545,6 +545,11 @@ fade_flush(void)
 		CHECK(pcm[i] == 0);
 	poll(&f);
 	CHECK(!voice(&f).playing);
+	string(&f, "I#n 0,440,0,0:\033_SyncTERM:A;Flush;C=0\033\\");
+	CHECK(st_cterm_channel_busy(f.terminal, 1));
+	string(&f, "\033_SyncTERM:A;Flush;C=1\033\\");
+	poll(&f);
+	CHECK(!voice(&f).playing && !st_cterm_channel_busy(f.terminal, 1));
 	destroy(&f);
 	st_audio_runtime_destroy(r);
 }

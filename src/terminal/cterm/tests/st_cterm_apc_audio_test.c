@@ -160,8 +160,12 @@ check_controls(st_cterm_t *terminal)
 	expect("\x1b[=7;2;1n");
 	feed(terminal, "\x1b[=7;2n");
 	expect("\x1b[=7;2;1n");
+	/* The fade belongs to the audible buffer. Drop queued successors. */
+	patch(terminal, 0);
+	apc(terminal, "SyncTERM:A;Queue;C=2;S=0;L");
 	apc(terminal, "SyncTERM:A;Flush;C=2;O=4f");
-	CHECK(device.pull(device.context, frames, 32) > 0);
+	CHECK(audio_stream_buffered_frames(stream) == 4);
+	CHECK(device.pull(device.context, frames, 32) == 4);
 	CHECK(audio_stream_is_idle(stream));
 	/* Completion is emitted by the owner poll, never the audio callback. */
 	CHECK(reply_size == 0 && st_cterm_poll(terminal) == 0);

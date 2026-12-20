@@ -335,3 +335,9 @@ st_rip3_audio_stop_tones(struct st_rip3_audio *player)
 	if (player != NULL && player->tone_stream != NULL)
 		(void)audio_stream_clear(player->tone_stream);
 }
+
+bool
+st_rip3_audio_busy(const struct st_rip3_audio *player)
+{
+	return player && (!audio_stream_is_idle(player->stream) || st_rip3_audio_tones_pending(player));
+}

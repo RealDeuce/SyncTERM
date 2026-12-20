@@ -14,6 +14,7 @@
 
 #include "io_error.h"
 #include "st_connection.h"
+#include "st_music.h"
 #include "st_ooii.h"
 #include "st_term.h"
 #include "st_time.h"
@@ -1289,6 +1290,86 @@ fn_cterm_music(WrenVM *vm)
 	wrenSetSlotDouble(vm, 0, st_cterm_music_mode(st_wren_context_from_vm(vm)->cterm));
 }
 
+static st_cterm_t *
+audio_terminal(WrenVM *vm)
+{
+	struct st_wren_context *context = st_wren_context_from_vm(vm);
+	return context->session ? st_term_session_cterm(context->session) : context->cterm;
+}
+
+static void
+fn_cterm_audio_channels(WrenVM *vm)
+{
+	st_cterm_t *terminal = audio_terminal(vm);
+	wrenEnsureSlots(vm, 2);
+	wrenSetSlotNewList(vm, 0);
+	for (unsigned channel = 0; channel <= ST_CTERM_AMBIENT_CHANNEL; ++channel) {
+		if (st_cterm_channel_busy(terminal, channel)) {
+			wrenSetSlotDouble(vm, 1, channel);
+			wrenInsertInList(vm, 0, -1, 1);
+		}
+	}
+}
+
+static void
+fn_cterm_flush_audio(WrenVM *vm)
+{
+	uint64_t channel;
+	if (!st_wren_number_u64(vm, 1, &channel) || channel > ST_CTERM_AMBIENT_CHANNEL) {
+		st_wren_abort(vm, "CTerm.flushAudio expects a channel from 0 to 16");
+		return;
+	}
+	st_cterm_flush_channel(audio_terminal(vm), (unsigned)channel, 0);
+	wrenSetSlotNull(vm, 0);
+}
+
+static void
+fn_cterm_ambient_playlist(WrenVM *vm)
+{
+	const char *names[ST_MUSIC_PLAYLIST_LIMIT];
+	size_t      current;
+	size_t      count = st_music_playlist_tracks(st_cterm_ambient_player(audio_terminal(vm)), names, &current);
+	wrenEnsureSlots(vm, 3);
+	wrenSetSlotNewList(vm, 0);
+	for (size_t i = 0; i < count; ++i) {
+		wrenSetSlotNewList(vm, 1);
+		wrenSetSlotString(vm, 2, names[i]);
+		wrenInsertInList(vm, 1, -1, 2);
+		wrenSetSlotBool(vm, 2, i == current);
+		wrenInsertInList(vm, 1, -1, 2);
+		wrenInsertInList(vm, 0, -1, 1);
+	}
+}
+
+static void
+fn_cterm_skip_ambient(WrenVM *vm)
+{
+	st_music_playlist_skip(st_cterm_ambient_player(audio_terminal(vm)), 0);
+	wrenSetSlotNull(vm, 0);
+}
+
+static void
+fn_cterm_remove_ambient(WrenVM *vm)
+{
+	const char *name = NULL;
+	/* Match the original cache key byte for byte, including on filesystems
+	 * where two Unicode normalization forms name distinct files. */
+	if (wrenGetSlotType(vm, 1) != WREN_TYPE_NULL) {
+		if (wrenGetSlotType(vm, 1) != WREN_TYPE_STRING) {
+			st_wren_abort(vm, "CTerm.removeAmbient expects a filename or null");
+			return;
+		}
+		int length;
+		name = wrenGetSlotBytes(vm, 1, &length);
+		if ((size_t)length != strlen(name)) {
+			st_wren_abort(vm, "Invalid ambient filename");
+			return;
+		}
+	}
+	st_music_playlist_remove(st_cterm_ambient_player(audio_terminal(vm)), name, 0);
+	wrenSetSlotNull(vm, 0);
+}
+
 static void
 fn_cterm_musicomm(WrenVM *vm)
 {
@@ -1885,6 +1966,11 @@ static const struct session_binding bindings[] = {
     {"CTerm",      "stopPit_()",          fn_cterm_stop_pit           },
     {"CTerm",      "thievesGuild",        fn_cterm_thieves_guild       },
     {"CTerm",      "setThievesGuild(_)",  fn_cterm_set_thieves_guild   },
+    {"CTerm",      "audioChannels",       fn_cterm_audio_channels      },
+    {"CTerm",      "flushAudio(_)",       fn_cterm_flush_audio         },
+    {"CTerm",      "ambientPlaylist",     fn_cterm_ambient_playlist    },
+    {"CTerm",      "skipAmbient()",       fn_cterm_skip_ambient        },
+    {"CTerm",      "removeAmbient(_)",    fn_cterm_remove_ambient      },
     {"CTerm",      "musicomm",            fn_cterm_musicomm            },
     {"CTerm",      "startMusicomm()",     fn_cterm_start_musicomm      },
     {"CTerm",      "music=(_)",           fn_cterm_music_set           },

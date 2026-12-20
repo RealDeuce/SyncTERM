@@ -460,6 +460,11 @@ pcm_and_console(void)
 		CHECK(st_audio_runtime_pull(runtime, out, 32) == 0);
 		for (unsigned i = 0; i < 64; ++i)
 			CHECK(out[i] == 0);
+		effect(&f, (int[]) {0}, 1);
+		CHECK(st_cterm_channel_busy(f.terminal, 1));
+		feed(&f, "\x1b;SyncTERM:A;Flush;C=1\x1b\\");
+		CHECK(!st_cterm_channel_busy(f.terminal, 1) && !a->stream);
+		CHECK(!cterm_igs_poll(f.igs) && !a->stream);
 		/* Stop/reset affects only this chip's stream. */
 		audio_engine_t *engine = NULL;
 		CHECK(st_audio_runtime_acquire(runtime, &engine) == 0);

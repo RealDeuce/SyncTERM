@@ -91,6 +91,16 @@ music(void *ctx, const char *name)
 		s->music = lod_music_play(&s->assets, s->config->audio, name);
 }
 
+bool
+st_term_lod_audio(struct lod_session *s, bool flush)
+{
+	if (!s || !s->music)
+		return false;
+	if (flush)
+		music(s, "");
+	return true;
+}
+
 static bool
 music_levels(struct lod_session *s)
 {
@@ -268,7 +278,7 @@ run(struct lod_session *s)
 }
 
 int
-st_term_lod_run(st_term_session_t *session, const struct st_term_config *cfg, bool *door_closed)
+st_term_lod_run(st_term_session_t *session, const struct st_term_config *cfg, bool *door_closed, struct lod_session **active)
 {
 	struct lod_session s = {.session = session, .config = cfg};
 	s.screen.text_height = cfg->lod_font_height == 12 || cfg->lod_font_height == 14 ? cfg->lod_font_height : 8;
@@ -314,8 +324,11 @@ st_term_lod_run(st_term_session_t *session, const struct st_term_config *cfg, bo
 		status = st_cterm_start_text(s.text);
 	if (!status)
 		status = st_console_raster_view_adopt(s.window);
-	if (!status)
+	if (!status) {
+		*active = &s;
 		status = run(&s);
+		*active = NULL;
+	}
 	*door_closed = s.client.door_closed;
 	st_tracker_destroy(s.music);
 	lod_assets_close(&s.assets);

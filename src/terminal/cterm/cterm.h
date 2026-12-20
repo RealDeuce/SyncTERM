@@ -107,6 +107,7 @@ struct cterm_device_events {
 	bool           (*mouse)(void *, const struct st_console_event *, uint32_t changed);
 	void  (*sync_mouse)(void *, uint32_t);
 	void  (*yield_fx)(void *);
+	bool  (*channel_audio)(void *, unsigned, bool);
 	int            (*hide_cursor)(void *);
 	void           (*cursor_mode)(void *, bool hidden);
 	void           (*home)(void *);
@@ -177,6 +178,7 @@ struct cterminal {
 	void                      *api_output_context;
 	st_cterm_apc_callback_t    api_apc;
 	void                      *api_apc_context;
+	bool                      (*api_channel_audio)(void *, unsigned, bool);
 	st_cterm_size_callback_t   api_size_changed;
 	void                      *api_size_context;
 	uint32_t                   (*api_speed_query)(void *context);

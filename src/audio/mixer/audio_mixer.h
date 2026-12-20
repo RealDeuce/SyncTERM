@@ -64,6 +64,7 @@ int    audio_mixer_stream_append(audio_mixer_stream_t *stream, const int16_t *fr
 int    audio_mixer_stream_append_take(audio_mixer_stream_t *stream, int16_t *frames, size_t frame_count,
     const struct audio_mixer_buffer_options *options);
 int    audio_mixer_stream_clear(audio_mixer_stream_t *stream);
+int    audio_mixer_stream_flush(audio_mixer_stream_t *stream, size_t fade_frames);
 int    audio_mixer_stream_drain(audio_mixer_stream_t *stream);
 bool   audio_mixer_stream_is_idle(audio_mixer_stream_t *stream);
 size_t audio_mixer_stream_buffered_frames(audio_mixer_stream_t *stream);

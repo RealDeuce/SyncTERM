@@ -2056,6 +2056,34 @@ device_sync(void *context, uint32_t buttons)
 	cterm_igs_mouse_sync(context, buttons);
 }
 
+static bool
+device_audio(void *context, unsigned channel, bool flush)
+{
+	struct cterm_igs       *igs     = context;
+	struct cterm_igs_music *m       = igs->music;
+	bool                    playing = m && m->playing && m->midi == (channel == 0);
+	bool                    busy    = playing;
+	if (flush && playing) {
+		/* Finish through normal poll so flow control and the suspended
+		 * graphics parser resume at the command boundary. */
+		m->index           = m->end;
+		m->delaying        = false;
+		igs->wait_deadline = 0;
+	}
+	if (channel == 1 && igs->audio) {
+		struct cterm_igs_audio *a = igs->audio;
+		st_mutex_lock(&a->mutex);
+		busy |= a->repeat_left || a->console_pending || st_igs_gist_active(&a->gist);
+		st_mutex_unlock(&a->mutex);
+		if (flush) {
+			if (igs->note.active)
+				igs->wait_deadline = 0;
+			cterm_igs_audio_stop(igs);
+		}
+	}
+	return busy;
+}
+
 static int
 device_reset(void *context)
 {
@@ -2135,6 +2163,7 @@ create(struct cterm_igs **result, struct cterminal *terminal, bool transport_own
 	terminal->fixed_geometry  = true;
 	terminal->device          = (struct cterm_device_events) {.context = igs,
 	    .key                                                  = device_key,
+	    .channel_audio = device_audio,
 	    .mouse_mode                                           = device_mouse_mode,
 	    .mouse                                                = device_mouse,
 	    .sync_mouse                                           = device_sync,

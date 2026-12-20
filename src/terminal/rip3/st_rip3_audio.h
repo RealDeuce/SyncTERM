@@ -29,6 +29,7 @@ void st_rip3_audio_destroy(struct st_rip3_audio *player);
  * dispatch, master audio policy and IFS readiness belong to that owner. */
 int st_rip3_audio_play(struct st_rip3_audio *player, const struct st_rip3_resource_paths *paths,
     const char *filename, bool repeat);
+bool st_rip3_audio_busy(const struct st_rip3_audio *player);
 int st_rip3_audio_stop(struct st_rip3_audio *player);
 
 /* A separate mixer stream consumes the finite sequence on demand. The

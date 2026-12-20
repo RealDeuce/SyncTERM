@@ -297,6 +297,11 @@ large(struct fixture *f)
 	}
 	CHECK(total == ((uint64_t)n * 2 * 81 * 44100 + 3579544) / 3579545);
 	CHECK(feed(f->sky, "\x1b[9;0;0;0;1!") == 12);
+	CHECK(st_cterm_channel_busy(f->t, 1));
+	st_cterm_flush_channel(f->t, 1, 0);
+	CHECK(!cterm_skypix_service(f->sky) && !cterm_skypix_paused(f->sky));
+	CHECK(!st_cterm_channel_busy(f->t, 1));
+	CHECK(feed(f->sky, "\x1b[9;0;0;0;1!") == 12);
 	st_audio_runtime_stop(f->runtime);
 	CHECK(cterm_skypix_service(f->sky) == 0 && !cterm_skypix_paused(f->sky));
 }

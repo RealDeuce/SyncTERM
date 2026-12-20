@@ -82,6 +82,7 @@ struct st_term_session {
 	st_font_catalog_t *initial_fonts, *mode_fonts[3][65];
 	struct st_term_config  config;
 	struct st_ddofx        ddofx;
+	struct lod_session    *lod; /* Borrowed during the door's synchronous run. */
 	int                           ddofx_saved_status;
 	struct st_ddofx_package_batch packages;
 	struct st_cterm_config text_config;
@@ -1105,6 +1106,28 @@ aspect_policy(const struct st_console_config *screen, unsigned previous)
 	return 2;
 }
 
+/* A single logical channel can have multiple independent producers.
+ * Visit every owner on flush, including when another one was busy. */
+static bool
+session_channel_audio(void *context, unsigned channel, bool flush)
+{
+	st_term_session_t *session = context;
+	if (channel == 0) {
+		bool busy = st_ddofx_music_audio(&session->ddofx, flush);
+		busy |= st_term_lod_audio(session->lod, flush);
+		if (session->musicomm && st_musicomm_state(session->musicomm) != ST_MUSICOMM_OFF) {
+			busy = true;
+			if (flush)
+				(void)st_musicomm_stop(session->musicomm);
+		}
+		return busy;
+	}
+	bool busy = st_ddofx_sample_audio(&session->ddofx, flush);
+	busy |= st_term_rip3_audio(session->engines.rip3, flush);
+	busy |= st_tg_audio(session->guild, flush);
+	return busy;
+}
+
 static void
 session_apc(void *context, const char *text, size_t size)
 {
@@ -1535,6 +1558,7 @@ st_term_session_create(st_term_session_t **result, const struct st_term_config *
 	    .encoding         = session->config.encoding,
 	    .apc              = session_apc,
 	    .apc_context      = session,
+	    .channel_audio    = session_channel_audio,
 	    .escape_context   = session,
 
 	    .apc_directory        = config->apc_directory,
@@ -3447,7 +3471,7 @@ st_term_session_service(st_term_session_t *session, enum st_term_disposition *di
 		}
 		if (start_lod) {
 			bool door_closed = false;
-			status = st_term_lod_run(session, &session->config, &door_closed);
+			status = st_term_lod_run(session, &session->config, &door_closed, &session->lod);
 			if (session->end_requested)
 				break;
 			if (door_closed)

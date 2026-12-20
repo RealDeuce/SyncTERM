@@ -922,6 +922,17 @@ device_home(void *context)
 	cterm_skypix_home(context);
 }
 
+static bool
+device_audio(void *context, unsigned channel, bool flush)
+{
+	struct cterm_skypix *sky = context;
+	if (channel != 1 || !sky->audio.playing)
+		return false;
+	if (flush)
+		cterm_skypix_audio_cancel(sky);
+	return true;
+}
+
 static int
 device_reset(void *context)
 {
@@ -1065,6 +1076,7 @@ cterm_skypix_create(struct cterm_skypix **result, struct cterminal *t, const str
 		t->graphics_mode = sky->kick13 ? ST_CTERM_GRAPHICS_SKYPIX_13 : ST_CTERM_GRAPHICS_SKYPIX_31;
 		t->device        = (struct cterm_device_events) {.context = s,
 		    .mouse                                         = mouse_event,
+		    .channel_audio = device_audio,
 		    .mouse_mode                                    = mouse_mode,
 		    .sgr_palette                                   = ansi_pens,
 		    .pixel_history                                 = true,

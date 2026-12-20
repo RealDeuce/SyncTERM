@@ -587,6 +587,7 @@ st_cterm_create(st_cterm_t **result, const struct st_cterm_config *config)
 	terminal->api_output_context       = config->output_context;
 	terminal->api_apc                  = config->apc;
 	terminal->api_apc_context          = config->apc_context;
+	terminal->api_channel_audio        = config->channel_audio;
 	if (config->apc_directory != NULL) {
 		terminal->apc = calloc(1, sizeof(*terminal->apc));
 		if (terminal->apc == NULL) {

@@ -1223,3 +1223,17 @@ st_tg_feed(struct st_thieves_guild *tg, const uint8_t *bytes, size_t size, size_
 	}
 	return 0;
 }
+
+bool
+st_tg_audio(struct st_thieves_guild *tg, bool flush)
+{
+	if (!tg)
+		return false;
+	bool busy = !audio_stream_is_idle(tg->effects) || !audio_stream_is_idle(tg->ocean);
+	if (flush) {
+		audio_stream_destroy(tg->ocean);
+		tg->ocean = NULL;
+		(void)audio_stream_clear(tg->effects);
+	}
+	return busy;
+}

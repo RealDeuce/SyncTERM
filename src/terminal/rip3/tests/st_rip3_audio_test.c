@@ -250,6 +250,10 @@ main(int argc, char **argv)
 	CHECK(st_rip3_audio_play(player, &paths, "missing.wav", false) == 0);
 	CHECK(st_rip3_audio_play(player, &paths, "../tone.wav", false) == IO_ERROR_INVALID_ARGUMENT);
 	if (st_audio_file_available()) {
+		CHECK(st_rip3_audio_play(player, &paths, "TONE.WAV", true) == 0);
+		CHECK(st_rip3_audio_busy(player));
+		CHECK(pull(engine, 12, 12, 998, -999) == 0);
+		CHECK(st_rip3_audio_stop(player) == 0 && !st_rip3_audio_busy(player));
 		CHECK(st_rip3_audio_play(player, &paths, "TONE.WAV", false) == 0);
 		/* Existing mixer Q15 scaling then tanh limiting gives literal pairs
 		 * 1000/-1000 -> 998/-999 and 2000/-2000 -> 1996/-1997. */

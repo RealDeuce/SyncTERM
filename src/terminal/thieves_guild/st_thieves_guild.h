@@ -20,6 +20,7 @@ int      st_tg_close(struct st_thieves_guild **);
 int      st_tg_feed(struct st_thieves_guild *, const uint8_t *, size_t, size_t *);
 uint32_t st_tg_wait_ms(const struct st_thieves_guild *);
 bool     st_tg_graphics(const struct st_thieves_guild *);
+bool st_tg_audio(struct st_thieves_guild *tg, bool flush);
 bool     st_tg_waiting(const struct st_thieves_guild *);
 int      st_tg_poll(struct st_thieves_guild *);
 #endif

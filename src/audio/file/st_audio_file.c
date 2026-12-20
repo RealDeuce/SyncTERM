@@ -167,47 +167,99 @@ interpolate(int16_t a, int16_t b, uint32_t fraction)
 	return (int16_t)(a + delta);
 }
 
+static uint64_t
+output_frames(uint64_t count, unsigned rate)
+{
+	if (count > (UINT64_MAX - rate / 2) / 44100)
+		return 0;
+	uint64_t frames = (count * 44100 + rate / 2) / rate;
+	return frames ? frames : 1;
+}
+
+static void
+convert_frame(int16_t *output, const int16_t *raw, size_t count, size_t channels, uint64_t position)
+{
+	size_t   index    = (size_t)(position / 44100);
+	size_t   left     = index * channels;
+	size_t   next     = index + 1 < count ? left + channels : left;
+	size_t   right    = channels > 1 ? 1 : 0;
+	uint32_t fraction = (uint32_t)(((position % 44100) << 32) / 44100);
+	output[0]         = interpolate(raw[left], raw[next], fraction);
+	output[1]         = interpolate(raw[left + right], raw[next + right], fraction);
+}
+
 static int
 convert(int16_t **result, size_t *result_count, const int16_t *raw, size_t count, unsigned channels, unsigned rate)
 {
-	uint64_t scaled, output_count;
-	int16_t *output;
-
-	if (count > (UINT64_MAX - rate / 2) / 44100)
+	uint64_t output_count = output_frames(count, rate);
+	if (!output_count || output_count > SIZE_MAX / (2 * sizeof(int16_t)))
 		return IO_ERROR_OUT_OF_RANGE;
-	scaled       = (uint64_t)count * 44100 + rate / 2;
-	output_count = scaled / rate;
-	if (output_count == 0)
-		output_count = 1;
-	if (output_count > SIZE_MAX / (2 * sizeof(int16_t)) || output_count > UINT64_MAX / rate)
-		return IO_ERROR_OUT_OF_RANGE;
-	output = malloc((size_t)output_count * 2 * sizeof(int16_t));
+	int16_t *output = malloc((size_t)output_count * 2 * sizeof(int16_t));
 	if (output == NULL)
 		return IO_ERROR_OUT_OF_MEMORY;
-	for (size_t j = 0; j < (size_t)output_count; ++j) {
-		uint64_t position = (uint64_t)j * rate;
-		size_t   index    = (size_t)(position / 44100);
-		uint32_t fraction = (uint32_t)(((position % 44100) << 32) / 44100);
-		size_t   next, left, right;
-
-		if (index >= count) {
-			index    = count - 1;
-			fraction = 0;
-		}
-		next          = index + 1 < count ? index + 1 : index;
-		left          = index * channels;
-		right         = left + (channels >= 2 ? 1 : 0);
-		output[j * 2] = interpolate(raw[left], raw[next * channels], fraction);
-		output[j * 2 + 1] =
-		    interpolate(raw[right], raw[next * channels + (channels >= 2 ? 1 : 0)], fraction);
-	}
+	for (size_t j = 0; j < (size_t)output_count; ++j)
+		convert_frame(output + 2 * j, raw, count, channels, (uint64_t)j * rate);
 	*result       = output;
 	*result_count = (size_t)output_count;
 	return 0;
 }
 
+/* Keep one frame across input blocks so interpolation across a boundary
+ * uses exactly the same two samples and absolute phase as whole-file decode. */
 static int
-decode(int16_t **frames, size_t *frame_count, struct audio_source *source)
+decode_blocks(SNDFILE *file, const SF_INFO *info, int (*emit)(void *, const int16_t *, size_t), void *context)
+{
+	int16_t raw[8192], output[2048];
+	size_t  channels = (size_t)info->channels;
+	if (channels > sizeof(raw) / sizeof(*raw) / 2)
+		return IO_ERROR_OUT_OF_RANGE;
+	size_t   capacity = sizeof(raw) / sizeof(*raw) / channels;
+	unsigned rate     = (unsigned)info->samplerate;
+	uint64_t base = 0, frame = 0;
+	uint64_t limit = output_frames((uint64_t)info->frames, rate);
+	if (!limit)
+		return IO_ERROR_OUT_OF_RANGE;
+	size_t retained = 0;
+	for (;;) {
+		size_t     want = capacity - retained;
+		sf_count_t got  = api.read_frames(file, raw + retained * channels, (sf_count_t)want);
+		if (got < 0 || (uint64_t)got > want)
+			return IO_ERROR_IO;
+		size_t count = retained + (size_t)got;
+		if (!count)
+			return IO_ERROR_INVALID_FORMAT;
+		uint64_t end  = base + count;
+		bool     last = (size_t)got < want || end >= (uint64_t)info->frames;
+		if (last && end < (uint64_t)info->frames)
+			limit = output_frames(end, rate);
+		while (frame < limit) {
+			size_t n = 0;
+			while (n < sizeof(output) / sizeof(*output) / 2 && frame < limit) {
+				uint64_t position = frame * rate;
+				uint64_t index    = position / 44100;
+				if (!last && index + 1 >= end)
+					break;
+				convert_frame(output + 2 * n, raw, count, channels, position - base * 44100);
+				++n;
+				++frame;
+			}
+			if (!n)
+				break;
+			int status = emit(context, output, n);
+			if (status)
+				return status;
+		}
+		if (last)
+			return 0;
+		base = end - 1;
+		memcpy(raw, raw + (count - 1) * channels, channels * sizeof(*raw));
+		retained = 1;
+	}
+}
+
+static int
+decode(int16_t **frames, size_t *frame_count, struct audio_source *source,
+    int (*emit)(void *, const int16_t *, size_t), void *context)
 {
 	SF_VIRTUAL_IO io = {
 	    .get_filelen = source_length,
@@ -232,6 +284,11 @@ decode(int16_t **frames, size_t *frame_count, struct audio_source *source)
 		(void)api.close_file(file);
 		return IO_ERROR_INVALID_FORMAT;
 	}
+	if (emit != NULL) {
+		status = decode_blocks(file, &info, emit, context);
+		(void)api.close_file(file);
+		return status;
+	}
 	raw = malloc((size_t)info.frames * (unsigned)info.channels * sizeof(int16_t));
 	if (raw == NULL) {
 		(void)api.close_file(file);
@@ -253,17 +310,18 @@ st_audio_file_decode_memory(int16_t **frames, size_t *frame_count, const void *d
 
 	if (frames == NULL || frame_count == NULL || data == NULL || size > INT64_MAX)
 		return IO_ERROR_INVALID_ARGUMENT;
-	return decode(frames, frame_count, &source);
+	return decode(frames, frame_count, &source, NULL, NULL);
 }
 
-int
-st_audio_file_decode_stream(int16_t **frames, size_t *frame_count, FILE *stream)
+static int
+decode_stream(int16_t **frames, size_t *frame_count, FILE *stream, int (*emit)(void *, const int16_t *, size_t),
+    void *context)
 {
 	struct audio_source source = {.stream = stream};
 	int64_t             size;
 	int                 status;
 
-	if (frames == NULL || frame_count == NULL || stream == NULL)
+	if (stream == NULL || (!emit && (!frames || !frame_count)))
 		return IO_ERROR_INVALID_ARGUMENT;
 	if (!st_audio_file_available())
 		return IO_ERROR_NOT_SUPPORTED;
@@ -274,9 +332,28 @@ st_audio_file_decode_stream(int16_t **frames, size_t *frame_count, FILE *stream)
 	if (size < 0)
 		return (int)size;
 	source.length = size;
-	return decode(frames, frame_count, &source);
+	return decode(frames, frame_count, &source, emit, context);
+}
+
+int
+st_audio_file_decode_stream(int16_t **frames, size_t *frame_count, FILE *stream)
+{
+	return decode_stream(frames, frame_count, stream, NULL, NULL);
+}
+
+int
+st_audio_file_decode_blocks(FILE *stream, int (*emit)(void *, const int16_t *, size_t), void *context)
+{
+	return decode_stream(NULL, NULL, stream, emit, context);
 }
 #else
+int
+st_audio_file_decode_blocks(FILE *stream, int (*emit)(void *, const int16_t *, size_t), void *context)
+{
+	(void)context;
+	return !stream || !emit ? IO_ERROR_INVALID_ARGUMENT : IO_ERROR_NOT_SUPPORTED;
+}
+
 bool
 st_audio_file_available(void)
 {

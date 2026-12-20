@@ -24,4 +24,7 @@ int st_audio_file_decode_memory(int16_t **frames, size_t *frame_count, const voi
  * offset zero. Does not close it; its final position is unspecified. */
 int st_audio_file_decode_stream(int16_t **frames, size_t *frame_count, FILE *stream);
 
+/* Same conversion in bounded blocks. Borrows the stream, stops at the first
+ * nonzero callback result and returns it to the caller. */
+int st_audio_file_decode_blocks(FILE *stream, int (*emit)(void *, const int16_t *, size_t), void *context);
 #endif

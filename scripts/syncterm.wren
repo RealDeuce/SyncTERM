@@ -1344,6 +1344,11 @@ class CTerm {
   foreign static music
   foreign static music=(b)
   foreign static musicomm
+  foreign static audioChannels
+  foreign static flushAudio(channel)
+  foreign static ambientPlaylist
+  foreign static skipAmbient()
+  foreign static removeAmbient(name)
   foreign static thievesGuild
   foreign static setThievesGuild(enabled)
   foreign static startPit_()

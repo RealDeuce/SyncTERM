@@ -13,7 +13,7 @@
 #include "st_audio_file.h"
 
 static audio_stream_t *
-channel_stream(struct cterminal *terminal, unsigned channel)
+channel_stream(struct cterminal *terminal, unsigned channel, bool create)
 {
 	audio_engine_t  *engine;
 	audio_stream_t **stream;
@@ -22,22 +22,71 @@ channel_stream(struct cterminal *terminal, unsigned channel)
 		return st_music_pcm_stream(terminal->music_player);
 	if (channel == 1)
 		return terminal->fx_stream;
-	if (channel >= 16)
+	if (channel >= ST_CTERM_AMBIENT_CHANNEL || !terminal->apc)
 		return NULL;
 	stream = &terminal->apc->channels[channel - 2];
-	if (*stream == NULL && terminal->screen.audio != NULL
+	if (create && *stream == NULL && terminal->screen.audio != NULL
 	    && st_audio_runtime_acquire(terminal->screen.audio, &engine) == 0)
 		(void)audio_stream_create(stream, engine, -12.0f, -12.0f);
 	return *stream;
 }
 
-static bool
-channel_busy(struct cterminal *terminal, unsigned channel)
+st_music_t *
+st_cterm_ambient_player(st_cterm_t *t)
 {
+	return t && t->apc ? t->apc->ambient : NULL;
+}
+
+static FILE *
+open_track(const char *directory, const char *name)
+{
+	return cterm_apc_cache_open(directory, name, false);
+}
+
+static st_music_t *
+ambient_player(st_cterm_t *t)
+{
+	struct cterm_apc_state *apc = t->apc;
+	if (t->quiet || !t->screen.audio)
+		return NULL;
+	if (!apc->ambient) {
+		st_music_t *player;
+		if (st_music_create(&player, t->screen.audio, &apc->ambient_stream))
+			return NULL;
+		if (st_music_playlist_init(player, open_track, apc->directory, st_cterm_music_player(t, true))) {
+			st_music_destroy(player);
+			return NULL;
+		}
+		(void)st_music_volume(player, -15, -15, 0);
+		apc->ambient = player;
+	}
+	return apc->ambient;
+}
+
+static bool
+other_audio(st_cterm_t *t, unsigned channel, bool flush)
+{
+	if (channel > 1)
+		return false;
+	bool busy = t->api_channel_audio && t->api_channel_audio(t->api_apc_context, channel, flush);
+	if (t->device.channel_audio && t->device.channel_audio(t->device.context, channel, flush))
+		busy = true;
+	return busy;
+}
+
+bool
+st_cterm_channel_busy(st_cterm_t *terminal, unsigned channel)
+{
+	if (!terminal)
+		return false;
+	if (other_audio(terminal, channel, false))
+		return true;
 	if (channel == 0)
 		return st_music_busy(terminal->music_player);
-	audio_stream_t *stream = channel_stream(terminal, channel);
-	return stream != NULL && !audio_stream_is_idle(stream);
+	if (channel == ST_CTERM_AMBIENT_CHANNEL)
+		return st_music_busy(st_cterm_ambient_player(terminal));
+	audio_stream_t *stream = channel_stream(terminal, channel, false);
+	return stream && !audio_stream_is_idle(stream);
 }
 
 static size_t
@@ -211,7 +260,7 @@ copy_patch(struct cterminal *terminal, char *text)
 static void
 queue_patch(struct cterminal *terminal, char *text)
 {
-	unsigned long               channel = 16, slot = 256;
+	unsigned long               channel = ULONG_MAX, slot = 256;
 	struct audio_buffer_options options = AUDIO_BUFFER_OPTIONS_INIT;
 	audio_stream_t             *stream;
 	struct cterm_apc_patch     *patch;
@@ -236,12 +285,12 @@ queue_patch(struct cterminal *terminal, char *text)
 		else if (p[1] == 'V' && p[2] == '=')
 			options.volume_left_db = options.volume_right_db = parse_volume(p + 3);
 	}
-	if (channel < 2 || channel >= 16 || slot >= 256)
+	if (channel < 2 || channel >= ST_CTERM_AMBIENT_CHANNEL || slot >= 256)
 		return;
 	patch = &terminal->apc->patches[slot];
 	if (patch->frames == NULL || patch->count == 0)
 		return;
-	stream = channel_stream(terminal, (unsigned)channel);
+	stream = channel_stream(terminal, (unsigned)channel, true);
 	if (stream == NULL)
 		return;
 	/* The reference consumes a patch even when append fails. The modern
@@ -254,46 +303,50 @@ queue_patch(struct cterminal *terminal, char *text)
 static void
 flush_channel(struct cterminal *terminal, char *text)
 {
-	unsigned long   channel = 16;
+	unsigned long   channel = ULONG_MAX;
 	size_t          fadeout = 0;
-	audio_stream_t *stream;
 
 	for (char *p = text; p != NULL && *p == ';'; p = strchr(p + 1, ';')) {
-		if (p[1] == 'C' && p[2] == '=')
-			channel = strtoul(p + 3, NULL, 10);
+		if (p[1] == 'C' && p[2] == '=') {
+			char *end;
+			channel = strtoul(p + 3, &end, 10);
+			if (end == p + 3 || (*end && *end != ';'))
+				return;
+		}
 		else if (p[1] == 'O' && p[2] == '=')
 			fadeout = parse_duration(p + 3, 0, false);
 	}
-	if (channel >= 16)
+	if (channel <= ST_CTERM_AMBIENT_CHANNEL)
+		st_cterm_flush_channel(terminal, (unsigned)channel, fadeout);
+}
+
+void
+st_cterm_flush_channel(st_cterm_t *terminal, unsigned channel, size_t fadeout)
+{
+	if (!terminal)
+		return;
+	(void)other_audio(terminal, channel, true);
+	if (channel == ST_CTERM_AMBIENT_CHANNEL) {
+		(void)st_music_flush(st_cterm_ambient_player(terminal), fadeout);
+		return;
+	}
+	if (channel >= ST_CTERM_AMBIENT_CHANNEL)
 		return;
 	if (channel == 0) {
 		(void)st_music_flush(terminal->music_player, fadeout);
 		return;
 	}
-	stream = channel_stream(terminal, (unsigned)channel);
-	if (stream == NULL)
-		return;
-	if (fadeout != 0 && audio_stream_fade_source(stream, fadeout) == 0)
-		return;
-	if (fadeout != 0 && fadeout <= SIZE_MAX / AUDIO_FRAME_SIZE) {
-		struct audio_buffer_options options = AUDIO_BUFFER_OPTIONS_INIT;
-		int16_t                    *silence = calloc(fadeout, AUDIO_FRAME_SIZE);
-
-		if (silence != NULL) {
-			options.fade_in_frames = fadeout;
-			options.crossfade      = true;
-			if (audio_stream_append_take(stream, silence, fadeout, &options) == 0)
-				return;
-			free(silence);
-		}
-	}
-	(void)audio_stream_clear(stream);
+	if (channel == 1 && !fadeout && terminal->device.yield_fx)
+		terminal->device.yield_fx(terminal->device.context);
+	audio_stream_t *stream = channel_stream(terminal, channel, false);
+	if (stream)
+		(void)audio_stream_flush(stream, fadeout);
 }
 
 static void
 volume_channel(struct cterminal *terminal, char *text)
 {
-	unsigned long   channel = 16;
+	unsigned long   channel = ULONG_MAX;
 	float           left = 0, right = 0;
 	bool            have_left = false, have_right = false;
 	size_t          count = 0;
@@ -317,18 +370,21 @@ volume_channel(struct cterminal *terminal, char *text)
 		else if (p[1] == 'T' && p[2] == '=')
 			count = parse_duration(p + 3, 0, false);
 	}
-	if (channel >= 16)
-		return;
-	if (channel == 0) {
-		if ((!have_left && !have_right) || !cterm_music_ensure(terminal))
+	if (channel == 0 || channel == ST_CTERM_AMBIENT_CHANNEL) {
+		if (!have_left && !have_right)
 			return;
+		st_music_t *player = channel == ST_CTERM_AMBIENT_CHANNEL ? ambient_player(terminal)
+		                     : cterm_music_ensure(terminal)      ? terminal->music_player
+		                                                         : NULL;
 		float current_left, current_right;
-		(void)st_music_get_volume(terminal->music_player, &current_left, &current_right);
-		(void)st_music_volume(terminal->music_player, have_left ? left : current_left,
-		    have_right ? right : current_right, count);
+		if (st_music_get_volume(player, &current_left, &current_right) == 0)
+			(void)st_music_volume(player, have_left ? left : current_left,
+			    have_right ? right : current_right, count);
 		return;
 	}
-	stream = channel_stream(terminal, (unsigned)channel);
+	if (channel >= ST_CTERM_AMBIENT_CHANNEL)
+		return;
+	stream = channel_stream(terminal, (unsigned)channel, true);
 	if (stream == NULL || (!have_left && !have_right))
 		return;
 	if (!have_left || !have_right) {
@@ -350,12 +406,40 @@ cterm_apc_audio_dispatch(struct cterminal *terminal, char *text, size_t size)
 {
 	char         *arguments = strchr(text, ';');
 	size_t        length    = arguments == NULL ? strlen(text) : (size_t)(arguments - text);
-	unsigned long channel   = 16;
+	unsigned long channel   = ULONG_MAX;
 
 	if (arguments == NULL)
 		arguments = text + length;
 #define VERB(name) (length == sizeof(name) - 1 && memcmp(text, name, sizeof(name) - 1) == 0)
-	if (VERB("LoadBlob"))
+	if (VERB("AmbientPCM") || VERB("AmbientMIDI") || VERB("AmbientModule")) {
+		if (*arguments == ';' && arguments[1] && !terminal->quiet) {
+			const char *name = arguments + 1;
+			FILE       *file = open_track(terminal->apc->directory, name);
+			if (file) {
+				fclose(file);
+				enum st_music_track type = VERB("AmbientPCM")    ? ST_MUSIC_PCM
+				                           : VERB("AmbientMIDI") ? ST_MUSIC_MIDI
+				                                                 : ST_MUSIC_MODULE;
+				(void)st_music_playlist_add(ambient_player(terminal), type, name);
+			}
+		}
+	}
+	else if (VERB("AmbientSequence") || VERB("AmbientShuffle"))
+		(void)st_music_playlist_start(ambient_player(terminal), VERB("AmbientShuffle"));
+	else if (VERB("AmbientRemove") || VERB("AmbientSkip")) {
+		size_t fade = 0;
+		if (strncmp(arguments, ";O=", 3) == 0) {
+			fade      = parse_duration(arguments + 3, 0, false);
+			arguments = strchr(arguments + 1, ';');
+		}
+		if (VERB("AmbientSkip"))
+			st_music_playlist_skip(terminal->apc->ambient, fade);
+		else {
+			const char *name = arguments && *arguments ? arguments + 1 : NULL;
+			st_music_playlist_remove(terminal->apc->ambient, name, fade);
+		}
+	}
+	else if (VERB("LoadBlob"))
 		load_patch(terminal, arguments, size - length, true);
 	else if (VERB("Load"))
 		load_patch(terminal, arguments, size - length, false);
@@ -384,16 +468,16 @@ cterm_apc_audio_dispatch(struct cterminal *terminal, char *text, size_t size)
 		for (char *p = arguments; p != NULL && *p == ';'; p = strchr(p + 1, ';'))
 			if (p[1] == 'C' && p[2] == '=')
 				channel = strtoul(p + 3, NULL, 10);
-		if (channel < 16) {
+		if (channel < ST_CTERM_AMBIENT_CHANNEL) {
 			if (VERB("Update")) {
 				terminal->apc->notify[channel] = true;
-				if (channel == 0 && channel_busy(terminal, 0))
-					terminal->apc->was_running[0] = true;
+				if (st_cterm_channel_busy(terminal, (unsigned)channel))
+					terminal->apc->was_running[channel] = true;
 			}
 			else if (channel == 0)
 				cterm_wait_music(terminal->music_player);
 			else {
-				audio_stream_t *stream = channel_stream(terminal, (unsigned)channel);
+				audio_stream_t *stream = channel_stream(terminal, (unsigned)channel, false);
 				if (stream != NULL) {
 					st_console_owner_waiting(true);
 					(void)audio_stream_drain(stream);
@@ -457,15 +541,15 @@ cterm_apc_audio_query(struct cterminal *terminal, int count, const uint64_t *par
 		return;
 	memcpy(reply, "\x1b[=7", 4);
 	if (count < 2) {
-		for (unsigned i = 0; i < 16; ++i) {
-			if (channel_busy(terminal, i))
+		for (unsigned i = 0; i <= ST_CTERM_AMBIENT_CHANNEL; ++i) {
+			if (st_cterm_channel_busy(terminal, i))
 				used += (size_t)snprintf(reply + used, sizeof(reply) - used, ";%u;1", i);
 		}
 	}
-	else if (params[1] < 16) {
+	else if (params[1] <= ST_CTERM_AMBIENT_CHANNEL) {
 		unsigned channel = (unsigned)params[1];
 		used += (size_t)snprintf(reply + used, sizeof(reply) - used, ";%u;%d", channel,
-		    channel_busy(terminal, channel) ? 1 : 0);
+		    st_cterm_channel_busy(terminal, channel) ? 1 : 0);
 	}
 	reply[used++] = 'n';
 	cterm_respond(terminal, reply, used);
@@ -476,12 +560,12 @@ cterm_apc_poll(struct cterminal *terminal)
 {
 	if (terminal->apc == NULL)
 		return;
-	for (unsigned i = 0; i < 16; ++i) {
+	for (unsigned i = 0; i < ST_CTERM_AMBIENT_CHANNEL; ++i) {
 		bool running;
 
 		if (!terminal->apc->notify[i])
 			continue;
-		running = channel_busy(terminal, i);
+		running = st_cterm_channel_busy(terminal, i);
 		if (terminal->apc->was_running[i] && !running) {
 			char reply[32];
 			int  size = snprintf(reply, sizeof(reply), "\x1b[=7;%u;0n", i);

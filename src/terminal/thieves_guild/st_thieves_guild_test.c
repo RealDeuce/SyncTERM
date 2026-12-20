@@ -122,6 +122,9 @@ main(void)
 		CHECK(st_tg_waiting(tg) == effects[i].waits);
 		CHECK(trace.reply_size == (effects[i].waits ? 6u : 7u));
 		CHECK(peak(config.audio) >= effects[i].min_peak);
+		CHECK(st_tg_audio(tg, false));
+		CHECK(st_tg_audio(tg, true));
+		CHECK(!st_tg_audio(tg, false) && peak(config.audio) == 0);
 		CHECK(!st_tg_close(&tg) && tg == NULL);
 		CHECK(peak(config.audio) == 0);
 	}

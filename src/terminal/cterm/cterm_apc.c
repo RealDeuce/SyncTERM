@@ -522,6 +522,10 @@ load_font(struct cterminal *terminal, const char *text)
 bool
 cterm_apc_dispatch(struct cterminal *terminal, char *text, size_t size)
 {
+	/* A door may leave music running without using the cache at all.
+	 * Flush needs no file access, including on the VT52 APC path. */
+	if (strncmp(text, "SyncTERM:A;Flush;", 17) == 0)
+		return cterm_apc_audio_dispatch(terminal, text + 11, size - 11);
 	if (terminal->emulation == CTERM_EMULATION_ATARIST_VT52 && terminal->application_version != NULL
 	    && strcmp(text, "SyncTERM:VER") == 0) {
 		report_version(terminal);
@@ -594,6 +598,7 @@ cterm_apc_destroy(struct cterminal *terminal)
 		free(terminal->apc->patches[i].frames);
 	for (size_t i = 0; i < 14; ++i)
 		audio_stream_destroy(terminal->apc->channels[i]);
+	st_music_destroy(terminal->apc->ambient);
 	free(terminal->apc);
 	terminal->apc = NULL;
 }

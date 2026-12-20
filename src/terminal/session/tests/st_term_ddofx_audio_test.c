@@ -298,6 +298,16 @@ main(int argc, char **argv)
 			++cycles;
 	}
 	CHECK(cycles >= 43 && cycles <= 45);
+	st_cterm_t *terminal = st_term_session_cterm(session);
+	CHECK(st_cterm_channel_busy(terminal, 0));
+	st_cterm_flush_channel(terminal, 1, 0);
+	CHECK(st_cterm_channel_busy(terminal, 0));
+	const char flush[] = "\x1b_SyncTERM:A;Flush;C=0\x1b\\";
+	size_t used;
+	CHECK(!st_cterm_write(terminal, flush, sizeof(flush) - 1, &used) && used == sizeof(flush) - 1);
+	CHECK(!st_cterm_channel_busy(terminal, 0));
+	CHECK(!st_audio_runtime_pull(audio, tone, 4410));
+	CHECK(!memcmp(tone, (int16_t[4410 * 2]){0}, sizeof(tone)));
 	if (!ST_TEST_OPENMPT)
 		goto finished;
 
@@ -346,6 +356,15 @@ main(int argc, char **argv)
 	CHECK(wait_for_marker(session, 7) == 0);
 	CHECK(pixel_is(console, 140, 90, 18) && pixel_is(console, 139, 90, 27));
 
+	CHECK(st_term_session_send_text(session, ".", 1) == 0);
+	CHECK(wait_for_marker(session, 12) == 0);
+	terminal = st_term_session_cterm(session);
+	CHECK(st_cterm_channel_busy(terminal, 0));
+	CHECK(st_term_session_send_text(session, ".", 1) == 0);
+	CHECK(wait_for_marker(session, 13) == 0);
+	CHECK(!st_cterm_channel_busy(terminal, 0));
+	CHECK(!st_audio_runtime_pull(audio, tone, 4410));
+	CHECK(!memcmp(tone, (int16_t[4410 * 2]){0}, sizeof(tone)));
 finished:
 	st_term_session_destroy(&session);
 	CHECK(st_connection_close(connection) == 0);

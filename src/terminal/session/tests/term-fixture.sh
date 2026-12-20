@@ -104,6 +104,11 @@ ddofx-audio)
 	dd bs=1 count=1 >/dev/null 2>&1
 	printf '\035{7CLRBAR}!'
 	dd bs=1 count=1 >/dev/null 2>&1
+	# Return to text with the door's tracker still running.
+	printf '\035{2GEXIT}\033[1;11H!'
+	dd bs=1 count=1 >/dev/null 2>&1
+	printf '\033_SyncTERM:A;Flush;C=0\033\\!'
+	dd bs=1 count=1 >/dev/null 2>&1
 	;;
 auto-transfer)
 	stty raw -echo

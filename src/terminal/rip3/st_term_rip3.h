@@ -11,6 +11,7 @@ int st_term_rip3_create(struct st_term_rip3 **result, const struct st_term_confi
     const struct st_cterm_config *text_config, st_term_session_t *owner);
 st_cterm_t *st_term_rip3_text(const struct st_term_rip3 *rip);
 bool        st_term_rip3_text_view(struct st_term_rip3 *rip, struct st_term_text_view *view);
+bool st_term_rip3_audio(struct st_term_rip3 *rip, bool flush);
 void        st_term_rip3_flush(struct st_term_rip3 *rip);
 void        st_term_rip3_set_transfer_protocols(struct st_term_rip3 *rip, uint32_t protocols);
 int         st_term_rip3_receive_asset(struct st_term_rip3 *rip, const char *directory, const char *cache_root,

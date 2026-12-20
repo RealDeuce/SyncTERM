@@ -14,6 +14,7 @@ bool        st_ddofx_samples_command(struct st_ddofx *, const struct st_ddofx_si
 void        st_ddofx_clear_sample_profiles(struct st_ddofx *);
 void        st_ddofx_play_realplay(struct st_ddofx *, const struct st_ddofx_sink *, const char *name,
     unsigned rate);
+bool st_ddofx_sample_audio(struct st_ddofx *ddo, bool flush);
 void        st_ddofx_samples_destroy(struct st_ddofx *);
 
 #endif

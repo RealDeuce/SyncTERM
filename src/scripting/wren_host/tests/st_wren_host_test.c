@@ -2591,6 +2591,16 @@ session_log_key(st_wren_connected_t *connected, uint16_t code)
 	return 0;
 }
 
+static bool
+menu_channel_audio(void *context, unsigned channel, bool flush)
+{
+	unsigned *mask = context;
+	bool      busy = (*mask & (1u << channel)) != 0;
+	if (flush)
+		*mask &= ~(1u << channel);
+	return busy;
+}
+
 static int
 exercise_connected_session_log(st_wren_host_t *host, st_console_t *console, struct st_profile *profile)
 {
@@ -2607,13 +2617,19 @@ exercise_connected_session_log(st_wren_host_t *host, st_console_t *console, stru
 	st_cterm_t                *cterm     = NULL;
 	st_wren_connected_t       *connected = NULL;
 	CHECK(st_font_catalog_create(&fonts, console) == 0);
+	st_audio_runtime_t *runtime;
+	CHECK(st_audio_runtime_create_pull(&runtime) == 0);
+	unsigned                     audio_mask      = 0;
 	const struct st_cterm_config terminal_config = {
-	    .console   = console,
-	    .fonts     = fonts,
-	    .emulation = ST_CTERM_ANSI_BBS,
-	    .encoding  = ST_CTERM_ENCODING_UTF8,
-	    .codepage  = ST_CODEPAGE_CP437,
-	    .quiet     = true,
+	    .apc_context   = &audio_mask,
+	    .channel_audio = menu_channel_audio,
+	    .console       = console,
+	    .fonts         = fonts,
+	    .emulation     = ST_CTERM_ANSI_BBS,
+	    .encoding      = ST_CTERM_ENCODING_UTF8,
+	    .codepage      = ST_CODEPAGE_CP437,
+	    .audio         = runtime,
+	    .apc_directory = ST_WREN_TEST_DIRECTORY,
 	};
 	CHECK(st_cterm_create(&cterm, &terminal_config) == 0);
 	const struct st_wren_connected_config config = {
@@ -2680,12 +2696,49 @@ exercise_connected_session_log(st_wren_host_t *host, st_console_t *console, stru
 		  "if (CTerm.suspended || Input.mouseEvents != SavedMouse) Fiber.abort(\"log restoration\")\n")
 	      == 0);
 	/* Select the advertised entry through the actual Alt-Z menu. */
-	CHECK(st_wren_connected_interpret(connected, "session_log_menu",
+	CHECK(
+	    st_wren_connected_interpret(connected, "session_log_menu",
+		"import \"online_menu\" for OnlineMenu\n"
+		"import \"syncterm\" for CTerm\n"
+		"var labels = OnlineMenu.entries_().map {|e| e[0] }.toList\n"
+		"if (!labels.contains(\"Audio Channels\")) Fiber.abort(\"audio menu\")\n"
+		"if (CTerm.audioChannels.count != 0 || CTerm.ambientPlaylist.count != 0) Fiber.abort(\"audio idle\")\n"
+		"CTerm.flushAudio(0)\n"
+		"CTerm.flushAudio(1)\n"
+		"CTerm.flushAudio(16)\n"
+		"CTerm.skipAmbient()\n"
+		"CTerm.removeAmbient(null)\n"
+		"CTerm.removeAmbient(\"absent.wav\")\n"
+		"var entries = labels.where {|label| label.startsWith(\"View Session Log\") }.toList\n"
+		"if (entries.count != 1) Fiber.abort(\"online log entry\")\n")
+	    == 0);
+	/* Stage a file without starting playback, then remove it in the picker. */
+	CHECK(write_file(ST_WREN_TEST_DIRECTORY "/menu-track.ogg", "staged") == 0);
+	const char stage[] = "\033_SyncTERM:A;AmbientPCM;menu-track.ogg\033\\";
+	size_t     consumed;
+	CHECK(st_cterm_write(cterm, stage, sizeof(stage) - 1, &consumed) == 0 && consumed == sizeof(stage) - 1);
+	audio_mask = 3;
+	CHECK(st_wren_connected_interpret(connected, "audio_menu",
 		  "import \"online_menu\" for OnlineMenu\n"
-		  "var labels = OnlineMenu.entries_().map {|e| e[0] }.toList\n"
-		  "var entries = labels.where {|label| label.startsWith(\"View Session Log\") }.toList\n"
-		  "if (entries.count != 1) Fiber.abort(\"online log entry\")\n")
+		  "Fiber.new { OnlineMenu.audioChannels_() }.call()\n")
 	      == 0);
+	CHECK(session_log_key(connected, 13) == 0 && audio_mask == 2);
+	CHECK(session_log_key(connected, 13) == 0 && audio_mask == 0);
+	CHECK(
+	    st_wren_connected_interpret(connected, "audio_staged",
+		"import \"syncterm\" for CTerm\n"
+		"var list = CTerm.ambientPlaylist\n"
+		"if (list.count != 1 || list[0][0] != \"menu-track.ogg\" || list[0][1]) Fiber.abort(\"staged\")\n")
+	    == 0);
+	CHECK(session_log_key(connected, ST_CONSOLE_KEY_DOWN) == 0);
+	CHECK(session_log_key(connected, 13) == 0);
+	CHECK(session_log_key(connected, 13) == 0);
+	CHECK(session_log_key(connected, 27) == 0);
+	CHECK(st_wren_connected_interpret(connected, "audio_removed",
+		  "import \"syncterm\" for CTerm\n"
+		  "if (!CTerm.ambientPlaylist.isEmpty || CTerm.suspended) Fiber.abort(\"remove track\")\n")
+	      == 0);
+	CHECK(fs_remove_file(ST_WREN_TEST_DIRECTORY "/menu-track.ogg") == 0);
 	CHECK(st_wren_connected_handle_event(connected,
 		  &(struct st_console_event) {
 		      .type              = ST_CONSOLE_EVENT_PHYSICAL_KEY,
@@ -2732,6 +2785,7 @@ exercise_connected_session_log(st_wren_host_t *host, st_console_t *console, stru
 	free(after);
 	st_wren_connected_destroy(connected);
 	st_cterm_destroy(&cterm);
+	st_audio_runtime_destroy(runtime);
 	st_font_catalog_destroy(fonts);
 	return 0;
 }

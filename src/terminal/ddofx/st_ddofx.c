@@ -709,3 +709,12 @@ st_ddofx_feed(struct st_ddofx *ddo, const struct st_ddofx_sink *sink, const uint
 	}
 	return 0;
 }
+
+bool
+st_ddofx_music_audio(struct st_ddofx *ddo, bool flush)
+{
+	bool busy = ddo->player || ddo->cmf;
+	if (flush)
+		stop_music(ddo);
+	return busy;
+}

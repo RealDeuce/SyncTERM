@@ -130,6 +130,8 @@ int audio_stream_append_take(audio_stream_t *stream, int16_t *frames, size_t fra
 int audio_stream_append_u8_mono_22050(audio_stream_t *stream, const uint8_t *samples, size_t sample_count,
     const struct audio_buffer_options *options);
 int audio_stream_clear(audio_stream_t *stream);
+/* Discard the queue, optionally fading the head or active source first. */
+int audio_stream_flush(audio_stream_t *stream, size_t fade_frames);
 /*
  * Drain waits for the buffers/finite source fade present when it is called,
  * not later appends. Replacing a source fade cancels its existing drains.

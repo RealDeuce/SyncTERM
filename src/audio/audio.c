@@ -547,6 +547,13 @@ audio_stream_clear(audio_stream_t *stream)
 	return stream == NULL ? IO_ERROR_INVALID_ARGUMENT : audio_mixer_stream_clear(stream->mixer_stream);
 }
 
+int
+audio_stream_flush(audio_stream_t *stream, size_t fade_frames)
+{
+	return stream == NULL ? IO_ERROR_INVALID_ARGUMENT
+	                      : audio_mixer_stream_flush(stream->mixer_stream, fade_frames);
+}
+
 static void
 sleep_milliseconds(uint32_t milliseconds)
 {

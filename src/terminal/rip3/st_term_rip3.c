@@ -2613,3 +2613,16 @@ st_term_rip3_create(struct st_term_rip3 **result, const struct st_term_config *c
 	*result = rip;
 	return 0;
 }
+
+bool
+st_term_rip3_audio(struct st_term_rip3 *rip, bool flush)
+{
+	if (!rip || !rip->audio)
+		return false;
+	bool busy = st_rip3_audio_busy(rip->audio);
+	if (flush) {
+		(void)st_rip3_audio_stop(rip->audio);
+		st_rip3_audio_stop_tones(rip->audio);
+	}
+	return busy;
+}

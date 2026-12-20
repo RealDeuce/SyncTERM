@@ -1093,6 +1093,11 @@ def extensions(t):
             (1, 1), expected=ESC + b"[=7;102;0n")
     t.check("CTMIDIQueueRecovery", ESC + b"_SyncTERM:A;QueueMIDI;../../outside.mid" + ST
             + ESC + b"_SyncTERM:A;Flush;C=0" + ST + b"AB", (3, 1), ((1, 1, "AB"),))
+    t.check("CTAmbient", b"".join(ESC + b"_SyncTERM:A;" + command + ST for command in (
+            b"AmbientPCM;../outside.ogg", b"AmbientModule;../outside.mod", b"AmbientMIDI;../outside.mid",
+            b"AmbientSequence", b"AmbientShuffle", b"AmbientSkip", b"AmbientRemove", b"Wait;C=16", b"Update;C=16", b"Flush;C=16"))
+            + ESC + b"[=7;17n" + ESC + b"[=7;16nAB", (3, 1), ((1, 1, "AB"),),
+            expected=ESC + b"[=7n" + ESC + b"[=7;16;0n")
     t.check("CTANSISevenOctaves", ESC + b"[|MB O0 C N0 O6 B N83 N84\x0e" + b"AB",
             (3, 1), ((1, 1, "AB"),))
     t.check("BCAM", ESC + b"[N" + b"T255L64C\x0e" + b"AB", (3, 1), ((1, 1, "AB"),))

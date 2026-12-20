@@ -4617,6 +4617,19 @@ assignment when selecting an existing font; loading only registers a new font.
   The getter reports whether detection is enabled, including while waiting for
   the door's startup banner. The Online Menu uses this same setting.
 
+| `CTerm.audioChannels`, `CTerm.flushAudio(channel)`
+| Get a snapshot of active audio channel numbers. Flush immediately stops
+  a channel and clears its queue, leaving it available for new sounds.
+  Valid numbers are 0 (including door music), 1 (effects), 2 through 15
+  (patches) and 16 (ambient playlist). Flushing 16 also clears its list.
+
+| `CTerm.ambientPlaylist`, `CTerm.skipAmbient()`, `CTerm.removeAmbient(name)`
+| Get a list of `[filename, isCurrent]` pairs in insertion order. Skip
+  advances without removing the track. Remove takes a cache filename or
+  null for the current track. A playing match is removed first. Both
+  actions take effect immediately and return null, as does flush.
+  With no player, the getters return empty lists and the actions do nothing.
+
 | `CTerm.startMusicomm()`, `CTerm.musicomm`
 | Locally arm the Musicomm receiver and read whether it still owns received
   bytes (including startup/end drains). Start returns null on success or

@@ -1,4 +1,4 @@
-/* Session music: ANSI notes, MIDI files/live input and tracker modules on channel 0. */
+/* Session music and ambient playlist playback. */
 /* Copyright (c) 2026 Stephen Hurd; SPDX-License-Identifier: BSD-2-Clause */
 #ifndef ST_MUSIC_H_
 #define ST_MUSIC_H_
@@ -119,4 +119,18 @@ int st_music_get_volume(st_music_t *music, float *left_db, float *right_db);
 /* Borrowed test/diagnostic view. Do not race it with destruction or reset. */
 audio_stream_t *st_music_pcm_stream(st_music_t *music);
 
+/* A dedicated player can repeat a list of files. The terminal owns edits,
+ * the cache opener and the optional foreground player through destruction.
+ * Only the worker calls open_file. It closes each returned file. */
+enum st_music_track { ST_MUSIC_PCM, ST_MUSIC_MIDI, ST_MUSIC_MODULE };
+#define ST_MUSIC_PLAYLIST_LIMIT 128
+int st_music_playlist_init(st_music_t *, FILE *(*open_file)(const char *, const char *),
+    const char *directory, st_music_t *foreground);
+int st_music_playlist_add(st_music_t *, enum st_music_track, const char *name);
+int st_music_playlist_start(st_music_t *, bool shuffle);
+void st_music_playlist_skip(st_music_t *, size_t fade_frames);
+/* NULL removes the current track. Named removal prefers the playing copy. */
+void st_music_playlist_remove(st_music_t *, const char *name, size_t fade_frames);
+/* Borrowed until the owner edits or flushes the list. SIZE_MAX means idle. */
+size_t st_music_playlist_tracks(st_music_t *, const char **names, size_t *current);
 #endif
