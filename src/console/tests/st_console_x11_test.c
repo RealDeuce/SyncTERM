@@ -500,6 +500,119 @@ check_parameter(void *context, const struct st_console_gl_parameter *param)
 		++*count;
 }
 
+static const struct st_console_gl_style plain = {0};
+static const struct st_console_gl_style automatic = {.bezel = true};
+
+/* Exercise the native 640x400 input with a 4:3 picture on a wider display. */
+static int
+check_retro(char *const presets[])
+{
+	const struct st_console_display_config backend = {
+	    .backend = ST_CONSOLE_BACKEND_X11,
+	    .scaling_mode = ST_CONSOLE_SCALING_OPENGL,
+	};
+	struct st_console_config config = {
+	    .columns              = 80,
+	    .rows                 = 25,
+	    .cell_width           = 8,
+	    .cell_height          = 16,
+	    .aspect_width         = 4,
+	    .aspect_height        = 3,
+	    .preserve_window_size = true,
+	};
+	st_console_t *console;
+	Display      *display = XOpenDisplay(NULL);
+	if (!display)
+		return 77;
+	int status = st_console_create(&console, &backend, &config);
+	if (status == IO_ERROR_NOT_FOUND || status == IO_ERROR_NOT_SUPPORTED) {
+		XCloseDisplay(display);
+		return 77;
+	}
+	CHECK(!status);
+	const uint32_t white = ST_PIXEL_COLOR_RGB_VALUE(255, 255, 255);
+	CHECK(st_console_set_title(console, "SyncTERM retro scalers") == 0);
+	CHECK(st_console_set_cursor(console, false, ST_CONSOLE_CURSOR_BLOCK) == 0);
+	CHECK(fill_pixels(console, white) == 0);
+	CHECK(st_console_present(console) == 0);
+	Window window = wait_named_window(display, DefaultRootWindow(display), "SyncTERM retro scalers");
+	CHECK(window != None);
+	XWindowAttributes attr;
+	CHECK(XGetWindowAttributes(display, window, &attr));
+	CHECK(XResizeWindow(display, window, 960, 600));
+	CHECK(wait_window_pixel(display, window, 960, 600, 879, 300, visual_pixel(attr.visual, white)) == 0);
+	status = st_console_display_set_gl_preset(console->display, "Nearest", NULL, automatic, true);
+	if (status == IO_ERROR_NOT_SUPPORTED)
+		goto done;
+	CHECK(!status);
+	/* The fitted 800x600 rectangle leaves an 84% opening, slightly above centre. */
+	XImage *image = XGetImage(display, window, 0, 0, 960, 600, AllPlanes, ZPixmap);
+	CHECK(image != NULL);
+	unsigned long on = visual_pixel(attr.visual, white);
+	CHECK(XGetPixel(image, 144, 36) == on && XGetPixel(image, 815, 539) == on);
+	CHECK(XGetPixel(image, 143, 36) != on && XGetPixel(image, 816, 539) != on);
+	CHECK(XGetPixel(image, 5, 300) != BlackPixel(display, DefaultScreen(display)));
+	unsigned long vga = XGetPixel(image, 120, 300);
+	XDestroyImage(image);
+	config.monitor = ST_MONITOR_1702;
+	CHECK(st_console_reconfigure(console, &config) == 0);
+	CHECK(st_console_set_cursor(console, false, ST_CONSOLE_CURSOR_BLOCK) == 0);
+	CHECK(fill_pixels(console, white) == 0);
+	CHECK(st_console_present(console) == 0);
+	CHECK(st_console_display_set_gl_preset(console->display, "Nearest", NULL, automatic, true) == 0);
+	image = XGetImage(display, window, 0, 0, 960, 600, AllPlanes, ZPixmap);
+	CHECK(image && XGetPixel(image, 120, 300) != vga && XGetPixel(image, 480, 300) == on);
+	XDestroyImage(image);
+	for (int i = 0; i < 5; ++i) {
+		struct st_console_gl_style style = {.bezel = true};
+		if (i == 2)
+			style.monitor = ST_MONITOR_LCD;
+		if (i == 3)
+			style.monitor = ST_MONITOR_MDA;
+		if (i == 4)
+			style.monitor = ST_MONITOR_AMBER;
+		status = st_console_display_set_gl_preset(console->display, presets[i], NULL, style, true);
+		if (status == IO_ERROR_NOT_SUPPORTED && i == 0)
+			goto done;
+		CHECK(!status);
+		image = XGetImage(display, window, 0, 0, 960, 600, AllPlanes, ZPixmap);
+		CHECK(image != NULL);
+		unsigned long sample = XGetPixel(image, 480, 300);
+		CHECK(sample != BlackPixel(display, DefaultScreen(display)));
+		if (i == 2) {
+			/* 8:5 LCD extends past the left edge of the 4:3 CRT. */
+			CHECK((XGetPixel(image, 100, 300) & attr.visual->red_mask)
+			      > (visual_pixel(attr.visual, 0x880000) & attr.visual->red_mask));
+		}
+		if (i < 3) {
+			bool varied = false;
+			for (int x = 481; x < 497; ++x)
+				varied |= XGetPixel(image, x, 300) != sample;
+			CHECK(varied);
+		}
+		else {
+			unsigned long red   = sample & attr.visual->red_mask;
+			unsigned long green = sample & attr.visual->green_mask;
+			CHECK((red == attr.visual->red_mask) == (i == 4));
+			CHECK((green == attr.visual->green_mask) == (i == 3));
+		}
+		XDestroyImage(image);
+	}
+	struct st_console_gl_style lcd = {.monitor = ST_MONITOR_LCD};
+	CHECK(st_console_display_set_gl_preset(console->display, "Nearest", NULL, lcd, true) == 0);
+	CHECK(wait_window_pixel(display, window, 960, 600, 5, 300, on) == 0);
+	CHECK(st_console_display_set_gl_preset(console->display, "/missing/shader.slangp", NULL, automatic, true)
+	      != 0);
+	CHECK(wait_window_pixel(display, window, 960, 600, 5, 300, on) == 0);
+	CHECK(st_console_display_set_gl_preset(console->display, "Nearest", NULL, plain, true) == 0);
+	CHECK(wait_window_pixel(display, window, 960, 600, 5, 300, BlackPixel(display, DefaultScreen(display)))
+	      == 0);
+done:
+	st_console_destroy(console);
+	XCloseDisplay(display);
+	return status == IO_ERROR_NOT_SUPPORTED ? 77 : 0;
+}
+
 static int
 check_resize_pixels(enum st_console_scaling_mode mode, const char *preset, bool check_effect, bool animated,
     bool fallback)
@@ -559,9 +672,9 @@ check_resize_pixels(enum st_console_scaling_mode mode, const char *preset, bool 
 		CHECK(status == 0);
 	}
 	if (fallback)
-		CHECK(st_console_display_set_gl_preset(console->display, preset, NULL, false) == 0);
+		CHECK(st_console_display_set_gl_preset(console->display, preset, NULL, plain, false) == 0);
 	else if (mode == ST_CONSOLE_SCALING_OPENGL) {
-		int status = st_console_display_set_gl_preset(console->display, NULL, NULL, true);
+		int status = st_console_display_set_gl_preset(console->display, NULL, NULL, plain, true);
 		if (status == IO_ERROR_NOT_SUPPORTED) {
 			st_console_destroy(console);
 			XCloseDisplay(display);
@@ -569,7 +682,7 @@ check_resize_pixels(enum st_console_scaling_mode mode, const char *preset, bool 
 		}
 		CHECK(status == 0);
 		if (preset) {
-			status = st_console_display_set_gl_preset(console->display, preset, NULL, true);
+			status = st_console_display_set_gl_preset(console->display, preset, NULL, plain, true);
 			if (status == IO_ERROR_NOT_SUPPORTED && strcmp(preset, "Pointy") != 0) {
 				st_console_destroy(console);
 				XCloseDisplay(display);
@@ -671,28 +784,32 @@ check_resize_pixels(enum st_console_scaling_mode mode, const char *preset, bool 
 			int count = 0;
 			CHECK(st_console_gl_parameters(preset, "GAIN=0.25", check_parameter, &count) == 0
 			      && count == 1);
-			CHECK(st_console_display_set_gl_preset(console->display, preset, "GAIN=0", true) == 0);
+			CHECK(st_console_display_set_gl_preset(console->display, preset, "GAIN=0", plain, true)
+			      == 0);
 			CHECK(wait_window_pixel(display, window, 256, 192, 200, 100,
 				  BlackPixel(display, DefaultScreen(display)))
 			      == 0);
 			CHECK(st_console_display_set_gl_preset(console->display, "/missing/shader.slangp", NULL,
-				  true)
+				  plain, true)
 			      != 0);
 			CHECK(fill_pixels(console, second_colour) == 0);
 			CHECK(st_console_present(console) == 0);
 			CHECK(wait_window_pixel(display, window, 256, 192, 200, 100,
 				  BlackPixel(display, DefaultScreen(display)))
 			      == 0);
-			CHECK(st_console_display_set_gl_preset(console->display, preset, NULL, true) == 0);
+			CHECK(st_console_display_set_gl_preset(console->display, preset, NULL, plain, true) == 0);
 			CHECK(wait_window_pixel(display, window, 256, 192, 200, 100, second_pixel) == 0);
 			/* Recreating a chain must apply overrides, ignoring obsolete IDs and values. */
-			CHECK(st_console_display_set_gl_preset(console->display, "Nearest", NULL, true) == 0);
 			CHECK(
-			    st_console_display_set_gl_preset(console->display, preset, "OLD=1 GAIN=0", true) == 0);
+			    st_console_display_set_gl_preset(console->display, "Nearest", NULL, plain, true) == 0);
+			CHECK(
+			    st_console_display_set_gl_preset(console->display, preset, "OLD=1 GAIN=0", plain, true)
+			    == 0);
 			CHECK(wait_window_pixel(display, window, 256, 192, 200, 100,
 				  BlackPixel(display, DefaultScreen(display)))
 			      == 0);
-			CHECK(st_console_display_set_gl_preset(console->display, preset, "GAIN=4", true) == 0);
+			CHECK(st_console_display_set_gl_preset(console->display, preset, "GAIN=4", plain, true)
+			      == 0);
 			CHECK(wait_window_pixel(display, window, 256, 192, 200, 100, second_pixel) == 0);
 		}
 	}
@@ -1590,6 +1707,8 @@ main(int argc, char **argv)
 		return check_resize_pixels(ST_CONSOLE_SCALING_OPENGL, argv[2], false, false, false);
 	if (argc == 3 && strcmp(argv[1], "--gl-animate") == 0)
 		return check_resize_pixels(ST_CONSOLE_SCALING_OPENGL, argv[2], false, true, false);
+	if (argc == 7 && strcmp(argv[1], "--gl-retro") == 0)
+		return check_retro(&argv[2]);
 	if (argc == 3 && strcmp(argv[1], "--gl-crt") == 0)
 		return check_resize_pixels(ST_CONSOLE_SCALING_OPENGL, argv[2], true, false, false);
 	if (argc == 2 && strcmp(argv[1], "--gl-fallback") == 0)

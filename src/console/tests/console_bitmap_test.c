@@ -1090,7 +1090,7 @@ test_preserved_window(void)
 static void
 test_mouse_coordinates(void)
 {
-	const struct st_console_bitmap_frame frame = {
+	struct st_console_bitmap_frame frame = {
 	    .destination   = {10, 20, 160, 96},
 	    .source_width  = 80,
 	    .source_height = 48,
@@ -1109,6 +1109,17 @@ test_mouse_coordinates(void)
 	CHECK(event.data.mouse.pixel_y == 47);
 	CHECK(event.data.mouse.x == 0);
 	CHECK(event.data.mouse.y == 2);
+
+	/* The curved glass moves the top corners towards the centre. */
+	frame.destination   = (struct st_console_rect) {100, 40, 640, 480};
+	frame.source_width  = 640;
+	frame.source_height = 400;
+	frame.warp_x        = 0.1f;
+	frame.warp_y        = 0.05f;
+	st_console_bitmap_mouse_position(&frame, 260, 100, &event);
+	CHECK(event.data.mouse.pixel_x == 151 && event.data.mouse.pixel_y == 48);
+	st_console_bitmap_mouse_position(&frame, 100, 40, &event);
+	CHECK(event.data.mouse.pixel_x == 0 && event.data.mouse.pixel_y == 0);
 }
 
 static void

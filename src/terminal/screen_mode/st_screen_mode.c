@@ -10,9 +10,10 @@
 #include "io_error.h"
 #include "st_screen_mode.h"
 
-#define MODE_CONFIG(columns_, rows_, cursor_start_, cursor_end_, cell_width_, cell_height_, pixel_width_, \
+#define MODE_CONFIG(monitor_, columns_, rows_, cursor_start_, cursor_end_, cell_width_, cell_height_, pixel_width_, \
     pixel_height_, aspect_width_, aspect_height_, blink_, flags_)                                         \
 	{                                                                                                 \
+	    .monitor      = ST_MONITOR_##monitor_,                                                         \
 	    .columns      = (columns_),                                                                   \
 	    .rows         = (rows_),                                                                      \
 	    .cell_width   = (cell_width_),                                                                \
@@ -36,7 +37,7 @@
 
 #define PC_CONFIG(columns_, rows_, cursor_start_, cursor_end_, cell_height_, pixel_width_, pixel_height_,      \
     aspect_width_, aspect_height_)                                                                             \
-	MODE_CONFIG(columns_, rows_, cursor_start_, cursor_end_, 8, cell_height_, pixel_width_, pixel_height_, \
+	MODE_CONFIG(AUTO, columns_, rows_, cursor_start_, cursor_end_, 8, cell_height_, pixel_width_, pixel_height_, \
 	    aspect_width_, aspect_height_, ST_CONSOLE_BLINK_PC, 0)
 
 static const uint32_t palette_values[][16] = {
@@ -170,9 +171,11 @@ static const uint32_t palette_values[][16] = {
 	}
 
 static const struct st_screen_mode_descriptor modes[] = {
-    MODE(ST_SCREEN_MODE_AMIGA_640X200, "Amiga 640x200", "Amiga640x200", PC_CONFIG(80, 25, 7, 7, 8, 640, 200, 4, 3),
+    MODE(ST_SCREEN_MODE_AMIGA_640X200, "Amiga 640x200", "Amiga640x200",
+	MODE_CONFIG(1084, 80, 25, 7, 7, 8, 8, 640, 200, 4, 3, ST_CONSOLE_BLINK_PC, 0),
 	ST_SCREEN_PALETTE_COLOUR, 16, 7, 0),
-    MODE(ST_SCREEN_MODE_AMIGA_640X400, "Amiga 640x400", "Amiga640x400", PC_CONFIG(80, 50, 7, 7, 8, 640, 400, 4, 3),
+    MODE(ST_SCREEN_MODE_AMIGA_640X400, "Amiga 640x400", "Amiga640x400",
+	MODE_CONFIG(1084, 80, 50, 7, 7, 8, 8, 640, 400, 4, 3, ST_CONSOLE_BLINK_PC, 0),
 	ST_SCREEN_PALETTE_COLOUR, 16, 7, 0),
     MODE(ST_SCREEN_MODE_CURRENT, "Current", "Current", PC_CONFIG(80, 25, 14, 15, 16, 640, 400, 4, 3),
 	ST_SCREEN_PALETTE_COLOUR, 16, 7, 0),
@@ -210,32 +213,32 @@ static const struct st_screen_mode_descriptor modes[] = {
 	ST_SCREEN_PALETTE_COLOUR, 16, 7, 0),
     /* NTSC text area: (176 / 184) * 1.50411479 native pixel aspect. */
     MODE(ST_SCREEN_MODE_VIC20, "VIC-20", "VIC-20",
-	MODE_CONFIG(22, 23, 0, 7, 8, 8, 176, 184, 223, 155, ST_CONSOLE_BLINK_COMMODORE,
+	MODE_CONFIG(TV, 22, 23, 0, 7, 8, 8, 176, 184, 223, 155, ST_CONSOLE_BLINK_COMMODORE,
 	    ST_CONSOLE_VIDEO_BRIGHT_BACKGROUND | ST_CONSOLE_VIDEO_NO_BLINK),
 	ST_SCREEN_PALETTE_VIC20, 16, 0x0f, 32),
     MODE(ST_SCREEN_MODE_C64, "C64", "C64",
-	MODE_CONFIG(40, 25, 0, 7, 8, 8, 320, 200, 6, 5, ST_CONSOLE_BLINK_COMMODORE,
+	MODE_CONFIG(1702, 40, 25, 0, 7, 8, 8, 320, 200, 6, 5, ST_CONSOLE_BLINK_COMMODORE,
 	    ST_CONSOLE_VIDEO_BRIGHT_BACKGROUND | ST_CONSOLE_VIDEO_NO_BLINK),
 	ST_SCREEN_PALETTE_C64, 16, 0x6e, 32),
     MODE(ST_SCREEN_MODE_C128_40, "C128 (40col)", "C128-40col",
-	MODE_CONFIG(40, 25, 0, 7, 8, 8, 320, 200, 6, 5, ST_CONSOLE_BLINK_COMMODORE,
+	MODE_CONFIG(1084, 40, 25, 0, 7, 8, 8, 320, 200, 6, 5, ST_CONSOLE_BLINK_COMMODORE,
 	    ST_CONSOLE_VIDEO_BRIGHT_BACKGROUND | ST_CONSOLE_VIDEO_NO_BLINK),
 	ST_SCREEN_PALETTE_C64, 16, 0xbd, 35),
     MODE(ST_SCREEN_MODE_C128_80, "C128 (80col)", "C128-80col",
-	MODE_CONFIG(80, 25, 0, 7, 8, 8, 640, 200, 4, 3, ST_CONSOLE_BLINK_COMMODORE,
+	MODE_CONFIG(1084, 80, 25, 0, 7, 8, 8, 640, 200, 4, 3, ST_CONSOLE_BLINK_COMMODORE,
 	    ST_CONSOLE_VIDEO_BRIGHT_BACKGROUND | ST_CONSOLE_VIDEO_NO_BLINK),
 	ST_SCREEN_PALETTE_COLOUR, 16, 7, 35),
     MODE(ST_SCREEN_MODE_ATARI, "Atari", "Atari",
-	MODE_CONFIG(40, 24, 0, 7, 8, 8, 320, 192, 4, 3, ST_CONSOLE_BLINK_ATARI, 0), ST_SCREEN_PALETTE_ATARI, 2, 7,
+	MODE_CONFIG(TV, 40, 24, 0, 7, 8, 8, 320, 192, 4, 3, ST_CONSOLE_BLINK_ATARI, 0), ST_SCREEN_PALETTE_ATARI, 2, 7,
 	36),
     MODE(ST_SCREEN_MODE_PROTERM_IIC, "ProTERM (Apple IIc)", "ProTERM-IIc",
-	MODE_CONFIG(80, 24, 7, 7, 7, 8, 560, 192, 4, 3, ST_CONSOLE_BLINK_PC, 0),
+	MODE_CONFIG(MDA, 80, 24, 7, 7, 7, 8, 560, 192, 4, 3, ST_CONSOLE_BLINK_PC, 0),
 	ST_SCREEN_PALETTE_P31, 2, 7, 46),
     MODE(ST_SCREEN_MODE_PROTERM_IIGS, "ProTERM (Apple IIgs)", "ProTERM-IIgs",
-	MODE_CONFIG(80, 24, 7, 7, 7, 8, 560, 192, 4, 3, ST_CONSOLE_BLINK_PC, 0),
+	MODE_CONFIG(1084, 80, 24, 7, 7, 7, 8, 560, 192, 4, 3, ST_CONSOLE_BLINK_PC, 0),
 	ST_SCREEN_PALETTE_APPLE_IIGS, 2, 7, 47),
     MODE(ST_SCREEN_MODE_ATARI_XEP80, "Atari XEP80", "Atari-XEP80",
-	MODE_CONFIG(80, 25, 0, 15, 8, 16, 640, 400, 4, 3, ST_CONSOLE_BLINK_ATARI, 0), ST_SCREEN_PALETTE_GREYSCALE,
+	MODE_CONFIG(TV, 80, 25, 0, 15, 8, 16, 640, 400, 4, 3, ST_CONSOLE_BLINK_ATARI, 0), ST_SCREEN_PALETTE_GREYSCALE,
 	4, 7, 0),
     MODE(ST_SCREEN_MODE_CUSTOM, "Custom", "Custom", {0}, ST_SCREEN_PALETTE_COLOUR, 16, 7, 0),
     MODE(ST_SCREEN_MODE_CGA_80X25, "CGA 80x25", "CGA80x25", PC_CONFIG(80, 25, 6, 7, 8, 640, 200, 4, 3),
@@ -243,30 +246,43 @@ static const struct st_screen_mode_descriptor modes[] = {
     MODE(ST_SCREEN_MODE_EGA_80X25, "EGA 80x25", "EGA80x25", PC_CONFIG(80, 25, 12, 13, 14, 640, 350, 4, 3),
 	ST_SCREEN_PALETTE_COLOUR, 16, 7, 0),
     MODE(ST_SCREEN_MODE_VGA_80X25, "VGA 80x25", "VGA80x25",
-	MODE_CONFIG(80, 25, 14, 15, 9, 16, 720, 400, 4, 3, ST_CONSOLE_BLINK_PC,
+	MODE_CONFIG(VGA, 80, 25, 14, 15, 9, 16, 720, 400, 4, 3, ST_CONSOLE_BLINK_PC,
 	    ST_CONSOLE_VIDEO_EXPAND | ST_CONSOLE_VIDEO_LINE_GRAPHICS_EXPAND),
 	ST_SCREEN_PALETTE_COLOUR, 16, 7, 0),
     MODE(ST_SCREEN_MODE_PRESTEL, "Prestel", "Prestel",
-	MODE_CONFIG(40, 25, 14, 15, 12, 20, 480, 500, 3077, 2400, ST_CONSOLE_BLINK_PRESTEL, 0),
+	MODE_CONFIG(TV, 40, 25, 14, 15, 12, 20, 480, 500, 3077, 2400, ST_CONSOLE_BLINK_PRESTEL, 0),
 	ST_SCREEN_PALETTE_PRESTEL, 8, 7, 43),
     MODE(ST_SCREEN_MODE_BEEB, "BBC Micro Mode 7", "BBCMicro7",
-	MODE_CONFIG(40, 25, 14, 15, 12, 20, 480, 500, 3077, 2400, ST_CONSOLE_BLINK_PRESTEL, 0),
+	MODE_CONFIG(TV, 40, 25, 14, 15, 12, 20, 480, 500, 3077, 2400, ST_CONSOLE_BLINK_PRESTEL, 0),
 	ST_SCREEN_PALETTE_PRESTEL, 8, 7, 43),
     MODE(ST_SCREEN_MODE_ATARIST_40X25, "Atari ST 40x25", "AtariST40x25",
-	MODE_CONFIG(40, 25, 0, 7, 8, 8, 320, 200, 4, 3, ST_CONSOLE_BLINK_ATARI_ST,
+	MODE_CONFIG(SC1224, 40, 25, 0, 7, 8, 8, 320, 200, 4, 3, ST_CONSOLE_BLINK_ATARI_ST,
 	    ST_CONSOLE_VIDEO_BRIGHT_BACKGROUND | ST_CONSOLE_VIDEO_NO_BLINK),
 	ST_SCREEN_PALETTE_ATARI_ST_16, 16, 15, 0),
     MODE(ST_SCREEN_MODE_ATARIST_80X25, "Atari ST 80x25", "AtariST80x25",
-	MODE_CONFIG(80, 25, 0, 7, 8, 8, 640, 200, 4, 3, ST_CONSOLE_BLINK_ATARI_ST,
+	MODE_CONFIG(SC1224, 80, 25, 0, 7, 8, 8, 640, 200, 4, 3, ST_CONSOLE_BLINK_ATARI_ST,
 	    ST_CONSOLE_VIDEO_BRIGHT_BACKGROUND | ST_CONSOLE_VIDEO_NO_BLINK),
 	ST_SCREEN_PALETTE_ATARI_ST_4, 4, 15, 0),
     MODE(ST_SCREEN_MODE_ATARIST_80X25_MONO, "Atari ST 80x25 Mono", "AtariST80x25Mono",
-	MODE_CONFIG(80, 25, 0, 15, 8, 16, 640, 400, 4, 3, ST_CONSOLE_BLINK_ATARI_ST,
+	MODE_CONFIG(SM124, 80, 25, 0, 15, 8, 16, 640, 400, 4, 3, ST_CONSOLE_BLINK_ATARI_ST,
 	    ST_CONSOLE_VIDEO_BRIGHT_BACKGROUND | ST_CONSOLE_VIDEO_NO_BLINK),
 	ST_SCREEN_PALETTE_ATARI_ST_2, 2, 15, 0),
 };
 
 _Static_assert(sizeof(modes) / sizeof(modes[0]) == ST_SCREEN_MODE_COUNT, "Every screen mode needs a descriptor");
+
+struct st_console_gl_style
+st_screen_mode_gl_style(bool enabled, const char *scaler)
+{
+	struct st_console_gl_style style = {.bezel = enabled};
+	if (scaler && !strcmp(scaler, "Green phosphor"))
+		style.monitor = ST_MONITOR_MDA;
+	else if (scaler && !strcmp(scaler, "Amber phosphor"))
+		style.monitor = ST_MONITOR_AMBER;
+	else if (scaler && !strcmp(scaler, "LCD3x"))
+		style.monitor = ST_MONITOR_LCD;
+	return style;
+}
 
 size_t
 st_screen_mode_count(void)

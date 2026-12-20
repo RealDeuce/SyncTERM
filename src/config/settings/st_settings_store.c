@@ -159,6 +159,7 @@ static const struct setting_key known_keys[] = {
     {"SyncTERM",     "TERM"			  },
     {"SyncTERM",     "ScalingFactor"                 },
     {"SyncTERM",     "ScalingMode"                   },
+    {"SyncTERM",     "OpenGLBezel"                   },
     {"SyncTERM",     "OpenGLPreset"                  },
     {"SyncTERM",     "OpenGLParameters"              },
     {"SyncTERM",     "BlockyScaling"                 },
@@ -382,6 +383,7 @@ decode_settings(struct st_settings *value, ini_document_t *document, const char 
 		    ST_SCALER_OPENGL);
 		if (scaler != (int)st_settings_scaler(value))
 			st_settings_set_scaler(value, (enum st_settings_scaler)scaler);
+		value->gl_bezel = ini_section_get_bool(section, "OpenGLBezel", false);
 		value->require_system_passwords = ini_section_get_bool(section, "RequireSystemPasswords", false);
 		value->prefer_system_passwords  = ini_section_get_bool(section, "PreferSystemPasswords", false);
 		copy_fixed(value->password_rules, sizeof(value->password_rules), section, "PasswordGenerator", "");
@@ -668,6 +670,7 @@ encode_settings(ini_document_t *document, const struct st_settings *value)
 	SET_INT("CustomAspectHeight", custom_aspect_height);
 	SET_INT("WindowWidth", window_width);
 	SET_INT("WindowHeight", window_height);
+	SET(ini_section_set_bool(section, "OpenGLBezel", value->gl_bezel, &ini_default_style));
 #undef SET_INT
 #define SET_STRING(key, member) \
 	SET(ini_section_set_string(section, key, value->member == NULL ? "" : value->member, &ini_default_style))

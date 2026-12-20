@@ -86,6 +86,7 @@ struct st_gl_api {
 	void(ST_GL_CALL *UseProgram)(GLuint program);
 	GLint(ST_GL_CALL *GetUniformLocation)(GLuint program, const GLchar *name);
 	void(ST_GL_CALL *Uniform1i)(GLint location, GLint v0);
+	void(ST_GL_CALL *Uniform2f)(GLint location, GLfloat v0, GLfloat v1);
 	void(ST_GL_CALL *Uniform2i)(GLint location, GLint v0, GLint v1);
 	void(ST_GL_CALL *Viewport)(GLint x, GLint y, GLsizei width, GLsizei height);
 	void(ST_GL_CALL *Scissor)(GLint x, GLint y, GLsizei width, GLsizei height);

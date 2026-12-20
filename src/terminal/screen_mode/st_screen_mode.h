@@ -42,6 +42,7 @@ struct st_screen_mode_descriptor {
 	uint8_t                  font_selector;
 };
 
+struct st_console_gl_style st_screen_mode_gl_style(bool enabled, const char *scaler);
 size_t                                  st_screen_mode_count(void);
 const struct st_screen_mode_descriptor *st_screen_mode_at(size_t index);
 /* Picker order; the returned descriptor retains its stable mode value. */

@@ -193,8 +193,9 @@ st_app_paths_gl_preset(char **result, const struct st_app_paths *paths, const ch
 		return 0;
 	}
 	size_t length = strlen(selection);
-	if (!paths->scalers_directory || length <= 7 || strcmp(selection + length - 7, ".slangp")
-	    || path_is_rooted(selection) || strchr(selection, ':') || strchr(selection, '\\'))
+	if (length <= 7 || strcmp(selection + length - 7, ".slangp"))
+		return st_app_bundled_scaler(result, paths, selection);
+	if (!paths->scalers_directory || path_is_rooted(selection) || strchr(selection, ':') || strchr(selection, '\\'))
 		return IO_ERROR_INVALID_ARGUMENT;
 	for (const char *component = selection; *component;) {
 		const char *end = strchr(component, '/');

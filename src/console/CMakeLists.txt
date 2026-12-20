@@ -1009,7 +1009,11 @@ if(BUILD_TESTING)
 					"${CMAKE_CURRENT_SOURCE_DIR}/tests/slang/crt/test.slangp")
 				add_test(NAME st_console_x11_slang_animation COMMAND st_console_x11_test --gl-animate
 					"${CMAKE_CURRENT_SOURCE_DIR}/tests/slang/frame.slangp")
-				set_tests_properties(st_console_x11_slang st_console_x11_slang_animation PROPERTIES
+				set(pack "${CMAKE_CURRENT_SOURCE_DIR}/../../resources/scalers")
+				add_test(NAME st_console_x11_retro COMMAND st_console_x11_test --gl-retro
+					"${pack}/crt-hyllian-fast.slangp" "${pack}/crt-lottes.slangp"
+					"${pack}/lcd3x.slangp" "${pack}/green.slangp" "${pack}/amber.slangp")
+				set_tests_properties(st_console_x11_slang st_console_x11_slang_animation st_console_x11_retro PROPERTIES
 					RESOURCE_LOCK x11_display SKIP_RETURN_CODE 77 TIMEOUT 60)
 			endif()
 		endif()

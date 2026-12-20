@@ -23,6 +23,7 @@ struct st_slang {
 	libra_gl_filter_chain_t   handle;
 	libra_preset_param_list_t params;
 	bool                      have_params;
+	float                     warp_x, warp_y;
 };
 
  #define SLANG_API(X)                                                                                   \
@@ -154,21 +155,36 @@ st_console_gl_parameters(const char *path, const char *parameters, st_console_gl
 	return status;
 }
 
-int
-st_slang_set_parameters(struct st_slang *chain, const char *parameters)
+static int
+apply_parameters(struct st_slang *chain, const char *parameters, bool initial)
 {
 	if (!chain->have_params)
 		return parameters && *parameters ? IO_ERROR_NOT_SUPPORTED : 0;
 	for (uint64_t i = 0; i < chain->params.length; ++i) {
 		const libra_preset_param_t *p = &chain->params.parameters[i];
 		if (adjustable(p)) {
-			int status = check(api.gl_filter_chain_set_param(&chain->handle, p->name,
-			    parameter_value(p, parameters)));
+			float value = parameter_value(p, parameters);
+			/* Only presets opting into the Lottes coordinate transform
+			 * use these names. Other shaders own their geometry. */
+			if (!strcmp(p->name, "ST_WARP_X"))
+				chain->warp_x = fminf(0.125f, fmaxf(0, value));
+			if (!strcmp(p->name, "ST_WARP_Y"))
+				chain->warp_y = fminf(0.125f, fmaxf(0, value));
+			/* A new chain already has its preset values. */
+			if (initial && (!parameters || !*parameters))
+				continue;
+			int status = check(api.gl_filter_chain_set_param(&chain->handle, p->name, value));
 			if (status)
 				return status;
 		}
 	}
 	return 0;
+}
+
+int
+st_slang_set_parameters(struct st_slang *chain, const char *parameters)
+{
+	return apply_parameters(chain, parameters, false);
 }
 
 int
@@ -191,8 +207,8 @@ st_slang_create(struct st_slang **result, const char *path, const void *(*symbol
 	status                   = check(api.gl_filter_chain_create(&preset, symbol, &gl, &chain->handle));
 	if (preset)
 		check(api.preset_free(&preset));
-	if (!status && parameters && *parameters)
-		status = st_slang_set_parameters(chain, parameters);
+	if (!status)
+		status = apply_parameters(chain, parameters, true);
 	if (status)
 		st_slang_free(chain);
 	else
@@ -284,3 +300,15 @@ st_slang_frame(struct st_slang *chain, size_t count, uint32_t source, uint32_t w
 	return IO_ERROR_NOT_SUPPORTED;
 }
 #endif
+
+void
+st_slang_warp(const struct st_slang *chain, float *x, float *y)
+{
+#if ST_CONSOLE_HAVE_SLANG
+	*x = chain ? chain->warp_x : 0;
+	*y = chain ? chain->warp_y : 0;
+#else
+	(void)chain;
+	*x = *y = 0;
+#endif
+}

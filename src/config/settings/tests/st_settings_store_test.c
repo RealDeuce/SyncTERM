@@ -574,7 +574,7 @@ main(void)
 	CHECK(write_text(settings_path, "[SyncTERM]\nBlockyScaling=false\nExternalScaling=false\n") == 0);
 	CHECK(st_settings_reload() == 0 && st_settings_scaler(&st_settings) == ST_SCALER_POINTY);
 	CHECK(write_text(settings_path,
-		  "[SyncTERM]\nScalingMode=3\nOpenGLPreset=crt/crt-royale.slangp\n"
+		  "[SyncTERM]\nScalingMode=3\nOpenGLBezel=true\nOpenGLPreset=crt/crt-royale.slangp\n"
 		  "OpenGLParameters: \"other.slangp:GAIN=1\\ncrt/crt-royale.slangp:GAIN=0.5 BLACK=-1\"\n")
 	      == 0);
 	CHECK(st_settings_reload() == 0 && st_settings_scaler(&st_settings) == ST_SCALER_OPENGL);
@@ -585,6 +585,7 @@ main(void)
 	st_settings_set_scaler(&scaler, ST_SCALER_EXTERNAL);
 	CHECK(st_settings_save_value(&scaler) == 0);
 	CHECK(st_settings_reload() == 0 && st_settings_scaler(&st_settings) == ST_SCALER_EXTERNAL);
+	CHECK(st_settings.gl_bezel && scaler.gl_bezel);
 	CHECK(strcmp(st_settings.gl_preset, scaler.gl_preset) == 0);
 	CHECK(st_settings.gl_parameters && scaler.gl_parameters
 	      && st_settings.gl_parameters != scaler.gl_parameters);

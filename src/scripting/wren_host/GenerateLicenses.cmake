@@ -55,6 +55,7 @@ st_embed_license("libopenmpt (BSD 3-Clause)" "${_st_license_root}/src/audio/trac
 st_embed_license("MOS 6581 SID (zlib)" "${_st_license_root}/src/audio/sid/LICENSE.m6581")
 st_embed_license("Opal YM3812 adaptation (MIT)" "${_st_license_root}/src/audio/opl2/LICENSE.OPAL")
 st_embed_license("JPEG decoder (IJG)" "${_st_license_root}/src/graphics/image/LICENSE.JPEG")
+st_embed_license("Retro scalers (MIT and public domain)" "${_st_license_root}/resources/scalers/NOTICE.txt")
 st_embed_license("Wren (MIT)" "${_st_license_root}/src/scripting/wren_vm/LICENSE")
 st_embed_license("libretro API (MIT)" "${_st_license_root}/src/LICENSE.LIBRETRO")
 st_embed_license("RE1 (BSD 3-Clause)" "${_st_license_root}/src/scripting/re1/LICENSE")

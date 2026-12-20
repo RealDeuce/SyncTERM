@@ -28,9 +28,11 @@ else()
 	set(ST_APP_PATHS_PLATFORM_SOURCE st_app_paths_posix.c)
 endif()
 
-add_library(st_app_paths STATIC st_app_paths.c
+include(EmbedScalers.cmake)
+add_library(st_app_paths STATIC st_app_paths.c bundled_scalers.c
 	${ST_APP_PATHS_PLATFORM_SOURCE})
-target_include_directories(st_app_paths PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
+target_include_directories(st_app_paths PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}
+	PRIVATE ${CMAKE_CURRENT_BINARY_DIR})
 target_link_libraries(st_app_paths PUBLIC syncterm_filesystem
 	syncterm_io_error syncterm_path PRIVATE syncterm_string_compat)
 if(WIN32)

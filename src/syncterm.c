@@ -1593,7 +1593,8 @@ run_application(int argc, char **argv, const struct st_application_host *fronten
 			char *parameters = NULL;
 			status           = st_settings_gl_parameters(&st_settings, &parameters);
 			if (!status)
-				status = st_console_display_set_gl_preset(display, preset, parameters, false);
+				status = st_console_display_set_gl_preset(display, preset, parameters,
+				    st_screen_mode_gl_style(st_settings.gl_bezel, st_settings.gl_preset), false);
 			free(parameters);
 		}
 		free(preset);

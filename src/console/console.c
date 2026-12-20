@@ -646,6 +646,7 @@ create_console(st_console_t **result, st_console_display_t *display, const struc
 		console->cursor_shape   = ST_CONSOLE_CURSOR_BLOCK;
 		console->cursor_custom  = false;
 	}
+	console->monitor              = config->monitor;
 	console->blink_mode           = config->blink_mode;
 	console->video_flags          = config->video_flags;
 	console->color_emoji          = config->color_emoji;
@@ -962,9 +963,9 @@ st_console_display_set_scaler(st_console_display_t *display, enum st_console_sca
 
 int
 st_console_display_set_gl_preset(st_console_display_t *display, const char *preset, const char *parameters,
-    bool validate)
+    struct st_console_gl_style style, bool validate)
 {
-	if (!display)
+	if (!display || style.monitor < ST_MONITOR_AUTO || style.monitor >= ST_MONITOR_OFF)
 		return IO_ERROR_INVALID_ARGUMENT;
 	char *copy   = preset ? strdup(preset) : NULL;
 	char *values = parameters ? strdup(parameters) : NULL;
@@ -974,10 +975,12 @@ st_console_display_set_gl_preset(st_console_display_t *display, const char *pres
 		return IO_ERROR_OUT_OF_MEMORY;
 	}
 	(void)st_mutex_lock(&display->backend_mutex);
-	char *previous         = display->gl_preset;
-	char *old_values       = display->gl_parameters;
-	display->gl_preset     = copy;
-	display->gl_parameters = values;
+	struct st_console_gl_style old_style  = display->gl_style;
+	char                      *previous   = display->gl_preset;
+	char                      *old_values = display->gl_parameters;
+	display->gl_style                     = style;
+	display->gl_preset                    = copy;
+	display->gl_parameters                = values;
 	++display->gl_revision;
 	int status = 0;
 	if (validate) {
@@ -990,6 +993,7 @@ st_console_display_set_gl_preset(st_console_display_t *display, const char *pres
 			status = display->gl_status;
 	}
 	if (status) {
+		display->gl_style      = old_style;
 		display->gl_preset     = previous;
 		display->gl_parameters = old_values;
 		free(values);
@@ -1947,6 +1951,7 @@ st_console_get_config(st_console_t *console, struct st_console_config *config)
 	    .pixel_height         = console->pixels ? console->pixels->height : 0,
 	    .default_cursor       = console->default_cursor,
 	    .wrap                 = console->wrap,
+	    .monitor              = console->monitor,
 	    .blink_mode           = console->blink_mode,
 	    .video_flags          = console->video_flags,
 	    .color_emoji          = console->color_emoji,
@@ -2530,6 +2535,7 @@ reconfigure(st_console_t *console, const struct st_console_config *config, bool 
 	        ? ST_CONSOLE_CURSOR_BLOCK
 	        : ST_CONSOLE_CURSOR_UNDERLINE;
 	console->cursor_custom       = configured_cursor;
+	console->monitor             = config->monitor;
 	console->blink_mode          = config->blink_mode;
 	console->video_flags         = config->video_flags;
 	console->color_emoji         = config->color_emoji;

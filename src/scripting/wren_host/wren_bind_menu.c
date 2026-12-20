@@ -38,6 +38,7 @@
 #include "st_password.h"
 #include "st_pixel_image.h"
 #include "st_session_history.h"
+#include "st_screen_mode.h"
 #include "st_settings.h"
 #include "st_theme.h"
 #include "st_unicode_compare.h"
@@ -4722,6 +4723,7 @@ SETTINGS_NUM_PROPERTY(inverse_color, theme_inverse_color, unsigned, 0, 8)
 SETTINGS_NUM_PROPERTY(lightbar_color, theme_lightbar_color, unsigned, 0, 16)
 SETTINGS_NUM_PROPERTY(lightbar_background_color, theme_lightbar_background_color, unsigned, 0, 8)
 
+SETTINGS_BOOL_PROPERTY(gl_bezel, gl_bezel)
 SETTINGS_OWNED_PROPERTY(gl_preset, gl_preset)
 SETTINGS_OWNED_PROPERTY(gl_overrides, gl_parameters)
 
@@ -5127,14 +5129,14 @@ settings_change(WrenVM *vm, struct foreign_settings *settings, bool save)
 		menu_error(vm, failure.portable ? failure.status : 0, failure.status, failure.message);
 		return;
 	}
-	bool  changing_gl = prepared.installed.opengl_scaling
-	                    && (!st_settings.opengl_scaling
-				|| strcmp(prepared.installed.gl_preset ? prepared.installed.gl_preset : "",
-				       st_settings.gl_preset ? st_settings.gl_preset : "")
-				       != 0
-				|| strcmp(prepared.installed.gl_parameters ? prepared.installed.gl_parameters : "",
-				       st_settings.gl_parameters ? st_settings.gl_parameters : "")
-				       != 0);
+	bool changing_gl = prepared.installed.opengl_scaling
+	                   && (!st_settings.opengl_scaling || prepared.installed.gl_bezel != st_settings.gl_bezel
+			       || strcmp(prepared.installed.gl_preset ? prepared.installed.gl_preset : "",
+				      st_settings.gl_preset ? st_settings.gl_preset : "")
+				      != 0
+			       || strcmp(prepared.installed.gl_parameters ? prepared.installed.gl_parameters : "",
+				      st_settings.gl_parameters ? st_settings.gl_parameters : "")
+				      != 0);
 	char *previous_preset = NULL, *previous_parameters = NULL;
 	int   status = 0;
 	if (changing_gl && host->config.display) {
@@ -5147,7 +5149,9 @@ settings_change(WrenVM *vm, struct foreign_settings *settings, bool save)
 			status = st_settings_gl_parameters(&st_settings, &previous_parameters);
 		}
 		if (!status)
-			status = st_console_display_set_gl_preset(host->config.display, preset, parameters, true);
+			status = st_console_display_set_gl_preset(host->config.display, preset, parameters,
+			    st_screen_mode_gl_style(prepared.installed.gl_bezel, prepared.installed.gl_preset),
+			    true);
 		free(parameters);
 		if (status) {
 			char message[512];
@@ -5193,7 +5197,7 @@ settings_change(WrenVM *vm, struct foreign_settings *settings, bool save)
 	}
 	if (status && changing_gl && host->config.display && settings->dirty)
 		(void)st_console_display_set_gl_preset(host->config.display, previous_preset, previous_parameters,
-		    false);
+		    st_screen_mode_gl_style(st_settings.gl_bezel, st_settings.gl_preset), false);
 	free(previous_preset);
 	free(previous_parameters);
 	prepared_settings_dispose(&prepared);
@@ -6337,6 +6341,7 @@ static const struct binding bindings[] = {
     BIND_GETSET("Settings", "transferSuccessKeypressTimeout", settings_transfer_success_keypress_timeout),
     BIND_GETSET("Settings", "transferFailureKeypressTimeout", settings_transfer_failure_keypress_timeout),
     BIND_GETSET("Settings", "modemRate", settings_modem_rate),
+    BIND_GETSET("Settings", "openGLBezel", settings_gl_bezel),
     BIND_GETSET("Settings", "openGLPreset", settings_gl_preset),
     BIND_GETSET("Settings", "openGLOverrides_", settings_gl_overrides),
     {"Settings",           false, "openGLParameters",            fn_settings_gl_parameters             },

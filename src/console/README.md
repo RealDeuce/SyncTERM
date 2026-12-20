@@ -321,6 +321,14 @@ Its parameter string contains space-separated `NAME=value` overrides or
 `NULL` for preset defaults. The window thread updates the active filter
 chain in place and reapplies overrides when rebuilding its history.
 Pass `validate=true` to try a live selection and receive a loading error.
+The bezel selection is part of the same preview and rollback. Automatic
+selection uses the console configuration's monitor hint, with a raster
+height fallback for PC modes. LCD3x requests square pixels with or without
+its laptop surround. The presenter fits the picture first, then
+insets it for the cabinet. Slang sees the inner dimensions. The final GL
+pass fills the drawable and the event backend uses the same inner rectangle.
+The bundled Lottes shader reports its warp through `ST_WARP_X` and
+`ST_WARP_Y` so the glass edge and mouse mapping follow its curvature.
 `st_console_gl_parameters()` enumerates the preset's adjustable controls
 and effective values without needing a window or GL context.
 Slang presets receive animation frames even while bitmap content stays still.

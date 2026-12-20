@@ -32,6 +32,24 @@ main(void)
 	CHECK(ST_SCREEN_MODE_EGA_80X25 == 23 && ST_SCREEN_MODE_VGA_80X25 == 24);
 	CHECK(ST_SCREEN_MODE_CGA_80X25 == 32);
 	CHECK(st_screen_mode_count() == 36);
+	CHECK(!st_screen_mode_gl_style(false, "LCD3x").bezel);
+	CHECK(st_screen_mode_gl_style(false, "LCD3x").monitor == ST_MONITOR_LCD);
+	CHECK(st_screen_mode_gl_style(true, "LCD3x").bezel);
+	CHECK(st_screen_mode_gl_style(true, "Green phosphor").monitor == ST_MONITOR_MDA);
+	CHECK(st_screen_mode_gl_style(true, "Amber phosphor").monitor == ST_MONITOR_AMBER);
+	CHECK(st_screen_mode_gl_style(true, NULL).monitor == ST_MONITOR_AUTO);
+	CHECK(st_screen_mode_gl_style(true, "CRT Lottes").monitor == ST_MONITOR_AUTO);
+	CHECK(st_screen_mode_get(ST_SCREEN_MODE_C64)->console.monitor == ST_MONITOR_1702);
+	CHECK(st_screen_mode_get(ST_SCREEN_MODE_C128_40)->console.monitor == ST_MONITOR_1084);
+	CHECK(st_screen_mode_get(ST_SCREEN_MODE_C128_80)->console.monitor == ST_MONITOR_1084);
+	CHECK(st_screen_mode_get(ST_SCREEN_MODE_AMIGA_640X400)->console.monitor == ST_MONITOR_1084);
+	CHECK(st_screen_mode_get(ST_SCREEN_MODE_80X25)->console.monitor == ST_MONITOR_AUTO);
+	CHECK(st_screen_mode_get(ST_SCREEN_MODE_ATARIST_80X25)->console.monitor == ST_MONITOR_SC1224);
+	CHECK(st_screen_mode_get(ST_SCREEN_MODE_ATARIST_80X25_MONO)->console.monitor == ST_MONITOR_SM124);
+	CHECK(st_screen_mode_get(ST_SCREEN_MODE_ATARI)->console.monitor == ST_MONITOR_TV);
+	CHECK(st_screen_mode_get(ST_SCREEN_MODE_BEEB)->console.monitor == ST_MONITOR_TV);
+	CHECK(st_screen_mode_get(ST_SCREEN_MODE_PRESTEL)->console.monitor == ST_MONITOR_TV);
+	CHECK(st_screen_mode_get(ST_SCREEN_MODE_VIC20)->console.monitor == ST_MONITOR_TV);
 	static const unsigned choices[] = {0, 1, 4, 8, 17, 20, 25, 26, 28, 30, 33, 34, 22,
 	    3, 5, 6, 7, 10, 11, 12, 13, 14, 15, 9, 16, 32, 23, 24, 2, 18, 19, 35, 21, 27, 29, 31};
 	CHECK(sizeof(choices) / sizeof(*choices) == st_screen_mode_count());

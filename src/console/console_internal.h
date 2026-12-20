@@ -93,6 +93,7 @@ struct st_console_display {
 	struct st_console_bitmap_presenter *window_presenter;
 	/* Preset requests are serialized by backend_mutex through frame handoff. */
 	char    *gl_preset, *gl_parameters;
+	struct st_console_gl_style gl_style;
 	uint64_t gl_revision;
 	bool     gl_preview;
 	int      gl_status;
@@ -228,6 +229,7 @@ struct st_console {
 	enum st_console_blink_mode      blink_mode;
 	uint32_t                        video_flags;
 	bool                            preserve_window_size;
+	enum st_console_monitor         monitor;
 	bool                            color_emoji;
 	/* Mode requests survive a temporary square-pixel presentation override. */
 	bool                            no_aspect_correction;
@@ -601,6 +603,8 @@ struct st_console_bitmap_frame {
 	const void                  *image_identity;
 	uint64_t                     generation;
 	struct st_console_rect       destination;
+	enum st_console_monitor      bezel;
+	float                        warp_x, warp_y;
 	uint32_t                     source_width;
 	uint32_t                     source_height;
 	uint32_t                     cell_width;

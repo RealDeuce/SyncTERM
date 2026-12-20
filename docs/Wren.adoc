@@ -5564,8 +5564,16 @@ when `Menu.encryptionAvailable` is false.
 
 | `openGLPreset`
 | OpenGL scaler selection when `scalingMode` is 3. An empty string selects
-  SyncTERM Blocky, `Pointy` selects the edge-aware scaler, `Nearest` selects nearest-neighbor scaling, and a relative
+  SyncTERM Blocky, `Pointy` selects the edge-aware scaler and `Nearest` selects
+  nearest-neighbor scaling. Bundled Slang selections are `CRT Hyllian Fast`,
+  `CRT Lottes`, `LCD3x`, `Green phosphor` and `Amber phosphor`. A relative
   `.slangp` path selects a local preset under `Menu.fileLocations["scalers"]`.
+
+| `openGLBezel`
+| Bool, defaults to false. Enables an automatic monitor surround for OpenGL
+  scaling. Green phosphor, Amber phosphor and LCD3x override the active
+  screen mode's monitor. LCD3x uses square pixels with either bezel setting.
+  Persists as `OpenGLBezel` under `[SyncTERM]`.
 
 | `openGLParameters`
 | Read-only List of `[name, description, value, default, minimum, maximum, step]`

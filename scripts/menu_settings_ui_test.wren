@@ -75,12 +75,26 @@ class SettingsMenuTest {
     s.scalingMode = 3
     s.openGLPreset = "Pointy"
     check_(s.openGLParameters.count == 0 && !SettingsMenu.hasSlangPreset(s), "built-in scaler")
+    var chooser = SettingsTestApp.new([row_("Green phosphor")])
+    s.openGLBezel = true
+    SettingsMenu.pickScaler(chooser, s)
+    check_(s.openGLBezel && s.openGLPreset == "Green phosphor" &&
+        SettingsMenu.hasSlangPreset(s), "independent monitor and phosphor choices")
     s.openGLPreset = "crt/test.slangp"
     var params = s.openGLParameters
     if (params is MenuError) {
       check_(params.code == IOErr.notSupported, "Slang parameter discovery")
       return
     }
+    for (preset in SettingsMenu.retroScalers) {
+      s.openGLPreset = preset
+      var controls = s.openGLParameters
+      check_(controls is List && controls.count > 0, "bundled preset %(preset)")
+      if (preset.endsWith("phosphor")) {
+        check_(controls.where {|p| p[0] == "sat" }.toList[0][3] == 0, "monochrome preset")
+      }
+    }
+    s.openGLPreset = "crt/test.slangp"
     check_(params.count == 1 && params[0].join(",") == "GAIN,Channel gain,1,1,0,1,0.25",
         "preset value overrides the shader default")
     var app = SettingsTestApp.new([

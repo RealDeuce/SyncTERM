@@ -19,7 +19,7 @@ struct st_gl_renderer {
 	uint32_t          pass_width[2], pass_height[2];
 	GLint             factor_uniform, repeat_uniform;
 	bool              pointy;
-	GLint             destination, origin, nearest;
+	GLint             destination, origin, nearest, bezel, warp;
 	uint32_t          width, height, output_width, output_height;
 	char             *preset;
 	struct st_slang  *slang;
@@ -68,6 +68,7 @@ load_api(struct st_gl_api *api, const struct st_gl_host *host)
 	LOAD(GetUniformLocation);
 	LOAD(Uniform1i);
 	LOAD(Uniform2i);
+	LOAD(Uniform2f);
 	LOAD(Viewport);
 	LOAD(Scissor);
 	LOAD(ClearColor);
@@ -172,6 +173,8 @@ st_gl_create(struct st_gl_renderer **result, const struct st_gl_host *host)
 	renderer->destination = api->GetUniformLocation(renderer->program, "destination");
 	renderer->origin      = api->GetUniformLocation(renderer->program, "origin");
 	renderer->nearest     = api->GetUniformLocation(renderer->program, "nearest");
+	renderer->bezel       = api->GetUniformLocation(renderer->program, "bezel");
+	renderer->warp        = api->GetUniformLocation(renderer->program, "warp");
 	api->GenVertexArrays(1, &renderer->vao);
 	api->GenTextures(1, &renderer->texture);
 	api->GenTextures(1, &renderer->output);
@@ -315,12 +318,39 @@ pointy_passes(struct st_gl_renderer *renderer, const struct st_console_rect *des
 	return 0;
 }
 
-int
-st_gl_draw(struct st_gl_renderer *renderer, const struct st_console_rect *dest, uint32_t width, uint32_t height,
-    uint32_t now, bool reset_history, const char *parameters)
+void
+st_gl_layout(struct st_gl_renderer *renderer, struct st_console_bitmap_frame *frame, enum st_console_monitor bezel,
+    enum st_console_monitor monitor)
 {
-	struct st_gl_api *api    = &renderer->api;
-	GLuint            source = renderer->texture;
+	st_slang_warp(renderer->slang, &frame->warp_x, &frame->warp_y);
+	if (bezel == ST_MONITOR_OFF)
+		return;
+	if (bezel == ST_MONITOR_AUTO)
+		bezel = monitor;
+	if (bezel == ST_MONITOR_AUTO)
+		bezel = frame->source_height == 200   ? ST_MONITOR_CGA
+		        : frame->source_height == 350 ? ST_MONITOR_EGA
+		                                      : ST_MONITOR_VGA;
+	frame->bezel = bezel;
+
+	/* Leave extra space below the glass for the front panel. The new
+	 * destination also drives Slang output size and mouse mapping. */
+	struct st_console_rect *r  = &frame->destination;
+	uint32_t                dx = (uint32_t)((uint64_t)r->width * 8 / 100);
+	uint32_t                dy = (uint32_t)((uint64_t)r->height * 8 / 100);
+	r->x += dx;
+	r->y += dy * 3 / 4;
+	r->width -= 2 * dx;
+	r->height -= 2 * dy;
+}
+
+int
+st_gl_draw(struct st_gl_renderer *renderer, const struct st_console_bitmap_frame *frame, uint32_t width,
+    uint32_t height, uint32_t now, bool reset_history, const char *parameters)
+{
+	const struct st_console_rect *dest   = &frame->destination;
+	struct st_gl_api             *api    = &renderer->api;
+	GLuint                        source = renderer->texture;
 	if (renderer->slang) {
 		if (dest->width != renderer->output_width || dest->height != renderer->output_height) {
 			bind_texture(api, renderer->output);
@@ -333,7 +363,7 @@ st_gl_draw(struct st_gl_renderer *renderer, const struct st_console_rect *dest, 
 		}
 		if (reset_history && renderer->frames) {
 			/* A new terminal must not inherit feedback or history textures. */
-			struct st_slang *fresh  = NULL;
+			struct st_slang *fresh = NULL;
 			int status = st_slang_create(&fresh, renderer->preset, renderer->host.symbol, parameters);
 			if (status)
 				return status;
@@ -363,7 +393,7 @@ st_gl_draw(struct st_gl_renderer *renderer, const struct st_console_rect *dest, 
 	api->BindFramebuffer(GL_FRAMEBUFFER, 0);
 	struct st_console_rect margins[4];
 	size_t                 count = st_console_background_rectangles(width, height, dest, margins);
-	if (count != 0) {
+	if (frame->bezel == ST_MONITOR_OFF && count != 0) {
 		api->ClearColor(0, 0, 0, 1);
 		api->Enable(GL_SCISSOR_TEST);
 		for (size_t i = 0; i < count; ++i) {
@@ -374,8 +404,13 @@ st_gl_draw(struct st_gl_renderer *renderer, const struct st_console_rect *dest, 
 		api->Disable(GL_SCISSOR_TEST);
 	}
 	int bottom = (int)height - (int)dest->y - (int)dest->height;
-	api->Viewport(dest->x, bottom, dest->width, dest->height);
+	if (frame->bezel == ST_MONITOR_OFF)
+		api->Viewport(dest->x, bottom, dest->width, dest->height);
+	else
+		api->Viewport(0, 0, width, height);
 	api->UseProgram(renderer->program);
+	api->Uniform1i(renderer->bezel, frame->bezel == ST_MONITOR_OFF ? 0 : frame->bezel);
+	api->Uniform2f(renderer->warp, frame->warp_x, frame->warp_y);
 	api->Uniform2i(renderer->origin, dest->x, bottom);
 	api->Uniform2i(renderer->destination, dest->width, dest->height);
 	api->Uniform1i(renderer->nearest, !renderer->pointy && renderer->preset && *renderer->preset);

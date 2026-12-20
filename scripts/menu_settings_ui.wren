@@ -874,7 +874,14 @@ class SettingsMenu {
 
   static scalerLabel(s) { s.openGLPreset == "" ? "SyncTERM Blocky" : s.openGLPreset }
 
-  static hasSlangPreset(s) { s.openGLPreset.endsWith(".slangp") }
+  static retroScalers { ["CRT Hyllian Fast", "CRT Lottes", "LCD3x", "Green phosphor", "Amber phosphor"] }
+
+  static hasSlangPreset(s) { s.openGLPreset.endsWith(".slangp") || retroScalers.contains(s.openGLPreset) }
+
+  static bezelHelp {
+    return "Draw a monitor around the picture. The screen mode selects the monitor. " +
+        "Green and amber select monochrome monitors. LCD3x uses a laptop with square pixels."
+  }
 
   static parameterHelp {
     return "# Scaler parameters\n\nLeft and Right adjust by one step. " +
@@ -975,13 +982,14 @@ class SettingsMenu {
 
   static pickScaler(app, s) {
     var root = Menu.fileLocations["scalers"].replace("\\", "/")
-    var choices = ["SyncTERM Blocky", "Pointy", "Nearest", "Browse Slang presets…"]
+    var choices = ["SyncTERM Blocky", "Pointy", "Nearest"] + retroScalers + ["Browse Slang presets…"]
     var initial = s.openGLPreset == "" ? 0 : choices.indexOf(s.openGLPreset)
-    if (initial < 0) initial = 3
+    if (initial < 0) initial = choices.count - 1
     var pick = MenuUi.choice(app, "OpenGL scaler", choices, initial,
-        "Install .slangp packs with all their shader and texture directories under %(root).")
+        "Retro scalers require librashader. LCD3x uses square pixels. " +
+        "Install additional .slangp packs with all their shader and texture directories under %(root).")
     if (pick == null) return
-    if (pick < 3) {
+    if (pick < choices.count - 1) {
       s.openGLPreset = pick == 0 ? "" : choices[pick]
       return
     }
@@ -1256,6 +1264,7 @@ class SettingsMenu {
       if (s.scalingMode == 3) {
         rows.add([32, settingsLine_("OpenGL scaler", scalerLabel(s))])
         if (hasSlangPreset(s)) rows.add([33, "Scaler parameters"])
+        rows.add([36, settingsLine_("Bezel", yesNo_(s.openGLBezel))])
       }
       rows.add([15, settingsLine_("Invert Mouse Wheel", yesNo_(s.invertWheel))])
       rows.add([25, "Controller Mapping"])
@@ -1343,6 +1352,8 @@ class SettingsMenu {
           if (next != null) s.shellTerm = next
         } else if (value == 32) {
           pickScaler(app, s)
+        } else if (value == 36) {
+          s.openGLBezel = !s.openGLBezel
         } else if (value == 33) {
           if (scalerParameters(app, s, true)) changed = true
         } else if (value == 14) {

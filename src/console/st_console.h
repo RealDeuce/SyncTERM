@@ -363,6 +363,23 @@ enum st_console_text_presentation {
 	ST_CONSOLE_TEXT_ASCII,
 };
 
+/* Automatic selection uses the active mode, then the PC raster height. */
+enum st_console_monitor {
+	ST_MONITOR_AUTO,
+	ST_MONITOR_1702,
+	ST_MONITOR_1084,
+	ST_MONITOR_CGA,
+	ST_MONITOR_EGA,
+	ST_MONITOR_VGA,
+	ST_MONITOR_MDA,
+	ST_MONITOR_AMBER,
+	ST_MONITOR_TV,
+	ST_MONITOR_SC1224,
+	ST_MONITOR_SM124,
+	ST_MONITOR_LCD,
+	ST_MONITOR_OFF
+};
+
 struct st_console_config {
 	uint32_t columns;
 	uint32_t rows;
@@ -387,6 +404,7 @@ struct st_console_config {
 	/* Keep the physical window on mode changes and fit the complete raster,
 	 * permitting scale below one. Zero retains normal nearest-scale sizing. */
 	bool preserve_window_size;
+	enum st_console_monitor monitor;
 };
 
 /* Physical output settings shared by every console on one display. */
@@ -565,11 +583,16 @@ typedef void (*st_console_gl_parameter_fn)(void *context, const struct st_consol
 int          st_console_gl_parameters(const char *preset, const char *parameters, st_console_gl_parameter_fn visit,
     void *context);
 
+struct st_console_gl_style {
+	bool bezel;
+	enum st_console_monitor monitor; /* LCD also requests square pixels without a bezel. */
+};
+
 /* Select a built-in (empty string, "Pointy" or "Nearest") or an absolute Slang preset.
  * Parameters are space-separated NAME=value overrides, or NULL for preset defaults.
  * Validation previews the selection on the window thread and reports failures. */
 int  st_console_display_set_gl_preset(st_console_display_t *display, const char *preset, const char *parameters,
-    bool validate);
+    struct st_console_gl_style style, bool validate);
 void st_console_display_destroy(st_console_display_t *display);
 int  st_console_create_on_display(st_console_t **result, st_console_display_t *display,
     const struct st_console_config *config);

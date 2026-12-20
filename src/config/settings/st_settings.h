@@ -103,6 +103,7 @@ struct st_settings {
 	int      blocky_scaling;
 	int      external_scaling;
 	bool     opengl_scaling;
+	bool     gl_bezel;
 	int      default_cursor;
 	char     modem_init_string[ST_SETTINGS_VALUE_MAX + 1];
 	char     modem_dial_string[ST_SETTINGS_VALUE_MAX + 1];

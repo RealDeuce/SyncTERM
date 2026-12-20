@@ -3,6 +3,9 @@ uniform sampler2D pixels;
 uniform ivec2 destination;
 uniform ivec2 origin;
 uniform int nearest;
+uniform int bezel;
+uniform vec2 warp;
+vec3 cabinet(vec2 point, vec2 glass, vec2 extent);
 out vec4 colour;
 
 // Match the software scaler's fixed-point axis map and signed YCoCg rounding.
@@ -32,6 +35,17 @@ void main()
 {
 	ivec2 p = ivec2(gl_FragCoord.xy) - origin;
 	p.y = destination.y - 1 - p.y;
+	if (bezel != 0) {
+		// Follow the CRT pass's warped aperture without resampling its mask.
+		vec2 extent = 0.5 * vec2(destination);
+		vec2 point = vec2(p) + 0.5 - extent;
+		vec2 uv = point / extent;
+		vec2 glass = point * (1.0 + warp * uv.yx * uv.yx);
+		if (any(greaterThanEqual(abs(glass), extent))) {
+			colour = vec4(cabinet(point, glass, extent), 1.0);
+			return;
+		}
+	}
 	ivec2 size = textureSize(pixels, 0);
 	if (nearest != 0) {
 		ivec2 cell = ivec2((vec2(p) + 0.5) * vec2(size) / vec2(destination));

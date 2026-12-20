@@ -6,6 +6,7 @@
  */
 
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 
 #include "filesystem.h"
@@ -98,6 +99,19 @@ main(void)
 	(void)snprintf(directory, sizeof(directory), "%s/c/d", ST_APP_PATHS_TEST_DIRECTORY);
 	CHECK(fs_get_info(&info, directory) == 0 && info.kind == FS_ENTRY_DIRECTORY);
 	CHECK(fs_get_info(&info, cache) == 0 && info.kind == FS_ENTRY_DIRECTORY);
+
+	/* A stale cached preset must be replaced and a missing pass recreated. */
+	char *preset = NULL;
+	CHECK(st_app_paths_gl_preset(&preset, &paths, "LCD3x") == 0);
+	CHECK(fs_replace_file(preset, "old", 3) == 0);
+	free(preset);
+	CHECK(fs_remove_file(ST_APP_PATHS_TEST_DIRECTORY "/cache/bundled-scalers/lcd3x.slang") == 0);
+	CHECK(st_app_paths_gl_preset(&preset, &paths, "LCD3x") == 0);
+	CHECK(fs_get_info(&info, preset) == 0 && info.size > 3);
+	CHECK(fs_remove_file(preset) == 0);
+	free(preset);
+	CHECK(fs_remove_file(ST_APP_PATHS_TEST_DIRECTORY "/cache/bundled-scalers/lcd3x.slang") == 0);
+	CHECK(fs_remove_directory(ST_APP_PATHS_TEST_DIRECTORY "/cache/bundled-scalers") == 0);
 	st_app_paths_dispose(&paths);
 
 	(void)snprintf(directory, sizeof(directory), "%s/a/b", ST_APP_PATHS_TEST_DIRECTORY);

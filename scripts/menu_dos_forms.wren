@@ -748,6 +748,7 @@ class DosForms {
       [Fn.new { s.startupMode }, Fn.new {|value| s.startupMode = value }],
       [Fn.new { s.outputMode }, Fn.new {|value| s.outputMode = value }],
       [Fn.new { s.cursorStyle }, Fn.new {|value| s.cursorStyle = value }],
+      [Fn.new { s.openGLBezel }, Fn.new {|value| s.openGLBezel = value }],
       [Fn.new { s.openGLPreset }, Fn.new {|value| s.openGLPreset = value }],
       [Fn.new { s.openGLOverrides_ }, Fn.new {|value| s.openGLOverrides_ = value }],
       [Fn.new { s.scalingMode }, Fn.new {|value| s.scalingMode = value }],
@@ -966,6 +967,8 @@ class DosForms {
               false, Fn.new { SettingsMenu.scalerParameters(app, s, false) }, null, null,
               SettingsMenu.parameterHelp))
         }
+        fields.add(field_("Bezel", "bool", Fn.new { s.openGLBezel },
+            Fn.new {|value| s.openGLBezel = value }, null, false, null, null, null, SettingsMenu.bezelHelp))
       }
     }
     if (page == 1 && !connected) {

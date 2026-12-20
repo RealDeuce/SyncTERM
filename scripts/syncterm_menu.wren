@@ -357,6 +357,8 @@ foreign class Settings {
   foreign transferFailureKeypressTimeout=(value)
   foreign modemRate
   foreign modemRate=(value)
+  foreign openGLBezel
+  foreign openGLBezel=(value)
   foreign openGLPreset
   foreign openGLPreset=(value)
   foreign openGLParameters

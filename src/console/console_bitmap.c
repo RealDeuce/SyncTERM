@@ -81,6 +81,7 @@ struct st_console_bitmap_presenter {
 	enum st_console_scaling_mode    uploaded_mode;
 	bool                            software_scaling_only;
 	bool                            preserve_window_size;
+	enum st_console_monitor         monitor;
 	struct st_console_custom_cursor custom_cursor;
 	bool                            pixel_cursor_enabled;
 	bool                            cursor_custom;
@@ -949,7 +950,8 @@ cache_console_state(struct st_console_bitmap_presenter *presenter, const st_cons
 	st_console_cursor_span_locked(console, &cursor_draw_x, &cursor_columns);
 	changed = !presenter->initialized || presenter->aspect_width != console->aspect_width
 	          || presenter->aspect_height != console->aspect_height
-	          || presenter->preserve_window_size != console->preserve_window_size;
+	          || presenter->preserve_window_size != console->preserve_window_size
+	          || presenter->monitor != console->monitor;
 
 	(void)st_mutex_lock(&console->display->presentation_mutex);
 	bool shared_animation = !presenter->local_animation_clock
@@ -978,6 +980,7 @@ cache_console_state(struct st_console_bitmap_presenter *presenter, const st_cons
 	presenter->custom_cursor        = console->custom_cursor;
 	presenter->blink_mode           = console->blink_mode;
 	presenter->preserve_window_size = console->preserve_window_size;
+	presenter->monitor              = console->monitor;
 	presenter->aspect_width         = console->aspect_width;
 	presenter->aspect_height        = console->aspect_height;
 	presenter->initialized          = true;
@@ -1467,6 +1470,9 @@ compose_frame(struct st_console_bitmap_presenter *presenter, enum st_console_sca
 	frame->image_identity = &presenter->images[identity];
 	frame->generation     = presenter->generation;
 	frame->destination    = destination;
+	frame->bezel          = ST_MONITOR_OFF;
+	frame->warp_x         = 0;
+	frame->warp_y         = 0;
 	frame->source_width   = presenter->source->width;
 	frame->source_height  = presenter->source->height;
 	frame->cell_width     = presenter->cell_width;
@@ -1575,17 +1581,25 @@ st_console_bitmap_presenter_frame(struct st_console_bitmap_presenter *presenter,
 		if (!status)
 			status = compose_frame(presenter, mode, policy, output_width, output_height, now,
 			    st_gl_upload, presenter->gl, frame);
+		if (!status) {
+			struct st_console_gl_style style = display->gl_style;
+			if (style.monitor == ST_MONITOR_LCD)
+				frame->destination = fit_rectangle(output_width, output_height,
+				    frame->source_width, frame->source_height, 0, 0, true);
+			st_gl_layout(presenter->gl, frame, style.bezel ? style.monitor : ST_MONITOR_OFF,
+			    presenter->monitor);
+		}
 		if (!status && (frame->changed || select || st_gl_animated(presenter->gl))) {
-			status = st_gl_draw(presenter->gl, &frame->destination, presenter->drawable_width,
+			status = st_gl_draw(presenter->gl, frame, presenter->drawable_width,
 			    presenter->drawable_height, now, presenter->reset_history, display->gl_parameters);
 			if (status && !display->gl_preview && st_gl_animated(presenter->gl)) {
-				fprintf(stderr, "OpenGL preset failed to render (%d), using built-in OpenGL Blocky\n",
-				    status);
-				status = st_gl_select(presenter->gl, NULL, NULL);
+				fprintf(stderr,
+				    "OpenGL preset failed to render (%d), using built-in OpenGL Blocky\n", status);
+				status        = st_gl_select(presenter->gl, NULL, NULL);
+				frame->warp_x = frame->warp_y = 0;
 				if (!status)
-					status = st_gl_draw(presenter->gl, &frame->destination,
-					    presenter->drawable_width, presenter->drawable_height, now, false,
-					    NULL);
+					status = st_gl_draw(presenter->gl, frame, presenter->drawable_width,
+					    presenter->drawable_height, now, false, NULL);
 			}
 		}
 		if (!status) {
@@ -1635,8 +1649,23 @@ st_console_bitmap_mouse_position(const struct st_console_bitmap_frame *frame, in
 		x = frame->destination.width - 1;
 	if ((uint64_t)y >= frame->destination.height)
 		y = frame->destination.height - 1;
-	pixel_x = (uint64_t)x * frame->source_width / frame->destination.width;
-	pixel_y = (uint64_t)y * frame->source_height / frame->destination.height;
+	if (frame->warp_x || frame->warp_y) {
+		/* Sample at the same fragment centre as the CRT shader. */
+		double u = (2.0 * x + 1) / frame->destination.width - 1;
+		double v = (2.0 * y + 1) / frame->destination.height - 1;
+		double a = u * (1 + v * v * frame->warp_x);
+		double b = v * (1 + u * u * frame->warp_y);
+		pixel_x  = a <= -1  ? 0
+		           : a >= 1 ? frame->source_width - 1
+		                    : (uint64_t)((a + 1) * 0.5 * frame->source_width);
+		pixel_y  = b <= -1  ? 0
+		           : b >= 1 ? frame->source_height - 1
+		                    : (uint64_t)((b + 1) * 0.5 * frame->source_height);
+	}
+	else {
+		pixel_x = (uint64_t)x * frame->source_width / frame->destination.width;
+		pixel_y = (uint64_t)y * frame->source_height / frame->destination.height;
+	}
 	if (pixel_x > INT32_MAX)
 		pixel_x = INT32_MAX;
 	if (pixel_y > INT32_MAX)

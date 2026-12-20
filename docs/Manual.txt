@@ -1524,15 +1524,48 @@ window backend's scaler. OpenGL uploads the terminal bitmap at its native
 resolution and scales it to the window using the selected OpenGL scaler.
 
 OpenGL scaler::
-Choose SyncTERM Blocky, Pointy, Nearest, or browse for a RetroArch Slang preset
-(`.slangp`). Install each pack in a folder under the SyncTERM data directory's
+Choose SyncTERM Blocky, Pointy, Nearest, a bundled retro effect, or a local
+RetroArch Slang preset (`.slangp`). CRT Hyllian Fast gives a sharp picture with
+a dot mask. CRT Lottes adds bloom and adjustable curvature. LCD3x simulates
+a colour LCD grid with square pixels, so 640×400 has an 8:5 picture even
+when the bezel is off. Green phosphor and Amber phosphor simulate monochrome
+terminals. All five bundled effects accept progressive 640×400 input without
+switching to interlaced fields. Use a larger window to see fine mask and
+scanline detail. Bundled and local presets require librashader.
++
+Install additional packs in separate folders under the SyncTERM data directory's
 `scalers/` directory (normally `~/.local/share/syncterm/scalers/` on XDG
 systems). Preserve directory names and relative paths. For example, CRT Royale
 uses `crt/crt-royale.slangp`, masks and pass sources in `crt/shaders/crt-royale/`,
 blur passes in `blurs/shaders/royale/`, and headers in `include/`.
-Select the preset in Program Settings after choosing OpenGL. Custom presets
-require librashader. If a saved preset cannot load at startup, SyncTERM keeps
-the preference and uses its built-in scaler.
+Select the preset in Program Settings after choosing OpenGL. If a saved
+preset cannot load at startup, SyncTERM keeps the preference and uses its
+built-in scaler.
+
+Bezel::
+Enable a monitor surround with OpenGL scaling. This is off by default.
+The surround fills the window, including in fullscreen. The picture retains
+the mode's aspect ratio unless LCD3x or square-pixel mode is selected.
+CRT Lottes curvature adjustments also move the glass edge and mouse
+coordinates. Other presets use a rectangular opening. Disable Bezel for
+presets that draw their own surround.
++
+Green phosphor selects a monochrome IBM 5151-style monitor and Amber
+phosphor selects an unbranded terminal. LCD3x selects a laptop with a
+recessed screen and hinges. Otherwise SyncTERM chooses the surround
+when the screen mode changes. The designs are stylized.
++
+[cols="1,1",options="header"]
+|===
+|Screen mode |Monitor style
+|C64 |Commodore 1702
+|C128 (40 or 80 columns), Amiga |Commodore 1084
+|BBC Micro, Prestel, Atari 8-bit, VIC-20 |Colour TV
+|Atari ST colour, monochrome |SC1224, SM124 respectively
+|PC 200-line, 350-line |IBM 5153 (CGA), IBM 5154 (EGA) respectively
+|Other PC modes including 640×400 and 640×480 |ViewSonic-style VGA
+|ProTERM IIc, IIgs |Monochrome and colour monitors respectively
+|===
 
 Scaler parameters::
 After selecting a Slang preset, open Scaler parameters below OpenGL scaler.

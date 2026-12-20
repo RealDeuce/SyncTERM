@@ -7,6 +7,7 @@ struct st_slang;
 int  st_slang_create(struct st_slang **result, const char *path, const void *(*symbol)(const char *),
     const char *parameters);
 int  st_slang_set_parameters(struct st_slang *chain, const char *parameters);
+void st_slang_warp(const struct st_slang *chain, float *x, float *y);
 void st_slang_free(struct st_slang *chain);
 int  st_slang_frame(struct st_slang *chain, size_t count, uint32_t source, uint32_t width, uint32_t height,
     uint32_t target, uint32_t output_width, uint32_t output_height, uint32_t elapsed);
