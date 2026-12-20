@@ -1,7 +1,10 @@
 shaders = 1
-shader0 = "color-mangler.slang"
-filter_linear0 = false
+shader0 = "mono-crt.slang"
+filter_linear0 = true
 scale_type0 = viewport
-sat = 0.0
-r = 0.08
-b = 0.17
+wrap_mode0 = clamp_to_edge
+ST_WARP_X = 0.020
+ST_WARP_Y = 0.035
+DECAY = 0.48
+BEAM = 0.15
+ROLL = 0.0

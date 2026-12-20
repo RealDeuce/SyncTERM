@@ -1,2 +1,3 @@
-static const char *const fragment_source[] = {"@ST_gl_SOURCE@", "@ST_bezel_SOURCE@"};
+static const char *const fragment_source[] = {"#version 330 core\n", "@ST_gl_SOURCE@"};
+static const char *const cabinet_source[] = {"#version 330 core\n#define DRAW_CABINET\n", "@ST_gl_SOURCE@", "@ST_bezel_SOURCE@"};
 static const char *const pointy_source[] = {"@ST_pointy_SOURCE@"};

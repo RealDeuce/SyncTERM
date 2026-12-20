@@ -327,7 +327,7 @@ height fallback for PC modes. LCD3x requests square pixels with or without
 its laptop surround. The presenter fits the picture first, then
 insets it for the cabinet. Slang sees the inner dimensions. The final GL
 pass fills the drawable and the event backend uses the same inner rectangle.
-The bundled Lottes shader reports its warp through `ST_WARP_X` and
+The bundled Lottes and monochrome shaders report their warp through `ST_WARP_X` and
 `ST_WARP_Y` so the glass edge and mouse mapping follow its curvature.
 `st_console_gl_parameters()` enumerates the preset's adjustable controls
 and effective values without needing a window or GL context.
@@ -336,6 +336,33 @@ The libretro frontend receives native pixels and owns its shader pipeline.
 
 The zero-initialized and traditional SyncTERM policy is blocky scaling;
 `ST_PIXEL_SCALING_POINTY` explicitly selects the old Pointy pipeline.
+
+### Cabinet references
+
+The fragment shader draws the housings and background from geometry.
+Reference photographs are not distributed. The scaler always preserves
+the incoming raster, including when the original monitor used another mode.
+
+* [IBM's Monochrome Display reference](https://minuszerodegrees.net/oa/OA%20-%20IBM%20Monochrome%20Display%20%285151%29.pdf)
+  gives a 380 × 280 mm front, a 28.3 cm tube diagonal, etched glass and
+  high-persistence P39 phosphor. The 90° figure specifies beam deflection.
+  The green preset's 0.020 and 0.035 warp settings approximate the
+  [visible bow of the 5151 opening](https://commons.wikimedia.org/wiki/File:5151_monochrome_monitor.jpg).
+  These are fractional displacements in the inverse texture map. The
+  [5153](https://ineedths.com/products/vintage-1980s-ibm-5153-monitor-personal-computer-color-display-crt-cga-graphics)
+  and [5154](https://www.recycledgoods.com/ibm-5154-001-13-ega-enhanced-color-display-monitor/)
+  have a third knob and a colour strip.
+* The [1702](https://commons.wikimedia.org/wiki/File:Commodore_1702_%28made_by_JVC%29_front.jpg)
+  has the black surround and front sockets. The
+  [1084](https://www.c64-wiki.com/wiki/Commodore_1084) has a centre door.
+  The Atari housings use the slanted plates seen on the
+  [SC1224](https://forums.atariage.com/topic/310573-atari-pc1-pcm124-monitor-on-ebay/page/2/)
+  and [SM124](https://www.atari-computermuseum.de/bilder/st/sm124_front.JPG).
+* The VGA key row follows the [ViewSonic 17GS](https://www.etsy.com/listing/4321749808/viewsonic-17gs-1769gs-2-crt-monitor-vga).
+  The generic TV, amber terminal and laptop take cues from a
+  [woodgrain RCA](https://capsga.com/item/a8Imtg03TeTj7sawSkgm),
+  [WY-60](https://www.ebay.com/itm/187599919990) and
+  [ThinkPad 755C](https://www.recycledgoods.com/ibm-9545-thinkpad-755c-486-dx2-50-laptop/).
 
 ## Stateful text
 

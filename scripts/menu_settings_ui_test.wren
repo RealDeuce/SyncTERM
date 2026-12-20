@@ -91,7 +91,10 @@ class SettingsMenuTest {
       var controls = s.openGLParameters
       check_(controls is List && controls.count > 0, "bundled preset %(preset)")
       if (preset.endsWith("phosphor")) {
-        check_(controls.where {|p| p[0] == "sat" }.toList[0][3] == 0, "monochrome preset")
+        var tint = preset == "Amber phosphor" ? 1 : 0
+        check_(controls.any {|p| p[0] == "AMBER" && p[3] == tint } &&
+            controls.any {|p| p[0] == "GLOW" && p[3] > 0 } &&
+            controls.any {|p| p[0] == "SCAN" && p[3] > 0 }, "monochrome CRT preset")
       }
     }
     s.openGLPreset = "crt/test.slangp"

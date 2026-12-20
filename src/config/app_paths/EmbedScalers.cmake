@@ -3,7 +3,7 @@
 # so relocatable installations need no resource search path.
 set(pack "${CMAKE_CURRENT_LIST_DIR}/../../../resources/scalers")
 set(data "")
-foreach(name crt-hyllian-fast.slang crt-lottes.slang lcd3x.slang color-mangler.slang
+foreach(name crt-hyllian-fast.slang crt-lottes.slang lcd3x.slang mono-crt.slang
              crt-hyllian-fast.slangp crt-lottes.slangp lcd3x.slangp green.slangp amber.slangp)
 	set(path "${pack}/${name}")
 	set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${path}")

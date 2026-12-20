@@ -18,8 +18,8 @@ struct st_gl_renderer {
 	GLuint            pointy_program, framebuffer, intermediate[2];
 	uint32_t          pass_width[2], pass_height[2];
 	GLint             factor_uniform, repeat_uniform;
-	bool              pointy;
-	GLint             destination, origin, nearest, bezel, warp;
+	bool              pointy, cabinet_ready;
+	GLint             destination, origin, nearest, bezel, warp, opening, inset;
 	uint32_t          width, height, output_width, output_height;
 	char             *preset;
 	struct st_slang  *slang;
@@ -146,6 +146,30 @@ link_program(struct st_gl_api *api, const char *const *source, GLsizei count)
 	return program;
 }
 
+/* Keep the cabinet shader out of ordinary scaler startup and resize.
+ * Once linked it can draw either mode, including during preview rollback. */
+static bool
+prepare_program(struct st_gl_renderer *renderer, bool cabinet)
+{
+	struct st_gl_api *api = &renderer->api;
+	GLuint program = cabinet
+	    ? link_program(api, cabinet_source, sizeof(cabinet_source) / sizeof(*cabinet_source))
+	    : link_program(api, fragment_source, sizeof(fragment_source) / sizeof(*fragment_source));
+	if (!program)
+		return false;
+	api->DeleteProgram(renderer->program);
+	renderer->program       = program;
+	renderer->cabinet_ready = cabinet;
+	renderer->destination = api->GetUniformLocation(renderer->program, "destination");
+	renderer->origin      = api->GetUniformLocation(renderer->program, "origin");
+	renderer->nearest     = api->GetUniformLocation(renderer->program, "nearest");
+	renderer->bezel       = api->GetUniformLocation(renderer->program, "bezel");
+	renderer->warp        = api->GetUniformLocation(renderer->program, "warp");
+	renderer->opening     = api->GetUniformLocation(renderer->program, "opening");
+	renderer->inset       = api->GetUniformLocation(renderer->program, "inset");
+	return true;
+}
+
 int
 st_gl_create(struct st_gl_renderer **result, const struct st_gl_host *host)
 {
@@ -164,17 +188,11 @@ st_gl_create(struct st_gl_renderer **result, const struct st_gl_host *host)
 		free(renderer);
 		return IO_ERROR_NOT_SUPPORTED;
 	}
-	renderer->host    = *host;
-	renderer->program = link_program(api, fragment_source, sizeof(fragment_source) / sizeof(*fragment_source));
-	if (!renderer->program) {
+	renderer->host = *host;
+	if (!prepare_program(renderer, false)) {
 		free(renderer);
 		return IO_ERROR_NOT_SUPPORTED;
 	}
-	renderer->destination = api->GetUniformLocation(renderer->program, "destination");
-	renderer->origin      = api->GetUniformLocation(renderer->program, "origin");
-	renderer->nearest     = api->GetUniformLocation(renderer->program, "nearest");
-	renderer->bezel       = api->GetUniformLocation(renderer->program, "bezel");
-	renderer->warp        = api->GetUniformLocation(renderer->program, "warp");
 	api->GenVertexArrays(1, &renderer->vao);
 	api->GenTextures(1, &renderer->texture);
 	api->GenTextures(1, &renderer->output);
@@ -318,6 +336,25 @@ pointy_passes(struct st_gl_renderer *renderer, const struct st_console_rect *des
 	return 0;
 }
 
+/* Percentages of the fitted frame. Scale both axes equally, then offset
+ * the glass to make room for the controls. The 5151's 283 mm diagonal
+ * spans about 60% of its 380 x 280 mm face at 4:3. */
+static const struct {
+	unsigned int opening, left, top;
+} cabinets[] = {
+    [ST_MONITOR_1702]   = {62, 19, 13},
+    [ST_MONITOR_1084]   = {70, 15, 13},
+    [ST_MONITOR_CGA]    = {60, 14, 19},
+    [ST_MONITOR_EGA]    = {60, 14, 19},
+    [ST_MONITOR_VGA]    = {84, 8, 6},
+    [ST_MONITOR_MDA]    = {60, 14, 19},
+    [ST_MONITOR_AMBER]  = {78, 11, 9},
+    [ST_MONITOR_TV]     = {70, 7, 15},
+    [ST_MONITOR_SC1224] = {70, 15, 14},
+    [ST_MONITOR_SM124]  = {70, 15, 14},
+    [ST_MONITOR_LCD]    = {84, 8, 6},
+};
+
 void
 st_gl_layout(struct st_gl_renderer *renderer, struct st_console_bitmap_frame *frame, enum st_console_monitor bezel,
     enum st_console_monitor monitor)
@@ -327,21 +364,19 @@ st_gl_layout(struct st_gl_renderer *renderer, struct st_console_bitmap_frame *fr
 		return;
 	if (bezel == ST_MONITOR_AUTO)
 		bezel = monitor;
-	if (bezel == ST_MONITOR_AUTO)
+	if (bezel <= ST_MONITOR_AUTO || bezel >= ST_MONITOR_OFF)
 		bezel = frame->source_height == 200   ? ST_MONITOR_CGA
 		        : frame->source_height == 350 ? ST_MONITOR_EGA
 		                                      : ST_MONITOR_VGA;
 	frame->bezel = bezel;
 
-	/* Leave extra space below the glass for the front panel. The new
-	 * destination also drives Slang output size and mouse mapping. */
-	struct st_console_rect *r  = &frame->destination;
-	uint32_t                dx = (uint32_t)((uint64_t)r->width * 8 / 100);
-	uint32_t                dy = (uint32_t)((uint64_t)r->height * 8 / 100);
-	r->x += dx;
-	r->y += dy * 3 / 4;
-	r->width -= 2 * dx;
-	r->height -= 2 * dy;
+	/* Slang, the bezel and the mouse all use this same rectangle. */
+	struct st_console_rect *r      = &frame->destination;
+	unsigned int            margin = (100 - cabinets[bezel].opening) / 2;
+	r->x += (uint32_t)((uint64_t)r->width * cabinets[bezel].left / 100);
+	r->y += (uint32_t)((uint64_t)r->height * cabinets[bezel].top / 100);
+	r->width -= 2 * (uint32_t)((uint64_t)r->width * margin / 100);
+	r->height -= 2 * (uint32_t)((uint64_t)r->height * margin / 100);
 }
 
 int
@@ -351,6 +386,8 @@ st_gl_draw(struct st_gl_renderer *renderer, const struct st_console_bitmap_frame
 	const struct st_console_rect *dest   = &frame->destination;
 	struct st_gl_api             *api    = &renderer->api;
 	GLuint                        source = renderer->texture;
+	if (frame->bezel != ST_MONITOR_OFF && !renderer->cabinet_ready && !prepare_program(renderer, true))
+		return IO_ERROR_NOT_SUPPORTED;
 	if (renderer->slang) {
 		if (dest->width != renderer->output_width || dest->height != renderer->output_height) {
 			bind_texture(api, renderer->output);
@@ -410,6 +447,11 @@ st_gl_draw(struct st_gl_renderer *renderer, const struct st_console_bitmap_frame
 		api->Viewport(0, 0, width, height);
 	api->UseProgram(renderer->program);
 	api->Uniform1i(renderer->bezel, frame->bezel == ST_MONITOR_OFF ? 0 : frame->bezel);
+	if (frame->bezel != ST_MONITOR_OFF) {
+		api->Uniform1i(renderer->opening, (GLint)cabinets[frame->bezel].opening);
+		api->Uniform2i(renderer->inset, (GLint)cabinets[frame->bezel].left,
+		    (GLint)cabinets[frame->bezel].top);
+	}
 	api->Uniform2f(renderer->warp, frame->warp_x, frame->warp_y);
 	api->Uniform2i(renderer->origin, dest->x, bottom);
 	api->Uniform2i(renderer->destination, dest->width, dest->height);

@@ -1528,8 +1528,11 @@ Choose SyncTERM Blocky, Pointy, Nearest, a bundled retro effect, or a local
 RetroArch Slang preset (`.slangp`). CRT Hyllian Fast gives a sharp picture with
 a dot mask. CRT Lottes adds bloom and adjustable curvature. LCD3x simulates
 a colour LCD grid with square pixels, so 640×400 has an 8:5 picture even
-when the bezel is off. Green phosphor and Amber phosphor simulate monochrome
-terminals. All five bundled effects accept progressive 640×400 input without
+when the bezel is off. Green phosphor and Amber phosphor simulate curved
+monochrome CRTs with scanlines, a soft glow around bright text and a short
+afterglow as text scrolls. Under Scaler parameters, set Signal noise and
+Rolling band to zero for a steady picture. Flicker defaults to zero.
+All five bundled effects accept progressive 640×400 input without
 switching to interlaced fields. Use a larger window to see fine mask and
 scanline detail. Bundled and local presets require librashader.
 +
@@ -1546,12 +1549,14 @@ Bezel::
 Enable a monitor surround with OpenGL scaling. This is off by default.
 The surround fills the window, including in fullscreen. The picture retains
 the mode's aspect ratio unless LCD3x or square-pixel mode is selected.
-CRT Lottes curvature adjustments also move the glass edge and mouse
-coordinates. Other presets use a rectangular opening. Disable Bezel for
-presets that draw their own surround.
+With CRT Lottes, Green phosphor and Amber phosphor, curvature adjustments
+also move the glass edge and mouse coordinates. Other presets use a
+rectangular opening. Disable Bezel for presets that draw their own surround.
 +
 Green phosphor selects a monochrome IBM 5151-style monitor and Amber
-phosphor selects an unbranded terminal. LCD3x selects a laptop with a
+phosphor selects an unbranded terminal. The IBM cabinets use a smaller,
+left-offset picture to leave space for the control panel. Use a larger
+window or disable Bezel if the text is too small. LCD3x selects a laptop with a
 recessed screen and hinges. Otherwise SyncTERM chooses the surround
 when the screen mode changes. The shader draws the cabinet, desk and wood
 panelling around the picture to fit the available space.

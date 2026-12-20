@@ -575,7 +575,23 @@ check_retro(char *const presets[])
 	CHECK(st_console_display_set_gl_preset(console->display, "Nearest", NULL, automatic, true) == 0);
 	image = XGetImage(display, window, 0, 0, 960, 600, AllPlanes, ZPixmap);
 	CHECK(image && XGetPixel(image, 120, 300) != vga && XGetPixel(image, 480, 300) == on);
+	/* A 1702 has a dark inner surround and a light two-tier base.
+	 * Its 62% opening starts at (232, 78) and ends above the badge. */
+	CHECK(XGetPixel(image, 232, 78) == on && XGetPixel(image, 727, 449) == on);
+	CHECK(XGetPixel(image, 231, 78) != on && XGetPixel(image, 728, 449) != on);
+	CHECK((XGetPixel(image, 186, 300) & attr.visual->red_mask) < visual_component(80, attr.visual->red_mask));
+	CHECK((XGetPixel(image, 310, 563) & attr.visual->red_mask) > visual_component(100, attr.visual->red_mask));
 	XDestroyImage(image);
+	/* The left edge of this black patch is 20 source pixels to the
+	 * right of centre. The centre of the screen stays white. */
+	const struct st_pixel_blit patch = {
+	    .width = 60, .height = 80, .destination_x = 340, .destination_y = 160, .scale_x = 1, .scale_y = 1};
+	struct st_pixel_buffer *black = NULL;
+	CHECK(st_pixel_buffer_create(&black, patch.width, patch.height, true) == 0);
+	CHECK(st_pixel_buffer_fill(black, 0, 0) == 0);
+	CHECK(st_console_blit_pixels(console, black, NULL, &patch) == 0);
+	st_pixel_buffer_destroy(black);
+	CHECK(st_console_present(console) == 0);
 	for (int i = 0; i < 5; ++i) {
 		struct st_console_gl_style style = {.bezel = true};
 		if (i == 2)
@@ -584,13 +600,18 @@ check_retro(char *const presets[])
 			style.monitor = ST_MONITOR_MDA;
 		if (i == 4)
 			style.monitor = ST_MONITOR_AMBER;
-		status = st_console_display_set_gl_preset(console->display, presets[i], NULL, style, true);
+		/* Isolate the optical halo from temporal noise and beam spread. */
+		const char *settings = i >= 3 ? "BEAM=0 GRAIN=0 ROLL=0 DECAY=0" : NULL;
+		status = st_console_display_set_gl_preset(console->display, presets[i], settings, style, true);
 		if (status == IO_ERROR_NOT_SUPPORTED && i == 0)
 			goto done;
 		CHECK(!status);
 		image = XGetImage(display, window, 0, 0, 960, 600, AllPlanes, ZPixmap);
 		CHECK(image != NULL);
-		unsigned long sample = XGetPixel(image, 480, 300);
+		/* The 5151 has a 480x360 opening, offset left for its controls.
+		 * The unbranded amber terminal has a centred 624x468 opening. */
+		int           centre = i == 3 ? 432 : 480;
+		unsigned long sample = XGetPixel(image, centre, 300);
 		CHECK(sample != BlackPixel(display, DefaultScreen(display)));
 		if (i == 2) {
 			/* 8:5 LCD extends past the left edge of the 4:3 CRT. */
@@ -608,6 +629,22 @@ check_retro(char *const presets[])
 			unsigned long green = sample & attr.visual->green_mask;
 			CHECK((red == attr.visual->red_mask) == (i == 4));
 			CHECK((green == attr.visual->green_mask) == (i == 3));
+			/* Sample beyond ordinary linear interpolation. The patch
+			 * starts at 432+20*0.75 or 480+20*0.975 respectively. */
+			int           x    = i == 3 ? 447 : 500;
+			unsigned long mask = i == 3 ? attr.visual->green_mask : attr.visual->red_mask;
+			unsigned long edge = XGetPixel(image, x, 300) & mask;
+			unsigned long dark = XGetPixel(image, x + 20, 300) & mask;
+			CHECK(edge > dark + visual_component(12, mask));
+			CHECK(dark < visual_component(32, mask));
+			/* Tuning the glow must preserve the selected phosphor. */
+			XDestroyImage(image);
+			CHECK(st_console_display_set_gl_preset(console->display, presets[i],
+			          "BEAM=0 GRAIN=0 ROLL=0 DECAY=0 GLOW=0", style, true) == 0);
+			image = XGetImage(display, window, 0, 0, 960, 600, AllPlanes, ZPixmap);
+			CHECK(image != NULL);
+			CHECK((XGetPixel(image, centre, 300) & mask) == mask);
+			CHECK((XGetPixel(image, x, 300) & mask) < visual_component(16, mask));
 		}
 		XDestroyImage(image);
 	}

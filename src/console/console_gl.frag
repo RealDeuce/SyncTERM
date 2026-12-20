@@ -1,11 +1,13 @@
-#version 330 core
+// console_gl_shader.h supplies the version and optional cabinet pass.
 uniform sampler2D pixels;
 uniform ivec2 destination;
 uniform ivec2 origin;
 uniform int nearest;
+#ifdef DRAW_CABINET
 uniform int bezel;
 uniform vec2 warp;
 vec3 cabinet(vec2 point, vec2 glass, vec2 extent);
+#endif
 out vec4 colour;
 
 // Match the software scaler's fixed-point axis map and signed YCoCg rounding.
@@ -35,6 +37,7 @@ void main()
 {
 	ivec2 p = ivec2(gl_FragCoord.xy) - origin;
 	p.y = destination.y - 1 - p.y;
+#ifdef DRAW_CABINET
 	if (bezel != 0) {
 		// Follow the CRT pass's warped aperture without resampling its mask.
 		vec2 extent = 0.5 * vec2(destination);
@@ -46,6 +49,7 @@ void main()
 			return;
 		}
 	}
+#endif
 	ivec2 size = textureSize(pixels, 0);
 	if (nearest != 0) {
 		ivec2 cell = ivec2((vec2(p) + 0.5) * vec2(size) / vec2(destination));

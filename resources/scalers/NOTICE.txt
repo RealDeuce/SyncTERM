@@ -4,13 +4,12 @@ Sources from https://github.com/libretro/slang-shaders/tree/3f4b8a3570d77de3f954
 
 crt/shaders/crt-lottes.slang by Timothy Lottes (public domain)
 handheld/shaders/lcd3x.slang by Gigaherz (public domain)
-misc/shaders/color-mangler.slang by hunterk (public domain)
 crt/shaders/hyllian/crt-hyllian-fast.slang (MIT, notice below)
 
 Local changes strip trailing whitespace, identify the two Lottes warp
 parameters for the bezel and pointer, and clamp negative cubic filter
 undershoot before Hyllian's fractional gamma power. The five preset
-configurations are specific to SyncTERM.
+configurations and mono-crt.slang are original to SyncTERM (BSD-2-Clause).
 
    Hyllian's CRT Shader
    with cgwg's magenta/green dotmask

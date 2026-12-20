@@ -1,5 +1,7 @@
 // Copyright (c) 2026 Stephen Hurd; SPDX-License-Identifier: BSD-2-Clause
 // Linked after console_gl.frag. Style IDs follow enum st_console_monitor.
+uniform int opening;
+uniform ivec2 inset;
 const int c1702 = 1, c1084 = 2, cga = 3, ega = 4, vga = 5, mda = 6;
 const int amber = 7, television = 8, sc1224 = 9, sm124 = 10, laptop = 11;
 
@@ -140,6 +142,111 @@ float digits(vec2 p, int number)
 	return float((bits >> (14 - 3 * cell.y - cell.x % 4)) & 1);
 }
 
+// Small pad-printed captions. Each glyph packs five rows of three dots.
+const int alphabet[26] = int[26](11245,27566,14627,27502,
+    31143,31140,14699,23533,29847,
+    4714,23469,18727,24557,24573,
+    11114,27556,11131,27565,14478,
+    29842,23407,23402,23549,23213,
+    23186,29351);
+
+float caption(vec2 p, float size, int word)
+{
+	// ATARI, VIEWSONIC, VIDEO, AUDIO, MONITOR, MODEL, SC, SM, IBM
+	const int letters[43] = int[43](0,19,0,17,8, 21,8,4,22,18,14,13,8,2, 21,8,3,4,14, 0,20,3,8,14,
+	    12,14,13,8,19,14,17, 12,14,3,4,11, 18,2, 18,12, 8,1,12);
+	const int start[10] = int[10](0,5,14,19,24,31,36,38,40,43);
+	ivec2 cell = ivec2(floor(p / size));
+	if (cell.x < 0 || cell.x >= (start[word+1] - start[word])*4 || cell.y < 0 ||
+	    cell.y >= 5 || cell.x % 4 == 3)
+		return 0.0;
+	int bits = alphabet[letters[start[word] + cell.x / 4]];
+	return float((bits >> (14 - 3 * cell.y - cell.x % 4)) & 1);
+}
+
+// Rounded lower case lettering and the split C on the metal badge.
+float commodore(vec2 p, float aa)
+{
+	if (abs(p.y) > 0.034 || p.x < -0.035 || p.x > 0.27) return 0.0;
+	if (p.x < 0.030) {
+		float d = max(abs(length(p) - 0.017) - 0.0055, p.x - 0.003);
+		vec2 flag = vec2(p.x - 0.014, abs(p.y) - 0.006);
+		d = min(d, box(flag, vec2(0.009, 0.004), 0.0));
+		return 1.0 - smoothstep(-aa, aa, d);
+	}
+	float index = floor((p.x - 0.030) / 0.026);
+	if (index > 8.0) return 0.0;
+	vec2 v = p - vec2(0.043 + 0.026 * index, 0.002);
+	float d = abs(box(v, vec2(0.0093, 0.0067), 0.0045)) - 0.0023;
+	if (index == 0.0 || index == 8.0) {
+		if (v.x > 0.0) d = max(d, 0.0033 - abs(v.y));
+		if (index == 8.0) d = min(d, box(v, vec2(0.009, 0.0013), 0.0));
+	}
+	if (index == 2.0 || index == 3.0 || index == 7.0) {
+		d = max(d, v.y - 0.003);
+		d = min(d, box(vec2(abs(v.x) - 0.0093, v.y), vec2(0.0023, 0.009), 0.0));
+		if (index == 7.0 && v.x > 0.0) d = max(d, v.y + 0.004);
+		if (index != 7.0) d = min(d, box(v, vec2(0.002, 0.009), 0.0));
+	}
+	if (index == 5.0)
+		d = min(d, box(v + vec2(-0.0093, 0.006), vec2(0.0023, 0.011), 0.0));
+	return 1.0 - smoothstep(-aa, aa, d);
+}
+
+vec3 commodore1702(vec3 body, vec3 plastic, vec2 p, vec2 halfSize, vec2 shell, float aa)
+{
+	// Black picture frame, champagne trim and two stacked lower panels.
+	vec2 frame = p + vec2(0.0, 0.034);
+	vec2 edge = vec2(shell.x - 0.029, halfSize.y + 0.126);
+	float d = box(frame, edge, 0.024);
+	if (d < 0.018) {
+		body = panel(body, frame, edge + 0.012, 0.025, vec3(0.94, 0.86, 0.71), aa);
+		body = panel(body, frame, edge, 0.021, vec3(0.101, 0.095, 0.096), aa);
+		float stepIn = d + 0.066;
+		body *= 0.53 + 0.47 * smoothstep(-0.022, 0.0, stepIn);
+		body += 0.085 * bell(stepIn / (aa + 0.002));
+	}
+	vec2 strip = vec2(p.x, p.y - halfSize.y - 0.174);
+	if (strip.y < -0.06) return body;
+	body *= 0.27 + 0.73 * smoothstep(-0.064, -0.028, strip.y);
+	body *= 1.0 - 0.88 * bell((strip.y - 0.064) * 145.0);
+	vec2 badge = strip + vec2(0.0, 0.006);
+	body = panel(body, badge, vec2(0.27, 0.042), 0.004, vec3(0.25, 0.217, 0.18), aa);
+	body += 0.61 * commodore(badge + vec2(0.229, 0.002), aa);
+	if (badge.x > 0.04 && badge.x < 0.155 && abs(badge.y) < 0.035) {
+		const vec3 rainbow[5] = vec3[5](vec3(0.91,0.22,0.08),vec3(1,0.56,0.05),vec3(0.96,0.85,0.17),
+		    vec3(0.14,0.66,0.29),vec3(0.18,0.50,0.86));
+		float band = (badge.y + 0.035) / 0.014;
+		body = rainbow[clamp(int(band), 0, 4)] * (0.45 + 0.55 * smoothstep(0.05, 0.30, fract(band)));
+	}
+	body = panel(body, badge - vec2(0.201, 0.0), vec2(0.032, 0.036), 0.003, vec3(0.075), aa);
+	body += vec3(0.93, 0.12, 0.035) * bell(length(badge - vec2(0.201, 0.0)) * 88.0);
+	vec2 label = strip - vec2(shell.x - 0.295, 0.0);
+	body = panel(body, label, vec2(0.131, 0.035), 0.002, vec3(0.86, 0.813, 0.73), aa);
+	label.x *= 0.7;
+	body *= 1.0 - 0.84 * caption(label + vec2(0.077, 0.022), 0.003, 2);
+	body *= 1.0 - 0.84 * caption(label + vec2(0.009, 0.022), 0.003, 4);
+	body *= 1.0 - 0.84 * caption(label + vec2(0.077, -0.006), 0.003, 5);
+	body *= 1.0 - 0.84 * digits(label + vec2(0.009, -0.006), 1702);
+	body = panel(body, strip - vec2(shell.x - 0.092, 0.0), vec2(0.043, 0.029), 0.003, plastic * 0.59, aa);
+
+	// Hinged cover and the yellow video and white audio RCA sockets.
+	vec2 lower = strip - vec2(0.0, 0.136);
+	body = panel(body, lower + vec2(0.150, 0.0), vec2(shell.x - 0.165, 0.063), 0.007, plastic, aa);
+	vec2 jack = lower - vec2(shell.x - 0.151, -0.007);
+	vec3 ring = jack.x < 0.0 ? vec3(1.0, 0.81, 0.12) : vec3(0.95, 0.93, 0.82);
+	body *= 1.0 - 0.75 * caption(jack + vec2(0.076, -0.042), 0.003, 2);
+	body *= 1.0 - 0.75 * caption(jack - vec2(0.018, 0.042), 0.003, 3);
+	jack.x = abs(jack.x) - 0.047;
+	float r = length(jack);
+	if (r < 0.038) {
+		body = mix(vec3(0.043), ring, smoothstep(0.011, 0.015, r));
+		body = mix(body, vec3(0.67 - 8.0 * jack.y), smoothstep(0.020, 0.023, r));
+		body *= 1.0 - 0.90 * smoothstep(0.024, 0.031, r);
+	}
+	return body;
+}
+
 vec3 cabinet(vec2 point, vec2 glass, vec2 extent)
 {
 	// Physical details scale uniformly even for non-4:3 terminals.
@@ -151,10 +258,19 @@ vec3 cabinet(vec2 point, vec2 glass, vec2 extent)
 	bool ibm = bezel == cga || bezel == ega || bezel == mda;
 	bool st = bezel == sc1224 || bezel == sm124;
 	bool tv = bezel == television;
-	bool dark = bezel == amber || tv || bezel == c1702;
-	float radius = bezel == vga ? 0.054 : tv ? 0.032 : bezel == laptop ? 0.020 : 0.017;
-	vec2 shell = halfSize + vec2(tv ? 0.089 : 0.072, 0.079);
-	vec2 q = p - vec2(0.0, 0.021);
+	float radius = bezel == vga ? 0.029 : ibm || st ? 0.050 : 0.017;
+	// Locate the whole face relative to the image. Each model has its
+	// own opening in st_gl_layout. Mouldings stay in physical units.
+	vec2 frame = 200.0 * halfSize / float(opening);
+	vec2 q = p + halfSize + frame * (vec2(inset) * 0.01 - 0.5);
+	vec2 shell = frame * vec2(0.48, 0.483);
+	if (bezel == c1702) shell.x = frame.x * 0.435;
+	if (bezel == c1084 || st) shell.x = frame.x * 0.456;
+	if (ibm) shell.x = frame.x * 0.495;
+	if (bezel == vga || bezel == laptop) {
+		shell.x = halfSize.x + (bezel == laptop ? 0.096 : 0.072);
+		q.y += 0.003;
+	}
 	float outside = box(q, shell, radius);
 	vec3 wall = vec3(0.0);
 	if (outside > -aa)
@@ -162,13 +278,20 @@ vec3 cabinet(vec2 point, vec2 glass, vec2 extent)
 	if (outside > aa) return wall + 0.023 * grain;
 
 	vec3 plastic = vec3(0.805, 0.775, 0.694);
-	if (bezel == c1702) plastic = vec3(0.455, 0.383, 0.30);
+	if (bezel == c1702) plastic = vec3(0.78, 0.712, 0.634);
 	if (bezel == cga) plastic = vec3(0.73, 0.69, 0.605);
 	if (bezel == vga) plastic = vec3(0.84, 0.838, 0.799);
 	if (st) plastic = vec3(0.72, 0.727, 0.708);
-	if (bezel == amber) plastic = vec3(0.235, 0.219, 0.20);
-	if (tv) plastic = walnut(p + 3.0, aa);
-	if (bezel == laptop) plastic = vec3(0.231, 0.23, 0.246);
+	if (bezel == amber) plastic = vec3(0.865, 0.816, 0.715);
+	if (tv) {
+		// Brushed aluminium fascia with a separate charcoal tuner panel.
+		float brush = mottling(vec2(6.0 * p.x, 640.0 * p.y));
+		float reflection = bell((p.x + 0.32 + 0.15 * p.y) * 3.6);
+		plastic = vec3(0.57, 0.58, 0.59) + 0.095 * brush + 0.19 * reflection;
+		if (p.x > halfSize.x + 0.083)
+			plastic = vec3(0.19, 0.188, 0.18) + 0.027 * brush;
+	}
+	if (bezel == laptop) plastic = vec3(0.17, 0.173, 0.201);
 
 	// Broad roll at the edge, a narrow assembly joint, then the front fascia.
 	float roll = bezel == vga ? 0.027 : bezel == laptop ? 0.010 : 0.016;
@@ -188,6 +311,10 @@ vec3 cabinet(vec2 point, vec2 glass, vec2 extent)
 		vec3 lid = body;
 		lid = panel(lid, p, halfSize + 0.027, 0.008, graphite * 0.74, aa);
 		lid *= 0.35 + 0.65 * smoothstep(0.001, 0.009, max(border.x, border.y));
+		vec2 slider = p - vec2(halfSize.x + 0.059, 0.255);
+		if (abs(slider.x) < 0.015 && abs(slider.y) < 0.127)
+			lid *= 0.24 + 0.14 * sin(550.0 * slider.y);
+		lid = panel(lid, slider, vec2(0.017, 0.026), 0.003, graphite * 1.35, aa);
 		vec2 stop = vec2(border.x + 0.025, p.y + halfSize.y + 0.043);
 		lid = panel(lid, stop, vec2(0.026, 0.006), 0.004, graphite * 0.4, aa);
 		vec2 hinge = vec2(border.x + 0.068, p.y - halfSize.y - 0.08);
@@ -218,10 +345,63 @@ vec3 cabinet(vec2 point, vec2 glass, vec2 extent)
 	// curved glass. Shade the recess inwards and retain all corner cells.
 	vec2 edge = abs(glass / unit) - halfSize;
 	float gap = max(edge.x, edge.y);
-	float width = ibm ? 0.044 : bezel == vga ? 0.036 : 0.034;
+	if (bezel == c1702) body = commodore1702(body, plastic, p, halfSize, shell, aa);
+	if (ibm) {
+		vec2 inner = shell - vec2(0.156, 0.145);
+		float well = box(q, inner, 0.064);
+		if (well < 0.009) {
+			vec2 side = -edgeNormal(q, inner, 0.064);
+			vec3 tray = moulding(plastic * 0.80, side, 0.75 * smoothstep(-0.045, 0.0, well));
+			tray *= 0.70 + 0.30 * smoothstep(0.0, 0.12, -well);
+			float divider = p.x - halfSize.x - 0.106;
+			tray *= 1.0 - 0.55 * bell((divider - 0.012) * 62.0);
+			tray += 0.12 * bell((divider + 0.007) * 95.0);
+			body = mix(tray, body, smoothstep(-aa, aa, well));
+			body += 0.085 * bell((well - 0.003) / (aa + 0.0015));
+		}
+		vec2 controls = p - vec2(1.45 * halfSize.x, 0.0);
+		vec2 badge = controls + vec2(0.0, 0.38);
+		body = panel(body, badge, vec2(0.063), 0.006, plastic * 0.95, aa);
+		body *= 1.0 - 0.77 * caption(badge + vec2(0.044, 0.040), 0.008, 8);
+		int model = bezel == mda ? 5151 : bezel == cga ? 5153 : 5154;
+		body *= 1.0 - 0.76 * digits(badge - vec2(-0.0225, 0.022), model);
+		if (bezel != mda) {
+			if (abs(badge.x) < 0.05 && abs(badge.y - 0.05) < 0.007)
+				body = badge.x < -0.017 ? vec3(0.9,0.1,0.1) : badge.x < 0.017 ?
+				    vec3(0.11,0.81,0.20) : vec3(0.11,0.32,0.8);
+			body = dial(body, controls, 0.055, aa);
+			if (length(controls + vec2(0.0, 0.107)) < 0.013)
+				body = vec3(0.17,0.77,0.20);
+			if (bezel == ega && length(controls) < 0.043) body += plastic * 0.64;
+		}
+		for (int i = 0; i < 2; ++i) {
+			vec2 knob = controls - vec2(0.0, 0.168 + 0.172 * float(i));
+			body = dial(body, knob, 0.055, aa);
+			if (bezel == ega && length(knob) < 0.043) body += plastic * 0.64;
+			// Contrast and brightness symbols on the two black caps.
+			float r = length(knob);
+			if (r < 0.032) {
+				float ink = abs(r - 0.016);
+				if (i == 0 && knob.x + knob.y < 0.0)
+					ink = max(0.0, r - 0.016);
+				if (i == 1 && r > 0.022 && r < 0.029)
+					ink = min(ink, 0.25 * r * abs(sin(4.0 * atan(knob.y, knob.x))));
+				body = mix(vec3(0.83), vec3(0.065), smoothstep(0.001, 0.002 + aa, ink));
+			}
+		}
+	}
+	if (bezel == c1084) {
+		float seam = box(p, vec2(shell.x - 0.033, halfSize.y + 0.093), 0.012);
+		body *= 1.0 - 0.77 * bell(seam / (aa + 0.003));
+	}
+	if (tv && border.x < 0.083 && border.y < 0.092)
+		body = vec3(0.13 + 0.54 * bell((max(border.x, border.y) - 0.071) * 422.0));
+	float width = ibm ? 0.085 : bezel == c1702 ? 0.067 : tv ? 0.064 : st ? 0.031 :
+	    bezel == vga ? 0.036 : bezel == amber ? 0.033 : 0.055;
 	float rim = box(p, halfSize + width, 0.022);
 	if (rim < 0.006) {
-		vec3 trim = ibm || dark ? vec3(0.164, 0.155, 0.14) : plastic * 0.92;
+		vec3 trim = bezel == c1702 || bezel == amber ? vec3(0.134, 0.128, 0.125) :
+		    tv ? vec3(0.32, 0.33, 0.34) : plastic * (ibm ? 0.82 : 0.92);
 		float depth = clamp(gap / max(0.0001, gap - rim), 0.0, 1.0);
 		vec2 inward = -sign(p) * smoothstep(vec2(-0.034), vec2(0.002), edge - gap);
 		float incline = 0.68 - 0.28 * depth - 0.38 * smoothstep(0.76, 1.0, depth);
@@ -238,77 +418,91 @@ vec3 cabinet(vec2 point, vec2 glass, vec2 extent)
 		body += 0.108 * bell((rim - 0.0025) / (aa + 0.0009));
 	}
 
-	if (tv && border.x > 0.04 && border.x < 0.077 && abs(p.y) < halfSize.y) {
-		float slat = abs(fract(p.y * 122.0) - 0.5);
-		body *= 0.18 + 0.82 * smoothstep(0.16, 0.29, slat);
-	}
-	if (border.y > 0.041 && p.y > 0.0) {
-		vec2 strip = vec2(p.x, border.y - 0.071);
-		vec2 left = strip + vec2(halfSize.x, 0.0);
-		vec2 right = strip - vec2(halfSize.x, 0.0);
-		if (tv || bezel == c1702) {
-			vec3 enamel = vec3(0.135 + 0.045 * bell((strip.y + 0.018) * 80.0));
-			body = panel(body, strip, vec2(halfSize.x + 0.036, 0.024), 0.005, enamel, aa);
-			if (bezel == c1702) {
-				vec2 cover = strip - vec2(0.058, 0.0);
-				body = panel(body, cover, vec2(halfSize.x - 0.18, 0.019), 0.003, enamel, aa);
-				body *= 1.0 - 0.66 * smoothstep(0.01, 0.018, cover.y) *
-				    (1.0 - smoothstep(0.026, 0.029, abs(cover.x)));
+	if (ibm || bezel == c1702) return body + 0.048 * grain;
+	if (tv) {
+		vec2 controls = p - vec2(halfSize.x * 1.38, 0.0);
+		if (p.x > halfSize.x + 0.083) {
+			body *= 0.25 + 0.75 * smoothstep(0.086, 0.106, border.x);
+			body += 0.28 * bell((border.x - 0.094) * 340.0);
+			// Two stepped channel selectors with a ring of tuning marks.
+			vec2 centre = controls + vec2(0.0, 0.144);
+			centre.y = abs(centre.y) - 0.15;
+			float r = length(centre);
+			if (r < 0.14) {
+				body = dial(body, centre, 0.132, aa);
+				if (r > 0.096 && r < 0.12)
+					body += 0.5 * smoothstep(0.84, 1.0, cos(24.0 * atan(centre.y, centre.x)));
+				vec2 handle = mat2(0.93, -0.36, 0.36, 0.93) * centre;
+				body = panel(body, handle, vec2(0.077, 0.021), 0.01, vec3(0.64), aa);
+			}
+			vec2 small = vec2(abs(controls.x) - 0.064, controls.y + 0.48);
+			body = dial(body, small, 0.036, aa);
+			if (abs(controls.x) < 0.113 && abs(controls.y - 0.36) < 0.169) {
+				float hole = length(fract(controls * 65.0) - 0.5);
+				body *= 0.10 + 0.90 * smoothstep(0.23, 0.40, hole);
 			}
 		}
-		if (bezel == c1084 || st)
-			body = panel(body, strip, vec2(halfSize.x * 0.55, 0.022), 0.004, plastic * 0.97, aa);
-		if (st || bezel == amber) {
-			if (abs(strip.x) < 0.135 && abs(strip.y) < 0.012)
-				body *= 0.32 + 0.68 * smoothstep(0.07, 0.27, abs(fract(p.x * 115.0) - 0.5));
+		return body + grain * 0.047;
+	}
+	if (p.y < halfSize.y) {
+		// A small multicolour decal at the upper left of the VGA housing.
+		vec2 decal = p + vec2(halfSize.x - 0.012, halfSize.y + 0.046);
+		if (bezel == vga && abs(decal.x) < 0.027 && abs(decal.y) < 0.010) {
+			float x = mod(decal.x + 0.027, 0.018) - 0.009;
+			if (length(vec2(x, decal.y * 0.67)) < 0.008)
+				body = decal.y < -0.002 ? vec3(0.71, 0.11, 0.05) :
+				    decal.y < 0.003 ? vec3(0.92, 0.62, 0.04) : vec3(0.09, 0.31, 0.42);
 		}
-		if (bezel == vga && abs(strip.x) < 0.13) {
-			// Sunken channel with five keys and printed adjustment symbols.
-			vec2 key = vec2(mod(strip.x + 0.026, 0.052) - 0.026, strip.y + 0.001);
-			float channel = box(strip, vec2(0.126, 0.014), 0.012);
-			body *= 0.54 + 0.46 * smoothstep(-0.002, 0.003, channel);
-			body = panel(body, key, vec2(0.019, 0.011), 0.007, plastic, aa);
-			float mark;
-			if (abs(strip.x) < 0.026)
-				mark = abs(length(key) - 0.005);
-			else if (abs(strip.x) < 0.078)
-				mark = abs(key.x * sign(strip.x) + abs(key.y) - 0.003);
-			else
-				mark = strip.x < 0.0 ? abs(key.y) : min(abs(key.x), abs(key.y));
+		return body + grain * 0.047;
+	}
+	vec2 strip = vec2(p.x, border.y);
+	vec3 ink = vec3(0.072, 0.21, 0.35);
+	if (bezel == c1084) {
+		vec2 door = strip - vec2(0.07, 0.158);
+		body = panel(body, door, vec2(shell.x * 0.52, 0.058), 0.006, plastic * 0.98, aa);
+		body = mix(body, ink, commodore((door + vec2(0.150, 0.0)) * 0.75, aa * 0.75));
+		body = mix(body, ink, digits((strip + vec2(shell.x - 0.080, -0.141)) * 0.43, 1084));
+		vec2 power = strip - vec2(shell.x - 0.14, 0.158);
+		body = panel(body, power, vec2(0.064, 0.058), 0.004, plastic, aa);
+		if (abs(power.x) < 0.028 && abs(power.y + 0.018) < 0.007)
+			body = vec3(0.79, 0.08, 0.039);
+	}
+	else if (st) {
+		vec2 plaque = strip + vec2(shell.x - 0.42, -0.107);
+		body = panel(body, vec2(plaque.x + plaque.y, plaque.y), vec2(0.288, 0.033), 0.002,
+		    plastic * 1.05, aa);
+		body = mix(body, ink, caption(plaque + vec2(0.225, 0.020), 0.008, 0));
+		float prefix = caption(plaque - vec2(0.044, -0.0175), 0.007, bezel == sc1224 ? 6 : 7);
+		vec2 number = plaque - vec2(0.10, -0.0175);
+		if (bezel == sm124) number.x += 0.028;
+		if (plaque.x >= 0.10)
+			prefix = digits(number * (3.0 / 7.0), bezel == sc1224 ? 1224 : 124);
+		body = mix(body, vec3(0.31), prefix);
+		if (abs(p.x - halfSize.x + 0.022) < 0.015 && abs(strip.y - 0.107) < 0.006)
+			body = vec3(0.07, 0.39, 0.20);
+	}
+	else if (bezel == amber) {
+		body *= 1.0 - 0.72 * bell((strip.y - 0.089) * 280.0);
+		if (abs(strip.y - 0.111) < 0.013 && abs(border.x + 0.135) < 0.117)
+			body *= 0.21 + 0.79 * smoothstep(0.20, 0.37, fract(strip.x * 94.0));
+	}
+	else if (bezel == vga) {
+		body = mix(body, vec3(0.29), caption(strip + vec2(0.065, -0.044), 0.0037, 1));
+		vec2 row = strip - vec2(0.165, 0.077);
+		if (abs(row.x) < 0.104) {
+			vec2 key = vec2(mod(row.x, 0.052) - 0.026, row.y);
+			body = panel(body, key, vec2(0.024, 0.011), 0.002, plastic, aa);
+			float mark = abs(key.x * sign(row.x) + abs(key.y) - 0.003);
+			if (abs(row.x) > 0.052)
+				mark = row.x < 0.0 ? abs(key.y) : min(abs(key.x), abs(key.y));
 			if (length(key) < 0.0065)
 				body *= 0.36 + 0.64 * smoothstep(0.0007 - aa, 0.0007 + aa, mark);
 		}
-		if (ibm || tv) {
-			body = dial(body, right + vec2(0.135, 0), 0.019, aa);
-			body = dial(body, right + vec2(0.085, 0), 0.019, aa);
-		}
-		else {
-			vec2 button = right + vec2(0.025, 0.0);
-			body = panel(body, button, vec2(0.022, 0.014), 0.006,
-			    dark ? vec3(0.30) : plastic * 0.95, aa);
-			float symbol = abs(length(button) - 0.0065);
-			if (button.y < -0.002 && abs(button.x) < 0.0035) symbol = 0.01;
-			if (button.y < 0.0 && button.y > -0.009) symbol = min(symbol, abs(button.x));
-			body *= 0.32 + 0.68 * smoothstep(0.0008 - aa, 0.0008 + aa, symbol);
-		}
-		int model = bezel == c1702 ? 1702 : bezel == c1084 ? 1084 : bezel == cga ? 5153 :
-		    bezel == ega ? 5154 : bezel == mda ? 5151 : bezel == sc1224 ? 1224 : bezel == sm124 ? 124 : 0;
-		if (model != 0) {
-			body = panel(body, left - vec2(0.046, 0.0), vec2(0.056, 0.014), 0.003, vec3(0.145), aa);
-			body += 0.73 * digits(left - vec2(0.047, -0.0075), model);
-		}
-		if (left.x > 0.0 && left.x < 0.035 && abs(left.y) < 0.0075) {
-			if (ibm || st)
-				body = mod(left.y + 0.009, 0.005) < 0.0025 ? vec3(0.78) : vec3(0.13);
-			else if (!tv && bezel != amber)
-				body = left.y < -0.0025 ? vec3(0.89, 0.26, 0.19) :
-				    left.y < 0.0025 ? vec3(0.97, 0.73, 0.22) : vec3(0.18, 0.56, 0.81);
-		}
-		float lamp = length(right + vec2(ibm || tv ? 0.018 : 0.068, 0.0));
-		vec3 led = bezel == amber ? vec3(1.0, 0.59, 0.08) :
-		    bezel == c1702 || bezel == c1084 || tv ? vec3(1.0, 0.17, 0.08) : vec3(0.27, 1.0, 0.41);
+		vec2 button = row - vec2(0.18, 0.0);
+		body = panel(body, button, vec2(0.031, 0.012), 0.003, plastic * 0.95, aa);
+		float lamp = length(row - vec2(0.126, 0.0));
 		body = mix(vec3(0.084), body, smoothstep(0.007 - aa, 0.007 + aa, lamp));
-		body += led * (1.0 - smoothstep(0.003 - aa, 0.005 + aa, lamp) + 0.3 * exp(-lamp * 135.0));
+		body += vec3(0.27, 1.0, 0.41) * (1.0 - smoothstep(0.003 - aa, 0.005 + aa, lamp) + 0.3 * exp(-lamp * 135.0));
 	}
 	return body + grain * 0.047;
 }

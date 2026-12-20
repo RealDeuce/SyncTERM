@@ -25,8 +25,8 @@ static const struct {
         ASSET("crt-hyllian-fast.slang", crt_hyllian_fast_slang)},
     {"CRT Lottes", ASSET("crt-lottes.slangp", crt_lottes_slangp), ASSET("crt-lottes.slang", crt_lottes_slang)},
     {"LCD3x", ASSET("lcd3x.slangp", lcd3x_slangp), ASSET("lcd3x.slang", lcd3x_slang)},
-    {"Green phosphor", ASSET("green.slangp", green_slangp), ASSET("color-mangler.slang", color_mangler_slang)},
-    {"Amber phosphor", ASSET("amber.slangp", amber_slangp), ASSET("color-mangler.slang", color_mangler_slang)},
+    {"Green phosphor", ASSET("green.slangp", green_slangp), ASSET("mono-crt.slang", mono_crt_slang)},
+    {"Amber phosphor", ASSET("amber.slangp", amber_slangp), ASSET("mono-crt.slang", mono_crt_slang)},
 };
 
 #undef ASSET
