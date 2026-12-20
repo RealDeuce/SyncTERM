@@ -8,6 +8,7 @@
 #ifndef ST_APP_PATHS_H_
 #define ST_APP_PATHS_H_
 
+#include <stdbool.h>
 #include <stddef.h>
 
 struct st_app_path_overrides {
@@ -42,6 +43,7 @@ struct st_app_paths {
 	char *dosbox_directory;
 	char *script_data_directory;
 	char *packages_directory;
+	bool  personal_list_overridden; /* -b takes precedence over the stored ListPath. */
 };
 
 int  st_app_paths_init(struct st_app_paths *paths, const struct st_app_path_overrides *overrides);

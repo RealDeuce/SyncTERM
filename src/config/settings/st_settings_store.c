@@ -83,6 +83,7 @@ section_suffix(const char *name, const char *prefix)
 static char              *settings_path;
 static char              *cached_system_list;
 static char              *personal_list_path;
+static bool               personal_list_overridden;
 static ini_document_t    *baseline_document;
 static struct st_settings baseline_settings;
 static bool               baseline_initialized;
@@ -422,7 +423,9 @@ decode_settings(struct st_settings *value, ini_document_t *document, const char 
 		list_path = ini_section_get_string(section, "ListPath", personal_list);
 		if (replace_string(&value->stored_list_path, list_path) < 0)
 			return IO_ERROR_OUT_OF_MEMORY;
-		if (ascii_case_starts_with(list_path, "http://")
+		if (personal_list_overridden)
+			list_path = personal_list;
+		else if (ascii_case_starts_with(list_path, "http://")
 		    || ascii_case_starts_with(list_path, "https://")) {
 			value->download_system_list = true;
 			list_path                   = system_cache;
@@ -913,6 +916,7 @@ st_settings_load(const struct st_app_paths *paths)
 	settings_path      = new_path;
 	cached_system_list = new_cache;
 	personal_list_path = new_personal;
+	personal_list_overridden = paths->personal_list_overridden;
 	status             = st_file_lock_acquire(&lock, settings_path, false);
 	if (status == IO_ERROR_NOT_FOUND) {
 		/* The absent parent is valid until the first save. */
@@ -1200,6 +1204,7 @@ st_settings_shutdown(void)
 	settings_path      = NULL;
 	cached_system_list = NULL;
 	personal_list_path = NULL;
+	personal_list_overridden = false;
 	ini_document_free(&baseline_document);
 	st_settings_dispose(&baseline_settings);
 	st_settings_dispose(&st_settings);

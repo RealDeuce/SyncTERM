@@ -713,12 +713,78 @@ check_encoding_persistence(const struct st_app_paths *base_paths)
 }
 
 static int
+check_v19_list(const struct st_app_paths *original)
+{
+	/* v1.9 add_bbs() used padded keys, xpdev C literals and a signed short port. */
+	static const char text[] =
+	    "\tUserName       =default user\r\n"
+	    "\r\n[The [Board]]\r\n"
+	    "\tAddress        =board.example\r\n"
+	    "\tPort           =-25536\r\n"
+	    "\tAdded          =Jan  2 2020 03:04:05\r\n"
+	    "\tLastConnected  =Never\r\n"
+	    "\tTotalCalls     =42\r\n"
+	    "\tUserName       :\" O\\'Brien\"\r\n"
+	    "\tPassword       :\" p\\'ass\\\\word \"\r\n"
+	    "\tSystemPassword :\"\\e\\a\\b\\x01\"\r\n"
+	    "\tConnectionType =Telnet\r\n"
+	    "\tRIP            =RIPv1\r\n"
+	    "\tTelnetLogLevel =Debug\r\n"
+	    "\tComment        =original\r\n"
+	    "\r\n[Other]\r\n"
+	    "\tAddress        =other.example\r\n"
+	    "\tPassword       =a:b=c;d\\e\r\n"
+	    "\tPort           =-32769\r\n";
+	char                personal[sizeof(ST_BBS_TEST_DIRECTORY) + 32];
+	char                lock_path[sizeof(personal) + 8];
+	struct st_app_paths paths = *original;
+	st_bbs_list_t      *list  = NULL;
+	struct st_profile   profile;
+
+	(void)snprintf(personal, sizeof(personal), "%s/v19.lst", ST_BBS_TEST_DIRECTORY);
+	paths.personal_list = personal;
+	paths.shared_list   = NULL;
+	CHECK(write_text(personal, text) == 0);
+	CHECK(st_bbs_list_open(&list, &paths, NULL, 0) == 0);
+	CHECK(file_contains(personal, text));
+	st_profile_init(&profile);
+	for (int pass = 0; pass < 2; ++pass) {
+		CHECK(st_bbs_list_count(list) == 2);
+		CHECK(!strcmp(st_bbs_list_defaults(list)->username, "default user"));
+		CHECK(copy_named(&profile, list, "The [Board]") == 0);
+		CHECK(!strcmp(profile.username, " O'Brien"));
+		CHECK(!strcmp(profile.password, " p'ass\\word "));
+		CHECK(!strcmp(profile.system_password, "\x1b\a\b\x01"));
+		CHECK(profile.port == 40000 && profile.connection_type == ST_CONNECTION_TELNET);
+		CHECK(profile.added != 0 && profile.connected == 0 && profile.calls == 42);
+		CHECK(profile.protocol_log_level == ST_PROFILE_LOG_DEBUG);
+		CHECK(profile.graphics_mode == ST_GRAPHICS_RIP_1);
+		CHECK(!strcmp(profile.comment, pass ? "edited" : "original"));
+		const struct st_bbs_entry *other = st_bbs_list_find(list, "Other");
+		CHECK(other && !strcmp(other->profile->password, "a:b=c;d\\e"));
+		CHECK(other->profile->port == 22);
+		if (pass == 0) {
+			strcpy(profile.comment, "edited");
+			CHECK(st_bbs_list_update(list, profile.name, &profile, NULL) == 0);
+			CHECK(st_bbs_list_reload(list) == 0);
+		}
+	}
+	CHECK(file_contains(personal, "\tPassword       :\" p\\'ass\\\\word \"\r\n"));
+	st_profile_dispose(&profile);
+	st_bbs_list_close(list);
+	CHECK(fs_remove_file(personal) == 0);
+	(void)snprintf(lock_path, sizeof(lock_path), "%s.lock", personal);
+	CHECK(fs_remove_file(lock_path) == 0);
+	return 0;
+}
+
+static int
 check_loaded_names(const struct st_app_paths *original)
 {
 	static const char full[]      = "A Brother To Dragons (Photon BBS)";
 	static const char truncated[] = "A Brother To Dragons (Photon B";
 	static const char text[] =
-	    "[A Brother To Dragons (Photon BBS)]\nAddress=first.example\n"
+	    "[A Brother To Dragons (Photon BBS)]\nAddress=first.example\nPassword=keep-first\n"
 	    "[A Brother To Dragons (Photon BBS) again]\nAddress=last.example\n"
 	    "Unknown=preserve\n[[Short name]]\nAddress=short.example\n";
 	char                personal[sizeof(ST_BBS_TEST_DIRECTORY) + 32];
@@ -765,7 +831,8 @@ check_loaded_names(const struct st_app_paths *original)
 	CHECK(write_text(personal, text) == 0);
 	CHECK(st_bbs_list_open(&list, &paths, NULL, 0) == 0);
 	CHECK(st_bbs_list_count(list) == 2);
-	CHECK(st_bbs_list_diagnostic_count(list) == 2);
+	CHECK(st_bbs_list_diagnostic_count(list) == 3);
+	CHECK(st_bbs_list_diagnostic_at(list, 2)->status == IO_ERROR_ALREADY_EXISTS);
 	const struct st_bbs_diagnostic *diagnostic = st_bbs_list_diagnostic_at(list, 0);
 	CHECK(diagnostic->status == IO_ERROR_NAME_TOO_LONG);
 	CHECK(strcmp(diagnostic->section_name, full) == 0);
@@ -779,16 +846,17 @@ check_loaded_names(const struct st_app_paths *original)
 	CHECK(st_bbs_list_update(list, truncated, &profile, NULL) == 0);
 	CHECK(st_bbs_list_reload(list) == 0);
 	CHECK(strcmp(st_bbs_list_find(list, truncated)->profile->address, "edited.example") == 0);
-	CHECK(ini_document_section_count(list->personal_document) == 2);
+	CHECK(ini_document_section_count(list->personal_document) == 3);
+	CHECK(file_contains(personal, "Password=keep-first"));
 	CHECK(file_contains(personal, "Unknown=preserve"));
-	/* Explicit rename and delete must find/remove the original long section. */
+	/* Renaming or deleting the visible section reveals the earlier one. */
 	strcpy(profile.name, "Renamed [entry");
 	CHECK(st_bbs_list_update(list, truncated, &profile, NULL) == 0);
 	CHECK(st_bbs_list_reload(list) == 0);
-	CHECK(st_bbs_list_find(list, truncated) == NULL);
+	CHECK(!strcmp(st_bbs_list_find(list, truncated)->profile->password, "keep-first"));
 	CHECK(st_bbs_list_find(list, profile.name) != NULL);
 	CHECK(st_bbs_list_remove(list, profile.name, NULL) == 0);
-	CHECK(st_bbs_list_count(list) == 1);
+	CHECK(st_bbs_list_count(list) == 2);
 	strcpy(profile.name, "Closing ]");
 	CHECK(st_bbs_list_add(list, &profile, NULL) == 0);
 	CHECK(file_contains(personal, "[Closing ]]"));
@@ -800,6 +868,9 @@ check_loaded_names(const struct st_app_paths *original)
 	CHECK(st_bbs_list_reload(list) == 0);
 	CHECK(st_bbs_list_remove(list, truncated, NULL) == 0);
 	CHECK(st_bbs_list_reload(list) == 0);
+	CHECK(st_bbs_list_count(list) == 2);
+	CHECK(!strcmp(st_bbs_list_find(list, truncated)->profile->password, "keep-first"));
+	CHECK(st_bbs_list_remove(list, truncated, NULL) == 0);
 	CHECK(st_bbs_list_count(list) == 1);
 	CHECK(!file_contains(personal, full));
 	st_bbs_list_close(list);
@@ -953,6 +1024,7 @@ main(void)
 	paths.system_cache_directory = system_cache;
 	paths.cached_system_list     = system_list;
 	paths.download_directory     = ST_BBS_TEST_DIRECTORY;
+	CHECK(check_v19_list(&paths) == 0);
 	CHECK(check_loaded_names(&paths) == 0);
 	CHECK(check_encoding_persistence(&paths) == 0);
 	CHECK(check_graphics_transactions(&paths) == 0);
@@ -1093,6 +1165,10 @@ main(void)
 	CHECK(copy_named(&other, first, "Alpha") == 0);
 	(void)strcpy(other.name, "Delta");
 	CHECK(st_bbs_list_update(first, "Alpha", &other, NULL) == 0);
+	CHECK(!strcmp(st_bbs_list_find(first, "Alpha")->profile->address, "old.example"));
+	CHECK(st_bbs_list_diagnostic_count(first) == 0);
+	CHECK(file_contains(personal, "Unknown=keep"));
+	CHECK(st_bbs_list_remove(first, "Alpha", NULL) == 0);
 	CHECK(st_bbs_list_find(first, "Alpha")->source == ST_BBS_SOURCE_SHARED);
 	(void)strcpy(other.name, "Alpha");
 	CHECK(st_bbs_list_update(first, "Delta", &other, NULL) == 0);

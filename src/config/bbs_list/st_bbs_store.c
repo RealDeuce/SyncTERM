@@ -31,13 +31,6 @@ static const char *profile_keys[] = {"Address", "Port", "Added", "LastConnected"
     "SSHFingerprint", "SFTPPublicKey", "SSHAllowAES128CBC", "SSHAcceptEarlyData", "StopBits", "DataBits", "Parity",
     "Palette", "SortOrder", "WebSocketTarget"};
 
-static bool
-section_name_equal(const ini_section_t *section, const char *name)
-{
-	char loaded[ST_PROFILE_NAME_MAX + 1];
-	return st_bbs_loaded_name(loaded, ini_section_name(section)) && st_bbs_name_equal(loaded, name);
-}
-
 static const char picker_key_name[] = "WrenPickerHmacKey";
 
 void
@@ -206,19 +199,6 @@ merge_profile_sections(ini_section_t *remote, const ini_section_t *remote_compar
 	(void)ini_section_remove_key(remote, "TelnetLogLevel");
 	st_bbs_remove_legacy_graphics_keys(remote);
 	return 0;
-}
-
-static void
-remove_older_sections(ini_document_t *document, const char *name, ini_section_t *keep)
-{
-	size_t count = ini_document_section_count(document);
-
-	while (count != 0) {
-		ini_section_t *section = ini_document_section_at(document, --count);
-
-		if (section != keep && section_name_equal(section, name))
-			(void)ini_document_remove_section(document, section);
-	}
 }
 
 static void
@@ -471,7 +451,9 @@ st_bbs_list_update(st_bbs_list_t *list, const char *old_name, const struct st_pr
 	rename_cache   = !st_bbs_name_equal(old_name, profile->name);
 	rename_section = strcmp(old_name, profile->name) != 0;
 	status         = begin_write(list, &lock, &remote, &info);
-	if (status == 0)
+	/* A rename can reveal an earlier same-name entry or resolve a name
+	 * warning. Rebuild the view when its diagnostics may have changed. */
+	if (status == 0 && (!rename_section || st_bbs_list_diagnostic_count(list) == 0))
 		status = documents_equal(&remote_unchanged, remote, list->personal_document);
 	remote_section = status == 0 ? st_bbs_find_profile_section(remote, old_name) : NULL;
 	if (status == 0 && remote_section == NULL)
@@ -504,8 +486,6 @@ st_bbs_list_update(st_bbs_list_t *list, const char *old_name, const struct st_pr
 		    merge_profile_sections(remote_section, compare_remote_section, base_section, local_section);
 	if (status == 0 && rename_section && !ini_document_rename_section(remote, remote_section, profile->name))
 		status = IO_ERROR_INVALID_ARGUMENT;
-	if (status == 0)
-		remove_older_sections(remote, old_name, remote_section);
 	st_profile_init(&merged_profile);
 	if (status == 0 && remote_unchanged)
 		status = st_bbs_decode_profile(&merged_profile, remote_section, profile->name, false,
@@ -546,8 +526,7 @@ st_bbs_list_remove(st_bbs_list_t *list, const char *name, struct st_bbs_mutation
 	const struct st_profile   *base_profile;
 	st_file_lock_t            *lock = NULL;
 	char                       cache_name[ST_PROFILE_NAME_MAX + 1];
-	bool                       found = false;
-	size_t                     count;
+	ini_section_t             *effective = NULL;
 	int                        status;
 
 	initialize_result(result);
@@ -560,7 +539,7 @@ st_bbs_list_remove(st_bbs_list_t *list, const char *name, struct st_bbs_mutation
 	status = begin_write(list, &lock, &remote, &info);
 	st_profile_init(&remote_profile);
 	if (status == 0) {
-		ini_section_t *effective = st_bbs_find_profile_section(remote, name);
+		effective = st_bbs_find_profile_section(remote, name);
 
 		if (effective == NULL)
 			status = IO_ERROR_CONFLICT;
@@ -570,16 +549,7 @@ st_bbs_list_remove(st_bbs_list_t *list, const char *name, struct st_bbs_mutation
 	}
 	if (status == 0 && !st_bbs_profiles_equal(base_profile, &remote_profile))
 		status = IO_ERROR_CONFLICT;
-	count = status == 0 ? ini_document_section_count(remote) : 0;
-	while (count != 0) {
-		ini_section_t *section = ini_document_section_at(remote, --count);
-
-		if (section_name_equal(section, name)) {
-			found = true;
-			(void)ini_document_remove_section(remote, section);
-		}
-	}
-	if (status == 0 && !found)
+	if (status == 0 && !ini_document_remove_section(remote, effective))
 		status = IO_ERROR_CONFLICT;
 	if (status == 0)
 		status = st_bbs_view_prepare(list, remote, &view);

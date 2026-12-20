@@ -409,6 +409,13 @@ main(void)
 	paths.system_cache_directory = cache_path;
 	paths.cached_system_list     = system_path;
 	paths.download_directory     = ST_SETTINGS_TEST_DIRECTORY;
+	paths.personal_list_overridden = true;
+	CHECK(st_settings_load(&paths) == 0);
+	CHECK(!st_settings.download_system_list && !strcmp(st_settings.list_path, list_path));
+	CHECK(st_settings_save() == 0 && st_settings_reload() == 0);
+	CHECK(!st_settings.download_system_list && !strcmp(st_settings.list_path, list_path));
+	CHECK(!strcmp(st_settings.stored_list_path, "https://example.invalid/system.lst"));
+	paths.personal_list_overridden = false;
 	CHECK(st_settings_load(&paths) == 0);
 	CHECK(st_settings.scrollback_lines == 100);
 	CHECK(st_settings.startup_mode == 31);

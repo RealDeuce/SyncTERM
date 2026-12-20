@@ -39,6 +39,8 @@ def main():
         if layout is not None:
             env["COLORTERM"] = "truecolor"
             settings += "ConfirmClose=false\nLeftJustify=" + str(layout == "left") + "\n"
+            # Only the -b list contains Layout. A saved ListPath must not win.
+            settings += f"ListPath={root / 'other.lst'}\n"
         if check_scaling:
             settings += "ConfirmClose=false\nScalingFactor=2.5\n"
         (root / "syncterm.ini").write_text(settings)

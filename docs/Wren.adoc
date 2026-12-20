@@ -5356,7 +5356,10 @@ scalars and 60 UTF-8 bytes, preserving complete UTF-8 scalars and removing trail
 whitespace at the cutoff. Their diagnostic has IOErr.nameTooLong and retains the
 full original section name. Values are read from that original section; the
 shortened name determines entry identity and the usual duplicate/priority rules.
-Editing or deleting a personal entry still addresses its original section.
+When multiple personal sections resolve to the same name, the last section is
+visible and the diagnostic has `IOErr.alreadyExists`. Edits affect only that
+section. Renaming it to a distinct name or deleting it reveals the previous
+section.
 Malformed or otherwise invalid names retain the existing rejection policy.
 
 [source,wren]
@@ -5551,8 +5554,10 @@ when `Menu.encryptionAvailable` is false.
 
 | `listPath`
 | Stored personal-list path or URI.  The host resolves it to the active
-  local or cached list path after a successful apply or save.  The shipped
-  editor limits it to `Menu.maxPathLength`.
+  local or cached list path after a successful apply or save.  A command-line
+  `-b` override stays active for the session and leaves the stored setting
+  available for the next launch.  The shipped editor limits it to
+  `Menu.maxPathLength`.
 
 | `startupMode`, `outputMode`, `cursorStyle`, `audioModes`, `midiModes`,
   `scalingMode`

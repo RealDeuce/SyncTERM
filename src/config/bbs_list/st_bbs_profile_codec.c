@@ -150,8 +150,9 @@ st_bbs_decode_profile(struct st_profile *profile, const ini_section_t *section, 
 	if (!st_http_copy_websocket_target(profile->websocket_target, sizeof(profile->websocket_target),
 		ini_section_get_string(section, "WebSocketTarget", "")))
 		return IO_ERROR_INVALID_FORMAT;
-	profile->port            = (uint16_t)bounded_int(section, "Port",
-	    st_connection_default_port((enum st_connection_type)connection), 0, UINT16_MAX);
+	/* 1.x wrote the port with iniSetShortInt and read it as unsigned. */
+	profile->port = (uint16_t)bounded_int(section, "Port",
+	    st_connection_default_port((enum st_connection_type)connection), INT16_MIN, UINT16_MAX);
 	profile->flow_control = (int)ini_section_get_enum_names(section, "FlowControl", ENUM_NAMES(flow_controls),
 	    ST_PROFILE_FLOW_RTS_CTS);
 	profile->screen_mode  = (int)ini_section_get_enum_names(section, "ScreenMode", ENUM_NAMES(screen_modes),

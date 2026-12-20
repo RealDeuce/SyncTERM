@@ -310,6 +310,8 @@ application_paths(struct st_app_paths *paths, const struct st_command_line *comm
 		overrides.personal_list = command->list_path;
 	if (status == 0)
 		status = st_app_paths_init(paths, &overrides);
+	if (status == 0)
+		paths->personal_list_overridden = command->list_path != NULL;
 	for (size_t i = 0; i < sizeof(files) / sizeof(*files); ++i)
 		free(files[i]);
 	return status;

@@ -354,6 +354,11 @@ append_section(const st_bbs_list_t *list, struct st_bbs_view *view, ini_section_
 			}
 			return 0;
 		}
+		if (source == ST_BBS_SOURCE_PERSONAL) {
+			status = add_diagnostic(view, source, source_name, name, IO_ERROR_ALREADY_EXISTS, NULL);
+			if (status < 0)
+				return status;
+		}
 		st_profile_dispose(&existing->profile);
 		status = st_bbs_decode_profile(&existing->profile, section, name, source != ST_BBS_SOURCE_PERSONAL,
 		    list->download_path);

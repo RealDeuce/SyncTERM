@@ -275,6 +275,18 @@ decode_literal(const char *string, size_t length, char **result, bool *escaped)
 			case '"':
 				value = '"';
 				break;
+			case '\'':
+				value = '\'';
+				break;
+			case 'a':
+				value = '\a';
+				break;
+			case 'b':
+				value = '\b';
+				break;
+			case 'e':
+				value = 0x1b;
+				break;
 			case 'n':
 				value = '\n';
 				break;

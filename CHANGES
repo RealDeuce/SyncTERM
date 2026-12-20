@@ -9,6 +9,10 @@ Generate and view BBS passwords, send just the password with Alt+K,
 Add Wren scripting with per-BBS scripts loaded in the configured order
 Add a package manager to browse, install and update add-ons
 Add a DOS-style Retro dialing directory and settings screen
+On macOS, look for settings and dialing lists in Application Support first,
+    then use existing files in Preferences
+Warn about duplicate personal BBS names and preserve hidden entries when
+    editing, renaming or deleting the visible entry
 Report the line and byte position of invalid UTF-8 in dialing lists
 Add INI colour themes with preview and selection in SyncTERM Settings
 Add OpenGL scaling with adjustable RetroArch Slang presets, five bundled

@@ -18,7 +18,7 @@ Only resolve IPv4 addresses
 .IP \fB\-6\fP
 Only resolve IPv6 addresses
 .IP \fB\-b\fIlist\fR
-Specify an alternative BBS list path
+Specify an alternative personal BBS list for this session, overriding ListPath.
 .IP \fB\-c\fP
 Hide the status line
 .IP \fB\-h\fP
@@ -171,6 +171,15 @@ In edit submenus (Edit Directory Entry, Font Management, Sort Profiles),
 press \fB[\fP or \fB]\fP to navigate to the previous or next item
 without returning to the parent list.
 .SH FILES
+On macOS, SyncTERM looks for syncterm.ini and syncterm.lst in
+.I ~/Library/Application Support/SyncTERM/
+and checks for SyncTERM.ini and SyncTERM.lst in
+.I ~/Library/Preferences/SyncTERM/
+when the corresponding file is missing. It uses each file in place.
+If both lists exist, use
+.B \-b
+with the full path to open the older one. The two lists are never merged
+automatically.
 .IP \fIsyncterm.lst\fR
 The users dialing directory.
 The location of this file varies by OS and can be viewed in SyncTERM in the

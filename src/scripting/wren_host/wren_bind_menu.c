@@ -808,6 +808,11 @@ fn_load_diagnostic_error(WrenVM *vm)
 		menu_list_parse_error(vm, item->status, NULL, &item->location);
 		return;
 	}
+	if (item->status == IO_ERROR_ALREADY_EXISTS && item->section_name != NULL) {
+		menu_error(vm, item->status, item->status,
+		    "Multiple entries share this name. Rename the visible entry to reveal the previous one.");
+		return;
+	}
 	menu_error(vm, item->status, item->status,
 	    item->status == IO_ERROR_NAME_TOO_LONG && item->section_name != NULL
 		? "The entry name was truncated to fit the supported name limits."
@@ -4938,6 +4943,10 @@ resolve_settings_list_path(struct st_settings *settings, const struct st_app_pat
 	const char *resolved;
 	bool        download;
 
+	if (paths->personal_list_overridden) {
+		settings->download_system_list = false;
+		return replace_owned_string(&settings->list_path, paths->personal_list);
+	}
 	if (stored == NULL || stored[0] == '\0')
 		stored = paths->personal_list;
 	download = ascii_case_starts_with(stored, "http://") || ascii_case_starts_with(stored, "https://");

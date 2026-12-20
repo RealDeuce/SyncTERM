@@ -72,6 +72,24 @@ if(BUILD_TESTING)
 			-Wall -Wextra -Wpedantic $<$<CONFIG:Debug>:-Werror>)
 	endif()
 	add_test(NAME app_paths COMMAND st_app_paths_test)
+	if(NOT WIN32)
+		# The macOS selector uses only POSIX paths. Exercise it with a private
+		# HOME even when the native platform selects a different implementation.
+		add_executable(st_app_paths_macos_test tests/st_app_paths_macos_test.c)
+		if(NOT APPLE)
+			target_sources(st_app_paths_macos_test PRIVATE st_app_paths_macos.c)
+		endif()
+		target_link_libraries(st_app_paths_macos_test PRIVATE st_app_paths)
+		target_compile_definitions(st_app_paths_macos_test PRIVATE
+			ST_MACOS_TEST_HOME="${CMAKE_CURRENT_BINARY_DIR}/macos-home")
+		set_target_properties(st_app_paths_macos_test PROPERTIES C_STANDARD ${SYNCTERM_C_STANDARD}
+			C_STANDARD_REQUIRED YES C_EXTENSIONS NO)
+		target_compile_options(st_app_paths_macos_test PRIVATE
+			-Wall -Wextra -Wpedantic $<$<CONFIG:Debug>:-Werror>)
+		add_test(NAME app_paths_macos COMMAND st_app_paths_macos_test)
+		set_tests_properties(app_paths_macos PROPERTIES ENVIRONMENT
+			"HOME=${CMAKE_CURRENT_BINARY_DIR}/macos-home")
+	endif()
 	if(NOT WIN32 AND NOT APPLE AND
 	    NOT CMAKE_SYSTEM_NAME STREQUAL "Haiku")
 		add_executable(st_app_paths_xdg_test
