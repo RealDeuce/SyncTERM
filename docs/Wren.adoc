@@ -4970,6 +4970,14 @@ The following internal `syncterm_menu` bindings support the shipped UI.
   excluded)` returns a String or MenuError. Class counts use -1 for
   disabled. `Menu.passwordRules_` and `Menu.savePasswordRules_(text)`
   read and save the global rules as a WON list.
+* `Menu.rebindSecret_(before, after, system, name)` prepares an opaque
+  link for a protocol or port change without reading or updating the
+  system store. Supply the original and proposed profiles, a Bool selecting
+  the system password, and the personal entry name. Returns a String for
+  a compatible link, null for a missing, stale or incompatible link, or
+  MenuError on allocation failure. The editor applies the returned link
+  only after explicit approval. The host, account, field and entry scope
+  must still match.
 * `Menu.secretStart_(action, profile, system, reference, password, name)`
   starts one store operation per menu host. Actions 0, 1 and 2 list,
   read and write respectively. The result is null or MenuError.

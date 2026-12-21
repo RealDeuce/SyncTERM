@@ -20,6 +20,7 @@ struct st_secret_job {
 	bool                    system;
 	char                    service[64], entry[ST_PROFILE_NAME_MAX + 1];
 	char                    prefix[320];
+	char                    binding[321]; /* Optional @destination prefix for a retained selection. */
 	char                   *id;
 	char                    input[ST_PROFILE_PASSWORD_MAX + 1];
 	struct st_secret_result result;

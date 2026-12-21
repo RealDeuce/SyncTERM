@@ -1,5 +1,5 @@
 // Drive shipped settings actions without a physical display or keyboard.
-import "syncterm" for Key, KeyEvent, AddressFamily, ScreenMode, IOErr
+import "syncterm" for Key, KeyEvent, AddressFamily, ScreenMode, IOErr, ConnType
 import "syncterm_menu" for Menu, MenuError
 import "menu_settings_ui" for SettingsMenu
 import "menu_theme_editor" for ThemeEditor
@@ -59,6 +59,7 @@ class SettingsMenuTest {
     testCustomProfile_()
     testConnectedMenu_()
     testAddressFamily_()
+    testLinkedPassword_()
     testDefaults_()
     testCTermLog_()
     testTlsPairs_()
@@ -326,6 +327,33 @@ class SettingsMenuTest {
       }
     }
     check_(entry.delete() == null, "remove custom entry")
+  }
+  static testLinkedPassword_() {
+    var p = Menu.defaults.copy()
+    p.connType = ConnType.ssh
+    p.addr = "test.invalid"
+    p.port = 22
+    p.user = "test"
+    p.passwordRef = "ssh:22:0:12:test.invalid:4:test:login"
+    var d = BbsEditor.draft_(p)
+    var cancel = Fn.new {|pane|
+      var list = list_(pane)
+      check_(list.items.count == 2 && list.items[list.selected] == "Cancel",
+          "incompatible links only offer unlink or cancel and default to cancel")
+      list.handle(KeyEvent.new(Key.enter))
+    }
+    var app = SettingsTestApp.new([cancel, cancel, row_("Unlink")])
+    d["user"] = "another"
+    check_(!BbsEditor.update_(app, p, d, false) && BbsEditor.sameDraft_(d, BbsEditor.draft_(p)),
+        "cancel restores the account and link")
+    p.passwordRef = "stale"
+    d = BbsEditor.draft_(p)
+    BbsEditor.changeConnection_(d, ConnType.telnet)
+    check_(!BbsEditor.update_(app, p, d, false) && BbsEditor.sameDraft_(d, BbsEditor.draft_(p)),
+        "a stale link cannot be kept")
+    d["password"] = "replacement"
+    check_(BbsEditor.update_(app, p, d, false) && app.remaining == 0 &&
+        p.passwordRef == "" && p.password == "replacement", "unlink for a direct local edit")
   }
   static testDefaults_() {
     var b = Menu.defaults

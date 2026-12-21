@@ -35,6 +35,11 @@ struct st_secret_result {
 	int                    status;
 };
 
+/* Prepare a caller-owned reference for an explicitly approved protocol or port change.
+ * This does not access the store or change either profile. */
+int st_secret_rebind(char **out, const struct st_profile *before, const struct st_profile *after,
+    const char *entry, bool system);
+
 /* The caller owns one operation until finish. Only finish reads its result. */
 int  st_secret_start(struct st_secret_job **job, enum st_secret_action action, const struct st_profile *profile,
      const char *entry, bool system, const char *reference, const char *password);

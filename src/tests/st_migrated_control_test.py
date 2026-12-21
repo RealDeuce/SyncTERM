@@ -1585,6 +1585,60 @@ if (!BbsEditor.sameDraft_(draft, BbsEditor.draft_(entry))) Fiber.abort("cancel m
             client.key("escape")
         client.wait_text("TEST-COMPLETE DONE")
 
+    # Change SSH to Telnet in the live editor. No store access is needed to keep a link.
+    change = """
+import "syncterm_menu" for Menu
+import "syncterm" for ConnType
+import "menu_bbs_editor" for BbsEditor
+if (Menu.load(null) != null) Fiber.abort("load")
+var before = Menu.entries[0].profile.copy()
+BbsEditor.editStandalone(Menu.entries[0], false, false)
+if (Menu.load(null) != null) Fiber.abort("reload")
+var after = Menu.entries[0].profile
+if (after.connType != ConnType.telnet || after.port != 23 || after.password != "" ||
+    after.passwordRef == before.passwordRef || after.systemPasswordRef != "" ||
+    after.syspass != "local-copy" ||
+    Menu.rebindSecret_(after, before, false, "Alpha") != before.passwordRef) Fiber.abort("saved links")
+"""
+    entries = ("[Alpha]\nConnectionType=SSH\nPort=22\nAddress=test.invalid\nUserName=test\n"
+               "PasswordRef=ssh:22:0:12:test.invalid:4:test:login\nSystemPassword=local-copy\n"
+               "SystemPasswordRef=ssh:22:1:12:test.invalid:4:test:extra\n")
+    with fixture(executable, reports=reports, entries=entries,
+                 prepare=lambda root: install_suite(root, change)) as (client, root):
+        client.wait_text("Edit Directory Entry")
+        client.key("down")
+        client.key("down")
+        for attempt in range(2):
+            client.key("enter")
+            client.wait_text("Raw TCP")
+            client.key("up")
+            client.key("up")
+            client.key("enter")
+            frame = client.wait_text("Keep using this credential")
+            assert "no local password" in frame.text and "unencrypted" in frame.text, frame.text
+            assert "local-copy" not in frame.text
+            if not attempt:
+                client.key("f1")
+                client.wait_text("Keeping a credential")
+                client.key("escape")
+                client.wait_text("Keep using this credential")
+            client.key("home")
+            client.key("enter")
+            frame = client.wait_text("use local password")
+            assert "System Password" in frame.text and "local-copy" not in frame.text, frame.text
+            if not attempt:
+                client.key("escape")
+                client.wait_for(lambda s: "Keep using this credential" not in s.text and
+                                any("Connection Type" in line and "SSH" in line for line in s.lines))
+            else:
+                client.key("end")
+                client.key("up")
+                client.key("enter")
+                client.wait_for(lambda s: "Keep using this credential" not in s.text and
+                                any("Connection Type" in line and "Telnet" in line for line in s.lines))
+        client.key("escape")
+        client.wait_text("TEST-COMPLETE DONE")
+
     # Batch policy runs against a private in-memory store, never the desktop keyring.
     source = """
 import "menu_ui" for MenuUi

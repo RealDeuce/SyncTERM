@@ -1186,6 +1186,29 @@ fn_generate_password(WrenVM *vm)
 }
 
 static void
+fn_rebind_secret(WrenVM *vm)
+{
+	struct foreign_bbs *before = bbs_value(vm, 1);
+	if (!before)
+		return;
+	struct foreign_bbs *after = bbs_value(vm, 2);
+	bool                system;
+	const char         *entry;
+	if (!after || !slot_bool(vm, 3, &system) || !slot_c_string(vm, 4, &entry))
+		return;
+	char *reference;
+	int status = st_secret_rebind(&reference, &before->record->profile, &after->record->profile, entry, system);
+	if (status == IO_ERROR_CONFLICT)
+		wrenSetSlotNull(vm, 0);
+	else if (status)
+		menu_error(vm, status, 0, "Could not prepare the credential link.");
+	else {
+		wrenSetSlotString(vm, 0, reference);
+		free(reference);
+	}
+}
+
+static void
 fn_secret_start(WrenVM *vm)
 {
 	struct st_wren_host *host = st_wren_host_from_vm(vm);
@@ -6143,6 +6166,7 @@ static const struct binding bindings[] = {
     {"Menu", true, "passwordRules_", fn_password_rules},
     {"Menu", true, "savePasswordRules_(_)", fn_password_defaults},
     {"Menu", true, "generatePassword_(_,_,_,_,_,_,_)", fn_generate_password},
+    {"Menu", true, "rebindSecret_(_,_,_,_)", fn_rebind_secret},
     {"Menu", true, "secretStart_(_,_,_,_,_,_)", fn_secret_start},
     {"Menu", true, "secretPoll_(_)", fn_secret_poll},
     {"Menu", true, "clearPasswords_(_)", fn_clear_passwords},

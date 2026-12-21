@@ -2,11 +2,11 @@ import "syncterm" for ConnType, GraphicsMode, FilePickerOptions, Host, Key, KeyE
     MouseEvent, TLSVersion, Profile, Error, Text, Screen, ScreenMode, Font, Codepage, DoorDetection
 import "menu_password" for PasswordManager
 import "syncterm_menu" for Menu, DirectoryEntry
-import "menu_ui" for ChoiceViewState, MenuUi, MenuPanel
+import "menu_ui" for ChoiceViewState, MenuUi, MenuPanel, StandaloneChoice
 import "ui_app" for App
 import "ui_pane" for Pane
 import "ui_list" for ListView
-import "ui_popup" for Alert, Confirm
+import "ui_popup" for Alert, Popup
 import "menu_palette_picker" for PaletteColorPicker, PaletteSwatchList
 
 class EditorPane is Pane {
@@ -1710,7 +1710,7 @@ class BbsEditor {
   }
 
   // Run password actions on the current draft, including unsaved endpoint edits.
-  static passwordDraft_(b, d, field) {
+  static passwordProfile_(b, d) {
     var p = (b is DirectoryEntry ? b.profile : b).copy()
     p.addr = d["addr"]
     p.port = d["port"]
@@ -1720,6 +1720,11 @@ class BbsEditor {
     p.syspass = d["syspass"]
     p.passwordRef = d["passwordRef"]
     p.systemPasswordRef = d["systemPasswordRef"]
+    return p
+  }
+
+  static passwordDraft_(b, d, field) {
+    var p = passwordProfile_(b, d)
     var changed = PasswordManager.overMenu(Fn.new {
       if (field == null) return PasswordManager.manage_(p, false, d["name"])
       return PasswordManager.enter_(p, field == "syspass", d["name"])
@@ -2020,6 +2025,56 @@ class BbsEditor {
     return true
   }
 
+  static credentialChoice_(app, p, d, system, changedEndpoint, changedValue) {
+    var field = system ? "System Password" : "Password"
+    if (system && p.connType == ConnType.sshNoAuth) field = "BBS Password"
+    var kept = null
+    var message = "You edited the local password for a linked field."
+    if (changedEndpoint) {
+      var next = passwordProfile_(p, d)
+      if (!changedValue) {
+        kept = Menu.rebindSecret_(p, next, system, d["name"])
+        if (kept is Error) {
+          Alert.show(app, "System Credential", kept.message)
+          return null
+        }
+      }
+      if (kept == null) {
+        message = "This link cannot be kept for the new settings. Use Password Manager to link a credential after the change."
+      } else {
+        var account = PasswordManager.byEntry_(next) ? d["name"] : "%(PasswordManager.account_(next))@%(next.addr)"
+        message = "Use the linked credential for %(account)?\n" +
+            "%(p.connTypeName) (port %(p.port)) to %(next.connTypeName) (port %(next.port))"
+      }
+      if (next.connType == ConnType.telnet) message = message + "\nTelnet sends passwords unencrypted."
+    }
+    // SSH without authentication moves the BBS password between fields.
+    var key = system ? "syspass" : "password"
+    if (p.connType == ConnType.sshNoAuth && d["connType"] != ConnType.sshNoAuth) key = "password"
+    if (p.connType != ConnType.sshNoAuth && d["connType"] == ConnType.sshNoAuth) key = system ? null : "syspass"
+    if (!system && d["connType"] == ConnType.mbbsGhost) key = null
+    var local = key != null && d[key] != ""
+    var rows = []
+    if (kept != null) rows.add("Keep using this credential")
+    rows.add(local ? "Unlink and use local password" : "Unlink (no local password)")
+    rows.add("Cancel")
+    var popup = StandaloneChoice.new(message, rows)
+    popup.title = "%(field) - System Credential"
+    popup.keyHints = [["F1", "Help"], ["Enter", "Select"], ["Esc", "Cancel"]]
+    popup.helpText = "# Linked Passwords\n\nKeeping a credential lets this entry use the same stored password " +
+        "with the new protocol or port. If you later update that password, other entries using it " +
+        "will see the change. A different host, account or password field requires a new selection.\n\n" +
+        "Unlink removes only this entry's link. It uses the password in the personal list, " +
+        "which may be different or empty. It never copies or deletes the stored password.\n\n" +
+        "Choose Cancel or press Esc to abandon this change and keep all existing links."
+    popup.bounds = Popup.centeredTitledBounds_(popup.title, message, rows.count + 1,
+        40, false, Popup.appMessageFont_(app))
+    popup.selected = rows.count - 1
+    app.modal(popup)
+    if (popup.result == null || popup.result == rows.count - 1) return null
+    return popup.result == rows.count - 2 ? "" : kept
+  }
+
   static update_(app, b, d, defaults) {
     var p = defaults || b is Profile ? b : b.profile
     if (sameDraft_(draft_(b), d)) return true
@@ -2038,7 +2093,6 @@ class BbsEditor {
         d["connType"] != p.connType ||
         d["tlsTrustWebPki"] != p.tlsTrustWebPki ||
         d["tlsTrustedCert"] != p.tlsTrustedCert
-    if (tlsIdentityChanged) d["tlsVersionFloor"] = TLSVersion.unknown
     if (b is DirectoryEntry && !defaults && d["name"] != b.name) {
       var error = b.rename(d["name"])
       if (error != null) {
@@ -2054,7 +2108,8 @@ class BbsEditor {
                   ["syspass", "systemPasswordRef", p.syspass, p.systemPasswordRef]]) {
       if (pair[3] == "" || d[pair[1]] != pair[3]) continue
       if (changedEndpoint || d[pair[0]] != pair[2]) {
-        if (!Confirm.show(app, "Unlink the system credential and use the local value for this change?")) {
+        var link = credentialChoice_(app, p, d, pair[0] == "syspass", changedEndpoint, d[pair[0]] != pair[2])
+        if (link == null) {
           d["addr"] = p.addr
           d["port"] = p.port
           d["connType"] = p.connType
@@ -2065,9 +2120,10 @@ class BbsEditor {
           d["systemPasswordRef"] = p.systemPasswordRef
           return false
         }
-        d[pair[1]] = ""
+        d[pair[1]] = link
       }
     }
+    if (tlsIdentityChanged) d["tlsVersionFloor"] = TLSVersion.unknown
     p.addr = d["addr"]
     p.port = d["port"]
     p.connType = d["connType"]

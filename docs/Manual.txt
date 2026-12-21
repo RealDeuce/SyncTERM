@@ -1342,6 +1342,15 @@ also affects other applications that use it. You can unlink a credential
 without deleting it. A missing or locked credential prompts you to retry,
 enter a temporary password or cancel the connection.
 
+When you change the protocol or port for the same host and account,
+SyncTERM asks about each linked password. Choose *Keep using this
+credential* to keep the link with the new connection settings. Check the
+destination first. Plain Telnet sends passwords without encryption.
+*Unlink* uses the local password if one exists and leaves the stored
+credential untouched. *Cancel* or kbd:[Esc] abandons the change for
+both fields. If you change the host or account, unlink and select a
+matching credential in *Password Manager*.
+
 To type a password yourself, choose *Manage Entry*, select the BBS and
 password field, then choose *Enter Password*. For a linked password,
 SyncTERM asks before updating the system credential.
