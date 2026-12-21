@@ -70,6 +70,7 @@ Use compositor pointer shapes or the desktop Xcursor theme on Wayland
 Add per-BBS selection of which door terminals to detect
 Show screen mode, encoding and font changes when selecting graphics
 Add per-BBS initial local echo and Telnet echo negotiation
+Support Telnet STATUS (RFC 859) so servers can query negotiated options
 Allow modem entries to override the global serial-port baud rate
 Allow automatic Multi-Punter downloads to be disabled per entry
 Support out-of-band data in RLogin modes

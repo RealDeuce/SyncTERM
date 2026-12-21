@@ -22,8 +22,8 @@ struct st_connection_queue {
 	uint8_t        data[ST_CONNECTION_BUFFER_SIZE];
 	size_t         head;
 	size_t         count;
-	/* Only allocated for the ordered Telnet input queue. A marked slot
-	 * carries a negotiation command instead of a payload byte. */
+	/* Only allocated for the ordered Telnet input queue. A nonzero tag
+	 * and its data byte form a single ordered control. */
 	uint8_t       *controls;
 	size_t         control_count;
 	bool           stopped;
@@ -55,7 +55,7 @@ struct st_connection_transport_ops {
 	void (*interrupt)(void *state);
 	int  (*update_terminal_size)(void *state, const struct st_screen_geometry *geometry);
 	void (*destroy)(void *state);
-	int  (*consume_control)(void *state, uint8_t command);
+	int  (*consume_control)(void *state, uint8_t tag, uint8_t value);
 	int  (*request_peer_echo)(void *state, bool enable);
 	int  (*set_binary_mode)(void *state, bool enabled);
 	int  (*process_requests)(void *state);
@@ -86,7 +86,8 @@ int     st_connection_start(st_connection_t **result, void *transport,
     const struct st_connection_transport_ops *operations, const char *source,
     const struct st_connection_hooks *hooks, st_connection_send_filter_fn send_filter,
     struct st_connection_error *error);
-int st_connection_queue_control(st_connection_t *connection, const uint8_t *prefix, size_t size, uint8_t command);
+int st_connection_queue_control(st_connection_t *connection, const uint8_t *prefix, size_t size,
+    uint8_t tag, uint8_t value);
 ssize_t st_connection_queue_output(st_connection_t *connection, const void *data, size_t size, int64_t timeout_ms);
 ssize_t st_connection_queue_output_atomic(st_connection_t *connection, const void *data, size_t size,
     int64_t timeout_ms);

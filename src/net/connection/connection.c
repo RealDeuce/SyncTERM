@@ -108,7 +108,7 @@ queue_stop(struct st_connection_queue *queue, bool eof)
 }
 
 static ssize_t
-queue_write_tagged(struct st_connection_queue *queue, const void *data, size_t size, int64_t timeout_ms, bool control)
+queue_write_tagged(struct st_connection_queue *queue, const void *data, size_t size, int64_t timeout_ms, uint8_t control)
 {
 	const uint8_t  *source = data;
 	struct timespec deadline;
@@ -172,14 +172,17 @@ queue_write_tagged(struct st_connection_queue *queue, const void *data, size_t s
 static ssize_t
 queue_write(struct st_connection_queue *queue, const void *data, size_t size, int64_t timeout_ms)
 {
-	return queue_write_tagged(queue, data, size, timeout_ms, false);
+	return queue_write_tagged(queue, data, size, timeout_ms, 0);
 }
 
 /* Called by the sole input producer, outside the transport mutex. Backpressure
  * and shutdown use the same bounded ring as data, including for an IAC-only read. */
 int
-st_connection_queue_control(st_connection_t *connection, const uint8_t *prefix, size_t size, uint8_t command)
+st_connection_queue_control(st_connection_t *connection, const uint8_t *prefix, size_t size,
+    uint8_t tag, uint8_t value)
 {
+	if (!tag)
+		return IO_ERROR_INVALID_ARGUMENT;
 	while (size != 0) {
 		ssize_t wrote = queue_write(&connection->input, prefix, size, -1);
 		if (wrote <= 0)
@@ -187,7 +190,7 @@ st_connection_queue_control(st_connection_t *connection, const uint8_t *prefix, 
 		prefix += wrote;
 		size -= (size_t)wrote;
 	}
-	ssize_t wrote = queue_write_tagged(&connection->input, &command, 1, -1, true);
+	ssize_t wrote = queue_write_tagged(&connection->input, &value, 1, -1, tag);
 	return wrote == 1 ? 0 : (int)wrote;
 }
 
@@ -241,19 +244,20 @@ queue_write_atomic(struct st_connection_queue *queue, const void *data, size_t s
 	return (ssize_t)size;
 }
 
-/* The input owner holds the queue mutex on entry and return. ECHO may
- * enqueue a reply, so release the input lock while running the Q machine. */
+/* The input owner holds the queue mutex on entry and return. A control may
+ * enqueue a reply, so release the input lock while processing it. */
 static int
 consume_controls(st_connection_t *connection, struct st_connection_queue *queue)
 {
 	while (queue->control_count && queue->controls[queue->head]) {
-		uint8_t command = queue->data[queue->head];
+		uint8_t tag   = queue->controls[queue->head];
+		uint8_t value = queue->data[queue->head];
 		queue->head = (queue->head + 1) % ST_CONNECTION_BUFFER_SIZE;
 		--queue->control_count;
 		--queue->count;
 		(void)st_condition_broadcast(&queue->changed);
 		(void)st_mutex_unlock(&queue->mutex);
-		int status = connection->operations->consume_control(connection->transport, command);
+		int status = connection->operations->consume_control(connection->transport, tag, value);
 		(void)st_mutex_lock(&queue->mutex);
 		if (status != 0)
 			return status;
@@ -335,9 +339,10 @@ queue_read(struct st_connection_queue *queue, void *data, size_t size, int64_t t
 		if (chunk > queue->count - visited)
 			chunk = queue->count - visited;
 		if (queue->control_count) {
-			const uint8_t *next = memchr(queue->controls + position, 1, chunk);
-			if (next)
-				chunk = (size_t)(next - (queue->controls + position));
+			size_t span = 0;
+			while (span < chunk && !queue->controls[position + span])
+				++span;
+			chunk = span;
 		}
 		visited += chunk;
 		memcpy(destination + copied, queue->data + position, chunk);

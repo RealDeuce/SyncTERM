@@ -23,9 +23,27 @@ enum {
 	TN_BINARY = 0,
 	TN_ECHO   = 1,
 	TN_SGA    = 3,
+	TN_STATUS = 5,
 	TN_TYPE   = 24,
 	TN_NAWS   = 31
 };
+
+enum {
+	TN_IS   = 0,
+	TN_SEND = 1
+};
+
+/* Ordered control tags. A report carries two option masks in one queue slot. */
+enum {
+	CONTROL_START = 1,
+	CONTROL_ECHO,
+	CONTROL_STATUS,
+	CONTROL_REPORT = 0x80
+};
+
+static const uint8_t options[] = {TN_BINARY, TN_ECHO, TN_SGA, TN_STATUS, TN_TYPE, TN_NAWS};
+_Static_assert(sizeof(options) <= 7, "local option mask must fit below CONTROL_REPORT");
+_Static_assert(4 * sizeof(options) <= ST_PROFILE_TERMINAL_NAME_MAX, "STATUS must fit subnegotiation");
 
 enum q_state {
 	Q_NO,
@@ -73,11 +91,12 @@ static void
 log_command(struct telnet_transport *t, const char *direction, uint8_t cmd, uint8_t option)
 {
 	const char *name = option == TN_BINARY ? "Binary Transmission"
-	                   : option == TN_ECHO ? "Echo"
-	                   : option == TN_SGA  ? "Suppress Go Ahead"
-	                   : option == TN_TYPE ? "Terminal Type"
-	                   : option == TN_NAWS ? "Negotiate About Window Size"
-	                                       : NULL;
+	                   : option == TN_ECHO   ? "Echo"
+	                   : option == TN_SGA    ? "Suppress Go Ahead"
+	                   : option == TN_STATUS ? "Status"
+	                   : option == TN_TYPE   ? "Terminal Type"
+	                   : option == TN_NAWS   ? "Negotiate About Window Size"
+	                                         : NULL;
 	char        unknown[32];
 	if (name == NULL) {
 		(void)snprintf(unknown, sizeof(unknown), "Unknown option %u", option);
@@ -189,9 +208,9 @@ negotiate(struct telnet_transport *t, uint8_t cmd, uint8_t option)
 	bool             local    = cmd == TN_DO || cmd == TN_DONT;
 	bool             positive = cmd == TN_DO || cmd == TN_WILL;
 	struct q_option *q        = local ? &t->local[option] : &t->remote[option];
-	bool supported = option == TN_BINARY || option == TN_SGA || option == TN_TYPE || option == TN_NAWS
-	                 || (!local && option == TN_ECHO);
-	int  status    = 0;
+	bool supported   = memchr(options, option, sizeof(options)) != NULL && !(local && option == TN_ECHO);
+	bool was_enabled = enabled(q);
+	int  status      = 0;
 
 	log_command(t, "RX", cmd, option);
 	if (positive) {
@@ -240,20 +259,112 @@ negotiate(struct telnet_transport *t, uint8_t cmd, uint8_t option)
 	atomic_store(&t->connection->binary_mode, enabled(&t->local[TN_BINARY]) && enabled(&t->remote[TN_BINARY]));
 	if (status == 0 && local && option == TN_NAWS && positive)
 		status = window_size(t);
+	if (!status && !local && option == TN_STATUS && !was_enabled && enabled(q)) {
+		const uint8_t send[] = {TN_STATUS, TN_SEND};
+		status = subnegotiation(t, send, sizeof(send));
+		if (!status)
+			st_connection_log(t->connection, ST_CONNECTION_LOG_INFO, "TX: STATUS SEND");
+	}
 	return status;
 }
 
 static int
-finish_sub(struct telnet_transport *t)
+queue_control(struct telnet_transport *t, uint8_t *prefix, size_t *length, uint8_t tag, uint8_t value)
+{
+	(void)st_mutex_unlock(&t->mutex);
+	int status = st_connection_queue_control(t->connection, prefix, *length, tag, value);
+	*length = 0;
+	(void)st_mutex_lock(&t->mutex);
+	return status;
+}
+
+static uint8_t
+option_mask(const struct q_option *states)
+{
+	uint8_t mask = 0;
+	for (size_t i = 0; i < sizeof(options); ++i)
+		if (enabled(&states[options[i]]))
+			mask |= (uint8_t)(1U << i);
+	return mask;
+}
+
+/* RFC 859 omits default options. The owner processes local STATUS and peer
+ * ECHO in payload order. All other states were captured when SEND arrived. */
+static int
+send_status(struct telnet_transport *t, uint8_t local, uint8_t remote)
+{
+	if (!enabled(&t->local[TN_STATUS]))
+		return 0;
+	uint8_t bytes[2 + 4 * sizeof(options)] = {TN_STATUS, TN_IS};
+	size_t  used = 2;
+	for (size_t i = 0; i < sizeof(options); ++i) {
+		uint8_t option = options[i];
+		if (option == TN_STATUS || (local & (1U << i))) {
+			bytes[used++] = TN_WILL;
+			bytes[used++] = option;
+		}
+		if (option == TN_ECHO ? enabled(&t->remote[TN_ECHO]) : (remote & (1U << i)) != 0) {
+			bytes[used++] = TN_DO;
+			bytes[used++] = option;
+		}
+	}
+	int status = subnegotiation(t, bytes, used);
+	if (!status)
+		st_connection_log(t->connection, ST_CONNECTION_LOG_INFO, "TX: STATUS IS");
+	return status;
+}
+
+/* Peer reports are diagnostic only. Skip nested subnegotiations, where
+ * SE terminates a block and doubled SE represents a literal byte. */
+static void
+peer_status(struct telnet_transport *t)
+{
+	for (size_t i = 2; i < t->sub_size;) {
+		uint8_t cmd = t->sub[i++];
+		if (i == t->sub_size)
+			return;
+		uint8_t option = t->sub[i++];
+		if (option == TN_SE && (i == t->sub_size || t->sub[i++] != TN_SE))
+			return;
+		if (cmd == TN_WILL || cmd == TN_DO)
+			log_command(t, "RX: STATUS IS", cmd, option);
+		else if (cmd == TN_SB) {
+			while (i < t->sub_size) {
+				if (t->sub[i++] != TN_SE)
+					continue;
+				if (i == t->sub_size || t->sub[i] != TN_SE)
+					break;
+				++i;
+			}
+		}
+		else
+			return;
+	}
+}
+
+static int
+finish_sub(struct telnet_transport *t, uint8_t *output, size_t *used)
 {
 	uint8_t bytes[ST_PROFILE_TERMINAL_NAME_MAX + 2];
 	size_t  length;
 	int     status = 0;
 
-	if (!t->sub_overflow && t->sub_size == 2 && t->sub[0] == TN_TYPE && t->sub[1] == 1) {
+	if (t->sub_overflow || t->sub_size < 2)
+		return 0;
+	if (t->sub[0] == TN_STATUS) {
+		if (t->sub[1] == TN_IS && enabled(&t->remote[TN_STATUS]))
+			peer_status(t);
+		if (t->sub[1] != TN_SEND || t->sub_size != 2)
+			return 0;
+		uint8_t local = option_mask(t->local), remote = option_mask(t->remote);
+		if (t->connection->hooks.peer_echo)
+			return queue_control(t, output, used, CONTROL_REPORT | local, remote);
+		return send_status(t, local, remote);
+	}
+	if (t->sub_size == 2 && t->sub[0] == TN_TYPE && t->sub[1] == TN_SEND) {
 		length   = strlen(t->terminal);
 		bytes[0] = TN_TYPE;
-		bytes[1] = 0;
+		bytes[1] = TN_IS;
 		memcpy(bytes + 2, t->terminal, length);
 		status = subnegotiation(t, bytes, length + 2);
 		if (status == 0)
@@ -265,39 +376,33 @@ finish_sub(struct telnet_transport *t)
 	return status;
 }
 
-/* A zero command marks the end of deferred startup. The owner runs ECHO's
- * Q machine in payload order, including SRM parsed between peer commands. */
+/* The owner processes ECHO and local STATUS in payload order, including
+ * SRM parsed between peer commands. */
 static int
-telnet_control(void *state, uint8_t cmd)
+telnet_control(void *state, uint8_t tag, uint8_t value)
 {
 	struct telnet_transport *t = state;
 	(void)st_mutex_lock(&t->mutex);
 	enum q_state before = t->remote[TN_ECHO].state;
 	int status;
-	if (cmd == 0) {
+	if (tag == CONTROL_START) {
 		t->defer_echo = false;
 		status = request(t, false, TN_ECHO, t->want_peer_echo);
 	}
+	else if (tag == CONTROL_ECHO)
+		status = negotiate(t, value, TN_ECHO);
+	else if (tag == CONTROL_STATUS)
+		status = negotiate(t, value, TN_STATUS);
 	else
-		status = negotiate(t, cmd, TN_ECHO);
+		status = send_status(t, (uint8_t)(tag & ~CONTROL_REPORT), value);
 	enum q_state after = t->remote[TN_ECHO].state;
 	(void)st_mutex_unlock(&t->mutex);
 	/* EOF can reach the worker before the owner drains the final payload.
 	 * A closed reply channel must still let the terminal read that tail. */
 	if (status == IO_ERROR_NOT_CONNECTED && !st_connection_is_connected(t->connection))
 		status = 0;
-	if (!status && cmd && before != after && (after == Q_YES || after == Q_NO))
+	if (!status && tag == CONTROL_ECHO && before != after && (after == Q_YES || after == Q_NO))
 		t->connection->hooks.peer_echo(t->connection->hooks.peer_echo_context, after == Q_YES);
-	return status;
-}
-
-static int
-queue_control(struct telnet_transport *t, uint8_t *prefix, size_t *length, uint8_t command_byte)
-{
-	(void)st_mutex_unlock(&t->mutex);
-	int status = st_connection_queue_control(t->connection, prefix, *length, command_byte);
-	*length = 0;
-	(void)st_mutex_lock(&t->mutex);
 	return status;
 }
 
@@ -345,7 +450,7 @@ telnet_read(void *state, void *data, size_t size, int64_t timeout_ms)
 				if (t->deferred && byte != TN_IAC) {
 					status = initial_state(t);
 					if (!status && t->defer_echo)
-						status = queue_control(t, output, &used, 0);
+						status = queue_control(t, output, &used, CONTROL_START, 0);
 				}
 				if (byte == TN_IAC) {
 					output[used++] = byte;
@@ -367,7 +472,10 @@ telnet_read(void *state, void *data, size_t size, int64_t timeout_ms)
 			case TN_OPTION:
 				if (byte == TN_ECHO && (t->command == TN_WILL || t->command == TN_WONT)
 				    && t->connection->hooks.peer_echo)
-					status = queue_control(t, output, &used, t->command);
+					status = queue_control(t, output, &used, CONTROL_ECHO, t->command);
+				else if (byte == TN_STATUS && (t->command == TN_DO || t->command == TN_DONT)
+				    && t->connection->hooks.peer_echo)
+					status = queue_control(t, output, &used, CONTROL_STATUS, t->command);
 				else
 					status = negotiate(t, t->command, byte);
 				t->parser = TN_DATA;
@@ -382,7 +490,7 @@ telnet_read(void *state, void *data, size_t size, int64_t timeout_ms)
 				break;
 			case TN_SUB_IAC:
 				if (byte == TN_SE) {
-					status    = finish_sub(t);
+					status    = finish_sub(t, output, &used);
 					t->parser = TN_DATA;
 				}
 				else {

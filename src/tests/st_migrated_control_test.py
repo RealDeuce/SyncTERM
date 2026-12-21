@@ -352,6 +352,18 @@ Hook.onKey(Key.f9) {|event|
                 send(will + query)
                 expect(do + full)
 
+            # STATUS sees ECHO in input order, even if two requests and changes
+            # to the worker-owned SGA state arrive in the same socket read.
+            enable_status = bytes.fromhex("ff fd 05")
+            request_status = bytes.fromhex("ff fa 05 01 ff f0")
+            send(enable_status)
+            expect(bytes.fromhex("ff fb 05"))
+            send(wont + request_status + bytes.fromhex("ff fb 03") + will + request_status)
+            expect(dont + bytes.fromhex("ff fa 05 00 fb 05 ff f0") +
+                   do + bytes.fromhex("ff fa 05 00 fd 01 fd 03 fb 05 ff f0"))
+            send(bytes.fromhex("ff fe 05") + request_status + query)
+            expect(bytes.fromhex("ff fc 05") + full)
+
             # Reversal while DONT is outstanding. Only the newest mode is
             # displayed, even when the earlier WONT and a query arrive together.
             send(on + off + query)

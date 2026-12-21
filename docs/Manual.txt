@@ -681,6 +681,12 @@ TCP/IP.  It has been the source of many security vulnerabilities over
 the fifty years or so it has existed.  Historically, it has been the
 most common way to connect to a remote system as a terminal, so is
 widely supported.
++
+SyncTERM supports the STATUS option (RFC 859) on all Telnet transports.
+A server can request a report of the options in effect in each direction.
+If the server offers to report its own options, SyncTERM requests a
+report and logs the reported WILL and DO settings at the Info level.
+The report does not change the negotiated settings.
 
 Raw::
 A raw 8-bit clean TCP connection.  This is often what retro BBSs

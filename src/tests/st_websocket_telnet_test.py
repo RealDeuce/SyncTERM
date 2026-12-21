@@ -169,6 +169,17 @@ def session(args, server, cli=False, tls=None, cert=None, host="127.0.0.1",
             assert pong and b"key\x00\xff\xff" in wire, wire
             assert b"\xff\xfb\x1f" in wire and b"\xff\xfa\x1f" in wire, wire
             assert b"\xff\xfa\x18\x00" in wire, wire
+            # Subnegotiation can cross WebSocket message boundaries. Only
+            # STATUS, terminal type and window size have been acknowledged.
+            peer.sendall(server_frame(2, bytes.fromhex("ff fd 05 ff fa 05 01 ff")) +
+                         server_frame(2, b"\xf0"))
+            expected = bytes.fromhex("ff fb 05 ff fa 05 00 fb 05 fb 18 fb 1f ff f0")
+            report = bytearray()
+            while len(report) < len(expected):
+                opcode, payload = client_frame(peer)
+                assert opcode == 2 and payload, (opcode, payload)
+                report.extend(payload)
+            assert report == expected, report
             peer.sendall(server_frame(8, b"\x03\xe8bye"))
             assert client_frame(peer) == (8, b"\x03\xe8bye")
         client.wait_text("Disconnected: Enter exits")

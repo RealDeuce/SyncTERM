@@ -62,6 +62,7 @@ static uint8_t       large[9000];
 
 struct log_capture {
 	atomic_uint telnet_tx, telnet_rx, terminal_type, window_size, tls_handshake, tls_errors;
+	atomic_uint status_echo, status_sga;
 	atomic_uint tcp_resolve, tcp_attempt, tcp_connected, session_closed;
 	atomic_uint ghost_probe, ghost_launch, ghost_accepted, ghost_failed;
 	atomic_uint mqtt_connect, mqtt_accepted, mqtt_subscribe, mqtt_publish_tx, mqtt_publish_rx;
@@ -148,6 +149,10 @@ capture_log(void *context, enum st_connection_log_level level, const char *sourc
 			atomic_fetch_add(&log->telnet_tx, 1);
 		else if (strstr(message, "RX: DO Binary Transmission") != NULL)
 			atomic_fetch_add(&log->telnet_rx, 1);
+		else if (strcmp(message, "RX: STATUS IS: WILL Echo") == 0)
+			atomic_fetch_add(&log->status_echo, 1);
+		else if (strcmp(message, "RX: STATUS IS: DO Suppress Go Ahead") == 0)
+			atomic_fetch_add(&log->status_sga, 1);
 		else if (strstr(message, "TX: Terminal Type is syncterm") != NULL)
 			atomic_fetch_add(&log->terminal_type, 1);
 		else if (strstr(message, "TX: Window Size is") != NULL)
@@ -208,6 +213,46 @@ fragment(struct fixture *f, const void *data, size_t size)
 		CHECK(write_exact(f, p + i, 1) == 0);
 		(void)st_thread_sleep(&delay, NULL);
 	}
+	return 0;
+}
+
+static int
+telnet_status(struct fixture *f)
+{
+	/* No report before DO, no duplicate WILL, no unacknowledged SGA or ECHO. */
+	static const uint8_t enable[] = {255, 250, 5, 1, 255, 240, 255, 253, 5, 255, 253, 5};
+	static const uint8_t send_status[] = {255, 250, 5, 1, 255, 240};
+	static const uint8_t first[] = {255, 251, 5, 255, 250, 5, 0, 251, 0, 253, 0, 251, 5,
+	    251, 24, 251, 31, 255, 240};
+	CHECK(fragment(f, enable, sizeof(enable)) == 0);
+	CHECK(fragment(f, send_status, sizeof(send_status)) == 0);
+	CHECK(expect(f, first, sizeof(first)) == 0);
+
+	/* The other direction can be enabled independently. The peer's report
+	 * describes its own state and must never act as new negotiations. */
+	static const uint8_t offer[] = {255, 251, 5, 255, 251, 5};
+	static const uint8_t request[] = {255, 253, 5, 255, 250, 5, 1, 255, 240};
+	static const uint8_t report[] = {255, 250, 5, 0, 251, 1, 250, 31, 0, 240, 240, 0, 24,
+	    240, 253, 3, 255, 240};
+	CHECK(write_exact(f, offer, sizeof(offer)) == 0);
+	CHECK(expect(f, request, sizeof(request)) == 0);
+	CHECK(fragment(f, report, sizeof(report)) == 0);
+	static const uint8_t malformed[] = {255, 250, 5, 1, 0, 255, 240, 255, 250, 5, 1, 255, 255, 255, 240};
+	CHECK(write_exact(f, malformed, sizeof(malformed)) == 0);
+	static const uint8_t oversized[140] = {255, 250, 5, 1, [138] = 255, [139] = 240};
+	CHECK(write_exact(f, oversized, sizeof(oversized)) == 0);
+	static const uint8_t change[] = {255, 251, 3, 255, 254, 0};
+	static const uint8_t second[] = {255, 252, 0, 255, 250, 5, 0, 253, 0, 253, 3, 251, 5, 253, 5,
+	    251, 24, 251, 31, 255, 240};
+	CHECK(write_exact(f, change, sizeof(change)) == 0);
+	CHECK(write_exact(f, send_status, sizeof(send_status)) == 0);
+	CHECK(expect(f, second, sizeof(second)) == 0);
+
+	/* Restore binary mode for the payload test and check that DONT stops reports. */
+	static const uint8_t stop[] = {255, 254, 5, 255, 250, 5, 1, 255, 240, 255, 252, 5, 255, 253, 0};
+	static const uint8_t replies[] = {255, 252, 5, 255, 254, 5, 255, 251, 0};
+	CHECK(write_exact(f, stop, sizeof(stop)) == 0);
+	CHECK(expect(f, replies, sizeof(replies)) == 0);
 	return 0;
 }
 
@@ -294,6 +339,7 @@ telnet_server(struct fixture *f)
 	CHECK(expect(f, initial, sizeof(initial)) == 0);
 	CHECK(fragment(f, negotiation, sizeof(negotiation)) == 0);
 	CHECK(expect(f, replies, sizeof(replies)) == 0);
+	CHECK(telnet_status(f) == 0);
 	CHECK(fragment(f, incoming, sizeof(incoming)) == 0);
 	CHECK(expect(f, resized, sizeof(resized)) == 0);
 	CHECK(expect(f, outgoing, sizeof(outgoing)) == 0);
@@ -671,6 +717,8 @@ run(enum protocol type)
 	struct log_capture log = {0};
 	atomic_init(&log.telnet_tx, 0);
 	atomic_init(&log.telnet_rx, 0);
+	atomic_init(&log.status_echo, 0);
+	atomic_init(&log.status_sga, 0);
 	atomic_init(&log.terminal_type, 0);
 	atomic_init(&log.window_size, 0);
 	atomic_init(&log.tls_handshake, 0);
@@ -826,6 +874,7 @@ run(enum protocol type)
 	}
 	if (type == TELNET || type == TELNET_TLS) {
 		CHECK(atomic_load(&log.telnet_tx) > 0 && atomic_load(&log.telnet_rx) > 0);
+		CHECK(atomic_load(&log.status_echo) == 1 && atomic_load(&log.status_sga) == 1);
 		CHECK(atomic_load(&log.terminal_type) == 1 && atomic_load(&log.window_size) == 2);
 	}
 	if (type == TELNET_TLS || mqtt)
