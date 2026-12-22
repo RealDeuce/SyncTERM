@@ -2321,6 +2321,7 @@ st_wren_connected_handle_physical_record(struct st_wren_connected *connected,
 	if (connected == NULL || record == NULL || consumed == NULL)
 		return IO_ERROR_INVALID_ARGUMENT;
 	*consumed = false;
+	st_wren_link_control(&connected->context, record->data.physical_key.evdev, record->data.physical_key.pressed);
 	for (struct connected_hook *hook = connected->hooks; hook != NULL; hook = hook->next) {
 		uint64_t before = 0;
 

@@ -510,6 +510,7 @@ char    *st_wren_detect_url(st_console_t *console, const struct st_console_cell 
     uint32_t height, uint32_t x, uint32_t y);
 bool     st_wren_uri_openable(const char *uri);
 char    *st_wren_hover_uri(struct st_wren_context *context);
+void     st_wren_link_control(struct st_wren_context *context, uint16_t evdev, bool pressed);
 bool     st_wren_link_mouse(struct st_wren_context *context, const struct st_wren_input_record *record);
 int      st_wren_mouse_drag_select(struct st_wren_context *context, bool rectangular);
 int      st_wren_input_context_init(WrenVM *vm);

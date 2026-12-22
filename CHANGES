@@ -66,6 +66,7 @@ Allow BBSs to set and query palette entries through 65519 with OSC 4
 Add a theme editor with import, cascade inspection and undo/redo
 Add an online theme catalog with caching and automatic updates
 Scale SyncTERM-drawn mouse pointers with the terminal window
+Show a pointing hand over OSC 8 links when Ctrl is held during BBS mouse capture
 Use compositor pointer shapes or the desktop Xcursor theme on Wayland
 Add per-BBS selection of which door terminals to detect
 Show screen mode, encoding and font changes when selecting graphics

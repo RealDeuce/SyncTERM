@@ -1207,7 +1207,7 @@ def extensions(t):
     frame = t.check("DECSSDT_host", ESC + b"[2$~" + ESC + b"[1$}STATUS" + ESC + b"[0$}MAIN",
                     (5, 1), ((1, 1, "MAIN"), (1, 25, "STATUS")))
     assert frame.application["cterm.status_display"] == 2
-    frame = t.check("OSC8", ESC + b"]8;id=example;https://example.org/a?b=c" + ST + b"LINK" + ESC + b"]8;;" + ST + b"plain")
+    frame = t.check("OSC8", ESC + b"]8;id=example;https://example.org/a?b=c" + ST + b"LINK" + ESC + b"]8;;" + ST + b" https://plain.example.org/")
     assert all(cell_at(frame, x, 0).hyperlink for x in range(4))
     assert all(not cell_at(frame, x, 0).hyperlink for x in range(4, 9))
     click_cell(t.client, frame, 1, 0)
@@ -1233,6 +1233,22 @@ def extensions(t):
     t.client.mouse(x0, y)
     t.client.key(ord("q"))
     assert t.input(b"q").metadata["pointer_shape"] == arrow
+
+    # Ctrl changes hover even at rest. Some backends report the modifier
+    # mask from before the key edge. Either Ctrl keeps the link active.
+    t.client.physical_key(29, True)
+    t.client.wait_for(lambda s: s.metadata["pointer_shape"] == hand)
+    t.client.physical_key(97, True, CONTROL)
+    t.client.physical_key(29, False, CONTROL)
+    t.client.key(ord("q"))
+    assert t.input(b"q").metadata["pointer_shape"] == hand
+    t.client.mouse(x1, y, modifiers=CONTROL)  # Plain URL, detected only on click.
+    t.client.wait_for(lambda s: s.metadata["pointer_shape"] == arrow)
+    t.client.mouse(x0, y, modifiers=CONTROL)
+    t.client.wait_for(lambda s: s.metadata["pointer_shape"] == hand)
+    t.client.physical_key(97, False, CONTROL)
+    t.client.wait_for(lambda s: s.metadata["pointer_shape"] == arrow)
+
     t.client.command_key(24)  # Alt/Command-O disables forwarding locally.
     t.client.wait_for(lambda s: s.metadata["pointer_shape"] == text)
     t.client.mouse(x1, y)

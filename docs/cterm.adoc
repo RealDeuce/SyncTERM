@@ -2896,7 +2896,9 @@ Only `http`, `https`, `ftp`, and `ftps` URIs are supported. Other
 schemes are silently ignored.
 
 Users can open hyperlinks by clicking when BBS mouse capture is off,
-or by Ctrl+clicking when mouse capture is active.
+or by Ctrl+clicking when mouse capture is active. During capture, holding
+Ctrl shows a pointing hand over OSC 8 links. Plain-text URLs still open
+with Ctrl+click and do not change the pointer.
 
 .Examples
 ----

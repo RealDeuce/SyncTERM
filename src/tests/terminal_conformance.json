@@ -141,7 +141,7 @@
     {"id": "CUP.2", "source_line": 845, "suite": "movement", "scope": "Expected cursor coordinates; defaults, clamping and tab stops"},
     {"id": "TBC", "source_line": 872, "suite": "movement", "scope": "Expected cursor coordinates; defaults, clamping and tab stops"},
     {"id": "BCDM", "source_line": 894, "suite": "extensions", "scope": "Doorway NUL quoting displays a literal CP437 control glyph"},
-    {"id": "DECSET", "source_line": 900, "suite": "extensions", "scope": "Exact X10 mouse button-down report and pointer transitions for X10 and xterm tracking, link hover, SGR encoding, local forwarding toggle and reset"},
+    {"id": "DECSET", "source_line": 900, "suite": "extensions", "scope": "Exact X10 mouse button-down report and pointer transitions for X10 and xterm tracking, stationary and moving Ctrl hover over OSC 8 links versus plain URLs, SGR encoding, local forwarding toggle and reset"},
     {"id": "HPB", "source_line": 927, "suite": "movement", "scope": "Expected cursor coordinates; defaults, clamping and tab stops"},
     {"id": "VPB", "source_line": 940, "suite": "movement", "scope": "Expected cursor coordinates; defaults, clamping and tab stops"},
     {"id": "BCRST", "source_line": 953, "suite": "extensions", "scope": "Leaving doorway mode restores cursor sequence parsing"},

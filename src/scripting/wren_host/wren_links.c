@@ -190,25 +190,55 @@ st_wren_host_follow_link(st_wren_host_t *host, st_console_t *console, const stru
 	}
 }
 
+static bool
+mouse_reporting(const struct st_wren_context *context)
+{
+	return !context->cterm_mouse_disabled && st_cterm_mouse_mode(context->cterm) != 0;
+}
+
+static void
+link_pointer(struct st_wren_context *context, bool reporting, bool control)
+{
+	enum st_console_pointer_shape shape = reporting ? ST_CONSOLE_POINTER_DEFAULT : ST_CONSOLE_POINTER_TEXT;
+	/* Hover uses only the cell's hyperlink. Plain-text detection belongs to Ctrl+click. */
+	char *uri = !reporting || control ? st_wren_hover_uri(context) : NULL;
+	if (uri != NULL)
+		shape = ST_CONSOLE_POINTER_LINK;
+	else
+		(void)st_term_session_pointer_shape(context->session, &shape);
+	(void)st_console_set_pointer_shape(context->console, shape);
+	free(uri);
+}
+
+void
+st_wren_link_control(struct st_wren_context *context, uint16_t evdev, bool pressed)
+{
+	enum { left_ctrl = 29, right_ctrl = 97 };
+	if ((evdev != left_ctrl && evdev != right_ctrl) || !context->link_hover_valid
+	    || context->cterm_suspended || !mouse_reporting(context))
+		return;
+
+	/* The modifier mask may describe the state before the key edge. */
+	bool other = false;
+	if (!pressed)
+		(void)st_console_physical_key_state(context->console, evdev == left_ctrl ? right_ctrl : left_ctrl,
+		    &other);
+	link_pointer(context, true, pressed || other);
+}
+
 bool
 st_wren_link_mouse(struct st_wren_context *context, const struct st_wren_input_record *record)
 {
 	const int  event     = record->data.mouse.event;
-	const bool reporting = !context->cterm_mouse_disabled && st_cterm_mouse_mode(context->cterm) != 0;
+	const bool control   = (record->data.mouse.modifiers & ST_CONSOLE_MODIFIER_CONTROL) != 0;
 	if (event == ST_WREN_MOUSE_MOVE) {
 		context->link_hover_x       = record->data.mouse.end_x > 0 ? record->data.mouse.end_x - 1 : -1;
 		context->link_hover_y       = record->data.mouse.end_y > 0 ? record->data.mouse.end_y - 1 : -1;
 		context->link_hover_pixel_x = record->data.mouse.end_pixel_x;
 		context->link_hover_pixel_y = record->data.mouse.end_pixel_y;
 		context->link_hover_valid   = true;
-		if (context->cterm != NULL && !reporting) {
-			char                         *uri    = st_wren_hover_uri(context);
-			enum st_console_pointer_shape normal = ST_CONSOLE_POINTER_TEXT;
-			(void)st_term_session_pointer_shape(context->session, &normal);
-			(void)st_console_set_pointer_shape(context->console,
-			    uri == NULL ? normal : ST_CONSOLE_POINTER_LINK);
-			free(uri);
-		}
+		if (context->cterm != NULL)
+			link_pointer(context, mouse_reporting(context), control);
 	}
 	if (context->link_gesture
 	    && (event == ST_WREN_MOUSE_MOVE
@@ -223,8 +253,7 @@ st_wren_link_mouse(struct st_wren_context *context, const struct st_wren_input_r
 	if (event != ST_WREN_MOUSE_LEFT_PRESS)
 		return false;
 	context->link_gesture = false;
-	bool control          = (record->data.mouse.modifiers & ST_CONSOLE_MODIFIER_CONTROL) != 0;
-	if (!control && reporting)
+	if (!control && mouse_reporting(context))
 		return false;
 	struct st_console_cell cell;
 	struct st_console_rect area;
