@@ -53,6 +53,7 @@ def run(executable, reports, kick, encoding, status):
                 def probe(disabled):
                     client.key('f8')
                     assert read_to(b'\n') == f'STATE 2 {str(disabled).lower()} false\n'.encode()
+                    assert client.capture().metadata['pointer_shape'] == (1 if disabled else 0)
 
                 def indicator(disabled):
                     if not status:
@@ -163,6 +164,9 @@ def run(executable, reports, kick, encoding, status):
                 exchange()
                 client.command_key(44)  # Alt/Command-Z
                 menu = client.wait_text('SyncTERM Online Menu')
+                if 'Toggle Remote Mouse' not in menu.text:
+                    client.key('end')
+                    menu = client.wait_text('Toggle Remote Mouse')
                 # UI-handled clicks must not leak controller messages.
                 click_text(client, menu, 'Toggle Remote Mouse')
                 # The modal input claim can still own queued keys while it

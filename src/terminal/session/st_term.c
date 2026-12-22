@@ -115,6 +115,7 @@ struct st_term_session {
 	struct st_cterm_pads   pads;
 	bool                   suspended;
 	bool                   mouse_disabled;
+	bool                   mouse_reporting;
 	uint32_t               throttle_bps;
 	uint64_t               throttle_last_ms;
 	uint64_t               throttle_credit;
@@ -1871,11 +1872,27 @@ st_term_session_set_suspended(st_term_session_t *session, bool suspended)
 	}
 }
 
+static void
+update_mouse_pointer(st_term_session_t *session)
+{
+	bool reporting = !session->mouse_disabled && st_cterm_mouse_mode(st_term_session_cterm(session)) != 0;
+
+	/* Only change the base pointer on transitions so link hover survives
+	 * unrelated output. RIP 3 supplies its own base shape. */
+	if (reporting == session->mouse_reporting)
+		return;
+	session->mouse_reporting = reporting;
+	enum st_console_pointer_shape shape = reporting ? ST_CONSOLE_POINTER_DEFAULT : ST_CONSOLE_POINTER_TEXT;
+	(void)st_term_session_pointer_shape(session, &shape);
+	(void)st_console_set_pointer_shape(session->config.console, shape);
+}
+
 void
 st_term_session_set_mouse_disabled(st_term_session_t *session, bool disabled)
 {
 	if (session != NULL) {
 		session->mouse_disabled = disabled;
+		update_mouse_pointer(session);
 		st_ddofx_pointer_pause(&session->ddofx,
 		    session->suspended || session->unfocused || session->mouse_disabled);
 		if (disabled) {
@@ -3510,6 +3527,7 @@ st_term_session_service(st_term_session_t *session, enum st_term_disposition *di
 
 	/* Publish the consumed text batch before local keys/scripts inspect it. */
 	st_term_rip3_flush(session->engines.rip3);
+	update_mouse_pointer(session);
 	for (;;) {
 		if (session->modal_tail.capture_token != 0) {
 			struct local_input input          = session->modal_tail;

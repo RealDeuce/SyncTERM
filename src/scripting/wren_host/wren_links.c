@@ -193,14 +193,15 @@ st_wren_host_follow_link(st_wren_host_t *host, st_console_t *console, const stru
 bool
 st_wren_link_mouse(struct st_wren_context *context, const struct st_wren_input_record *record)
 {
-	const int event = record->data.mouse.event;
+	const int  event     = record->data.mouse.event;
+	const bool reporting = !context->cterm_mouse_disabled && st_cterm_mouse_mode(context->cterm) != 0;
 	if (event == ST_WREN_MOUSE_MOVE) {
 		context->link_hover_x       = record->data.mouse.end_x > 0 ? record->data.mouse.end_x - 1 : -1;
 		context->link_hover_y       = record->data.mouse.end_y > 0 ? record->data.mouse.end_y - 1 : -1;
 		context->link_hover_pixel_x = record->data.mouse.end_pixel_x;
 		context->link_hover_pixel_y = record->data.mouse.end_pixel_y;
 		context->link_hover_valid   = true;
-		if (context->cterm != NULL && st_cterm_mouse_mode(context->cterm) == 0) {
+		if (context->cterm != NULL && !reporting) {
 			char                         *uri    = st_wren_hover_uri(context);
 			enum st_console_pointer_shape normal = ST_CONSOLE_POINTER_TEXT;
 			(void)st_term_session_pointer_shape(context->session, &normal);
@@ -223,7 +224,7 @@ st_wren_link_mouse(struct st_wren_context *context, const struct st_wren_input_r
 		return false;
 	context->link_gesture = false;
 	bool control          = (record->data.mouse.modifiers & ST_CONSOLE_MODIFIER_CONTROL) != 0;
-	if (!control && !context->cterm_mouse_disabled && st_cterm_mouse_mode(context->cterm) != 0)
+	if (!control && reporting)
 		return false;
 	struct st_console_cell cell;
 	struct st_console_rect area;

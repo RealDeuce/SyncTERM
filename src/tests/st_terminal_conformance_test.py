@@ -1213,11 +1213,37 @@ def extensions(t):
     click_cell(t.client, frame, 1, 0)
     t.client.wait_for(lambda s: s.url == "https://example.org/a?b=c")
     t.case("DECSET")
-    frame = t.exchange(ESC + b"[?9h", reset=True)
+    arrow, text, hand = 0, 1, 2
+    t.client.mouse(x1, y)  # Plain text in column 8.
+    t.client.wait_for(lambda s: s.metadata["pointer_shape"] == text)
+    frame = t.exchange(ESC + b"[?9h")
+    assert frame.metadata["pointer_shape"] == arrow
     # X10 reports button-down only, at 1-based cell coordinates.
     click_cell(t.client, frame, 4, 5)
     t.input(ESC + b"[M" + bytes((32, 37, 38)))
-    t.exchange(ESC + b"[?9l")
+    assert t.exchange(ESC + b"[?9l").metadata["pointer_shape"] == text
+
+    # Report encoding alone leaves local selection active. Tracking must
+    # replace even a link hand without waiting for another mouse move.
+    t.client.mouse(x0, y)
+    t.client.wait_for(lambda s: s.metadata["pointer_shape"] == hand)
+    assert t.exchange(ESC + b"[?1006h").metadata["pointer_shape"] == hand
+    assert t.exchange(ESC + b"[?1000h").metadata["pointer_shape"] == arrow
+    t.client.mouse(x1, y)
+    t.client.mouse(x0, y)
+    t.client.key(ord("q"))
+    assert t.input(b"q").metadata["pointer_shape"] == arrow
+    t.client.command_key(24)  # Alt/Command-O disables forwarding locally.
+    t.client.wait_for(lambda s: s.metadata["pointer_shape"] == text)
+    t.client.mouse(x1, y)
+    t.client.mouse(x0, y)
+    t.client.wait_for(lambda s: s.metadata["pointer_shape"] == hand)
+    t.client.command_key(24)
+    t.client.wait_for(lambda s: s.metadata["pointer_shape"] == arrow)
+    assert t.exchange(ESC + b"[?1002h" + ESC + b"[?1000l").metadata["pointer_shape"] == arrow
+    assert t.exchange(ESC + b"[?1002l").metadata["pointer_shape"] == text
+    assert t.exchange(ESC + b"[?1003h").metadata["pointer_shape"] == arrow
+    assert t.exchange(RESET).metadata["pointer_shape"] == text
 
 
 def keyboard(t):
