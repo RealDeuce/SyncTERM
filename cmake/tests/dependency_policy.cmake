@@ -135,6 +135,21 @@ foreach(recipe BROTLI LCMS2)
 	endforeach()
 endforeach()
 if(CMAKE_HOST_SYSTEM_NAME MATCHES "^(Linux|FreeBSD)$")
+	# Model an arm64-only Homebrew archive on a host with a native linker.
+	file(WRITE "${TEST_ROOT}/lipo" [=[#!/bin/sh
+test -f "$1" && test "$2" = -verify_arch && test "$#" = 3 && test "$3" = arm64
+]=])
+	file(CHMOD "${TEST_ROOT}/lipo" PERMISSIONS OWNER_READ OWNER_WRITE OWNER_EXECUTE)
+	foreach(archs arm64 x86_64 arm64,x86_64)
+		set(success FALSE)
+		if(archs STREQUAL "arm64")
+			set(success TRUE)
+		endif()
+		run("archive-${archs}" ${success} "${CMAKE_COMMAND}" -S "${source}"
+			-B "${TEST_ROOT}/archive-${archs}" "-DPROJECT_MODULES=${modules}"
+			"-DST_DEP_FIXTURE_ROOT=${TEST_ROOT}/prefix-STATIC" -DEXPECTED=STATIC
+			"-Dlipo=${TEST_ROOT}/lipo" "-DEXERCISE_ARCHS=${archs}")
+	endforeach()
 	set(sdk "${TEST_ROOT}/native-sdk")
 	file(MAKE_DIRECTORY "${sdk}/usr")
 	file(COPY "${TEST_ROOT}/prefix-SHARED/" DESTINATION "${sdk}/usr")

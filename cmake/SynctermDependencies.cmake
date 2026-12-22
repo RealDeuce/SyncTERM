@@ -505,6 +505,22 @@ int main(void) { return sizeof(&libusb_get_driver_np) == 0; }" ST_DEP_USB_BSD_${
 			list(APPEND libraries objc "-Wl,-framework,IOKit" "-Wl,-framework,CoreFoundation" "-Wl,-framework,Security")
 			list(APPEND probe_libraries objc "-Wl,-framework,IOKit" "-Wl,-framework,CoreFoundation" "-Wl,-framework,Security")
 		endif()
+		if(APPLE AND CMAKE_OSX_ARCHITECTURES AND mode STREQUAL "STATIC" AND NOT missing)
+			# The linker can ignore an incompatible archive when the probe
+			# needs no symbols from it. Pending prerequisites also defer linking.
+			foreach(location IN LISTS libraries)
+				if(IS_ABSOLUTE "${location}" AND location MATCHES "\\.a$")
+					find_program(lipo NAMES lipo REQUIRED)
+					execute_process(COMMAND "${lipo}" "${location}" -verify_arch ${CMAKE_OSX_ARCHITECTURES}
+						RESULT_VARIABLE result)
+					if(NOT result STREQUAL "0")
+						message(STATUS "Skipping ${location}: required architectures ${CMAKE_OSX_ARCHITECTURES}")
+						set(missing TRUE)
+						break()
+					endif()
+				endif()
+			endforeach()
+		endif()
 		if(include_dir AND NOT missing)
 			set(CMAKE_REQUIRED_INCLUDES "${include_dir}" ${ST_PC_${name}_INCLUDE_DIRS} ${DEP_INCLUDES})
 			if(include_dir MATCHES "/include/(botan-3|SDL2|pipewire-0.3|ncursesw|ncurses)$")

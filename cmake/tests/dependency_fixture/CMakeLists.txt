@@ -45,6 +45,12 @@ else()
 		set(probe "${recipe_probe}")
 	endif()
 	set(default RUNTIME)
+	if(EXERCISE_ARCHS)
+		set(APPLE TRUE)
+		string(REPLACE "," ";" CMAKE_OSX_ARCHITECTURES "${EXERCISE_ARCHS}")
+		# A transitive codec probe can succeed without pulling in any objects.
+		set(probe "#include <fixture.h>\nint main(void) { return 0; }")
+	endif()
 	if(EXERCISE_NATIVE_SDK)
 		# Exercise SDK selection policy with real host-built fixture libraries;
 		# this does not emulate a macOS ABI or execute a macOS binary.
