@@ -233,16 +233,6 @@ raw(struct game *g, uint8_t byte)
 	pit_check(g, g->host->wire.write(g->host->wire.context, &byte, 1));
 }
 
-uint8_t
-pit_read_byte(struct game *g)
-{
-	struct st_deadline until;
-	pit_check(g, st_deadline_start(&until, 10000));
-	uint8_t byte;
-	pit_check(g, g->host->wire.read(g->host->wire.context, &byte, until.end_ms, true));
-	return byte;
-}
-
 static void sysop_dialog(struct game *, unsigned);
 
 /* The door has announced a key or event with ENQ. */
@@ -328,16 +318,25 @@ remote_frame(struct game *g, int waiting_for)
 	/* Only the legacy chat history skip starts without an announcement. */
 	if (g->record.bytes[0] == 'S')
 		pit_message_event(g, 'S');
+	else if (g->host->wire.packet)
+		pit_leave(g, IO_ERROR_PROTOCOL);
 	return -1;
 }
 
 static int
 remote_key(struct game *g, bool raw_keys, int waiting_for)
 {
-	unsigned byte = pit_read_byte(g);
+	const struct pit_wire *wire = &g->host->wire;
+	if (pit_pending(wire) == PIT_TYPED) {
+		if (waiting_for != PIT_CHALLENGE && waiting_for != PIT_FIRE_TURN)
+			pit_leave(g, IO_ERROR_PROTOCOL);
+		return remote_frame(g, waiting_for);
+	}
+	uint8_t byte;
+	pit_check(g, pit_read_raw(wire, &byte));
 	if (byte == 5)
 		return announced_key(g, waiting_for);
-	if (byte == 24 && (waiting_for == PIT_CHALLENGE || waiting_for == PIT_FIRE_TURN))
+	if (!wire->packet && byte == 24 && (waiting_for == PIT_CHALLENGE || waiting_for == PIT_FIRE_TURN))
 		return remote_frame(g, waiting_for);
 	/* PTERM's key poll at 0x65b7 admits ordinary serial bytes only in
 	 * raw mode. ANSI music also passes through a framed wait this way. */
@@ -351,17 +350,31 @@ text_key(const struct game *g, int key)
 {
 	if (key >= ' ' && key <= '~')
 		return true;
-	return g->wire_version == PIT_WIRE_LATIN
+	return g->wire_version == PIT_WIRE_421
 	    && ((key >= 0x80 && key <= 0x9a) || (key >= 0xa0 && key <= 0xa5) || key == 0xe1);
 }
 
 /* Queued input can predate negotiation or a change of prompt. Filter at
  * consumption, before sending either a raw byte or a framed key. */
 static int
-next_key(struct game *g, bool mouse, uint64_t deadline)
+next_key(struct game *g, bool mouse, uint64_t deadline, int *retry)
 {
 	for (;;) {
-		int key = g->host->next(g->host->wire.context, &g->screen, mouse, deadline);
+		const struct pit_wire *wire = &g->host->wire;
+		if (pit_pending(wire) != PIT_EMPTY)
+			return PIT_REMOTE;
+		/* Deliver all crossed events before retrying a framed key. A
+		 * fallback key or a turn change ends the wait and drops the retry. */
+		if (*retry && !g->suspended) {
+			int key = *retry;
+			*retry = 0;
+			return key;
+		}
+		int key = g->host->next(wire->context, &g->screen, mouse, deadline);
+		if (key == PIT_REMOTE && wire->packet) {
+			pit_check(g, pit_read_packet(wire));
+			continue;
+		}
 		if (key < 127 || key > 255)
 			return key;
 		if ((g->sysop_chat || g->screen.editing == PIT_EDIT_TEXT) && text_key(g, key))
@@ -374,34 +387,41 @@ next_key(struct game *g, bool mouse, uint64_t deadline)
 bool
 pit_poll_stop(struct game *g, uint64_t now, unsigned *hold, bool *mouse)
 {
-	int key = next_key(g, g->mouse, now);
-	if (key == IO_ERROR_TIMED_OUT)
-		return false;
-	if (key < 0)
-		pit_leave(g, key);
-	if (key == PIT_REMOTE) {
-		bool result;
-		pit_check(g, pit_record_follows(&g->host->wire, &result));
-		if (result)
-			return true;
-		if (remote_key(g, false, 0) <= 0)
+	const struct pit_wire *wire = &g->host->wire;
+	int retry = 0;
+	do {
+		int key = next_key(g, g->mouse, now, &retry);
+		if (key == IO_ERROR_TIMED_OUT)
 			return false;
-		*hold = 50;
-	}
-	else {
-		int status = pit_key(&g->host->wire, (uint8_t)key, PIT_KEY_EVENTS);
-		if (status == PIT_KEY_INTERRUPTED) {
-			if (announced_key(g, 0) <= 0)
-				return false;
-			*hold = 50;
+		if (key < 0)
+			pit_leave(g, key);
+		if (key == PIT_REMOTE) {
+			bool result;
+			pit_check(g, pit_record_follows(wire, &result));
+			if (result)
+				return true;
+			if (remote_key(g, false, 0) <= 0)
+				continue;
 		}
 		else {
-			pit_check(g, status);
-			*mouse = (key & PIT_MOUSE_KEY) != 0;
-			*hold = *mouse ? 0 : 100;
+			int status = pit_key(wire, (uint8_t)key, PIT_KEY_EVENTS);
+			if (status == PIT_PACKET_READY) {
+				retry = key;
+				continue;
+			}
+			if (status != PIT_KEY_INTERRUPTED) {
+				pit_check(g, status);
+				*mouse = (key & PIT_MOUSE_KEY) != 0;
+				*hold = *mouse ? 0 : 100;
+				return true;
+			}
+			if (announced_key(g, 0) <= 0)
+				return false;
 		}
-	}
-	return true;
+		*hold = 50;
+		return true;
+	} while (retry && !g->suspended);
+	return false;
 }
 
 void
@@ -422,11 +442,12 @@ pit_flash_option(struct game *g, const struct pit_button_outline *outline, unsig
 static int
 read_input(struct game *g, const char *allowed, bool framed, int event)
 {
+	int retry = 0;
 	for (;;) {
 		footer(g, g->suspended ? "- WAIT STATE -" : "- IDLE STATE -");
 		show(g);
 		uint64_t deadline = g->seconds ? g->clock_start + 1000 * (1 + g->seconds % 60) : UINT64_MAX;
-		int key = next_key(g, g->mouse, deadline);
+		int key = next_key(g, g->mouse, deadline, &retry);
 		if (key == IO_ERROR_TIMED_OUT)
 			continue;
 		if (key == IO_ERROR_NOT_CONNECTED)
@@ -446,6 +467,10 @@ read_input(struct game *g, const char *allowed, bool framed, int event)
 			if (mouse_key || framed || (g->screen.editing && g->editor_framed)) {
 				int status = pit_key(&g->host->wire, (uint8_t)key,
 				    event == PIT_FIRE_TURN ? PIT_KEY_EVENTS_OR_TURN : PIT_KEY_EVENTS);
+				if (status == PIT_PACKET_READY) {
+					retry = key | (mouse_key ? PIT_MOUSE_KEY : 0);
+					continue;
+				}
 				if (status == PIT_KEY_INTERRUPTED) {
 					remote = true;
 					mouse_key = false;
@@ -509,13 +534,14 @@ sysop_dialog(struct game *g, unsigned event)
 	}
 	pit_present_page(g, 0, 0);
 	bool help_open = true;
+	int retry = 0;
 	int  column[2] = {0, 0}, row[2] = {0, 0};
 	int  stride = 1 + ((g->screen.font.data[0] + 0x60u) & 255);
 	if (event == 13)
 		g->screen.text_mode = 0;
 	g->sysop_chat = event == 13;
 	while (event == 13 ? g->sysop_chat : help_open) {
-		int key = next_key(g, false, UINT64_MAX);
+		int key = next_key(g, false, UINT64_MAX, &retry);
 		if (key < 0)
 			pit_leave(g, key);
 		bool remote = key == PIT_REMOTE;
@@ -531,8 +557,13 @@ sysop_dialog(struct game *g, unsigned event)
 			else if (!remote) {
 				if (g->screen.editing && !g->editor_framed)
 					raw(g, (uint8_t)key);
-				else
-					pit_check(g, pit_key(&g->host->wire, (uint8_t)key, PIT_KEY_PLAIN));
+				else {
+					int status = pit_key(&g->host->wire, (uint8_t)key, PIT_KEY_PLAIN);
+					if (status == PIT_PACKET_READY)
+						retry = key;
+					else
+						pit_check(g, status);
+				}
 			}
 			continue;
 		}
@@ -729,6 +760,10 @@ new_player(struct game *g)
 	pit_equipment(g);
 	pit_fill(s, 1, 0, 0, PIT_WIDTH - 1, 187, 0);
 	pit_draw_scene(g, 8);
+	if (g->wire_version == PIT_WIRE_421) {
+		/* Scene 8 includes the original protocol version in its caption. */
+		pit_caption(s, 217, 74, 422, 86, 14, 4, "THE PIT v4.21: COLOR SETTINGS");
+	}
 	pit_present_dialog(g);
 	pit_input(g, "yn", true);
 	pit_fill(s, 1, 0, 0, PIT_WIDTH - 1, 187, 0);
@@ -1257,6 +1292,16 @@ village(struct game *g)
 	}
 }
 
+static void
+terminal_banner(struct pit_screen *s, unsigned version)
+{
+	char text[64];
+	snprintf(text, sizeof(text), "PIT Term v%u.%02u - Copyright 1995 by Midas Touch Software",
+	    version / 100, version % 100);
+	pit_fill(s, 1, 4, 188, 370, 197, 4);
+	pit_put(s, 1, 7, 188, text, 14);
+}
+
 int
 pit_client_run(const struct pit_host *host, const char **exit_notice)
 {
@@ -1276,7 +1321,9 @@ pit_client_run(const struct pit_host *host, const char **exit_notice)
 		g->mouse = true; /* New players have no profile until registration finishes. */
 		pit_draw_scene(g, 0);
 		pit_draw_scene(g, 7);
-		pit_put(&g->screen, 1, 7, 188, "PIT Term v4.17 - Copyright 1995 by Midas Touch Software", 14);
+		/* DOS PTERM 4.17 uses wire version 415. Keep its banner until
+		 * the door accepts a newer protocol. */
+		terminal_banner(&g->screen, 417);
 		pit_copy_page(&g->screen, 1, 0);
 		g->displayed_minutes = -1;
 		footer(g, "- IDLE STATE -");
@@ -1292,12 +1339,17 @@ pit_client_run(const struct pit_host *host, const char **exit_notice)
 			pit_leave(g, 0);
 		}
 		pit_check(g, activation);
+		if (g->wire_version == PIT_WIRE_421) {
+			session.wire.packet = &g->packet;
+			terminal_banner(&g->screen, g->wire_version);
+		}
 		pit_draw_scene(g, 5);
 		pit_present_dialog(g);
 		login(g, exit_notice);
 		village(g);
 	}
 	int status = g->result;
+	free(g->packet.data);
 	free(g->saved_dialog);
 	free(g->saved_page);
 	free(g);

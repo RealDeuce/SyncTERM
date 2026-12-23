@@ -4,6 +4,7 @@ import subprocess
 import sys
 import tempfile
 
+from packets import ACK, YES, Door, entry, gameplay, packet
 from replay import write_capture
 
 
@@ -39,6 +40,52 @@ def check(executable, capture, changes, directory):
     subprocess.run([executable, serial], check=True)
 
 
+def replay_packets(executable, directory, start, pairs):
+    serial = directory / "packet.bin"
+    stream = b"".join(wire(b"H", h) + wire(b"C", c) for h, c in pairs)
+    serial.write_bytes(start + stream)
+    subprocess.run([executable, serial], check=True)
+
+
+def check_packets(executable, directory, start):
+    def run(pairs):
+        replay_packets(executable, directory, start, pairs)
+
+    game = list(Door().convert(gameplay("bbs-handoff-village-exit")))
+    startup, login, ack, village, quit_key, quit_ack, prompt = game
+    # A lost final activation ACK causes a legacy Y retransmission.
+    run([(YES, ACK), (YES, ACK), *game])
+
+    # Reject bad sequence, escaping, CRC and entry boundaries before any
+    # record is visible. Each following startup must still begin at zero.
+    bad_crc = bytearray(startup[0])
+    bad_crc[5] ^= 1
+    for bad in (packet(1, entry(b"x")), packet(2, entry(b"x")), packet(0, b""),
+                b"\x18\x00\x10\x25\x00\x04", bad_crc, packet(0, entry(b"x") + b"\x01"),
+                packet(0, entry(b"x") + b"\x02\x00a"), packet(0, entry(b"x" * 513))):
+        run([(bad, b"\x15\x15"), *game])
+
+    # No aggregate limit. A new start supersedes a partial packet, and
+    # unframed music may occur between typed records in the same packet.
+    music = entry(b"\x1b[M" + b"A" * 508 + b"\x0e", raw=True)
+    large = packet(0, music * 64)
+    run([(b"\x18\x00\x10\x25" + large, b"\x06\x06"),
+         *Door(1).convert(gameplay("bbs-handoff-village-exit"))])
+
+    # Retry while waiting for a key and again while waiting for its ACK.
+    # A key NAK still repeats just the terminal frame without another ENQ.
+    run([startup, startup, login, startup, (b"\x15\x15", login[1][1:]), ack,
+         (packet(1, b"\x00"), b"\x19\x19"), village, quit_key, village, quit_ack, prompt])
+
+    # A timeout supplies Y instead of the crossing N. Split the announcement
+    # at the ENQ and repeat its second packet before the next typed read.
+    door = Door(1)
+    enq = door.send(entry(b"\x05", raw=True))
+    fallback = door.send(entry(b"y"))
+    run([startup, (b"", b"\x05" + record(ord("n"))), enq, fallback, fallback,
+         village, quit_key, quit_ack, prompt])
+
+
 if __name__ == "__main__":
     with tempfile.TemporaryDirectory() as temporary:
         tmp = Path(temporary)
@@ -59,15 +106,22 @@ if __name__ == "__main__":
         negotiate = answer(ord("X")) + offer
         ack = wire(b"H", b"\x06\x06")
         for exchange in (answer(ord("x")) + version, no + version,
-                         negotiate + ack, negotiate + wire(b"H", b"\x15\x15") + offer + ack,
                          negotiate + ack + no + version):
             check(sys.argv[1], "new-player-probe-duplicate", [
                 (yes + version, exchange),
             ], tmp)
         dismissal = wire(b"C", b"\x05" + record(ord(" "))) + wire(b"H", b"\x06\x06")
-        # The first and final status can each reject activation. PTERM waits
-        # for the player's dismissal and leaves the BBS text for ANSI.
         opening = original[:original.index(yes)]
+        check_packets(sys.argv[1], tmp, opening + yes + negotiate + ack + yes)
+        # Reuse the DOS records and inputs, with one ACK per 421 packet.
+        # Exercise both grouped output and splits inside alias events.
+        for split in (False, True):
+            retry = wire(b"H", b"\x15\x15") + offer if split else b""
+            start = opening + yes + negotiate + retry + ack + yes
+            for capture in ("new-player-probe-duplicate", "arena", "multiline-combat-node1"):
+                game = Door().convert(gameplay(capture), split)
+                replay_packets(sys.argv[1], tmp, start, game)
+        # Initial and final status rejections wait for dismissal before ANSI.
         for prefix in (opening, opening + yes + yes + version,
                        opening + yes + negotiate + ack + no + version):
             serial = tmp / "reject.bin"

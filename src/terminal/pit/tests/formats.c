@@ -8,7 +8,7 @@
 
 struct serial {
 	const uint8_t *input;
-	size_t         size, pos, written;
+	size_t         size, pos, written, timeout_at;
 	unsigned       retries;
 	uint8_t        output[32];
 };
@@ -18,6 +18,10 @@ read_byte(void *context, uint8_t *value, uint64_t deadline, bool consume)
 {
 	struct serial *s = context;
 	(void)deadline;
+	if (s->timeout_at && s->pos == s->timeout_at) {
+		s->timeout_at = 0;
+		return IO_ERROR_TIMED_OUT;
+	}
 	if (s->pos == s->size)
 		return IO_ERROR_NOT_CONNECTED;
 	*value = s->input[s->pos];
@@ -100,6 +104,59 @@ wire_test(void)
 		return false;
 	s = (struct serial) {.input = frame, .size = sizeof(frame) - 1};
 	return pit_receive(&wire, 1, &record) == IO_ERROR_NOT_CONNECTED && !record.size && !s.written;
+}
+
+static bool
+packet_test(void)
+{
+	/* The two examples from pterm-protocol.md, then a zero-length
+	 * record, empty raw entry, raw delimiters and an ASCIIZ record. */
+	static const uint8_t input[] =
+	    "\x18\x00\x03\x00\x10\x24\x10\x30\x10\x38\xa8\xf9\xc5\xa8\x04"
+	    "\x18\x01\x01\x80\x05\x01\x00\x06\x01\x00\x0f\x02\x00\x00\x00\xc1\xb4\x31\x27\x04"
+	    "\x18\x00\x00\x00\x00\x80\x02\x80\x10\x38\x05\x10\x24\x00\x61\x62\x63\x00\x69\x16\x7c\x22\x04"
+	    "\x1b[0m";
+	struct serial s = {.input = input, .size = sizeof(input) - 1};
+	struct pit_packet packet = {0};
+	const struct pit_wire wire = {.context = &s, .read = read_byte, .write = write_bytes, .packet = &packet};
+	struct pit_record r;
+	uint8_t byte;
+	bool present;
+	bool ok = !pit_receive(&wire, 3, &r) && !memcmp(r.bytes, "\x04\x10\x18", 3)
+	    && !pit_read_packet(&wire) && s.written == 4 && pit_pending(&wire) == PIT_RAW
+	    && !pit_read_raw(&wire, &byte) && byte == 5 && pit_pending(&wire) == PIT_TYPED
+	    && !pit_receive(&wire, 1, &r) && r.bytes[0] == 6
+	    && !pit_receive(&wire, 1, &r) && r.bytes[0] == 15
+	    && !pit_receive(&wire, 2, &r) && !r.bytes[0] && !r.bytes[1]
+	    && !pit_receive(&wire, 0, &r) && !r.size
+	    && !pit_read_raw(&wire, &byte) && byte == 24
+	    && !pit_read_raw(&wire, &byte) && byte == 5
+	    && !pit_receive(&wire, 0, &r) && r.size == 4 && !memcmp(r.bytes, "abc", 4)
+	    && !pit_record_follows(&wire, &present) && !present && s.pos == s.size - 4
+	    && s.written == 6 && !memcmp(s.output, "\x06\x06\x16\x16\x06\x06", 6);
+
+	/* A valid packet with a wrong game length gets an ACK, never a
+	 * transport retry. This packet has an escaped CRC byte. */
+	free(packet.data);
+	packet = (struct pit_packet){0};
+	static const uint8_t wrong[] = "\x18\x00\x02\x00\x06\x00\x10\x30\x98\x71\x3a\x04";
+	s = (struct serial){.input = wrong, .size = sizeof(wrong) - 1};
+	ok = ok && pit_receive(&wire, 1, &r) == IO_ERROR_PROTOCOL && !r.size && s.pos == s.size
+	    && s.written == 2 && !memcmp(s.output, "\6\6", 2);
+	/* The lost ACK for a packet can cost the door our key as well.
+	 * Wait for a separate key ACK, then reannounce if it never arrives. */
+	static const uint8_t repeat[] = "\x18\x00\x02\x00\x06\x00\x10\x30\x98\x71\x3a\x04\x06\x06";
+	ok = ok && !pit_receive(&wire, 2, &r);
+	s = (struct serial){.input = repeat, .size = sizeof(repeat) - 1, .timeout_at = sizeof(repeat) - 3};
+	ok = ok && !pit_key(&wire, 'Y', PIT_KEY_EVENTS) && s.written == 18
+	    && !memcmp(s.output, "\5\x18\1\0Y\x56\x1e\4\6\6", 10)
+	    && !memcmp(s.output, s.output + 10, 8);
+
+	/* A stalled packet body is not a timeout on the key itself. */
+	s = (struct serial){.input = repeat, .size = sizeof(repeat) - 1, .timeout_at = 2};
+	ok = ok && pit_key(&wire, 'Y', PIT_KEY_EVENTS) == IO_ERROR_TIMED_OUT && s.written == 8;
+	free(packet.data);
+	return ok;
 }
 
 static uint32_t
@@ -224,5 +281,5 @@ voices(void)
 int
 main(void)
 {
-	return wire_test() && arena_image() && option_hits() && glf_flips() && voices() ? EXIT_SUCCESS : EXIT_FAILURE;
+	return wire_test() && packet_test() && arena_image() && option_hits() && glf_flips() && voices() ? EXIT_SUCCESS : EXIT_FAILURE;
 }

@@ -13,6 +13,7 @@ struct game {
 	const struct pit_host *host;
 	struct pit_screen      screen;
 	struct pit_record      record;
+	struct pit_packet      packet;
 	enum pit_wire_version  wire_version;
 	/* One synchronous protocol stack owns the session. All its storage is
 	 * here, so a carrier loss at any nested prompt can unwind directly. */
@@ -75,7 +76,6 @@ enum {
 };
 
 int     pit_event_input(struct game *, const char *allowed, int event);
-uint8_t pit_read_byte(struct game *);
 void    pit_chat(struct game *);
 void    pit_page_check(struct game *);
 void    pit_message_event(struct game *, unsigned);

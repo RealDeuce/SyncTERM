@@ -1,5 +1,6 @@
 /* The PIT! serial record protocol.
  * Copyright (c) 2026 Stephen Hurd; SPDX-License-Identifier: BSD-2-Clause */
+#include <stdlib.h>
 #include <string.h>
 
 #include "io_error.h"
@@ -11,7 +12,9 @@ enum {
 	ENQ     = 5,
 	ACK     = 6,
 	NAK     = 21,
+	ESCAPE  = 16,
 	START   = 24,
+	RAW     = 0x8000,
 	END     = 4,
 	TIMEOUT = 10000
 };
@@ -37,34 +40,191 @@ reply(const struct pit_wire *wire, uint8_t byte)
 	return wire->write(wire->context, pair, sizeof(pair));
 }
 
+static uint32_t
+packet_crc(const uint8_t *data, size_t size)
+{
+	uint32_t crc = UINT32_MAX;
+	while (size--) {
+		crc ^= *data++;
+		for (unsigned i = 0; i < 8; ++i)
+			crc = (crc >> 1) ^ ((crc & 1) ? UINT32_C(0xedb88320) : 0);
+	}
+	return ~crc;
+}
+
+static bool
+valid_packet(const uint8_t *data, size_t size)
+{
+	/* Sequence, at least one length word, then CRC-32/ISO-HDLC. */
+	if (size < 7 || data[0] > 1)
+		return false;
+	size_t end = size - 4;
+	for (size_t pos = 1; pos < end;) {
+		if (end - pos < 2)
+			return false;
+		size_t length = pit_word(data + pos) & 0x7fff;
+		pos += 2;
+		if (length > PIT_MAX_RECORD || length > end - pos)
+			return false;
+		pos += length;
+	}
+	return packet_crc(data, end) == pit_dword(data + end);
+}
+
+enum pit_input_kind
+pit_pending(const struct pit_wire *wire)
+{
+	const struct pit_packet *p = wire->packet;
+	if (!p || p->pos == p->end)
+		return PIT_EMPTY;
+	return p->raw_left ? PIT_RAW : PIT_TYPED;
+}
+
+/* Leave typed length words in place, including zero. Empty raw entries
+ * contribute no bytes to the keyboard stream. */
+static void
+next_entry(struct pit_packet *p)
+{
+	while (p->pos < p->end) {
+		unsigned word = pit_word(p->data + p->pos);
+		if (!(word & RAW))
+			break;
+		p->pos += 2;
+		p->raw_left = word & 0x7fff;
+		if (p->raw_left)
+			break;
+	}
+}
+
 static int
-read_reply(const struct pit_wire *wire, enum pit_key_mode mode)
+read_octet(const struct pit_wire *wire, uint8_t *byte)
 {
 	struct st_deadline until;
-	int                clock_status = st_deadline_start(&until, TIMEOUT);
-	if (clock_status)
-		return clock_status;
-	uint64_t deadline = until.end_ms;
+	int status = st_deadline_start(&until, TIMEOUT);
+	return status ? status : wire->read(wire->context, byte, until.end_ms, true);
+}
+
+/* START has been consumed. Reuse the buffer only after the last logical
+ * entry has been consumed. Never publish a prefix on error or a retry. */
+static int
+packet_body(const struct pit_wire *wire)
+{
+	struct pit_packet *p = wire->packet;
+	if (pit_pending(wire) != PIT_EMPTY)
+		return IO_ERROR_PROTOCOL;
+	size_t size = 0;
+	bool escaped = false, invalid = false;
 	for (;;) {
-		uint8_t first, second;
-		int     status = wire->read(wire->context, &first, deadline, true);
+		uint8_t byte;
+		/* The timeout measures inactivity, not total transmission time. */
+		int status = read_octet(wire, &byte);
 		if (status)
 			return status;
-		if (mode == PIT_KEY_EVENTS_OR_TURN && first == START)
-			return PIT_TURN_STARTED;
-		if (mode != PIT_KEY_PLAIN && first == ENQ)
-			return PIT_KEY_INTERRUPTED;
-		if (first != ACK && first != NAK)
+		if (byte == START) {
+			size = 0;
+			invalid = escaped = false;
 			continue;
-		status = wire->read(wire->context, &second, deadline, true);
+		}
+		if (byte == END)
+			break;
+		if (invalid)
+			continue;
+		if (escaped) {
+			escaped = false;
+			byte ^= 0x20;
+			if (byte != START && byte != END && byte != ESCAPE) {
+				invalid = true;
+				continue;
+			}
+		}
+		else if (byte == ESCAPE) {
+			escaped = true;
+			continue;
+		}
+		if (size == p->capacity) {
+			if (p->capacity > SIZE_MAX / 2)
+				return IO_ERROR_OUT_OF_MEMORY;
+			size_t capacity = p->capacity ? p->capacity * 2 : 16384;
+			uint8_t *data = realloc(p->data, capacity);
+			if (!data)
+				return IO_ERROR_OUT_OF_MEMORY;
+			p->data = data;
+			p->capacity = capacity;
+		}
+		p->data[size++] = byte;
+	}
+
+	/* Until packet zero arrives, the door can still be waiting for the
+	 * legacy acceptance ACK. This body is too short to be a packet. */
+	static const uint8_t acceptance[] = {1, 0, 'Y', 0x56, 0x1e};
+	if (!p->accepted && !invalid && !escaped && size == sizeof(acceptance)
+	    && !memcmp(p->data, acceptance, size))
+		return reply(wire, ACK);
+	uint8_t nak = p->expected ? 0x19 : NAK;
+	if (invalid || escaped || !valid_packet(p->data, size))
+		return reply(wire, nak);
+	uint8_t sequence = p->data[0];
+	uint32_t crc = pit_dword(p->data + size - 4);
+	if (sequence != p->expected && (!p->accepted || crc != p->last_crc))
+		return reply(wire, nak);
+	int status = reply(wire, sequence ? 0x16 : ACK);
+	if (status || sequence != p->expected)
+		return status;
+	p->expected ^= 1;
+	p->accepted = true;
+	p->last_crc = crc;
+	p->pos = 1;
+	p->end = size - 4;
+	next_entry(p);
+	return 0;
+}
+
+enum retry_action { RETRY_NONE, RETRY_FRAME, RETRY_KEY };
+
+static int
+read_reply(const struct pit_wire *wire, enum pit_key_mode mode, enum retry_action *retry)
+{
+	*retry = RETRY_NONE;
+	bool crossed = false;
+	struct st_deadline until;
+	int status = st_deadline_start(&until, TIMEOUT);
+	if (status)
+		return status;
+	uint8_t previous = 0;
+	for (;;) {
+		uint8_t byte;
+		status = wire->read(wire->context, &byte, until.end_ms, true);
+		if (status == IO_ERROR_TIMED_OUT)
+			*retry = crossed ? RETRY_KEY : RETRY_FRAME;
 		if (status)
 			return status;
-		if (mode == PIT_KEY_EVENTS_OR_TURN && second == START)
+		if (wire->packet && byte == START) {
+			status = packet_body(wire);
+			if (status)
+				return status;
+			if (pit_pending(wire) != PIT_EMPTY)
+				return PIT_PACKET_READY;
+			previous = 0;
+			/* A duplicate may have crossed a key the door discarded
+			 * while waiting for its packet ACK. Give a separate key ACK
+			 * time to arrive before reannouncing the key. */
+			crossed = true;
+			status = st_deadline_start(&until, TIMEOUT);
+			if (status)
+				return status;
+			continue;
+		}
+		if (!wire->packet && mode == PIT_KEY_EVENTS_OR_TURN && byte == START)
 			return PIT_TURN_STARTED;
-		if (mode != PIT_KEY_PLAIN && second == ENQ)
+		if (!wire->packet && mode != PIT_KEY_PLAIN && byte == ENQ)
 			return PIT_KEY_INTERRUPTED;
-		if (second == first)
-			return first == ACK ? 0 : IO_ERROR_PROTOCOL;
+		if (previous && byte == previous) {
+			if (byte == ACK)
+				return 0;
+			*retry = RETRY_FRAME;
+			return IO_ERROR_PROTOCOL;
+		}
+		previous = !previous && (byte == ACK || byte == NAK) ? byte : 0;
 	}
 }
 
@@ -87,23 +247,28 @@ static int
 send_record(const struct pit_wire *wire, const uint8_t *data, size_t size, enum pit_key_mode mode,
     unsigned prior)
 {
+	enum retry_action retry = RETRY_NONE;
 	for (unsigned attempt = 0; attempt < 3; ++attempt) {
 		if (attempt && wire->retry)
 			wire->retry(wire->retry_context, attempt);
+		if (retry == RETRY_KEY) {
+			const uint8_t enq = ENQ;
+			int status = wire->write(wire->context, &enq, 1);
+			if (status)
+				return status;
+		}
 		int status = write_record(wire, data, size);
 		if (status)
 			return status;
 		/* A NAK for an earlier record cannot be repaired once its
 		 * successor is on the wire. Only retry the final record. */
 		for (unsigned i = 0; !attempt && i < prior; ++i) {
-			status = read_reply(wire, PIT_KEY_PLAIN);
+			status = read_reply(wire, PIT_KEY_PLAIN, &retry);
 			if (status)
 				return status;
 		}
-		status = read_reply(wire, mode);
-		if (prior && status == IO_ERROR_TIMED_OUT)
-			return status;
-		if (status != IO_ERROR_TIMED_OUT && status != IO_ERROR_PROTOCOL)
+		status = read_reply(wire, mode, &retry);
+		if (retry == RETRY_NONE || (prior && status == IO_ERROR_TIMED_OUT))
 			return status;
 	}
 	return IO_ERROR_PROTOCOL;
@@ -141,9 +306,59 @@ find_byte(const struct pit_wire *wire, uint8_t marker)
 }
 
 int
+pit_read_packet(const struct pit_wire *wire)
+{
+	int status = find_byte(wire, START);
+	return status ? status : packet_body(wire);
+}
+
+int
+pit_read_raw(const struct pit_wire *wire, uint8_t *byte)
+{
+	struct pit_packet *p = wire->packet;
+	if (!p)
+		return read_octet(wire, byte);
+	if (!p->raw_left)
+		return IO_ERROR_PROTOCOL;
+	*byte = p->data[p->pos++];
+	if (!--p->raw_left)
+		next_entry(p);
+	return 0;
+}
+
+static int
+packet_record(const struct pit_wire *wire, size_t expected, struct pit_record *rec)
+{
+	struct pit_packet *p = wire->packet;
+	while (pit_pending(wire) != PIT_TYPED) {
+		/* Like the legacy frame scanner, skip unframed music between
+		 * combat records. Raw data never supplies a record delimiter. */
+		if (p->raw_left) {
+			p->pos += p->raw_left;
+			p->raw_left = 0;
+			next_entry(p);
+			continue;
+		}
+		int status = pit_read_packet(wire);
+		if (status)
+			return status;
+	}
+	size_t size = pit_word(p->data + p->pos);
+	if (expected && size != expected)
+		return IO_ERROR_PROTOCOL;
+	memcpy(rec->bytes, p->data + p->pos + 2, size);
+	rec->size = size;
+	p->pos += 2 + size;
+	next_entry(p);
+	return 0;
+}
+
+int
 pit_receive_record(const struct pit_wire *wire, size_t expected, struct pit_record *rec, bool started)
 {
 	rec->size = 0;
+	if (wire->packet)
+		return packet_record(wire, expected, rec);
 	for (unsigned failures = 0; failures < 3; ++failures) {
 		if (failures && wire->retry)
 			wire->retry(wire->retry_context, failures);
@@ -193,14 +408,24 @@ pit_receive_record(const struct pit_wire *wire, size_t expected, struct pit_reco
 int
 pit_record_follows(const struct pit_wire *wire, bool *present)
 {
-	struct st_deadline until;
-	int status = st_deadline_start(&until, TIMEOUT);
-	if (status)
-		return status;
-	uint8_t byte;
-	status = wire->read(wire->context, &byte, until.end_ms, false);
-	*present = !status && byte == START;
-	return status;
+	while (pit_pending(wire) == PIT_EMPTY) {
+		struct st_deadline until;
+		int status = st_deadline_start(&until, TIMEOUT);
+		if (status)
+			return status;
+		uint8_t byte;
+		status = wire->read(wire->context, &byte, until.end_ms, false);
+		if (status)
+			return status;
+		*present = byte == START;
+		if (!wire->packet || !*present)
+			return 0;
+		status = pit_read_packet(wire);
+		if (status)
+			return status;
+	}
+	*present = pit_pending(wire) == PIT_TYPED;
+	return 0;
 }
 
 int
@@ -239,7 +464,7 @@ pit_activate(const struct pit_wire *wire, enum pit_wire_version *version)
 	/* Only a framed N advances to the next offer. pit_send handles
 	 * transport retries of the same version before we read the answer. */
 	bool negotiate = rec.bytes[0] == 'X';
-	enum pit_wire_version offer = negotiate ? PIT_WIRE_LATIN : PIT_WIRE_BASE;
+	enum pit_wire_version offer = negotiate ? PIT_WIRE_421 : PIT_WIRE_BASE;
 	for (;;) {
 		uint8_t word[2];
 		pit_set_word(word, offer);

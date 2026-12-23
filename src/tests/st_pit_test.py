@@ -12,6 +12,9 @@ import time
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "tools" / "testing"))
 from syncterm_fixture import click_text, fixture, listener
 
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "terminal/pit/tests"))
+from packets import ACK, OFFER_415, YES, Door, entry, gameplay
+
 
 ADVISORY_NAME = bytes.fromhex("18 02 00 50 00 f0 b2 04")
 OPENING = bytes.fromhex("05 18 01 00 05 0a 1e 04 18 02 00 01 00 f0 e3 04") + ADVISORY_NAME
@@ -574,10 +577,16 @@ def screen_reply(client, peer, chunk, keys, checks, clicks, capture):
     return keys
 
 
-ACK = b"\x06\x06"
-YES = bytes.fromhex("18 01 00 59 56 1e 04")
 NO = bytes.fromhex("18 01 00 4e 41 1e 04")
-OFFER_415 = bytes.fromhex("18 02 00 9f 01 01 63 04")
+
+
+# MENU9.FNT "v4.xx" with the two-pixel grey shadow on red. The 4.17
+# rectangle also matches the original roulette-number.png footer.
+VERSION_LABEL = {
+    415: "5799be4fd3fdfd804fa761930dcf8ac1f3ba44bf52e602e411fc255c8e3b445b",
+    417: "34f2709d4d640f0ad808d8abf1ab8f7ce1edaa25b95ea0bb56633465b2e8adb1",
+    421: "3dd47e82934a0bc5722cd8b46d864550fdb362972ab6d138f3b0aa313027630f",
+}
 
 
 def negotiate(peer, version):
@@ -596,33 +605,39 @@ def negotiate(peer, version):
 def text_entry(client, peer, capture, version):
     # Replace the DOS handshake, then replay startup up to the first raw field.
     negotiate(peer, version)
-    path = Path(__file__).resolve().parents[1] / "terminal/pit/tests" / (capture + ".jsonl")
-    rows = map(json.loads, path.read_text().splitlines())
-    chunks = (b"".join(bytes.fromhex(r[2]) for r in group)
-              for _, group in itertools.groupby(rows, key=lambda r: r[1]))
-    for chunk in chunks:
-        if chunk == ACK + OFFER_415:
-            break
-    status, reply = next(chunks), next(chunks)
-    assert status == ACK + YES and reply == ACK
-    for host, reply in zip(chunks, chunks):
+    footer = ((68, 188, 100, 197), VERSION_LABEL[421 if version == 421 else 417])
+    client.wait_for(lambda f: region(f, *footer))
+    door = Door()
+    pairs = gameplay(capture)
+    if version == 421:
+        pairs = door.convert(pairs)
+    for host, reply in pairs:
         peer.sendall(host)
         if reply in (b"\r", b"1"):
             break
+        if capture == "mouse-registration" and reply.endswith(b"\x05" + YES):
+            client.wait_for(lambda f: region(f, *footer)
+                            and region(f, (276, 76, 308, 85), VERSION_LABEL[version]))
         if b"\x05\x18" in reply:
             client.text("é" + chr(reply[-4]))  # Menu commands stay ASCII.
         receive(peer, reply)
     else:
         raise AssertionError("missing editor")
 
-    chat = bytes.fromhex("05 18 01 00 06 09 1e 04 18 01 00 0d 02 1e 04")
+    chat = entry(b"\x05", raw=True) + entry(b"\x06") + entry(b"\x0d")
+
+    def send_chat(extra=b""):
+        data, ack = door.send(chat + extra)
+        peer.sendall(data)
+        receive(peer, ack)
+
     if capture == "raw-amount-clock-chat":
         # This door reported game release 417 after negotiating wire 421.
         # Accents must still work in chat, including over a numeric field.
         client.text("é3")
         receive(peer, b"3")
-        peer.sendall(chat)
-        receive(peer, ACK * 2)
+        client.wait_for(lambda f: region(f, *footer))
+        send_chat()
         client.text("Café")
         receive(peer, b"Caf\x82")
         return
@@ -649,15 +664,19 @@ def text_entry(client, peer, capture, version):
 
     # Interrupt the alias with operator chat. Both panes have independent
     # cursors, and closing chat resumes the same field with framed keys.
-    peer.sendall(chat + b"\xb3\x82")
-    receive(peer, ACK * 2)
+    send_chat(entry(b"\xb3\x82", raw=True))
     client.text("αß")
     receive(peer, b"\xe1")
     client.wait_for(lambda f: glyph(f, 5, 21, acute_e, 14, 0) and glyph(f, 5, 97, sharp_s, 11, 0))
-    peer.sendall(chat)
-    receive(peer, ACK * 2)
+    send_chat()
     client.key("backspace")
-    receive(peer, bytes.fromhex("05 18 01 00 08 07 1e 04"))
+    backspace = bytes.fromhex("05 18 01 00 08 07 1e 04")
+    receive(peer, backspace)
+    # A clock change crossing the key consumes no input. ACK the event,
+    # then send the same key with its ENQ without another local keystroke.
+    clock, ack = door.send(entry(b"\x05", raw=True) + entry(b"\x06") + entry(b"\x0a"))
+    peer.sendall(clock)
+    receive(peer, ack + backspace)
     peer.sendall(ACK)
     client.text("│ß")
     receive(peer, bytes.fromhex("05 18 01 00 e1 ee e1 04"))
@@ -667,9 +686,9 @@ def text_entry(client, peer, capture, version):
 
 def recovery(args, encoding):
     with listener() as server:
-        entry = (f"[Dungeon]\nConnectionType=Raw\nAddress=127.0.0.1\nPort={server.getsockname()[1]}\n"
+        settings = (f"[Dungeon]\nConnectionType=Raw\nAddress=127.0.0.1\nPort={server.getsockname()[1]}\n"
                  f"ScreenMode=80x25\nEncoding={encoding}\nGraphics=Off\n")
-        with fixture(args.executable, entries=entry, reports=args.reports) as (client, _):
+        with fixture(args.executable, entries=settings, reports=args.reports) as (client, _):
             client.wait_text("Dungeon")
             client.key("enter")
             with server.accept()[0] as peer:
@@ -739,6 +758,18 @@ def recovery(args, encoding):
                 receive(peer, bytes.fromhex("05 18 01 00 20 2f 1e 04"))
                 peer.sendall(ACK + b"\r\nBACK-IN-ANSI>")
                 client.wait_text("BACK-IN-ANSI>")
+
+                # A final 421 timeout shares a TCP write with the ANSI prompt.
+                select("Start")
+                negotiate(peer, 421)
+                door = Door()
+                startup, ack = next(door.convert(gameplay("bbs-handoff-village-exit")))
+                peer.sendall(YES + startup)
+                receive(peer, ACK + ack)
+                timeout, ack = door.send(entry(b"\x05", raw=True) + entry(b"\x06") + entry(b"\x0c"))
+                peer.sendall(timeout + b"\r\nAFTER-421>")
+                receive(peer, ack)
+                client.wait_text("AFTER-421>")
 
 
 def duel_no_weapon(root, capture):
