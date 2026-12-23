@@ -3259,6 +3259,92 @@ st_console_region_is_blank(st_console_t *console, const struct st_console_rect *
 	return 0;
 }
 
+static size_t
+font_cluster_limit(const st_console_t *console, uint16_t identifier)
+{
+	const struct st_console_font_registration *registration = console->fonts[identifier];
+	return registration->max_cluster_bytes;
+}
+
+/* Keep the prefix intact and accumulate the non-ignorable suffix backwards.
+ * Each retry removes exactly the rightmost remaining default ignorable.
+ * A trailing run needs no copying, even if it exceeds both font tables. */
+static const struct st_console_font *
+font_lookup_reduced(st_console_t *console, uint16_t identifier, const struct st_console_font *selected,
+    uint16_t owner, const struct st_console_font *fallback, const char *text, size_t size, uint16_t *glyph_font,
+    uint32_t *glyph)
+{
+	size_t selected_limit = selected ? font_cluster_limit(console, identifier) : 0;
+	size_t fallback_limit = font_cluster_limit(console, owner);
+	size_t limit          = selected_limit > fallback_limit ? selected_limit : fallback_limit;
+	if (limit < 4)
+		limit = 4; /* A reduced cluster can match a single UTF-8 scalar. */
+	if (limit > size)
+		limit = size;
+	char                          local[64];
+	char                         *buffer = local;
+	size_t                        suffix = 0;
+	const struct st_console_font *match  = NULL;
+	for (size_t end = size; end != 0;) {
+		size_t start = end - 1;
+		while (start && ((unsigned char)text[start] & 0xc0) == 0x80)
+			--start;
+		uint32_t cp;
+		size_t   bytes;
+		if (st_utf8_decode_one(&cp, &bytes, text + start, end - start) != 0 || bytes != end - start)
+			break;
+		end = start;
+		if (!st_unicode_default_ignorable(cp)) {
+			if (bytes > limit - suffix || start == 0)
+				break;
+			if (limit > sizeof(local) && buffer == local) {
+				buffer = malloc(limit);
+				if (buffer == NULL)
+					break;
+			}
+			suffix += bytes;
+			memcpy(buffer + limit - suffix, text + start, bytes);
+			continue;
+		}
+		/* A provisional prefix already went through both fonts and all
+		 * shorter retries. Never reuse it before checking the full input. */
+		if (suffix == 0 && start != 0 && console->last_cluster.size == start
+		    && console->last_cluster.font == identifier
+		    && memcmp(console->last_cluster.text, text, start) == 0) {
+			*glyph_font = console->last_cluster.owner;
+			*glyph      = console->last_cluster.glyph;
+			match       = *glyph_font == identifier ? selected : fallback;
+			break;
+		}
+		size_t length = start + suffix;
+		if (length == 0 || length > limit)
+			continue;
+		const char *candidate = text;
+		if (suffix != 0) {
+			memcpy(buffer + limit - length, text, start);
+			candidate = buffer + limit - length;
+		}
+		if (st_utf8_decode_one(&cp, &bytes, candidate, length) != 0)
+			break;
+		bool scalar = bytes == length;
+		if (selected && (scalar || length <= selected_limit)
+		    && font_lookup_text_exact(selected, scalar, cp, candidate, length, glyph)) {
+			*glyph_font = identifier;
+			match       = selected;
+			break;
+		}
+		if (fallback != selected && (scalar || length <= fallback_limit)
+		    && font_lookup_text_exact(fallback, scalar, cp, candidate, length, glyph)) {
+			*glyph_font = owner;
+			match       = fallback;
+			break;
+		}
+	}
+	if (buffer != local)
+		free(buffer);
+	return match;
+}
+
 static const struct st_console_font *
 font_lookup_text_locked(st_console_t *console, uint16_t identifier, bool scalar, uint32_t codepoint,
     const char *text, size_t text_size, uint8_t columns, uint16_t *glyph_font, uint32_t *glyph, bool *missing)
@@ -3269,15 +3355,22 @@ font_lookup_text_locked(st_console_t *console, uint16_t identifier, bool scalar,
 	if (missing != NULL)
 		*missing = false;
 
-	if (selected != NULL && font_lookup_text_exact(selected, scalar, codepoint, text, text_size, glyph)) {
+	if (selected != NULL && (scalar || text_size <= font_cluster_limit(console, identifier))
+	    && font_lookup_text_exact(selected, scalar, codepoint, text, text_size, glyph)) {
 		*glyph_font = identifier;
 		return selected;
 	}
 	font = fallback_font_locked(console, identifier, &owner);
-	if (font != NULL && font != selected
+	if (font != NULL && font != selected && (scalar || text_size <= font_cluster_limit(console, owner))
 	    && font_lookup_text_exact(font, scalar, codepoint, text, text_size, glyph)) {
 		*glyph_font = owner;
 		return font;
+	}
+	if (font != NULL && !scalar) {
+		const struct st_console_font *match = font_lookup_reduced(console, identifier, selected, owner,
+		    font, text, text_size, glyph_font, glyph);
+		if (match != NULL)
+			return match;
 	}
 	if (font == NULL || (columns != 1 && columns != 2)
 	    || (columns == 2 && font->wide_fallback_glyph == ST_CONSOLE_FONT_NO_WIDE_FALLBACK))
@@ -3297,10 +3390,20 @@ st_console_font_lookup_cluster_locked(st_console_t *console, uint16_t identifier
 	size_t   consumed;
 	bool     scalar = st_utf8_decode_one(&codepoint, &consumed, text, text_size) == 0 && consumed == text_size;
 
+	bool                          absent;
 	const struct st_console_font *font = font_lookup_text_locked(console, identifier, scalar, codepoint, text,
-	    text_size, *columns, glyph_font, glyph, missing);
+	    text_size, *columns, glyph_font, glyph, &absent);
+	if (missing != NULL)
+		*missing = absent;
 	if (font == NULL)
 		return false;
+	if (!absent && text_size <= sizeof(console->last_cluster.text)) {
+		memcpy(console->last_cluster.text, text, text_size);
+		console->last_cluster.size  = text_size;
+		console->last_cluster.font  = identifier;
+		console->last_cluster.owner = *glyph_font;
+		console->last_cluster.glyph = *glyph;
+	}
 	*columns = *glyph < font->glyph_count ? 1 : 2;
 	return true;
 }
@@ -3422,6 +3525,9 @@ font_registration_create(const struct st_console_font *font, bool copy)
 		return NULL;
 	registration->font  = *font;
 	registration->owned = copy;
+	for (size_t i = 0; i < font->cluster_mapping_count; ++i)
+		if (font->cluster_mapping[i].text_size > registration->max_cluster_bytes)
+			registration->max_cluster_bytes = font->cluster_mapping[i].text_size;
 	if (!copy)
 		return registration;
 	registration->font.bitmap          = NULL;
@@ -3533,6 +3639,7 @@ register_font(st_console_t *console, const struct st_console_font *font, uint16_
 		evicted  = console->fonts[index];
 		assigned = evicted->identifier;
 	}
+	console->last_cluster.size = 0;
 	registration->identifier = assigned;
 	atomic_store_explicit(&registration->last_used,
 	    atomic_fetch_add_explicit(&console->font_clock, 1, memory_order_relaxed) + 1, memory_order_relaxed);
@@ -3803,6 +3910,7 @@ st_console_set_fallback_font(st_console_t *console, uint16_t identifier)
 	size_t index;
 	int    result = IO_ERROR_NOT_FOUND;
 	if (find_font(console, identifier, &index)) {
+		console->last_cluster.size = 0;
 		struct st_console_font_registration *selected = console->fonts[index];
 		for (size_t i = 0; i < array_list_count(console->fonts); ++i) {
 			struct st_console_font_registration *registration = console->fonts[i];
@@ -3926,7 +4034,7 @@ st_console_resolve_cluster(st_console_t *console, uint16_t identifier, const cha
 	if (console == NULL || text == NULL || text_size == 0 || columns == NULL
 	    || (*columns != 1 && *columns != 2) || glyph_font == NULL || glyph == NULL)
 		return IO_ERROR_INVALID_ARGUMENT;
-	result = st_rwlock_read_lock(st_console_state_lock(console));
+	result = st_rwlock_write_lock(st_console_state_lock(console));
 	if (result != ST_THREAD_SUCCESS)
 		return IO_ERROR_IO;
 	found = st_console_font_lookup_cluster_locked(console, identifier, text, text_size, columns, glyph_font,

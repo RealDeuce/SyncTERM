@@ -2751,6 +2751,8 @@ test_cluster_font_mapping(void)
 	    {"B",                                1,                            1},
 	    {waving_hand_tone,                   sizeof(waving_hand_tone) - 1, 2},
 	    {"\xf0\x9f\x91\x8b\xf0\x9f\x8f\xbf", 8,                            2},
+	    {"#\xef\xb8\x8f",                    4,                            2},
+	    {"#\xef\xb8\x8f\xcc\x81",            6,                            2},
 	};
 	static const struct st_console_font font = {
 	    .bitmap                = bitmap,
@@ -2820,6 +2822,68 @@ test_cluster_font_mapping(void)
 	CHECK(copied_size == 1 && copied[0] == 'A');
 	CHECK(st_console_font_glyph_text(console, identifier, 0, copied, sizeof(copied), &copied_size) == 0);
 	CHECK(copied_size == 1 && copied[0] == '?');
+	/* A complete fallback-font match outranks a shorter selected-font match.
+	 * After dropping ZWNJ, keep VS16 and any following non-ignorable marks. */
+	static const struct st_console_font_mapping number_sign[] = {
+	    {'#', 1},
+	};
+	struct st_console_font selected = font;
+	selected.mapping                = number_sign;
+	selected.mapping_count          = 1;
+	selected.cluster_mapping        = NULL;
+	selected.cluster_mapping_count  = 0;
+	uint16_t other                  = register_static_font(console, &selected);
+
+	const struct {
+		const char *text;
+		uint32_t    glyph;
+		bool        missing;
+		uint16_t    owner;
+	} cases[] = {
+	    {"#\xef\xb8\x8f",                     2, false, identifier},
+	    {"#\xef\xb8\x8f\xe2\x80\x8c",         2, false, identifier},
+	    {"#\xef\xb8\x8f\xe2\x80\x8c\xcc\x81", 2, false, identifier},
+	    {"#\xe2\x80\x8c\xef\xb8\x8f",         1, false, other     },
+	    {"B\xe2\x80\x8c",                     1, false, identifier},
+	    {"#\xe2\x80\x8c\xcc\x81",             0, true,  identifier},
+	};
+
+	for (size_t i = 0; i < sizeof(cases) / sizeof(cases[0]); ++i) {
+		bool missing = !cases[i].missing;
+		columns      = 1;
+		CHECK(st_console_resolve_cluster(console, other, cases[i].text, strlen(cases[i].text), &columns,
+			  &owner, &glyph, &missing)
+		      == 0);
+		CHECK(glyph == cases[i].glyph && missing == cases[i].missing);
+		CHECK(columns == (glyph == 2 ? 2 : 1));
+		CHECK(owner == cases[i].owner);
+	}
+	char long_cluster[4 + 3 * 1024] = "#\xef\xb8\x8f";
+	for (size_t i = 4; i < sizeof(long_cluster); i += 3)
+		memcpy(long_cluster + i, "\xe2\x80\x8c", 3);
+	CHECK(st_console_font_lookup_cluster(console, other, long_cluster, sizeof(long_cluster), 1, &owner, &glyph)
+	      == 0);
+	CHECK(owner == identifier && glyph == 2);
+	/* Changing the fallback between a provisional lookup and a revision
+	 * invalidates the wide prefix. Only the selected scalar remains. */
+	CHECK(st_console_font_lookup_cluster(console, other, long_cluster, 4, 1, &owner, &glyph) == 0);
+	CHECK(owner == identifier && glyph == 2);
+	CHECK(st_console_set_fallback_font(console, other) == 0);
+	CHECK(st_console_font_lookup_cluster(console, other, long_cluster, 7, 1, &owner, &glyph) == 0);
+	CHECK(owner == other && glyph == 1);
+	/* A long mapped suffix must survive removal of an interior ZWNJ. */
+	char marked[67] = "#";
+	for (size_t i = 1; i < sizeof(marked); i += 2)
+		memcpy(marked + i, "\xcc\x81", 2);
+	const struct st_console_font_cluster_mapping large = {marked, sizeof(marked), 2};
+	selected.cluster_mapping                           = &large;
+	selected.cluster_mapping_count                     = 1;
+	CHECK(st_console_register_font_copy(console, &selected, &other) == 0);
+	char interrupted[sizeof(marked) + 3] = "#\xe2\x80\x8c";
+	memcpy(interrupted + 4, marked + 1, sizeof(marked) - 1);
+	CHECK(st_console_font_lookup_cluster(console, other, interrupted, sizeof(interrupted), 1, &owner, &glyph)
+	      == 0);
+	CHECK(owner == other && glyph == 2);
 	st_console_destroy(console);
 }
 

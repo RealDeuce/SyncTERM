@@ -304,6 +304,15 @@ Mapped width comes from font data; missing-scalar width comes from generated
 Unicode East Asian Width and Emoji Presentation tables, never the process
 locale or `wcwidth()`.
 
+For a grapheme cluster, both fonts get a chance to match the complete text.
+If neither matches, lookup omits one Unicode default-ignorable code point at
+a time from right to left, trying both fonts after each omission. For example,
+a non-breaking space followed by a zero-width non-joiner uses the non-breaking
+space glyph. A heart with an emoji variation selector and a trailing non-joiner
+keeps its emoji presentation when the font supports it. Only lookup uses the
+shortened text. A successful retry uses the mapped glyph's width and produces
+no missing-glyph diagnostic.
+
 Normal text suppresses zero-column graphemes before font lookup, cursor
 movement, or wrapping, even if a font has a visible diagnostic mapping.
 Default ignorables and categories Mn, Me, Cf, and Cc have zero scalar advance;

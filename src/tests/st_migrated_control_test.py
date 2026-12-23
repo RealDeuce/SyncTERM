@@ -143,6 +143,21 @@ def terminal(executable, encoding, reports):
             # DSR goes through the actual connection, not a substituted callback.
             send(b"\x1b[6n")
             receive(peer, b"\x1b[3;2R", root / "wire.bin")
+            # NBSP + ZWNJ newsletter padding at the right margin. CP437
+            # sends plain NBSP. Both must leave the same blank cells.
+            padding = ("\u00a0\u200c".encode() if encoding == "UTF-8" else b"\xff")
+            send(b"\x1bc\x1b[?25l\x1b[1;79H\x1b[44m" + padding * 2 + b"X\x1b[6n")
+            receive(peer, b"\x1b[2;2R", root / "wire.bin")
+            frame = client.capture()
+            assert (frame.application["cterm.x"], frame.application["cterm.y"]) == (2, 2)
+            assert frame.lines[1].startswith("X")
+            for x in (78, 79):
+                cell = cell_at(frame, x, 0)
+                assert cell.glyph == 255 and cell.background == 20, (encoding, cell)
+                for y in range(16):
+                    start = (frame.metadata["pixel_top"] + y) * frame.metadata["plane_width"] + x * 8
+                    for plane in (frame.primary, frame.alternate):
+                        assert all(pixel == 20 for pixel in plane[start:start + 8])
             # Reset preserves local profile policy and configured output speed.
             send(b"\x1bP$q*r\x1b\\")
             receive(peer, b"\x1bP1$r;6*r\x1b\\", root / "wire.bin")

@@ -23,6 +23,7 @@ struct st_console_font_registration {
 	struct st_console_font_registration *strike;
 	uint16_t               identifier;
 	struct st_console_font font;
+	size_t                 max_cluster_bytes;
 	bool                   owned;
 	bool                   fallback;
 	atomic_uint_fast64_t   last_used;
@@ -213,6 +214,14 @@ struct st_console {
 	array_list_t                    fonts;
 	uint32_t                        next_font_identifier;
 	atomic_uint_fast64_t            font_clock;
+	/* Last successful cluster lookup, protected by the console write lock.
+	 * Longer inputs use the same resolver without memoization. */
+	struct {
+		char     text[64];
+		size_t   size;
+		uint16_t font, owner;
+		uint32_t glyph;
+	} last_cluster;
 	struct st_console_style         style;
 	struct st_console_rect          window;
 	uint32_t                        cursor_x;

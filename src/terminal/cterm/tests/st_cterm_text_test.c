@@ -1534,6 +1534,26 @@ test_diagnostics(void)
 	    .diagnostic_context = &log,
 	};
 	CHECK(st_cterm_create(&rig.terminal, &config) == 0);
+	/* Newsletter padding split at every byte must retain the NBSP glyph.
+	 * The trailing non-joiner must also preserve a supported emoji variation. */
+	static const char padding[] =
+	    "\xc2\xa0\xe2\x80\x8c\xe2\x80\x8c"
+	    "\xe2\x9d\xa4\xef\xb8\x8f\xe2\x80\x8c";
+	for (size_t i = 0; i < sizeof(padding) - 1; ++i)
+		feed(&rig, padding + i, 1);
+	CHECK(st_cterm_finish(rig.terminal) == 0 && log.count == 0);
+	CHECK(rig.terminal->xpos == 4 && rig.terminal->ypos == 1);
+	const struct st_console_rect first = {0, 0, 3, 1};
+	struct st_console_cell       cells[3];
+	CHECK(st_console_read_cells(rig.console, &first, cells, 3) == 0);
+	CHECK(cells[0].glyph == 255 && !(cells[0].flags & ST_CONSOLE_CELL_CONTINUATION));
+	CHECK(cells[1].glyph == cells[2].glyph && (cells[2].flags & ST_CONSOLE_CELL_CONTINUATION));
+	/* An unsuccessful retry reports the original unmodified cluster. */
+	feed(&rig, "\xf4\x8f\xbf\xbf\xe2\x80\x8c", 7);
+	CHECK(st_cterm_finish(rig.terminal) == 0 && log.count == 1);
+	CHECK(strstr(log.text, "U+10FFFF U+200C") != NULL);
+	log = (struct diagnostics) {0};
+	CHECK(st_cterm_reset_terminal(rig.terminal) == 0);
 	/* A mapped glyph may deliberately have the same index as .noglyph.
 	 * A font-zero match is also a real glyph, not a missing one. */
 	struct st_console_font               font;
