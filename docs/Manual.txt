@@ -1943,12 +1943,16 @@ Toggle Remote Mouse::
 Same as kbd:[Alt+O]
 
 Start The PIT! Terminal::
-On bitmap displays in ANSI-BBS sessions, SyncTERM recognizes The PIT! 4.17
-graphics invitation and starts its built-in terminal automatically. Select
-this action while the door is waiting if the invitation has already scrolled
-past. To use the mouse, set Mouse to Yes in the village Options menu, then
-left-click the on-screen buttons. Use the numeric keypad to move in the arena. Exit from the village to
-return to the BBS on the same connection.
+On bitmap displays in ANSI-BBS sessions, SyncTERM recognizes the graphics
+invitation from The PIT! and starts its built-in terminal automatically.
+Select this action while the door is waiting if the invitation has already
+scrolled past. To use the mouse, set Mouse to Yes in the village Options
+menu, then left-click the on-screen buttons. Use the numeric keypad to move
+in the arena. Exit from the village to return to the BBS on the same connection.
++
+SyncTERM negotiates the protocol before signup. With protocol 421 you can
+type accented Latin letters, Æ, æ and ß from CP437 in text fields and chat,
+even on UTF-8 connections. Older doors use protocol 415 with ASCII input.
 
 Stop The PIT! Terminal::
 Available in the Online Menu while PIT Term is running, including while it

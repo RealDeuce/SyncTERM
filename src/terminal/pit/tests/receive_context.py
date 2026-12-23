@@ -53,13 +53,25 @@ if __name__ == "__main__":
             (version + answer(ord("Y")), version + answer(ord("?"))),
         ], tmp)
         original = (tmp / "input.bin").read_bytes()
+        # Only an uppercase X in the second slot opts into negotiation.
+        yes, no = answer(ord("Y")), answer(ord("N"))
+        offer = wire(b"C", bytes.fromhex("180200a501015904"))
+        negotiate = answer(ord("X")) + offer
+        ack = wire(b"H", b"\x06\x06")
+        for exchange in (answer(ord("x")) + version, no + version,
+                         negotiate + ack, negotiate + wire(b"H", b"\x15\x15") + offer + ack,
+                         negotiate + ack + no + version):
+            check(sys.argv[1], "new-player-probe-duplicate", [
+                (yes + version, exchange),
+            ], tmp)
         dismissal = wire(b"C", b"\x05" + record(ord(" "))) + wire(b"H", b"\x06\x06")
         # The first and final status can each reject activation. PTERM waits
         # for the player's dismissal and leaves the BBS text for ANSI.
-        for boundary in (original.index(answer(ord("Y"))), original.index(version) + len(version)):
+        opening = original[:original.index(yes)]
+        for prefix in (opening, opening + yes + yes + version,
+                       opening + yes + negotiate + ack + no + version):
             serial = tmp / "reject.bin"
-            serial.write_bytes(original[:boundary] + answer(ord("N")) + event(10)
-                               + dismissal + wire(b"H", b"BBS>"))
+            serial.write_bytes(prefix + no + event(10) + dismissal + wire(b"H", b"BBS>"))
             subprocess.run([sys.argv[1], serial], check=True)
         quit_key = wire(b"C", b"\x05" + record(ord("x")))
         check(sys.argv[1], "new-player-probe-duplicate", [

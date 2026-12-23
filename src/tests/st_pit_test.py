@@ -1,4 +1,4 @@
-"""Replay original PIT 4.17 returning-player sessions through the bitmap console."""
+"""Exercise PIT graphics sessions through the bitmap console."""
 # Copyright (c) 2026 Stephen Hurd; SPDX-License-Identifier: BSD-2-Clause
 import argparse
 import hashlib
@@ -574,6 +574,97 @@ def screen_reply(client, peer, chunk, keys, checks, clicks, capture):
     return keys
 
 
+ACK = b"\x06\x06"
+YES = bytes.fromhex("18 01 00 59 56 1e 04")
+NO = bytes.fromhex("18 01 00 4e 41 1e 04")
+OFFER_415 = bytes.fromhex("18 02 00 9f 01 01 63 04")
+
+
+def negotiate(peer, version):
+    receive(peer, OPENING)
+    peer.sendall(ACK * 3 + YES)
+    receive(peer, ACK)
+    peer.sendall(bytes.fromhex("18 01 00 58 57 1e 04"))
+    receive(peer, ACK + bytes.fromhex("18 02 00 a5 01 01 59 04"))
+    if version != 421:
+        peer.sendall(ACK + NO)
+        receive(peer, ACK + OFFER_415)
+    peer.sendall(ACK + (YES if version else NO))
+    receive(peer, ACK)
+
+
+def text_entry(client, peer, capture, version):
+    # Replace the DOS handshake, then replay startup up to the first raw field.
+    negotiate(peer, version)
+    path = Path(__file__).resolve().parents[1] / "terminal/pit/tests" / (capture + ".jsonl")
+    rows = map(json.loads, path.read_text().splitlines())
+    chunks = (b"".join(bytes.fromhex(r[2]) for r in group)
+              for _, group in itertools.groupby(rows, key=lambda r: r[1]))
+    for chunk in chunks:
+        if chunk == ACK + OFFER_415:
+            break
+    status, reply = next(chunks), next(chunks)
+    assert status == ACK + YES and reply == ACK
+    for host, reply in zip(chunks, chunks):
+        peer.sendall(host)
+        if reply in (b"\r", b"1"):
+            break
+        if b"\x05\x18" in reply:
+            client.text("é" + chr(reply[-4]))  # Menu commands stay ASCII.
+        receive(peer, reply)
+    else:
+        raise AssertionError("missing editor")
+
+    chat = bytes.fromhex("05 18 01 00 06 09 1e 04 18 01 00 0d 02 1e 04")
+    if capture == "raw-amount-clock-chat":
+        # This door reported game release 417 after negotiating wire 421.
+        # Accents must still work in chat, including over a numeric field.
+        client.text("é3")
+        receive(peer, b"3")
+        peer.sendall(chat)
+        receive(peer, ACK * 2)
+        client.text("Café")
+        receive(peer, b"Caf\x82")
+        return
+
+    # All 34 extra letters, plus DEL, Greek, drawing, control-glyph and
+    # unmappable characters. A following ASCII byte bounds the wire check.
+    letters = "ÇüéâäàåçêëèïîìÄÅÉæÆôöòûùÿÖÜáíóúñÑß"
+    client.text("α│♥£☃\x7f" + letters + "!")
+    receive(peer, b"!" if version == 415 else letters.encode("cp437") + b"!")
+    if version == 415:
+        return
+
+    # Independent 8x9 glyph rows from PITFNT.NDF (both MENU9 and CHG9).
+    def glyph(frame, x, y, rows, fg, bg):
+        pixels = bytes(fg if row & (128 >> col) else bg for row in rows for col in range(8))
+        return region(frame, (x, y, x + 8, y + 9), hashlib.sha256(pixels).hexdigest())
+
+    sharp_s = bytes.fromhex("00 00 3e 63 7e 63 63 7e 60")
+    acute_e = bytes.fromhex("0c 18 00 3e 63 7f 60 63 3e")
+    client.key("backspace")
+    client.event(8, 0x82)  # Direct codepage byte replaces the 35th character.
+    receive(peer, b"\x08\x82")
+    client.wait_for(lambda f: glyph(f, 277 + 34*9, 76, acute_e, 14, 9))
+
+    # Interrupt the alias with operator chat. Both panes have independent
+    # cursors, and closing chat resumes the same field with framed keys.
+    peer.sendall(chat + b"\xb3\x82")
+    receive(peer, ACK * 2)
+    client.text("αß")
+    receive(peer, b"\xe1")
+    client.wait_for(lambda f: glyph(f, 5, 21, acute_e, 14, 0) and glyph(f, 5, 97, sharp_s, 11, 0))
+    peer.sendall(chat)
+    receive(peer, ACK * 2)
+    client.key("backspace")
+    receive(peer, bytes.fromhex("05 18 01 00 08 07 1e 04"))
+    peer.sendall(ACK)
+    client.text("│ß")
+    receive(peer, bytes.fromhex("05 18 01 00 e1 ee e1 04"))
+    peer.sendall(ACK)
+    client.wait_for(lambda f: glyph(f, 277 + 34*9, 76, sharp_s, 14, 9))
+
+
 def recovery(args, encoding):
     with listener() as server:
         entry = (f"[Dungeon]\nConnectionType=Raw\nAddress=127.0.0.1\nPort={server.getsockname()[1]}\n"
@@ -614,6 +705,13 @@ def recovery(args, encoding):
                 client.key("enter")
                 client.wait_text("BBS-PROMPT>")
 
+                for capture, version in (("mouse-registration", 421), ("mouse-registration", 415),
+                                         ("raw-amount-clock-chat", 421)):
+                    select("Start")
+                    text_entry(client, peer, capture, version)
+                    client.key("escape", modifiers=2)
+                    client.wait_text("BBS-PROMPT>")
+
                 # Retry on this socket and stop from the menu with the ACK withheld.
                 select("Start")
                 receive(peer, OPENING)
@@ -633,6 +731,14 @@ def recovery(args, encoding):
                 client.wait_text("BBS-PROMPT>")
                 client.text("y")
                 receive(peer, b"y")
+
+                # Reject both offers. The BBS prompt shares the dismissal ACK's packet.
+                select("Start")
+                negotiate(peer, None)
+                client.text(" ")
+                receive(peer, bytes.fromhex("05 18 01 00 20 2f 1e 04"))
+                peer.sendall(ACK + b"\r\nBACK-IN-ANSI>")
+                client.wait_text("BACK-IN-ANSI>")
 
 
 def duel_no_weapon(root, capture):

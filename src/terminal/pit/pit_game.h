@@ -13,6 +13,7 @@ struct game {
 	const struct pit_host *host;
 	struct pit_screen      screen;
 	struct pit_record      record;
+	enum pit_wire_version  wire_version;
 	/* One synchronous protocol stack owns the session. All its storage is
 	 * here, so a carrier loss at any nested prompt can unwind directly. */
 	jmp_buf            exit;

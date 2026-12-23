@@ -5,6 +5,7 @@
 
 #include "io_error.h"
 #include "pit_client.h"
+#include "st_codepage.h"
 #include "st_mouse_paint.h"
 #include "st_music.h"
 #include "st_term_pit.h"
@@ -137,7 +138,15 @@ event_key(struct pit_session *p, const struct st_console_event *e)
 					return e->data.key.code < 128 ? e->data.key.code : 0;
 			}
 		case ST_CONSOLE_EVENT_TEXT:
-			return e->data.text.codepoint < 128 ? (int)e->data.text.codepoint : 0;
+		{
+			uint32_t scalar = e->data.text.codepoint;
+			if (scalar < 128)
+				return (int)scalar;
+			/* CP437 display glyphs below 0x80 would inject control keys
+			 * or ASCII commands. Only accept extended byte mappings. */
+			uint8_t byte;
+			return st_codepage_from_unicode(&byte, ST_CODEPAGE_CP437, scalar) && byte >= 128 ? byte : 0;
+		}
 		case ST_CONSOLE_EVENT_CODEPAGE_BYTE:
 			return e->data.codepage_byte;
 		case ST_CONSOLE_EVENT_MOUSE:

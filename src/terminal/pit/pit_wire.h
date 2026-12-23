@@ -33,6 +33,7 @@ int pit_key(const struct pit_wire *, uint8_t, enum pit_key_mode);
 int pit_receive_record(const struct pit_wire *, size_t, struct pit_record *, bool started);
 int pit_record_follows(const struct pit_wire *, bool *present);
 int pit_receive(const struct pit_wire *, size_t expected, struct pit_record *);
-int pit_activate(const struct pit_wire *, struct pit_record *);
+enum pit_wire_version { PIT_WIRE_BASE = 415, PIT_WIRE_LATIN = 421 };
+int pit_activate(const struct pit_wire *, enum pit_wire_version *);
 
 #endif

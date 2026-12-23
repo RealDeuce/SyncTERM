@@ -65,7 +65,8 @@ wire_test(void)
 	static const uint8_t request[] = {24, 1, 0, 5, 10, 30, 4};
 	s = (struct serial) {.input = rejected, .size = sizeof(rejected)};
 	struct pit_record record;
-	if (pit_activate(&wire, &record) != IO_ERROR_PROTOCOL || s.retries != 2 || s.output[0] != 5
+	enum pit_wire_version version;
+	if (pit_activate(&wire, &version) != IO_ERROR_PROTOCOL || s.retries != 2 || s.output[0] != 5
 	    || s.written != 1 + 3 * sizeof(request))
 		return false;
 	for (unsigned i = 0; i < 3; ++i)

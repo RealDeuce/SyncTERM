@@ -1,4 +1,4 @@
-/* Native terminal for The PIT! 4.17.
+/* Native graphics terminal for The PIT!
  * Copyright (c) 2026 Stephen Hurd; SPDX-License-Identifier: BSD-2-Clause */
 #include <setjmp.h>
 #include <stdio.h>
@@ -346,12 +346,35 @@ remote_key(struct game *g, bool raw_keys, int waiting_for)
 	return raw_keys ? (int)byte : -1;
 }
 
+static bool
+text_key(const struct game *g, int key)
+{
+	if (key >= ' ' && key <= '~')
+		return true;
+	return g->wire_version == PIT_WIRE_LATIN
+	    && ((key >= 0x80 && key <= 0x9a) || (key >= 0xa0 && key <= 0xa5) || key == 0xe1);
+}
+
+/* Queued input can predate negotiation or a change of prompt. Filter at
+ * consumption, before sending either a raw byte or a framed key. */
+static int
+next_key(struct game *g, bool mouse, uint64_t deadline)
+{
+	for (;;) {
+		int key = g->host->next(g->host->wire.context, &g->screen, mouse, deadline);
+		if (key < 127 || key > 255)
+			return key;
+		if ((g->sysop_chat || g->screen.editing == PIT_EDIT_TEXT) && text_key(g, key))
+			return key;
+	}
+}
+
 /* PTERM's timed theft gauge polls once before painting each step. The door
  * may already have sent the result word when no stop key was pressed. */
 bool
 pit_poll_stop(struct game *g, uint64_t now, unsigned *hold, bool *mouse)
 {
-	int key = g->host->next(g->host->wire.context, &g->screen, g->mouse, now);
+	int key = next_key(g, g->mouse, now);
 	if (key == IO_ERROR_TIMED_OUT)
 		return false;
 	if (key < 0)
@@ -402,8 +425,8 @@ read_input(struct game *g, const char *allowed, bool framed, int event)
 	for (;;) {
 		footer(g, g->suspended ? "- WAIT STATE -" : "- IDLE STATE -");
 		show(g);
-		int key = g->host->next(g->host->wire.context, &g->screen, g->mouse,
-		    g->seconds ? g->clock_start + 1000 * (1 + g->seconds % 60) : UINT64_MAX);
+		uint64_t deadline = g->seconds ? g->clock_start + 1000 * (1 + g->seconds % 60) : UINT64_MAX;
+		int key = next_key(g, g->mouse, deadline);
 		if (key == IO_ERROR_TIMED_OUT)
 			continue;
 		if (key == IO_ERROR_NOT_CONNECTED)
@@ -492,7 +515,7 @@ sysop_dialog(struct game *g, unsigned event)
 		g->screen.text_mode = 0;
 	g->sysop_chat = event == 13;
 	while (event == 13 ? g->sysop_chat : help_open) {
-		int key = g->host->next(g->host->wire.context, &g->screen, false, UINT64_MAX);
+		int key = next_key(g, false, UINT64_MAX);
 		if (key < 0)
 			pit_leave(g, key);
 		bool remote = key == PIT_REMOTE;
@@ -522,7 +545,7 @@ sysop_dialog(struct game *g, unsigned event)
 			int x = 5 + column[pane] * stride, y = top + row[pane] * 11;
 			pit_fill(&g->screen, 0, x, y, x + stride - 1, y + 8, 0);
 		}
-		else if (key >= 32 && key <= 126) {
+		else if (text_key(g, key)) {
 			uint8_t glyph = (uint8_t)key;
 			pit_text(&g->screen, 0, 5 + column[pane] * stride, top + row[pane] * 11,
 			    &glyph, 1, pane ? 11 : 14, 0);
@@ -560,7 +583,7 @@ edit_field(struct game *g, int x, int y, char *value, size_t cap, bool numeric,
 	if (hide_pointer)
 		s->pointer_hidden = true;
 	size_t n = strlen(value);
-	s->editing = true;
+	s->editing = numeric ? PIT_EDIT_NUMBER : PIT_EDIT_TEXT;
 	g->editor_framed = false;
 	for (;;) {
 		int stride = 1 + ((s->font.data[0] + 0x60u) & 255);
@@ -578,13 +601,13 @@ edit_field(struct game *g, int x, int y, char *value, size_t cap, bool numeric,
 			break;
 		if (key == '\b' && n)
 			value[--n] = 0;
-		else if (key >= 32 && key < 127 && n + 1 < cap) {
+		else if (text_key(g, key) && n + 1 < cap) {
 			value[n++] = (char)key;
 			value[n] = 0;
 		}
 	}
 	s->pointer_hidden = hidden;
-	s->editing = false;
+	s->editing = PIT_EDIT_NONE;
 	g->editor_framed = false;
 }
 
@@ -1261,7 +1284,7 @@ pit_client_run(const struct pit_host *host, const char **exit_notice)
 		pit_present_dialog(g);
 		pit_draw_scene(g, 4);
 		pit_present_dialog(g);
-		int activation = pit_activate(&g->host->wire, &g->record);
+		int activation = pit_activate(&g->host->wire, &g->wire_version);
 		if (activation == PIT_ACTIVATION_REJECTED) {
 			pit_draw_scene(g, 6);
 			pit_present_dialog(g);

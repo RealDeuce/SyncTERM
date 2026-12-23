@@ -45,7 +45,8 @@ struct pit_screen {
 	const struct pit_choice *choices;
 	size_t choice_count;
 	int choice_top;
-	bool            menu_hits, dismiss_on_click, pointer_hidden, editing;
+	bool            menu_hits, dismiss_on_click, pointer_hidden;
+	enum { PIT_EDIT_NONE, PIT_EDIT_TEXT, PIT_EDIT_NUMBER } editing;
 	struct pit_data font;
 	unsigned        text_mode, shadow_fg, shadow_bg;
 	int             shadow_depth;

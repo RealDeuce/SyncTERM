@@ -4216,8 +4216,8 @@ var door = Session.current
 door.runDos("S:\\LOD\\GTERM.EXE", "COM 1 BAUD 9600")
 ----
 
-The PIT! 4.17 starts its built-in terminal automatically on bitmap ANSI-BBS
-connections. The *Start The PIT! Terminal* action in the Online Menu also
+SyncTERM starts its built-in terminal for The PIT! automatically on bitmap
+ANSI-BBS connections. The *Start The PIT! Terminal* action in the Online Menu also
 starts it manually. While PIT Term is running, including during startup,
 *Stop The PIT! Terminal* or Ctrl-Esc returns to the text terminal on the
 same BBS connection. If upgrading from the DOS add-on, remove the installed
@@ -4604,7 +4604,7 @@ assignment when selecting an existing font; loading only registers a new font.
   A shortcut that submits terminal data directly can check this before sending.
 
 | `CTerm.startPit()`
-| Enter the native The PIT! 4.17 terminal while the connected door is waiting
+| Enter the native terminal for The PIT! while the connected door is waiting
   at its graphics invitation. The calling fiber waits while the native client
   owns the wire. Other fibers can handle local UI shortcuts during play.
   The method returns null on success or a `CTermError` on failure. Bitmap

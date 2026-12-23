@@ -1,8 +1,9 @@
-/* The PIT! 4.17 serial record protocol.
+/* The PIT! serial record protocol.
  * Copyright (c) 2026 Stephen Hurd; SPDX-License-Identifier: BSD-2-Clause */
 #include <string.h>
 
 #include "io_error.h"
+#include "pit_resources.h"
 #include "pit_wire.h"
 #include "st_time.h"
 
@@ -209,9 +210,10 @@ pit_receive(const struct pit_wire *wire, size_t expected, struct pit_record *rec
 }
 
 int
-pit_activate(const struct pit_wire *wire, struct pit_record *rec)
+pit_activate(const struct pit_wire *wire, enum pit_wire_version *version)
 {
-	static const uint8_t one[] = {1, 0}, id[] = {'P', 0}, version[] = {0x9f, 1};
+	static const uint8_t one[] = {1, 0}, id[] = {'P', 0};
+	struct pit_record rec;
 	/* Only the three opening records are independent. The version
 	 * depends on the door's response, and a crossed event can cancel a key. */
 	const uint8_t enq = ENQ;
@@ -225,16 +227,36 @@ pit_activate(const struct pit_wire *wire, struct pit_record *rec)
 	if (!status)
 		status = send_record(wire, id, sizeof(id), PIT_KEY_PLAIN, wire->window_activation ? 2 : 0);
 	if (!status)
-		status = pit_receive(wire, 1, rec);
-	if (!status && rec->bytes[0] == 'N')
+		status = pit_receive(wire, 1, &rec);
+	if (status)
+		return status;
+	if (rec.bytes[0] == 'N')
 		return PIT_ACTIVATION_REJECTED;
-	if (!status)
-		status = pit_receive(wire, 1, rec);
-	if (!status)
-		status = pit_send(wire, version, sizeof(version));
-	if (!status)
-		status = pit_receive(wire, 1, rec);
-	if (!status && rec->bytes[0] == 'N')
-		return PIT_ACTIVATION_REJECTED;
-	return status;
+	status = pit_receive(wire, 1, &rec);
+	if (status)
+		return status;
+
+	/* Only a framed N advances to the next offer. pit_send handles
+	 * transport retries of the same version before we read the answer. */
+	bool negotiate = rec.bytes[0] == 'X';
+	enum pit_wire_version offer = negotiate ? PIT_WIRE_LATIN : PIT_WIRE_BASE;
+	for (;;) {
+		uint8_t word[2];
+		pit_set_word(word, offer);
+		status = pit_send(wire, word, sizeof(word));
+		if (!status)
+			status = pit_receive(wire, 1, &rec);
+		if (status)
+			return status;
+		if (rec.bytes[0] != 'N') {
+			/* Legacy PTERM accepts any final status except N. */
+			if (negotiate && rec.bytes[0] != 'Y')
+				return IO_ERROR_PROTOCOL;
+			*version = offer;
+			return 0;
+		}
+		if (offer == PIT_WIRE_BASE)
+			return PIT_ACTIVATION_REJECTED;
+		offer = PIT_WIRE_BASE;
+	}
 }
