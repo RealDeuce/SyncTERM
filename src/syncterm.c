@@ -1181,6 +1181,7 @@ run_session(st_wren_host_t *host, st_console_display_t *display, st_console_t *c
 #endif
 	const struct st_term_config config = {
 	    .initial_local_echo = st_term_profile_local_echo(profile),
+	    .connection_type = (enum st_connection_type)profile->connection_type,
 #ifdef ST_HAVE_DOSBOX
 	    .dos_client = st_wren_host_safe_mode(host) ? NULL : launch_dos_client,
 	    .allow_ddofx_exec = profile->graphics_mode == ST_GRAPHICS_DDOFX_20,

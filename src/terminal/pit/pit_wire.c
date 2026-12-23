@@ -68,7 +68,7 @@ read_reply(const struct pit_wire *wire, enum pit_key_mode mode)
 }
 
 static int
-send_record(const struct pit_wire *wire, const uint8_t *data, size_t size, enum pit_key_mode mode)
+write_record(const struct pit_wire *wire, const uint8_t *data, size_t size)
 {
 	if (size > PIT_MAX_RECORD)
 		return IO_ERROR_MESSAGE_TOO_LARGE;
@@ -79,13 +79,29 @@ send_record(const struct pit_wire *wire, const uint8_t *data, size_t size, enum 
 	frame[3 + size] = (uint8_t)crc;
 	frame[4 + size] = (uint8_t)(crc >> 8);
 	frame[5 + size] = END;
+	return wire->write(wire->context, frame, size + 6);
+}
+
+static int
+send_record(const struct pit_wire *wire, const uint8_t *data, size_t size, enum pit_key_mode mode,
+    unsigned prior)
+{
 	for (unsigned attempt = 0; attempt < 3; ++attempt) {
 		if (attempt && wire->retry)
 			wire->retry(wire->retry_context, attempt);
-		int status = wire->write(wire->context, frame, size + 6);
+		int status = write_record(wire, data, size);
 		if (status)
 			return status;
+		/* A NAK for an earlier record cannot be repaired once its
+		 * successor is on the wire. Only retry the final record. */
+		for (unsigned i = 0; !attempt && i < prior; ++i) {
+			status = read_reply(wire, PIT_KEY_PLAIN);
+			if (status)
+				return status;
+		}
 		status = read_reply(wire, mode);
+		if (prior && status == IO_ERROR_TIMED_OUT)
+			return status;
 		if (status != IO_ERROR_TIMED_OUT && status != IO_ERROR_PROTOCOL)
 			return status;
 	}
@@ -95,7 +111,7 @@ send_record(const struct pit_wire *wire, const uint8_t *data, size_t size, enum 
 int
 pit_send(const struct pit_wire *wire, const uint8_t *data, size_t size)
 {
-	return send_record(wire, data, size, PIT_KEY_PLAIN);
+	return send_record(wire, data, size, PIT_KEY_PLAIN, 0);
 }
 
 int
@@ -103,7 +119,7 @@ pit_key(const struct pit_wire *wire, uint8_t key, enum pit_key_mode mode)
 {
 	const uint8_t enq    = ENQ;
 	int           status = wire->write(wire->context, &enq, 1);
-	return status ? status : send_record(wire, &key, 1, mode);
+	return status ? status : send_record(wire, &key, 1, mode, 0);
 }
 
 static int
@@ -196,11 +212,18 @@ int
 pit_activate(const struct pit_wire *wire, struct pit_record *rec)
 {
 	static const uint8_t one[] = {1, 0}, id[] = {'P', 0}, version[] = {0x9f, 1};
-	int                  status = pit_key(wire, ENQ, PIT_KEY_PLAIN);
+	/* Only the three opening records are independent. The version
+	 * depends on the door's response, and a crossed event can cancel a key. */
+	const uint8_t enq = ENQ;
+	int (*send_opening)(const struct pit_wire *, const uint8_t *, size_t)
+	    = wire->window_activation ? write_record : pit_send;
+	int status = wire->write(wire->context, &enq, 1);
 	if (!status)
-		status = pit_send(wire, one, sizeof(one));
+		status = send_opening(wire, &enq, 1);
 	if (!status)
-		status = pit_send(wire, id, sizeof(id));
+		status = send_opening(wire, one, sizeof(one));
+	if (!status)
+		status = send_record(wire, id, sizeof(id), PIT_KEY_PLAIN, wire->window_activation ? 2 : 0);
 	if (!status)
 		status = pit_receive(wire, 1, rec);
 	if (!status && rec->bytes[0] == 'N')

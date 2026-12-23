@@ -522,6 +522,26 @@ play(void *ctx, const uint8_t *track, size_t size)
 	return 0;
 }
 
+static bool
+tcp_stream(enum st_connection_type type)
+{
+	switch (type) {
+		case ST_CONNECTION_RAW:
+		case ST_CONNECTION_TELNET:
+		case ST_CONNECTION_TELNET_TLS:
+		case ST_CONNECTION_TELNET_WS:
+		case ST_CONNECTION_TELNET_WSS:
+		case ST_CONNECTION_RLOGIN:
+		case ST_CONNECTION_RLOGIN_REVERSED:
+		case ST_CONNECTION_SSH:
+		case ST_CONNECTION_SSH_NO_AUTH:
+		case ST_CONNECTION_MBBS_GHOST:
+			return true;
+		default:
+			return false;
+	}
+}
+
 int
 st_term_pit_run(st_term_session_t *session, const struct st_term_config *config, const bool *stop_requested)
 {
@@ -574,7 +594,8 @@ st_term_pit_run(st_term_session_t *session, const struct st_term_config *config,
 	}
 	if (!status) {
 		const struct pit_host host = {
-		    .wire        = {.context = &p, .read = read_byte, .write = send_bytes},
+		    .wire = {.context = &p, .read = read_byte, .write = send_bytes,
+		        .window_activation = tcp_stream(config->connection_type)},
 		    .frame       = display_frame,
 		    .frame_until = display_frame_until,
 		    .draw        = draw,

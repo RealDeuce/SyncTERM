@@ -59,6 +59,7 @@ struct st_term_event_result {
 
 struct st_term_config {
 	bool initial_local_echo;
+	enum st_connection_type connection_type;
 	struct st_controllers *controllers;
 	/* Borrowed for the session lifetime. */
 	st_console_t            *console;

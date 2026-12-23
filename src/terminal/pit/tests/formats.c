@@ -59,13 +59,24 @@ wire_test(void)
 	if (pit_send(&wire, frame + 3, 1) || s.retries != 1 || s.written != 2 * sizeof(frame)
 	    || memcmp(s.output, frame, sizeof(frame)) || memcmp(s.output + sizeof(frame), frame, sizeof(frame)))
 		return false;
+	/* A non-TCP caller must still wait for the first ACK and retry only
+	 * the request, without sending the advisory word or repeating ENQ. */
+	static const uint8_t rejected[] = {21, 21, 21, 21, 21, 21};
+	static const uint8_t request[] = {24, 1, 0, 5, 10, 30, 4};
+	s = (struct serial) {.input = rejected, .size = sizeof(rejected)};
+	struct pit_record record;
+	if (pit_activate(&wire, &record) != IO_ERROR_PROTOCOL || s.retries != 2 || s.output[0] != 5
+	    || s.written != 1 + 3 * sizeof(request))
+		return false;
+	for (unsigned i = 0; i < 3; ++i)
+		if (memcmp(s.output + 1 + i * sizeof(request), request, sizeof(request)))
+			return false;
 	static const uint8_t inbound[] = {
 	    24, 1, 0, 254, 0, 0, 4,           /* corrupt */
 	    24, 1, 0, 254, 0xf1, 0xe1, 4, 'B' /* good, with the next protocol byte attached */
 	};
 	static const uint8_t replies[] = {21, 21, 6, 6};
 	s                              = (struct serial) {.input = inbound, .size = sizeof(inbound)};
-	struct pit_record record;
 	if (pit_receive(&wire, 1, &record) || record.size != 1 || record.bytes[0] != 254 || s.retries != 1
 	    || s.pos != sizeof(inbound) - 1 || s.written != sizeof(replies)
 	    || memcmp(s.output, replies, sizeof(replies)))

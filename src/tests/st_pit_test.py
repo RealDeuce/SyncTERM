@@ -13,6 +13,10 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "tools" / "testing"
 from syncterm_fixture import click_text, fixture, listener
 
 
+ADVISORY_NAME = bytes.fromhex("18 02 00 50 00 f0 b2 04")
+OPENING = bytes.fromhex("05 18 01 00 05 0a 1e 04 18 02 00 01 00 f0 e3 04") + ADVISORY_NAME
+
+
 def receive(peer, expected):
     buf = bytearray()
     while len(buf) < len(expected):
@@ -590,11 +594,21 @@ def recovery(args, encoding):
                     assert f"{other} The PIT! Terminal" not in menu.text
                     click_text(client, menu, f"{action} The PIT! Terminal")
 
-                request = bytes.fromhex("18 01 00 05 0a 1e 04")
                 select("Start")
-                receive(peer, b"\x05")
-                for _ in range(3):
-                    receive(peer, request)
+                # Raw TCP must deliver all three records before the first ACK.
+                # A rejection with a later record in flight cannot be retried.
+                receive(peer, OPENING)
+                peer.sendall(b"\x06\x06\x15\x15")
+                client.wait_text("Protocol failure.")
+                client.key("enter")
+                client.wait_text("BBS-PROMPT>")
+
+                # Only the final record can be retried in place.
+                select("Start")
+                receive(peer, OPENING)
+                peer.sendall(b"\x06\x06\x06\x06\x15\x15")
+                for _ in range(2):
+                    receive(peer, ADVISORY_NAME)
                     peer.sendall(b"\x15\x15")
                 client.wait_text("Protocol failure.")
                 client.key("enter")
@@ -602,7 +616,7 @@ def recovery(args, encoding):
 
                 # Retry on this socket and stop from the menu with the ACK withheld.
                 select("Start")
-                receive(peer, b"\x05" + request)
+                receive(peer, OPENING)
                 select("Stop")
                 restored = client.wait_text("BBS-PROMPT>")
                 assert restored.metadata["plane_height"] == prompt.metadata["plane_height"]
@@ -614,7 +628,7 @@ def recovery(args, encoding):
 
                 # The stop released the wire reservation and the graphics page.
                 select("Start")
-                receive(peer, b"\x05" + request)
+                receive(peer, OPENING)
                 client.key("escape", modifiers=2)
                 client.wait_text("BBS-PROMPT>")
                 client.text("y")
@@ -955,13 +969,13 @@ def run(args, encoding, manual=False, capture="bbs-handoff-village-exit", zero_t
                     invitation = b"".join(bytes.fromhex(r[2]) for r in
                                          itertools.takewhile(lambda r: r[1] == "host", rows))
                     peer.sendall(invitation)
-                    receive(peer, bytes.fromhex("05 18 01 00 05 0a 1e 04"))
+                    receive(peer, OPENING)
                     client.key("escape", modifiers=2)
                     client.wait_for(lambda f: f.metadata["plane_height"] == prompt.metadata["plane_height"])
                     peer.sendall(b"\r\nCANCEL-RESUMED>")
                     client.wait_text("CANCEL-RESUMED>")
                     peer.sendall(invitation)
-                    receive(peer, bytes.fromhex("05 18 01 00 05 0a 1e 04"))
+                    receive(peer, OPENING)
                     client.command_key(35)
                     client.wait_text("Are you sure?")
                     client.text("y")

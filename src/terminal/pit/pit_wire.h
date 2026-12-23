@@ -16,6 +16,7 @@ struct pit_wire {
 	int   (*write)(void *, const uint8_t *, size_t);
 	void  (*retry)(void *, unsigned);
 	void *retry_context;
+	bool  window_activation;
 };
 
 struct pit_record {
