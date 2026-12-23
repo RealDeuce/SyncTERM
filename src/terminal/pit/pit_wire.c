@@ -16,7 +16,8 @@ enum {
 	START   = 24,
 	RAW     = 0x8000,
 	END     = 4,
-	TIMEOUT = 10000
+	TIMEOUT = 10000,
+	PACKET_TIMEOUT = 30000
 };
 
 static uint16_t
@@ -96,11 +97,19 @@ next_entry(struct pit_packet *p)
 	}
 }
 
+/* Allow the door's ten-second retransmission to arrive after a lost
+ * START or a stalled 421 packet. ACKs and legacy reads keep their own timer. */
+static int
+receive_deadline(const struct pit_wire *wire, struct st_deadline *until)
+{
+	return st_deadline_start(until, wire->packet ? PACKET_TIMEOUT : TIMEOUT);
+}
+
 static int
 read_octet(const struct pit_wire *wire, uint8_t *byte)
 {
 	struct st_deadline until;
-	int status = st_deadline_start(&until, TIMEOUT);
+	int status = receive_deadline(wire, &until);
 	return status ? status : wire->read(wire->context, byte, until.end_ms, true);
 }
 
@@ -308,8 +317,15 @@ find_byte(const struct pit_wire *wire, uint8_t marker)
 int
 pit_read_packet(const struct pit_wire *wire)
 {
-	int status = find_byte(wire, START);
-	return status ? status : packet_body(wire);
+	/* After a lost START the rest of a large packet can still be in
+	 * transit. Count progress while scanning as well as inside the body. */
+	uint8_t byte;
+	do {
+		int status = read_octet(wire, &byte);
+		if (status)
+			return status;
+	} while (byte != START);
+	return packet_body(wire);
 }
 
 int
@@ -410,7 +426,7 @@ pit_record_follows(const struct pit_wire *wire, bool *present)
 {
 	while (pit_pending(wire) == PIT_EMPTY) {
 		struct st_deadline until;
-		int status = st_deadline_start(&until, TIMEOUT);
+		int status = receive_deadline(wire, &until);
 		if (status)
 			return status;
 		uint8_t byte;

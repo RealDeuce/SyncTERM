@@ -5,10 +5,22 @@
 
 #include "io_error.h"
 #include "pit_client.h"
+#include "st_time.h"
+
+/* Use the real deadline calculations with a simulated serial clock. */
+static uint64_t now_ms;
+
+int
+st_time_monotonic_ms(uint64_t *result)
+{
+	*result = now_ms;
+	return 0;
+}
 
 struct serial {
 	const uint8_t *input;
-	size_t         size, pos, written, timeout_at;
+	size_t         size, pos, written, delay_at;
+	uint64_t       delay_ms, byte_ms;
 	unsigned       retries;
 	uint8_t        output[32];
 };
@@ -17,11 +29,14 @@ static int
 read_byte(void *context, uint8_t *value, uint64_t deadline, bool consume)
 {
 	struct serial *s = context;
-	(void)deadline;
-	if (s->timeout_at && s->pos == s->timeout_at) {
-		s->timeout_at = 0;
-		return IO_ERROR_TIMED_OUT;
+	if (s->pos == s->delay_at && s->delay_ms) {
+		now_ms += s->delay_ms;
+		s->delay_ms = 0;
 	}
+	else
+		now_ms += s->byte_ms;
+	if (now_ms > deadline)
+		return IO_ERROR_TIMED_OUT;
 	if (s->pos == s->size)
 		return IO_ERROR_NOT_CONNECTED;
 	*value = s->input[s->pos];
@@ -102,6 +117,11 @@ wire_test(void)
 	    || pit_receive_record(&wire, 1, &record, true) || record.bytes[0] != 0
 	    || s.pos != sizeof(turn) - 1 || s.written != 10 || memcmp(s.output + 8, "\6\6", 2))
 		return false;
+	/* Legacy input keeps its ten-second deadline. */
+	s = (struct serial){.input = frame, .size = sizeof(frame), .delay_ms = 10001};
+	uint8_t byte;
+	if (pit_read_raw(&wire, &byte) != IO_ERROR_TIMED_OUT || s.pos)
+		return false;
 	s = (struct serial) {.input = frame, .size = sizeof(frame) - 1};
 	return pit_receive(&wire, 1, &record) == IO_ERROR_NOT_CONNECTED && !record.size && !s.written;
 }
@@ -147,14 +167,28 @@ packet_test(void)
 	 * Wait for a separate key ACK, then reannounce if it never arrives. */
 	static const uint8_t repeat[] = "\x18\x00\x02\x00\x06\x00\x10\x30\x98\x71\x3a\x04\x06\x06";
 	ok = ok && !pit_receive(&wire, 2, &r);
-	s = (struct serial){.input = repeat, .size = sizeof(repeat) - 1, .timeout_at = sizeof(repeat) - 3};
+	s = (struct serial){.input = repeat, .size = sizeof(repeat) - 1,
+	    .delay_at = sizeof(repeat) - 3, .delay_ms = 10001};
 	ok = ok && !pit_key(&wire, 'Y', PIT_KEY_EVENTS) && s.written == 18
 	    && !memcmp(s.output, "\5\x18\1\0Y\x56\x1e\4\6\6", 10)
 	    && !memcmp(s.output, s.output + 10, 8);
 
 	/* A stalled packet body is not a timeout on the key itself. */
-	s = (struct serial){.input = repeat, .size = sizeof(repeat) - 1, .timeout_at = 2};
+	s = (struct serial){.input = repeat, .size = sizeof(repeat) - 1, .delay_at = 2, .delay_ms = 30001};
 	ok = ok && pit_key(&wire, 'Y', PIT_KEY_EVENTS) == IO_ERROR_TIMED_OUT && s.written == 8;
+	free(packet.data);
+
+	/* Lose only START. The remaining bytes take 21 seconds, then the
+	 * door retries after ten seconds plus 150 ms of link latency. */
+	uint8_t lost_start[2 * (sizeof(wrong) - 1) - 1];
+	size_t tail = sizeof(wrong) - 2;
+	memcpy(lost_start, wrong + 1, tail);
+	memcpy(lost_start + tail, wrong, sizeof(wrong) - 1);
+	packet = (struct pit_packet){0};
+	s = (struct serial){.input = lost_start, .size = sizeof(lost_start),
+	    .delay_at = tail, .delay_ms = 10150, .byte_ms = 2100};
+	ok = ok && !pit_receive(&wire, 2, &r) && r.size == 2 && !memcmp(r.bytes, "\6\0", 2)
+	    && s.pos == s.size && s.written == 2 && !memcmp(s.output, "\6\6", 2);
 	free(packet.data);
 	return ok;
 }
