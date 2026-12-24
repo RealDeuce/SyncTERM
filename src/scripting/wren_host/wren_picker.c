@@ -825,6 +825,66 @@ picker_initial(WrenVM *vm, int slot)
 	return NULL;
 }
 
+static bool
+existing_directory(const char *path)
+{
+	struct fs_info info;
+	return path != NULL && *path && fs_get_info(&info, path) == 0 && info.kind == FS_ENTRY_DIRECTORY;
+}
+
+static void
+fn_host_upload_directory_ready(WrenVM *vm)
+{
+	struct st_wren_context *context = st_wren_context_from_vm(vm);
+	wrenSetSlotBool(vm, 0, context->profile && existing_directory(context->profile->upload_directory));
+}
+
+/* Only the isolated picker can supply a replacement filesystem root.
+ * Never accept a script-supplied path or change the dialing directory. */
+static void
+fn_host_pick_transfer_directory(WrenVM *vm)
+{
+	struct st_wren_context *context = st_wren_context_from_vm(vm);
+	struct st_wren_host    *host    = context->host;
+	if (!context->connected || !context->profile || host->config.safe_mode
+	    || wrenGetSlotType(vm, 1) != WREN_TYPE_BOOL) {
+		st_wren_abort(vm, "Transfer directory selection requires a writable session and a Bool");
+		return;
+	}
+	bool        upload  = wrenGetSlotBool(vm, 1);
+	const char *initial = host->config.paths ? host->config.paths->download_directory : NULL;
+	struct st_wren_picker_call call = {
+	    .mode         = ST_WREN_PICKER_DIRECTORY,
+	    .title        = upload ? "Choose Upload Directory" : "Choose Download Directory",
+	    .initial_path = existing_directory(initial) ? initial : ".",
+	    .mask         = "*",
+	    .options      = ST_WREN_PICKER_SELECT_DIRECTORY | ST_WREN_PICKER_PATH_MUST_EXIST
+	               | ST_WREN_PICKER_ALLOW_ENTRY,
+	};
+	if (!st_wren_picker_host_run(host, &call))
+		st_wren_abort(vm,
+		    host->last_error[0] == '\0' ? "The file picker is unavailable." : host->last_error);
+	else if (call.path_count == 0)
+		wrenSetSlotNull(vm, 0);
+	else if (!(upload ? existing_directory(call.paths[0]) : st_wren_download_directory_allowed(call.paths[0])))
+		wrenSetSlotBool(vm, 0, false);
+	else {
+		struct st_wren_session_path *saved = upload ? &context->upload_path : &context->download_path;
+		char **path = upload ? &context->profile->upload_directory : &context->profile->download_directory;
+		if (saved->replaced)
+			free(*path);
+		else {
+			saved->configured = *path;
+			saved->replaced   = true;
+		}
+		*path         = call.paths[0];
+		call.paths[0] = NULL;
+		st_wren_session_invalidate_profile(vm);
+		wrenSetSlotBool(vm, 0, true);
+	}
+	st_wren_picker_call_dispose(&call);
+}
+
 static void
 host_pick_file(WrenVM *vm, const char *title)
 {
@@ -1051,6 +1111,8 @@ static const struct binding bindings[] = {
     {"syncterm_picker", "PickerRequest", false, "acceptAppend(_)",           fn_request_accept_append           },
     {"syncterm_picker", "PickerRequest", false, "cancel()",                  fn_request_cancel                  },
     {"syncterm_picker", "PickerRequest", false, "quitApplication()",         fn_request_quit                    },
+    {"syncterm",        "Host",          true,  "uploadDirectoryReady_",     fn_host_upload_directory_ready     },
+    {"syncterm",        "Host",          true,  "pickTransferDirectory_(_)", fn_host_pick_transfer_directory    },
     {"syncterm",        "Host",          true,  "pickFile(_,_,_)",           fn_host_pick_file                  },
     {"syncterm",        "Host",          true,  "pickFile(_,_,_,_)",         fn_host_pick_file_title            },
     {"syncterm",        "Host",          true,  "pickFiles(_,_,_)",          fn_host_pick_files                 },

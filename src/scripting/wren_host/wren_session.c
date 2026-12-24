@@ -5,6 +5,7 @@
 
 #include <stdbool.h>
 #include <stddef.h>
+#include <stdlib.h>
 #include <string.h>
 
 #include "wren_host_internal.h"
@@ -204,15 +205,25 @@ st_wren_session_release_holds(WrenVM *vm)
 }
 
 void
+st_wren_session_invalidate_profile(WrenVM *vm)
+{
+	struct st_wren_context *context = st_wren_context_from_vm(vm);
+
+	if (context->profile_value != NULL) {
+		wrenReleaseHandle(vm, context->profile_value);
+		context->profile_value = NULL;
+	}
+}
+
+void
 st_wren_session_object_dispose(WrenVM *vm)
 {
 	struct st_wren_context *context = st_wren_context_from_vm(vm);
 
 	st_wren_session_release_holds(vm);
-	if (context->profile_value != NULL) {
-		wrenReleaseHandle(vm, context->profile_value);
-		context->profile_value = NULL;
-	}
+	st_wren_session_invalidate_profile(vm);
+	free(context->upload_path.configured);
+	free(context->download_path.configured);
 	if (context->session_value != NULL) {
 		wrenReleaseHandle(vm, context->session_value);
 		context->session_value = NULL;

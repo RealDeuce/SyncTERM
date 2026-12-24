@@ -423,7 +423,8 @@ def automatic_zmodem(executable):
                 notice = client.wait_text("ZMODEM Download")
                 assert "incoming-files" in notice.text and "Download Path" in notice.text
                 assert notice.application["transfer.active"] == 0
-                client.key("enter")
+                assert notice.application["transfer.reserved"]
+                client.key("escape")
                 peer.sendall(request + b"BACK AT THE BBS")
                 client.wait_text("BACK AT THE BBS")
                 client.text("x")
@@ -455,6 +456,89 @@ def automatic_zmodem(executable):
                 receive(peer, b"**\x18B08")
                 peer.sendall(b"OORESUMED*")
                 client.wait_text("RESUMED*")
+
+
+def transfer_directories(executable):
+    script = '''import "syncterm" for Conn, Hook, Host, Session
+import "sftp_app" for SftpFmt
+var original = Session.current.profile
+Hook.onWire(35) {|byte|
+  var current = Session.current.profile
+  if (original.ulDir == "" && original.dlDir == "" && current.readOnly &&
+      current.ulDir == Host.uploadPath && current.ulDir.endsWith("outgoing") &&
+      current.dlDir.endsWith("downloads") && Host.downloadDir != null &&
+      SftpFmt.statusChip(false, false, "local.txt", "/local.txt", 1, 0, null) == "[<>]") {
+    Conn.sendText("UPDATED")
+  }
+  return true
+}
+Conn.sendText("READY")
+'''
+    with listener() as server:
+        entry = ("[Directory peer]\nConnectionType=Raw\nAddress=127.0.0.1\n"
+                 f"Port={server.getsockname()[1]}\nNoStatus=true\nHidePopups=true\n"
+                 "DownloadPath=\nUploadPath=\n")
+        with fixture(executable, entries=entry, script=script) as (client, root):
+            (root / "downloads/local.txt").write_bytes(b"local")
+            (root / "downloads/outgoing").mkdir()
+            (root / "downloads/outgoing/send.txt").write_bytes(b"PAYLOAD")
+            client.wait_text("Directory peer")
+            client.key("enter")
+            with server.accept()[0] as peer:
+                receive(peer, b"READY")
+                peer.sendall(b"CONNECTED")
+                client.wait_text("CONNECTED")
+                for cancel in (True, False):
+                    client.command_key(22)  # Physical U
+                    client.wait_text("Upload Protocol")
+                    client.key("end")  # Raw
+                    client.key("enter")
+                    client.wait_text("Upload Path is blank")
+                    client.text("y")
+                    client.wait_text("Choose Upload Directory")
+                    if cancel:
+                        client.key("escape")
+                        client.wait_for(lambda f: "CONNECTED" in f.text and "Confirm" not in f.text)
+                    else:
+                        client.key("down")  # Skip the parent directory.
+                        client.key("enter")
+                        click_text(client, client.wait_text("send.txt"), "Select")
+                assert "send.txt" in client.wait_text("Pick a file").text
+                client.key("enter")
+                receive(peer, b"PAYLOAD")
+                client.wait_for(lambda f: "CONNECTED" in f.text and not f.application["transfer.active"])
+                client.command_key(32)  # Physical D
+                client.wait_text("Download Protocol")
+                client.key("enter")
+                client.wait_text("Download Path is blank")
+                client.text("y")
+                click_text(client, client.wait_text("Choose Download Directory"), "Select")
+                receive(peer, b"**\x18B01")
+                peer.sendall(b"**\x18B0800000000022d\r\n")
+                receive(peer, b"**\x18B08")
+                peer.sendall(b"OOFINISHED")
+                client.wait_text("Hit any key")
+                client.key("enter")
+                client.wait_text("FINISHED")
+                peer.sendall(b"#")
+                receive(peer, b"UPDATED")
+                peer.sendall(b"\x18B01")
+                client.wait_text("Pick a file")
+                client.key("escape")
+                receive(peer, b"\x18" * 8)
+            client.wait_text("Directory:")
+            assert str(root / "downloads") not in (root / "syncterm.lst").read_text()
+            # Even the default picker location can be unavailable.
+            (root / "downloads").rename(root / "moved")
+            client.key("enter")
+            with server.accept()[0] as peer:
+                receive(peer, b"READY")
+                peer.sendall(b"\x18B01")
+                client.wait_text("Upload Path is blank")
+                client.text("y")
+                client.wait_text("Choose Upload Directory")
+                client.key("escape")
+                receive(peer, b"\x18" * 8)
 
 
 def door_detection(executable):
@@ -556,12 +640,18 @@ def zmodem_dialog(executable, columns):
             (root / "downloads/RESUME.ZIP").write_bytes(prefix)
             with (root / "syncterm.lst").open("a") as profile:
                 profile.write(f"LogFile={root / 'session.log'}\nTransferLogLevel=Debug\n")
+                if columns == 80:
+                    profile.write(f"DownloadPath={root / 'missing'}\n")
         with fixture(executable, entries=entry, prepare=prepare,
                      settings=f"CustomColumns={columns}\nCustomRows=25\n") as (client, root):
             client.wait_text("Dialog peer")
             client.key("enter")
             with server.accept()[0] as peer:
                 peer.sendall(b"BEFORE" + header(0))
+                if columns == 80:
+                    client.wait_text("Download Path")
+                    client.text("y")
+                    click_text(client, client.wait_text("Choose Download Directory"), "Select")
                 client.wait_text("ZMODEM Download")
                 peer.sendall(header(4) + subpacket(b"EXAMPLE.ZIP\0" + b"4096 0 0 0 2 8192\0", b"k")
                              + header(10) + subpacket(b"A" * 1024, b"i"))
@@ -650,6 +740,7 @@ Fiber.new {
 
 def transfer(executable):
     automatic_zmodem(executable)
+    transfer_directories(executable)
     zmodem_upload_dialog(executable)
     for columns in (80, 40):
         zmodem_dialog(executable, columns)

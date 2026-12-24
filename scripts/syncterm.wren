@@ -1999,6 +1999,9 @@ class Host {
   foreign static scriptDataDirectory
   foreign static downloadDir
   foreign static uploadPath
+  foreign static uploadDirectoryReady_
+  // true on success, false for an unusable selection, null on cancellation.
+  foreign static pickTransferDirectory_(upload)
   // initialDir may be a String path, a Directory foreign (uses its
   // path; handles Cache lazy-resolve), or null (defaults to
   // Session.current.profile.ulDir).  Returns a File on OK with a non-null .token
@@ -2199,6 +2202,7 @@ class Transfer {
   foreign static backgroundDownload_
   foreign static inlineProgress
   foreign static autoPending_
+  foreign static acceptDownload_()
   foreign static cancelAuto_()
   foreign static ripUploadName_
   foreign static acceptRipUpload_()

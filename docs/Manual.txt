@@ -990,6 +990,12 @@ The location to save downloaded files.
 
 Upload Path::
 The location to start at when browsing for files to upload.
++
+If either transfer path is blank or unavailable, SyncTERM offers to open
+the file browser when you start a transfer. Open an existing directory
+and choose *Select* to use it for that direction until you disconnect.
+The saved BBS entry stays unchanged. For downloads, choose a directory
+other than your home directory.
 
 Log Configuration::
 This brings up a sub-menu to control a debug log.

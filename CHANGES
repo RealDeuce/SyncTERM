@@ -24,6 +24,8 @@ Keep using existing SyncTERM RSA keys for SSH and generate Ed25519 keys
     for new installations
 Prefer AES-256-GCM for SSH and accept OpenSSH and libssh key exchange aliases
 Check whether the SSH server accepts a public key before signing to avoid login delays
+Let users choose a directory for the current connection when the upload
+    or download path is blank or unavailable
 Add an SFTP browser (Alt+S) and transfer queue (Alt+Q)
 Add a Happy Eyeballs option for IPv4 and IPv6 connections
 Add a DOS shell and support for running DOS door terminals

@@ -109,7 +109,7 @@ struct st_wren_transfer {
 	struct st_transfer_detector detector;
 	uint8_t                     zmodem_type_digit;
 	int                         automatic;
-	int                         download_notice_pending; /* Automatic download event needing a path. */
+	int                         pending_download; /* Automatic download event needing a path. */
 	uint64_t                    download_notice_after_ms;
 	bool                        upload, inline_upload;
 	char                       *rip_directory, *rip_filename, *rip_cache_root;
@@ -136,8 +136,6 @@ static const char *
 download_root(struct st_wren_context *context)
 {
 	const char *path = context->profile == NULL ? NULL : context->profile->download_directory;
-	if ((path == NULL || !*path) && context->host->config.paths != NULL)
-		path = context->host->config.paths->download_directory;
 	return st_wren_download_directory_allowed(path) ? path : NULL;
 }
 
@@ -169,7 +167,7 @@ start(struct st_wren_context *context, struct st_transfer_config *config, bool a
 	struct st_wren_transfer *s = state(context);
 	if (s == NULL)
 		return IO_ERROR_OUT_OF_MEMORY;
-	if (s->worker != NULL)
+	if (s->worker != NULL || s->pending_download)
 		return IO_ERROR_BUSY;
 	if (!asset && (s->rip_directory != NULL || s->skypix_directory != NULL || s->cancel_remaining != 0))
 		return IO_ERROR_BUSY;
@@ -850,6 +848,7 @@ finish(struct st_wren_context *context)
 	s->inline_upload      = false;
 	s->cancel_remaining   = 0;
 	s->automatic          = 0;
+	s->pending_download   = 0;
 	s->zmodem_type_digit  = 0;
 	s->detector.matched   = 0;
 }
@@ -875,31 +874,61 @@ st_wren_transfer_detect_enabled(const struct st_wren_context *context)
 enum { AUTO_MULTI_PUNTER = 6 };
 
 static int
-auto_download(struct st_wren_context *context, struct st_wren_transfer *s, int event, uint8_t digit)
+start_auto_download(struct st_wren_context *context, struct st_wren_transfer *s, int event)
+{
+	bool batch = event == AUTO_MULTI_PUNTER;
+	struct st_transfer_config config = {.protocol = batch ? ST_TRANSFER_MULTI_PUNTER : ST_TRANSFER_ZMODEM,
+	    .punter_intro_seen = batch};
+	s->zmodem_type_digit = batch ? 0 : '0';
+	int status = start(context, &config, false, false);
+	if (status != 0)
+		s->zmodem_type_digit = 0;
+	else
+		s->download_notice_after_ms = 0;
+	return status;
+}
+
+static int
+auto_download(struct st_wren_context *context, struct st_wren_transfer *s, int event)
 {
 	if (download_root(context) == NULL) {
 		uint64_t now;
 		if (st_time_monotonic_ms(&now) == 0) {
-			if (now >= s->download_notice_after_ms)
-				s->download_notice_pending = event;
+			bool retry = now < s->download_notice_after_ms;
 			s->download_notice_after_ms = now + 30000;
+			if (retry)
+				return 0;
 		}
-		else
-			s->download_notice_pending = event;
+		/* Keep the rest of the header on the wire while the user picks
+		 * a directory, just as for an automatic upload. */
+		int status = st_term_session_reserve_transfer(context->session, true);
+		if (status != 0)
+			return status;
+		s->pending_download = event;
+		s->automatic        = event;
 		return 0;
 	}
-	s->download_notice_pending = 0;
-	s->download_notice_after_ms = 0;
-	s->zmodem_type_digit = digit;
-	bool batch = event == AUTO_MULTI_PUNTER;
-	struct st_transfer_config config = {.protocol = batch ? ST_TRANSFER_MULTI_PUNTER : ST_TRANSFER_ZMODEM,
-	    .punter_intro_seen = batch};
-	int status = start(context, &config, false, false);
+	int status = start_auto_download(context, s, event);
 	if (status == 0)
 		s->automatic = event;
-	else
-		s->zmodem_type_digit = 0;
 	return status;
+}
+
+static void
+accept_download(WrenVM *vm)
+{
+	struct st_wren_context  *context = st_wren_context_from_vm(vm);
+	struct st_wren_transfer *s       = context->transfer;
+	if (s == NULL || !s->pending_download) {
+		st_wren_abort(vm, "No pending download");
+		return;
+	}
+	int event = s->pending_download;
+	s->pending_download = 0;
+	int status = start_auto_download(context, s, event);
+	if (status != 0)
+		st_term_session_reserve_transfer(context->session, false);
+	transfer_result(vm, status, "Download startup failed");
 }
 
 static bool
@@ -924,7 +953,7 @@ st_wren_transfer_punter_intro(struct st_wren_context *context)
 		return IO_ERROR_OUT_OF_MEMORY;
 	if (s->worker || s->automatic || s->rip_directory || s->skypix_directory || s->cancel_remaining)
 		return 0;
-	return auto_download(context, s, AUTO_MULTI_PUNTER, 0);
+	return auto_download(context, s, AUTO_MULTI_PUNTER);
 }
 
 static void
@@ -948,7 +977,7 @@ st_wren_transfer_observe(struct st_wren_context *context, uint8_t byte)
 	if (event == 0)
 		return 0;
 	if (event == 1)
-		return auto_download(context, s, event, byte);
+		return auto_download(context, s, event);
 	s->automatic = event;
 	s->zmodem_type_digit = byte;
 	st_term_session_reserve_transfer(context->session, true);
@@ -1275,13 +1304,11 @@ automatic(WrenVM *vm)
 		s->automatic = 0;
 	static const char *const names[] = {"", "download", "upload", "rip-download", "rip-upload",
 	    "skypix-download", "multi-punter-download"};
-	if (event == 0 && s != NULL && s->download_notice_pending) {
-		wrenSetSlotString(vm, 0, s->download_notice_pending == AUTO_MULTI_PUNTER
-		    ? "multi-punter-unavailable" : "download-unavailable");
-		s->download_notice_pending = 0;
-	}
-	else if (event == 0)
+	if (event == 0)
 		wrenSetSlotNull(vm, 0);
+	else if (s->pending_download)
+		wrenSetSlotString(vm, 0, event == AUTO_MULTI_PUNTER
+		    ? "multi-punter-unavailable" : "download-unavailable");
 	else
 		wrenSetSlotString(vm, 0, names[event]);
 }
@@ -1313,7 +1340,12 @@ cancel_automatic(WrenVM *vm)
 {
 	struct st_wren_context  *context = st_wren_context_from_vm(vm);
 	struct st_wren_transfer *s       = context->transfer;
-	if (s != NULL && s->worker == NULL && s->rip_upload_pending) {
+	if (s != NULL && s->pending_download) {
+		s->pending_download = 0;
+		s->automatic = 0;
+		st_term_session_reserve_transfer(context->session, false);
+	}
+	else if (s != NULL && s->worker == NULL && s->rip_upload_pending) {
 		s->rip_upload_pending = false;
 		s->automatic          = 0;
 		rip_clear_paths(s);
@@ -1371,6 +1403,7 @@ st_wren_transfer_bind_method(const char *class_name, bool is_static, const char 
 	    {"uploadBatch(_,_,_)", upload_batch     },
             {"download(_,_)",      download         },
             {"autoPending_",       automatic        },
+	    {"acceptDownload_()",  accept_download  },
 	    {"cancelAuto_()",      cancel_automatic },
             {"ripUploadName_",     rip_upload_name  },
 	    {"acceptRipUpload_()", accept_rip_upload}

@@ -48,6 +48,34 @@ class TransferFlow {
       }))
     }.call()
   }
+  // SFTP already has an App dispatching input. Protocol transfers open
+  // their own modal only when the configured directory needs attention.
+  static ensureDirectory(upload, title, app) {
+    if (upload ? Host.uploadDirectoryReady_ : Host.downloadDir != null) return true
+    if (Host.safeMode) return false
+    var profile = Session.current.profile
+    var path = upload ? profile.ulDir : profile.dlDir
+    var label = upload ? "Upload" : "Download"
+    var issue = path == "" ? "is blank." : "is unavailable.\n%(path)"
+    var message = "%(title)\n\n%(label) Path %(issue)"
+    var prompt = Fn.new {
+      while (true) {
+        var question = message + "\n\nChoose a directory for this connection only?"
+        if (!upload) question = question + "\nYour home directory cannot be used."
+        var accept = app == null ? Confirm.runStandalone(App.new(), question) : Confirm.show(app, question)
+        if (!accept) return false
+        if (app != null) app.releaseFocus()
+        var picked = Cleanup_.runResult_(Fn.new { Host.pickTransferDirectory_(upload) }, Fn.new {
+          if (app != null) app.restoreFocus()
+        })
+        if (picked == null) return false
+        if (picked) return true
+        message = "That directory cannot be used."
+      }
+    }
+    if (app != null) return prompt.call()
+    return Screen.checked_(Screen.modalRun(prompt))
+  }
   static upload() { upload(false, 0) }
   static upload(autoZ, lastCh) {
     launch_(Fn.new {
@@ -58,6 +86,7 @@ class TransferFlow {
       }))
       if (selected < 0) return
       var row = rows[selected]
+      if (!ensureDirectory(true, row[1] + " Upload", null)) return
       var files = null
       Screen.checked_(Screen.modalRun(Fn.new {
         if (row[2]) {
@@ -91,6 +120,7 @@ class TransferFlow {
       }))
       if (selected < 0) return
       var row = rows[selected]
+      if (!ensureDirectory(false, row[1] + " Download", null)) return
       var filename = null
       if (row[0] == "punter" || row[0] == "xmodem-crc" || row[0] == "xmodem-chksum" || row[0] == "xmodem-g") {
         Screen.checked_(Screen.modalRun(Fn.new {
@@ -117,14 +147,12 @@ class TransferFlow {
       launch_(Fn.new { showDownload_("Multi-Punter Download", false) })
     } else if (pending == "download-unavailable" || pending == "multi-punter-unavailable") {
       launch_(Fn.new {
-        var path = Session.current.profile.dlDir
-        var message = "The BBS requested a download, but SyncTERM cannot use the download directory."
-        if (path != null && path != "") message = message + "\n\n%(path)"
-        message = message + "\n\nSet Download Path in this BBS entry to an existing directory other than your home directory."
-        Screen.checked_(Screen.modalRun(Fn.new {
-          var title = pending == "multi-punter-unavailable" ? "Multi-Punter Download" : "ZMODEM Download"
-          Alert.runStandalone(App.new(), title, message)
-        }))
+        var batch = pending == "multi-punter-unavailable"
+        var title = batch ? "Multi-Punter Download" : "ZMODEM Download"
+        if (!ensureDirectory(false, title, null)) return
+        var error = Transfer.acceptDownload_()
+        if (error != null) Fiber.abort(error)
+        showDownload_(title, !batch && CTerm.graphicsMode == GraphicsMode.ddofx20)
       })
     } else if (pending == "skypix-download") {
       launch_(Fn.new {

@@ -134,7 +134,7 @@ check_complete_profile_roundtrip(void)
 		CHECK(ini_document_create(&document) == 0);
 		CHECK(st_bbs_encode_profile(ini_document_root(document), &source, false) == 0);
 		CHECK(strcmp(ini_section_find(ini_document_root(document), "LocalEcho"), source.local_echo ? "On" : "Off") == 0);
-		CHECK(st_bbs_decode_profile(&result, ini_document_root(document), source.name, false, NULL) == 0);
+		CHECK(st_bbs_decode_profile(&result, ini_document_root(document), source.name, false, "default") == 0);
 #define NUMBER(member) CHECK(result.member == source.member)
 		NUMBER(added);
 		NUMBER(connected);

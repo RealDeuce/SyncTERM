@@ -4949,7 +4949,7 @@ is live elapsed time. The former BBS classes and static namespace are removed.
 The optional `passwordRef` and `systemPasswordRef` strings are opaque
 system-store selections. An empty string selects the local value. Directory
 profiles expose local copies only. A connected profile contains the resolved
-login values. After a successful online password change, reacquire
+login values. After an online password change or a transfer directory selection, reacquire
 `Session.current.profile` to see the new snapshot. Previously returned
 snapshots remain unchanged.
 
@@ -6547,11 +6547,10 @@ load.
   bytes; no path separators / NUL / control bytes / `.` / `..` /
   Windows reserved devices, but spaces / leading dots / parens
   etc. allowed).  Returns `null` when `DownloadPath` is empty,
-  equal to the user's `$HOME`, or doesn't exist as a directory on disk —
-  consumer code uniformly null-checks `Download` before use, so
-  routing the configured-but-missing case through the same null
-  gate keeps every call site simple.  Used as the module-level
-  `Download` binding.
+  equal to the user's `$HOME`, or doesn't exist as a directory on disk.
+  Read this getter again after a transfer directory selection to obtain
+  the current directory. The module-level `Download` binding retains
+  its import-time value.
 
 | `Host.uploadPath`
 | The BBS's configured `UploadPath` as a String, or `null` when
@@ -7614,11 +7613,15 @@ Fiber.new {
 The built-in upload/download flows are available through Alt-U, Alt-D and the
 online menu. ZMODEM auto-start watches the incoming bytes for Ctrl-X followed by
 `B00` (download) or `B01` (upload). Each byte reaches normal terminal processing
-as it arrives. The transfer engine checks the complete header CRC. Downloads use the configured download directory;
-unsafe roots and existing non-file destinations are rejected. If the configured
-directory is unavailable, the connected UI shows a notice with the Download Path
-setting to change. The detector checks the directory on each request and groups
-retries less than 30 seconds apart into one notice. Existing files
+as it arrives. The transfer engine checks the complete header CRC.
+
+For a blank or unavailable Upload Path or Download Path, the built-in
+transfer UI and SFTP browser offer a directory picker. The selection affects
+only that direction on the current connection. The saved entry stays unchanged.
+Automatic downloads keep the unread header bytes pending during selection.
+The detector checks the directory on each request and groups retries less
+than 30 seconds apart into one prompt. Downloads reject unsafe roots and
+existing non-file destinations. Existing files
 can be overwritten, skipped, or renamed. ZMODEM resumes a partial file only
 after checking its prefix CRC against the sender.
 

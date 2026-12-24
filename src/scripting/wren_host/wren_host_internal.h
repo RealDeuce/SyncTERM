@@ -189,6 +189,13 @@ struct st_wren_send;
 struct st_wren_cleanup;
 struct st_wren_session_lease;
 
+/* The session profile owns the live path. Retain the first displaced
+ * value (which may be NULL) for menu operations that can save a copy. */
+struct st_wren_session_path {
+	char *configured;
+	bool  replaced;
+};
+
 /* VM lifetime state, shared by that VM's UI and REPL. */
 struct st_wren_context {
 	struct st_wren_host          *host;
@@ -224,6 +231,7 @@ struct st_wren_context {
 	uint64_t                      seen_errors;
 	struct st_wren_connected     *connected;
 	struct st_profile            *profile;
+	struct st_wren_session_path   upload_path, download_path;
 	int                           transfer_log_level;
 	void                          (*transfer_log)(void *context, int level, const char *message);
 	void                         *transfer_log_context;
@@ -368,6 +376,7 @@ WrenForeignClassMethods st_wren_session_object_bind_class(const char *class_name
 WrenForeignMethodFn     st_wren_session_object_bind_method(const char *class_name, bool is_static,
     const char *signature);
 void                    st_wren_session_release_holds(WrenVM *vm);
+void                    st_wren_session_invalidate_profile(WrenVM *vm);
 void                    st_wren_session_object_dispose(WrenVM *vm);
 WrenForeignMethodFn     st_wren_session_bind_method(const char *class_name, bool is_static, const char *signature);
 WrenForeignMethodFn st_wren_transfer_bind_method(const char *class_name, bool is_static, const char *signature);

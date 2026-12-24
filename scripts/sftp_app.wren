@@ -21,7 +21,7 @@
 // the queue session lease releases as part of suspend(), so is_connected goes
 // false and the term.c disconnect path can run normally.
 
-import "syncterm" for Cleanup_, Conn, CTerm, Digest, Download, Error, File, FileError, Format, Host, Key, Text, Mod,
+import "syncterm" for Cleanup_, Conn, CTerm, Digest, Error, File, FileError, Format, Host, Key, Text, Mod,
                        KeyEvent, Screen, SFTP, SFTPError
 import "ui_app"    for App
 import "ui_pane"   for Pane
@@ -30,6 +30,7 @@ import "ui_widget" for Rect
 import "ui_popup"  for Alert
 import "ui_statusbar" for StatusBar
 import "sftp_queue"   for SftpQueue
+import "transfer_pick" for TransferFlow
 
 // ----- Helpers (formatters + path math, all static) -----------------
 
@@ -149,7 +150,9 @@ class SftpFmt {
   // local-state compare).  hash is null when neither sha1s nor
   // md5s was negotiated.  Directories and ".." get a blank chip.
   static statusChip(isDir, isParent, localName, remote, size, mtime, hash) {
-    if (isDir || isParent || Download == null) return "    "
+    if (isDir || isParent) return "    "
+    var directory = Host.downloadDir
+    if (directory == null) return "    "
     var dnSt = SftpQueue.status(SftpQueue.DOWNLOAD, remote)
     var upSt = SftpQueue.status(SftpQueue.UPLOAD, remote)
     if (dnSt == SftpQueue.ACTIVE)    return "[↓↓]"
@@ -158,7 +161,7 @@ class SftpFmt {
     if (upSt == SftpQueue.QUEUED)    return "[Q↑]"
     if (dnSt == SftpQueue.FAILED    || upSt == SftpQueue.FAILED)    return "[er]"
     if (dnSt == SftpQueue.CANCELLED || upSt == SftpQueue.CANCELLED) return "[cx]"
-    var entries = Download.list
+    var entries = directory.list
     if (entries is FileError) return "[er]"
     var lf = entries[localName]
     if (!(lf is File)) return "    "
@@ -635,19 +638,13 @@ class SftpApp is App {
         return
       }
       // File: enqueue for download.  Idempotent on (DOWNLOAD, remote).
-      if (Download == null) {
-        Alert.show(this,
-            "DownloadPath is not configured, is set to $HOME, or " +
-            "doesn't exist on disk.  Set DownloadPath in your BBS list " +
-            "(and create the directory if necessary) before downloading.")
-        return
-      }
-	  var remote   = item.remote
+      var remote   = item.remote
       var existing = SftpQueue.status(SftpQueue.DOWNLOAD, remote)
       if (existing == SftpQueue.QUEUED || existing == SftpQueue.ACTIVE) {
         showDescBar_("Already queued: %(item.name)")
         return
       }
+      if (!TransferFlow.ensureDirectory(false, "SFTP Download", this)) return
       SftpQueue.enqueue(SftpQueue.DOWNLOAD, item.name, remote, item.size)
       showDescBar_("Queued: %(item.name)")
     }
@@ -720,6 +717,7 @@ class SftpApp is App {
   }
 
   pickUpload_() {
+    if (!TransferFlow.ensureDirectory(true, "SFTP Upload", this)) return
     releaseFocus()
     var picked = Host.pickFiles(Host.uploadPath, "*", 0)
     restoreFocus()

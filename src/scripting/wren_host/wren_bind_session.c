@@ -1778,12 +1778,21 @@ fn_host_password_manager(WrenVM *vm)
 		st_wren_abort(vm, "Password manager requires a connected session and a Bool");
 		return;
 	}
-	int status = st_wren_host_password_action(context->host, context->profile,
+	/* The trusted menu may create a personal entry for a quick connection.
+	 * It runs synchronously while this session VM is parked. */
+	struct st_profile *profile  = context->profile;
+	char              *upload   = profile->upload_directory;
+	char              *download = profile->download_directory;
+	if (context->upload_path.replaced)
+		profile->upload_directory = context->upload_path.configured;
+	if (context->download_path.replaced)
+		profile->download_directory = context->download_path.configured;
+	int status = st_wren_host_password_action(context->host, profile,
 	    wrenGetSlotBool(vm, 1) ? "generate" : "manage");
-	if (!status && context->profile_value) {
-		wrenReleaseHandle(vm, context->profile_value);
-		context->profile_value = NULL;
-	}
+	profile->upload_directory   = upload;
+	profile->download_directory = download;
+	if (!status)
+		st_wren_session_invalidate_profile(vm);
 	wrenSetSlotBool(vm, 0, !status);
 }
 

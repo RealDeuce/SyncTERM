@@ -16,7 +16,7 @@
 // state).  Single-session singleton — `start()` is called once on
 // connect by sftp_queue_init.wren; `stop()` runs on disconnect.
 
-import "syncterm" for Cache, CTerm, Download, File, FileError, IOErr, FileFlag,
+import "syncterm" for Cache, CTerm, File, FileError, IOErr, FileFlag,
                        Format, Host, SFTP, SFTPError, SFTPStat, Timer, Session,
 					   Wake, WON, WONError
 
@@ -657,9 +657,9 @@ class SftpQueue {
   // no counting.  One worker per direction means the per-direction
   // bool maps cleanly to "this worker is moving bytes right now."
   // Missing partials are already removed. Preserve every other native reason.
-  static removeLocal_(name) {
-    if (Download == null) return null
-    var result = Download.delete(name)
+  static removeLocal_(directory, name) {
+    if (directory == null) return null
+    var result = directory.delete(name)
     if (result is FileError && result.code == IOErr.notFound) return null
     return result
   }
@@ -667,7 +667,7 @@ class SftpQueue {
   static runJob_(job) {
 	if (job.cancel) {
 	  if (job.dir == SftpQueue.DOWNLOAD) {
-        var removed = removeLocal_(job.local)
+        var removed = removeLocal_(Host.downloadDir, job.local)
 		if (removed == null) {
 		  job.status = SftpQueue.CANCELLED
 		} else {
@@ -715,11 +715,10 @@ class SftpQueue {
   // lands it in CANCELLED. Mid-transfer interruption preserves the
   // partial and the last contiguous completed frontier for the next VM.
   static runDownload_(job) {
-    if (Download == null) {
+    var directory = Host.downloadDir
+    if (directory == null) {
       job.status = SftpQueue.FAILED
-      job.errMsg = "DownloadPath is not configured, is set to $HOME, or " +
-                   "doesn't exist on disk.  Set DownloadPath in your BBS list " +
-                   "(and create the directory if necessary) before downloading."
+      job.errMsg = "Download Path is unavailable. Select the file again in the SFTP browser to choose a directory."
       return
     }
 	// Every download begins with a source identity check.  A changed source
@@ -738,7 +737,7 @@ class SftpQueue {
 		job.sourceMtime != source.mtime)) {
 	  job.resume = 0
 	  job.done = 0
-      var removed = removeLocal_(job.local)
+      var removed = removeLocal_(directory, job.local)
 	  if (removed is FileError) {
 		job.status = SftpQueue.FAILED
 		job.errMsg = "cannot discard local partial after remote source changed: " + removed.toString
@@ -748,7 +747,7 @@ class SftpQueue {
 	job.sourceSize = source.size
 	job.sourceMtime = source.mtime
 	job.total = source.size
-    var entries = Download.list
+    var entries = directory.list
     if (entries is FileError) {
       job.status = SftpQueue.FAILED
       job.errMsg = entries.toString
@@ -763,7 +762,7 @@ class SftpQueue {
         return
       }
       if (!(lf is File) || localSize < job.resume || localSize > job.total) {
-        var removed = removeLocal_(job.local)
+        var removed = removeLocal_(directory, job.local)
         if (removed is FileError) {
           job.status = SftpQueue.FAILED
           job.errMsg = "cannot replace incompatible local partial: " + removed.toString
@@ -774,7 +773,7 @@ class SftpQueue {
         job.done = 0
       }
     }
-    if (lf == null) lf = Download.create(job.local)
+    if (lf == null) lf = directory.create(job.local)
     if (lf is FileError) {
       job.status = SftpQueue.FAILED
       job.errMsg = lf.toString
@@ -825,7 +824,7 @@ class SftpQueue {
       return
     }
     if (ctx.err == "cancelled") {
-      var removed = removeLocal_(job.local)
+      var removed = removeLocal_(directory, job.local)
 	  if (removed == null) {
 		job.status = SftpQueue.CANCELLED
 	  } else {

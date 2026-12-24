@@ -1620,13 +1620,11 @@ fn_host_download(WrenVM *vm)
 	struct st_wren_context  *context = st_wren_context_from_vm(vm);
 	const struct st_profile *profile = context->profile;
 	const char              *path;
-	struct fs_info           info;
 
 	if (profile == NULL && host->selected_valid)
 		profile = &host->selected;
 	path = profile == NULL ? NULL : profile->download_directory;
-	if (profile == NULL || dangerous_download(path) || fs_get_info(&info, path) != 0
-	    || info.kind != FS_ENTRY_DIRECTORY || !push_directory(vm, 0, path, true, NULL, 0))
+	if (!st_wren_download_directory_allowed(path) || !push_directory(vm, 0, path, true, NULL, 0))
 		wrenSetSlotNull(vm, 0);
 }
 

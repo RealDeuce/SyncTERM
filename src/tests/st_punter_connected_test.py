@@ -80,10 +80,12 @@ for (kind in ["punter", "multi-punter"]) {
                     client.wait_for(lambda f: f.application.get("transfer.protocol") == 13)
                     peer.sendall(TABS)
                 elif unavailable:
-                    peer.sendall(TABS)
+                    peer.sendall(TABS + b"DEMO,P\r")
                     frame = client.wait_text("Multi-Punter Download")
                     assert "Download Path" in frame.text and not frame.application["transfer.active"]
-                    return
+                    assert frame.application["transfer.reserved"]
+                    client.text("y")
+                    click_text(client, client.wait_text("Choose Download Directory"), "Select")
                 elif capture:
                     peer.sendall(b"\x939")
                     for n in range(1, 16):

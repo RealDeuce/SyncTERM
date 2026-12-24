@@ -266,11 +266,13 @@ st_bbs_decode_profile(struct st_profile *profile, const ini_section_t *section, 
 			    ST_PROFILE_LOG_ERROR));
 		profile->cterm_log_level = (int)ini_section_get_enum_names(section, "CTermLogLevel",
 		    ENUM_NAMES(log_levels), ST_PROFILE_LOG_ERROR);
-		status                   = replace_path(&profile->download_directory,
-		    ini_section_get_string(section, "DownloadPath", download_path));
+		/* Only omitted paths inherit the default. An explicit blank asks
+		 * for a directory when the user starts a transfer. */
+		const char *download = ini_section_find(section, "DownloadPath");
+		const char *upload   = ini_section_find(section, "UploadPath");
+		status = replace_path(&profile->download_directory, download == NULL ? download_path : download);
 		if (status == 0)
-			status = replace_path(&profile->upload_directory,
-			    ini_section_get_string(section, "UploadPath", download_path));
+			status = replace_path(&profile->upload_directory, upload == NULL ? download_path : upload);
 		if (status == 0)
 			status = replace_path(&profile->log_path, ini_section_get_string(section, "LogFile", ""));
 		if (status == 0)
