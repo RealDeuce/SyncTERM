@@ -17,11 +17,11 @@
       "provenance": "RealDeuce/re botan3-tls branch with Botan 3 support for libre."
     },
     "DMODEM": {
-      "version": "9371565c1eb2d5d9cda79553ce5670d5d028e5a9",
-      "url": "https://codeload.github.com/RealDeuce/D-Modem/tar.gz/9371565c1eb2d5d9cda79553ce5670d5d028e5a9",
-      "sha256": "e47825c113de75d74d0e4e31752c0a7dbbc456cabcf2f24a6b929916d422e5a3",
+      "version": "0e75684569c9dd5497adf391d311c0817fb26b4a",
+      "url": "https://codeload.github.com/RealDeuce/D-Modem/tar.gz/0e75684569c9dd5497adf391d311c0817fb26b4a",
+      "sha256": "0474889683630918378f851b2e94fa689e56d6e461c02936e7f10689914e40b2",
       "license": "AGPL-3.0-only",
-      "provenance": "RealDeuce/D-Modem botan3 branch with selectable libre crypto provider."
+      "provenance": "RealDeuce/D-Modem botan3 branch with embedded audio monitoring and selectable libre crypto provider."
     },
     "LIBDOSBOX": {
       "version": "cfbdcdcc3a82215e798da3e6634eab898dbf0f52",

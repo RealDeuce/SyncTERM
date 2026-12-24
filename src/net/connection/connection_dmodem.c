@@ -10,6 +10,11 @@
 
 #include <dmodem_embed.h>
 
+#ifndef DMODEM_EMBED_HAS_AUDIO
+#error "D-Modem lacks embedded audio. Refresh the pinned sources with FETCHCONTENT_FULLY_DISCONNECTED=OFF."
+#endif
+
+#include "dmodem_audio.h"
 #include "socket.h"
 #include "st_crypto.h"
 #include "st_password.h"
@@ -26,6 +31,7 @@ enum {
 
 struct dmodem_transport {
 	struct st_voipms_call *billing;
+	struct st_dmodem_audio speaker;
 	dmodem_embed   *modem;
 	socket_handle_t socket;
 	atomic_bool     lost_carrier;
@@ -307,6 +313,7 @@ st_connection_connect_dmodem(st_connection_t **result, const struct st_profile *
 	transport->socket = SOCKET_HANDLE_INVALID;
 	atomic_init(&transport->lost_carrier, false);
 	atomic_init(&transport->sip_status, 0);
+	atomic_init(&transport->speaker.enabled, false);
 
 	struct st_secret_result secret = {0};
 	const char *detail = "Cannot read the SIP password. Check the SIP account in Program Settings.";
@@ -338,6 +345,8 @@ st_connection_connect_dmodem(st_connection_t **result, const struct st_profile *
 		status = IO_ERROR_IO;
 		if (transport->modem) {
 			dmodem_embed_on_log(transport->modem, modem_log, transport);
+			if (hooks && hooks->modem_audio)
+				dmodem_embed_on_audio(transport->modem, st_dmodem_audio_push, &transport->speaker);
 			int fd = dmodem_embed_start(transport->modem, &cfg);
 			if (fd >= 0) {
 				transport->socket = (socket_handle_t)fd;
@@ -357,8 +366,16 @@ st_connection_connect_dmodem(st_connection_t **result, const struct st_profile *
 		snprintf(dial, sizeof(dial), "ATDT%s\r", profile->address);
 		phase = ST_CONNECTION_SETUP_DIALING;
 		detail = "D-Modem could not establish a connection.";
+		if (hooks && hooks->modem_audio) {
+			if (hooks->owner_waiting)
+				hooks->owner_waiting(true);
+			st_dmodem_audio_start(&transport->speaker, hooks->modem_audio);
+			if (hooks->owner_waiting)
+				hooks->owner_waiting(false);
+		}
 		st_connection_log_hooks(hooks, "D-Modem", ST_CONNECTION_LOG_INFO, "Dialing over SIP");
 		status = command(transport, hooks, phase, dial, &detail);
+		st_dmodem_audio_stop(&transport->speaker);
 		int sip = atomic_load(&transport->sip_status);
 		if (sip == SIP_ANSWERED)
 			st_connection_log_hooks(hooks, "D-Modem", ST_CONNECTION_LOG_INFO, "SIP call answered");

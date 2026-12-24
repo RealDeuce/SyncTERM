@@ -9,6 +9,34 @@
 #define CHECK(x) do { if (!(x)) { fprintf(stderr, "line %d: %s\n", __LINE__, #x); return 1; } } while (0)
 
 #ifdef ST_HAVE_DMODEM
+#include "st_audio_runtime.h"
+
+struct monitor {
+	st_audio_runtime_t *runtime;
+	bool heard_audio;
+};
+
+static bool
+has_audio(st_audio_runtime_t *runtime)
+{
+	int16_t samples[AUDIO_SAMPLE_RATE / 10 * AUDIO_CHANNELS];
+	if (st_audio_runtime_pull(runtime, samples, AUDIO_SAMPLE_RATE / 10))
+		exit(EXIT_FAILURE);
+	for (size_t i = 0; i < sizeof(samples) / sizeof(*samples); ++i)
+		if (samples[i])
+			return true;
+	return false;
+}
+
+static enum st_connection_setup_action
+listen_for_carrier(void *context, enum st_connection_setup_phase phase)
+{
+	struct monitor *monitor = context;
+	if (phase == ST_CONNECTION_SETUP_DIALING && has_audio(monitor->runtime))
+		monitor->heard_audio = true;
+	return ST_CONNECTION_SETUP_CONTINUE;
+}
+
 struct call_log {
 	bool answered, connected, invalid;
 	unsigned errors;
@@ -93,16 +121,25 @@ main(int argc, char **argv)
 	}
 	st_settings.sip_port = (uint16_t)atoi(argv[1]);
 	snprintf(profile.address, sizeof(profile.address), "sip:bbs@127.0.0.1:%s", argv[2]);
+	struct monitor monitor = {0};
+	CHECK(!st_audio_runtime_create_pull(&monitor.runtime));
+	hooks.modem_audio = monitor.runtime;
 	struct call_log log = {0};
 	hooks.log = record_log;
 	hooks.log_context = &log;
 	if (argc == 3) {
 		CHECK(st_connection_connect_dmodem(&conn, &profile, &hooks, &error) == IO_ERROR_CANCELLED);
 		CHECK(!conn && error.phase == ST_CONNECTION_SETUP_DIALING && !log.errors);
+		CHECK(!has_audio(monitor.runtime));
 	}
-	hooks.setup = NULL;
+	/* ATM2 keeps the modem's speaker active even after CONNECT. */
+	strcpy(st_settings.dmodem_init, "ATX3M2");
+	hooks.setup = listen_for_carrier;
+	hooks.setup_context = &monitor;
 	int status = st_connection_connect_dmodem(&conn, &profile, &hooks, &error);
+	CHECK(!has_audio(monitor.runtime));
 	if (argc == 4) {
+		st_audio_runtime_destroy(monitor.runtime);
 		fprintf(stderr, "D-Modem returned %d: %s\n", status, error.detail);
 		CHECK(!conn && status == IO_ERROR_PROTOCOL && error.phase == ST_CONNECTION_SETUP_DIALING);
 		CHECK(strstr(error.detail, "NO CARRIER") && strstr(error.detail, argv[3]));
@@ -114,7 +151,7 @@ main(int argc, char **argv)
 	}
 	if (status)
 		fprintf(stderr, "D-Modem returned %d: %s\n", status, error.detail);
-	CHECK(!status && conn);
+	CHECK(!status && conn && monitor.heard_audio);
 	CHECK(log.answered && log.connected && !log.errors && !log.invalid);
 	uint64_t cost;
 	CHECK(!st_connection_estimated_cost(conn, &cost));
@@ -132,7 +169,9 @@ main(int argc, char **argv)
 		ssize_t n = st_connection_receive_raw(conn, data, sizeof(data), 20000);
 		CHECK(n != IO_ERROR_TIMED_OUT);
 	}
+	CHECK(!has_audio(monitor.runtime));
 	CHECK(!st_connection_close(conn));
+	st_audio_runtime_destroy(monitor.runtime);
 #endif
 	st_profile_dispose(&profile);
 	st_settings_dispose(&st_settings);

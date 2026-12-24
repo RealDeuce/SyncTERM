@@ -2,6 +2,7 @@
 cmake_minimum_required(VERSION 3.18)
 project(re C)
 add_library(re-objs OBJECT fixture.c)
+add_library(re STATIC $<TARGET_OBJECTS:re-objs>)
 target_compile_definitions(re-objs PRIVATE HAVE_ROUTE_LIST)
 if(PROVIDER STREQUAL "OpenSSL" AND DMODEM_CRYPTO STREQUAL "openssl")
 	find_package(OpenSSL 1.1.1 REQUIRED)

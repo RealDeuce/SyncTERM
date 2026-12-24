@@ -1091,6 +1091,7 @@ run_session(st_wren_host_t *host, st_console_display_t *display, st_console_t *c
 	    .cterm_log_level    = profile->cterm_log_level,
 	};
 	struct st_connection_hooks connection_hooks = {
+	    .modem_audio           = audio,
 	    .owner_waiting         = st_console_owner_waiting,
 	    .peer_echo             = peer_echo,
 	    .peer_echo_context     = &session,

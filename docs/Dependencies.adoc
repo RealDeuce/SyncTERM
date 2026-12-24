@@ -39,7 +39,8 @@ provenance, so it is consumed as-is: SSH then runs on the package's backend
 rather than on `CRYPTO_BACKEND`, while SyncTERM's own crypto and TLS keep the
 selected provider. Explicit `none` retains the crypto-disabled configuration.
 
-The D-Modem connection type uses the embedded D-Modem and libre libraries.
+SyncTERM always links the embedded SIP-only D-Modem and libre libraries
+statically when D-Modem support is enabled.
 `ST_DMODEM=AUTO` (the default) enables it when SyncTERM selects OpenSSL
 or Botan and the sources are available locally or downloads are enabled.
 Use `-DST_DMODEM=ON` to require support or `-DST_DMODEM=OFF` to omit it.
@@ -51,7 +52,9 @@ with D-Modem are distributed under the GNU AGPL version 3.
 FetchContent uses the pinned commits from `RealDeuce/D-Modem` (`botan3`)
 and `RealDeuce/re` (`botan3-tls`). For offline builds, populate the dependency
 cache or set `ST_DEP_DMODEM_ARCHIVE` and `ST_DEP_LIBRE_ARCHIVE` to the pinned
-archives. To work on local checkouts, set `FETCHCONTENT_SOURCE_DIR_DMODEM`
+archives. Leave `FETCHCONTENT_FULLY_DISCONNECTED=OFF` when updating a pin
+so CMake can unpack the new archive. Set `SYNCTERM_DEPENDENCY_DOWNLOADS=OFF`
+to keep that step offline. To work on local checkouts, set `FETCHCONTENT_SOURCE_DIR_DMODEM`
 and `FETCHCONTENT_SOURCE_DIR_LIBRE` to their respective source directories.
 
 USB controller input uses HIDAPI 0.14 or later on Windows and macOS,

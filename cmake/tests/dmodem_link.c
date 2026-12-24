@@ -16,6 +16,7 @@ main(void)
 	modem = dmodem_embed_new();
 	if (modem == NULL)
 		return EXIT_FAILURE;
+	dmodem_embed_on_audio(modem, NULL, NULL);
 	dmodem_embed_free(modem);
 	return EXIT_SUCCESS;
 }
