@@ -86,6 +86,12 @@ else()
 	# The selected provider also carries the build order for generated headers.
 	target_link_libraries(re-objs PRIVATE "${_st_crypto_dependency}")
 endif()
+# Only the embedding API is public to SyncTERM. In particular, the
+# dmodemd include directory contains a C++ pty.h that hides the system
+# header used by connection_shell_posix.c.
+add_library(st_dmodem_api INTERFACE)
+target_include_directories(st_dmodem_api INTERFACE "${dmodem_SOURCE_DIR}/frontend/embed")
+target_link_libraries(st_dmodem_api INTERFACE "$<LINK_ONLY:dmodem_embed>")
 add_custom_target(st_dmodem DEPENDS dmodem_embed)
 set_property(TARGET dmodem_embed PROPERTY ST_DMODEM_SOURCE "${dmodem_SOURCE_DIR}")
 set_property(TARGET dmodem_embed PROPERTY ST_LIBRE_SOURCE "${libre_SOURCE_DIR}")
@@ -93,7 +99,7 @@ set_property(TARGET dmodem_embed PROPERTY ST_LIBRE_SOURCE "${libre_SOURCE_DIR}")
 if(BUILD_TESTING)
 	enable_language(CXX)
 	add_executable(st_dmodem_link_test ../tests/dmodem_link.c)
-	target_link_libraries(st_dmodem_link_test PRIVATE dmodem_embed)
+	target_link_libraries(st_dmodem_link_test PRIVATE st_dmodem_api)
 	set_target_properties(st_dmodem_link_test PROPERTIES C_STANDARD ${SYNCTERM_C_STANDARD}
 		C_STANDARD_REQUIRED YES C_EXTENSIONS NO LINKER_LANGUAGE CXX)
 	add_test(NAME dmodem_link COMMAND st_dmodem_link_test)

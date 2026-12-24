@@ -258,7 +258,7 @@ add_library(st_connection STATIC
 	${ST_CONNECTION_SHELL_SOURCE})
 if(TARGET dmodem_embed)
 	target_compile_definitions(st_connection PUBLIC ST_HAVE_DMODEM)
-	target_link_libraries(st_connection PRIVATE dmodem_embed st_password)
+	target_link_libraries(st_connection PRIVATE st_dmodem_api st_password)
 endif()
 if(NOT ST_CONNECTION_HAVE_TLS)
 	if(NOT TARGET st_libc_random)
@@ -332,7 +332,7 @@ if(BUILD_TESTING)
 		get_property(dmodem_src TARGET dmodem_embed PROPERTY ST_DMODEM_SOURCE)
 		if(Python3_Interpreter_FOUND AND EXISTS "${dmodem_src}/frontend/embed/test/embed_cat.c")
 			add_executable(st_dmodem_peer "${dmodem_src}/frontend/embed/test/embed_cat.c")
-			target_link_libraries(st_dmodem_peer PRIVATE dmodem_embed)
+			target_link_libraries(st_dmodem_peer PRIVATE st_dmodem_api)
 			set_target_properties(st_dmodem_peer PROPERTIES C_STANDARD ${SYNCTERM_C_STANDARD}
 				C_STANDARD_REQUIRED YES C_EXTENSIONS NO LINKER_LANGUAGE CXX)
 			add_test(NAME connection_dmodem_loopback COMMAND "${Python3_EXECUTABLE}"
