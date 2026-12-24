@@ -20,12 +20,17 @@ def receive_until(peer, marker, timeout):
         data.extend(chunk)
 
 
-def rejected(client, local, remote, server):
+def rejected(client, local, remote, server, destination, user):
     # Return an untrusted reason phrase. Only the status code should escape.
     server.settimeout(10)
-    with subprocess.Popen([client, local, remote, "SIP 403 Forbidden"]) as caller:
+    host = f"127.0.0.1:{remote}"
+    with subprocess.Popen([client, local, f"{destination}@{host}", "SIP 403 Forbidden"]) as caller:
         try:
             invite, address = server.recvfrom(8192)
+            request = invite.split(b"\r\n", 1)[0]
+            expected = f"INVITE sip:{user}@{host} SIP/2.0".encode()
+            if request != expected:
+                raise RuntimeError(f"Expected {expected!r}, got {request!r}")
             headers = [b"SIP/2.0 403 private-reason"]
             for header in invite.split(b"\r\n\r\n", 1)[0].split(b"\r\n"):
                 if header.startswith((b"Via:", b"From:", b"To:", b"Call-ID:", b"CSeq:")):
@@ -40,7 +45,7 @@ def rejected(client, local, remote, server):
 
 def call(client, responder, local, remote, failure=None):
     peer_args = [responder, "-p", remote, "-L", "-A", "127.0.0.1", "-s"]
-    client_args = [client, local, remote]
+    client_args = [client, local, f"sip:bbs@127.0.0.1:{remote}"]
     if failure:
         peer_args.extend(["-S", "3"])
         client_args.append(failure)
@@ -84,7 +89,7 @@ def hostname_cleanup(responder, local, remote):
     with subprocess.Popen([responder, "-p", local, "-L", "-A", "127.0.0.1", "-S", "3", "-s"],
                           stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.STDOUT) as peer:
         try:
-            peer.stdin.write(f"ATX3\rATDTsip:bbs@localhost:{remote}\r".encode())
+            peer.stdin.write(f"ATX3\rATDsip:bbs@localhost:{remote}\r".encode())
             peer.stdin.flush()
             receive_until(peer, b": dialling ", 10)
             output, _ = peer.communicate(timeout=10)
@@ -96,13 +101,16 @@ def hostname_cleanup(responder, local, remote):
 
 
 def main(client, responder):
-    with socket.socket(type=socket.SOCK_DGRAM) as a, socket.socket(type=socket.SOCK_DGRAM) as b:
-        for sock in (a, b):
-            sock.bind(("127.0.0.1", 0))
-        local, remote = (str(sock.getsockname()[1]) for sock in (a, b))
-        a.close()
-        rejected(client, local, remote, b)
-        hostname_cleanup(responder, local, remote)
+    # A permissive SIP peer would answer even if the user part was corrupted.
+    for destination, user in (("virtual", "virtual"), ("sip:bbs", "bbs"),
+                              ("Local", "Local"), ("S1bbs", "S1bbs")):
+        with socket.socket(type=socket.SOCK_DGRAM) as a, socket.socket(type=socket.SOCK_DGRAM) as b:
+            for sock in (a, b):
+                sock.bind(("127.0.0.1", 0))
+            local, remote = (str(sock.getsockname()[1]) for sock in (a, b))
+            a.close()
+            rejected(client, local, remote, b, destination, user)
+    hostname_cleanup(responder, local, remote)
     call(client, responder, local, remote, "remote hung up")
     call(client, responder, local, remote, "answered")
     call(client, responder, local, remote)

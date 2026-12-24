@@ -122,7 +122,11 @@ main(int argc, char **argv)
 		return 0;
 	}
 	st_settings.sip_port = (uint16_t)atoi(argv[1]);
-	snprintf(profile.address, sizeof(profile.address), "sip:bbs@127.0.0.1:%s", argv[2]);
+	CHECK(strlen(argv[2]) < sizeof(profile.address));
+	strcpy(profile.address, argv[2]);
+	/* Serial modem commands must not affect D-Modem. */
+	strcpy(st_settings.modem_init_string, "AT+INVALID");
+	strcpy(st_settings.modem_dial_string, "ATDP");
 	struct monitor monitor = {0};
 	CHECK(!st_audio_runtime_create_pull(&monitor.runtime));
 	hooks.modem_audio = monitor.runtime;

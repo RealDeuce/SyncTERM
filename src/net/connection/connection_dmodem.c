@@ -340,11 +340,12 @@ st_connection_connect_dmodem(st_connection_t **result, const struct st_profile *
 	if (!result || !profile || profile->connection_type != ST_CONNECTION_DMODEM ||
 	    !*profile->address || !single_line(profile->address) || !single_line(st_settings.dmodem_init))
 		return st_connection_fail(error, IO_ERROR_INVALID_ARGUMENT, phase, "Invalid D-Modem destination or init string.");
+	bool has_scheme = ascii_case_starts_with(profile->address, "sip:")
+	                  || ascii_case_starts_with(profile->address, "sips:");
+	bool bare_uri = !has_scheme && strchr(profile->address, '@') != NULL;
 	if (!single_line(st_settings.sip_domain) || !single_line(st_settings.sip_user)
 	    || !!*st_settings.sip_domain != !!*st_settings.sip_user
-	    || (!*st_settings.sip_user && !strchr(profile->address, '@')
-	        && !ascii_case_starts_with(profile->address, "sip:")
-	        && !ascii_case_starts_with(profile->address, "sips:")))
+	    || (!*st_settings.sip_user && !has_scheme && !bare_uri))
 		return st_connection_fail(error, IO_ERROR_INVALID_ARGUMENT, phase,
 		    "Set the SIP domain and username in Program Settings or dial a SIP URI anonymously.");
 	if (st_connection_cancelled(hooks, phase))
@@ -405,8 +406,11 @@ st_connection_connect_dmodem(st_connection_t **result, const struct st_profile *
 		status = command(transport, hooks, phase, init, &detail);
 	}
 	if (!status) {
-		char dial[ST_PROFILE_ADDRESS_MAX + sizeof("ATDT\r")];
-		snprintf(dial, sizeof(dial), "ATDT%s\r", profile->address);
+		/* D-Modem includes the T of ATDT in a SIP user. Supply the scheme
+		 * for user@host so names starting with L or S1 cannot trigger
+		 * Hayes redial or stored-number commands. */
+		char dial[ST_PROFILE_ADDRESS_MAX + sizeof("ATDsip:\r")];
+		snprintf(dial, sizeof(dial), "ATD%s%s\r", bare_uri ? "sip:" : "", profile->address);
 		phase = ST_CONNECTION_SETUP_DIALING;
 		detail = "D-Modem could not establish a connection.";
 		if (hooks && hooks->modem_audio) {
