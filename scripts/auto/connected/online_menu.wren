@@ -1,7 +1,7 @@
 // Copyright (c) 2026 Stephen Hurd
 // SPDX-License-Identifier: BSD-2-Clause
 
-import "syncterm" for Conn, ConnType, Session, CTerm, Emulation, Error, FilePickerOptions, GraphicsMode, Hook, Host, Key, Screen, Emoji, Mod
+import "syncterm" for Conn, ConnType, Session, CTerm, Emulation, Error, FilePickerOptions, GraphicsMode, Hook, Host, Key, KeyEvent, Screen, Emoji, Mod
 import "ui_app" for App
 import "ui_list" for ListView
 import "ui_pane" for Pane
@@ -18,6 +18,20 @@ import "session_log" for SessionLogView
 import "transfer_pick" for TransferFlow
 import "sftp_app" for SftpApp
 import "emoji_pick" for EmojiFlow
+
+class OnlineMenuList is ListView {
+  construct new(rows) {
+    super()
+    _rows = rows
+  }
+
+  handleKey_(key) {
+    if (key.shortcut_ == Key.right && selected != null && _rows[selected][2] is List) {
+      return super.handleKey_(KeyEvent.new(Key.enter))
+    }
+    return super.handleKey_(key)
+  }
+}
 
 // Settings stay in their parent menu so Esc cancels just the picker
 // and several values can be changed on one visit.
@@ -273,7 +287,7 @@ class OnlineMenu {
   help_(title, rows) {
     var help = "# %(title)\n\n"
     if (rows is OnlineSetting) return help + rows.help
-    help = help + "Enter selects an item. Esc goes back."
+    help = help + "Enter selects an item. Right Arrow opens a submenu. Esc goes back."
     if (title == "File Transfers") {
       help = help + "\n\nDirectory changes apply to this connection only."
       if (CTerm.graphicsMode == GraphicsMode.turbo56k && CTerm.turboLoad != null) {
@@ -301,7 +315,7 @@ class OnlineMenu {
     pane.focused = true
     pane.shadow = true
     pane.onClose = Fn.new { back_() }
-    var list = ListView.new()
+    var list = rows is OnlineSetting ? ListView.new() : OnlineMenuList.new(rows)
     pane.add(list)
     if (rows is OnlineSetting) {
       list.items = rows.names

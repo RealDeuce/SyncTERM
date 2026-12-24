@@ -1885,10 +1885,10 @@ cache directory. Its parent's `syncterm-cache-name.txt` identifies the entry.
 
 Press kbd:[Alt+Z] (kbd:[Cmd+Z] on macOS) or kbd:[Ctrl+S] in ANSI and
 Curses modes. The right column shows available shortcuts and marks
-submenus with `>`. Press kbd:[Enter] to select an item. Submenus open
-at the top left, with the main menu dimmed behind them. Press kbd:[Esc]
-to return to the previous selection. Available actions depend on the
-connection.
+submenus with `>`. Press kbd:[Enter] to select an item or kbd:[→] to
+open a highlighted submenu. Submenus open at the top left, with the
+main menu dimmed behind them. Press kbd:[Esc] to return to the previous
+selection. Available actions depend on the connection.
 
 Scrollback, Insert Emoji... and Paste::
 View scrollback, send an emoji on a UTF-8 connection, or paste clipboard

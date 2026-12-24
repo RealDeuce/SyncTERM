@@ -1236,6 +1236,7 @@ def online_menu_at_width(executable, reports, columns, left):
         check(menu, "Paste", "Shift+Ins")
         check(menu, "Wren Console", "Ctrl+`")
         active = exit_colours(menu)
+        client.key("right")  # Scrollback is a command and must stay closed.
         for group, items in (("Login", [("Send Login", "L"), ("Send Password", "K")]),
                              ("File Transfers", [("Upload", "U"), ("Download", "D")]),
                              ("Terminal", [("Font Setup", "F"), ("Toggle Remote Mouse", "O")]),
@@ -1260,6 +1261,11 @@ def online_menu_at_width(executable, reports, columns, left):
             client.key("escape")
             menu = client.wait_for(lambda f: "SyncTERM Online Menu" in f.text and items[0][0] not in f.text)
             assert exit_colours(menu) == active
+            client.key("right")  # Reopen the highlighted submenu.
+            check_position(client.wait_text(items[0][0]), items[0][0])
+            client.key("right")  # Do not activate the first command inside it.
+            client.key("escape")
+            menu = client.wait_for(lambda f: "SyncTERM Online Menu" in f.text and items[0][0] not in f.text)
         client.key("enter")  # Esc left Audio highlighted.
         client.wait_text("Audio Channels")
         client.key("escape")

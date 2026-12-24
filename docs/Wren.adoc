@@ -910,10 +910,10 @@ The currently embedded scripts are:
 | `OnlineMenu.run()` — the SyncTERM "Online Menu" reached via
   Alt+Z, plus Ctrl+S in ANSI/ncurses modes. Login & Passwords,
   File Transfers, Terminal, Audio and Logs & Capture group related
-  commands. Submenus are modal panes at the top left. Esc reactivates
-  the parent with the previous selection. Actions that use the terminal
-  run after screen restoration. View Session Log opens the
-  same viewer as Alt+V. Disconnect and Exit call `Conn.endSession`
+  commands. Enter or Right Arrow opens a submenu marked `>` as a
+  modal pane at the top left. Esc reactivates the parent with the previous
+  selection. Actions that use the terminal run after screen restoration.
+  View Session Log opens the same viewer as Alt+V. Disconnect and Exit call `Conn.endSession`
   directly without a separate confirmation.
 
 | `status_default`
