@@ -26,38 +26,62 @@
 enum {
 	SIP_NO_STATUS = -1,
 	SIP_REALM_MISMATCH = -2,
+	SIP_REMOTE_HANGUP = -3,
 	SIP_ANSWERED = 200,
 };
 
 struct dmodem_transport {
-	struct st_voipms_call *billing;
-	struct st_dmodem_audio speaker;
-	dmodem_embed   *modem;
-	socket_handle_t socket;
-	atomic_bool     lost_carrier;
-	atomic_int      sip_status; /* Published by the modem callbacks to the setup thread. */
+	struct st_connection_hooks hooks;
+	struct st_voipms_call     *billing;
+	struct st_dmodem_audio     speaker;
+	dmodem_embed              *modem;
+	socket_handle_t            socket;
+	atomic_bool                lost_carrier; /* Only the first worker to notice reports it. */
+	atomic_int                 sip_status;   /* SIP thread to setup and both workers. */
 };
 
-/* The embedded API keeps its command socket open after a hangup. Watch
- * the modem's own result callback, never scan the BBS's binary data.
- * Other log lines may contain private data and must not be forwarded. */
+/* Only accept structured events for a numbered call. Never forward a raw
+ * log line: SIP headers, URIs and remote reason phrases may be private. */
+static const char *
+sip_call_event(const char *line)
+{
+	static const char prefix[] = "sip: call ";
+	if (strncmp(line, prefix, sizeof(prefix) - 1))
+		return NULL;
+	line += sizeof(prefix) - 1;
+	size_t digits = strspn(line, "0123456789");
+	return digits && !strncmp(line + digits, ": ", 2) ? line + digits + 2 : NULL;
+}
+
 static void
 modem_log(void *context, const char *line)
 {
 	struct dmodem_transport *transport = context;
+	const char *event = sip_call_event(line);
 	uint64_t now;
-	if (transport->billing && !st_time_monotonic_ms(&now))
-		st_voipms_event(transport->billing, line, now);
-	if (strcmp(line, "dmodem0: result: NO CARRIER") == 0)
-		atomic_store(&transport->lost_carrier, true);
+
+	if (event && !strcmp(event, "CONFIRMED")) {
+		atomic_store(&transport->sip_status, SIP_ANSWERED);
+		if (transport->billing && !st_time_monotonic_ms(&now))
+			st_voipms_answered(transport->billing, now);
+		return;
+	}
+	if ((event && !strncmp(event, "DISCONNECTED (", sizeof("DISCONNECTED (") - 1)) ||
+	    !strcmp(line, "dmodem0: result: NO CARRIER")) {
+		if (event && !strcmp(event, "DISCONNECTED (BYE)")) {
+			int answered = SIP_ANSWERED;
+			atomic_compare_exchange_strong(&transport->sip_status, &answered, SIP_REMOTE_HANGUP);
+		}
+		if (transport->billing && !st_time_monotonic_ms(&now))
+			st_voipms_ended(transport->billing, now);
+		return;
+	}
 
 	/* These control messages precede the modem result. Keep only the
 	 * numeric outcome, never a remote reason phrase, URI or realm. */
 	static const char failed[] = "dmodemd: SIP: FAILED ";
 	static const char realm[] = "sip: SIP: credentials asked for realm ";
-	if (!strcmp(line, "dmodemd: SIP: ANSWERED"))
-		atomic_store(&transport->sip_status, SIP_ANSWERED);
-	else if (!strncmp(line, realm, sizeof(realm) - 1))
+	if (!strncmp(line, realm, sizeof(realm) - 1))
 		atomic_store(&transport->sip_status, SIP_REALM_MISMATCH);
 	else if (!strncmp(line, failed, sizeof(failed) - 1)) {
 		const char *s = line + sizeof(failed) - 1;
@@ -69,13 +93,27 @@ modem_log(void *context, const char *line)
 	}
 }
 
+/* The DTE socket stays open after hangup and may contain modem results.
+ * Check carrier out of band before delivering bytes to either endpoint. */
+static bool
+modem_online(struct dmodem_transport *transport)
+{
+	bool bye = atomic_load(&transport->sip_status) == SIP_REMOTE_HANGUP;
+	if (!bye && dmodem_embed_carrier(transport->modem))
+		return true;
+	if (!atomic_exchange(&transport->lost_carrier, true))
+		st_connection_log_hooks(&transport->hooks, "D-Modem", ST_CONNECTION_LOG_INFO,
+		    "%s", bye ? "Remote hung up (SIP BYE)" : "Modem carrier lost");
+	return false;
+}
+
 static ssize_t
 modem_read(void *context, void *data, size_t size, int64_t timeout)
 {
 	struct dmodem_transport *transport = context;
 	unsigned events;
 	int status = socket_wait(transport->socket, SOCKET_WAIT_READABLE, timeout, &events);
-	if (atomic_load(&transport->lost_carrier))
+	if (!modem_online(transport))
 		return 0;
 	if (status)
 		return status;
@@ -87,9 +125,9 @@ modem_write(void *context, const void *data, size_t size, int64_t timeout)
 {
 	struct dmodem_transport *transport = context;
 	unsigned events;
-	if (atomic_load(&transport->lost_carrier))
-		return IO_ERROR_NOT_CONNECTED;
 	int status = socket_wait(transport->socket, SOCKET_WAIT_WRITABLE, timeout, &events);
+	if (!modem_online(transport))
+		return 0;
 	if (status)
 		return status;
 	return socket_send(transport->socket, data, size);
@@ -189,6 +227,10 @@ command(struct dmodem_transport *transport, const struct st_connection_hooks *ho
 	for (;;) {
 		if (st_connection_cancelled(hooks, phase))
 			return IO_ERROR_CANCELLED;
+		if (dialing && atomic_load(&transport->sip_status) == SIP_REMOTE_HANGUP) {
+			*detail = "NO CARRIER";
+			return IO_ERROR_PROTOCOL;
+		}
 		int64_t left;
 		status = st_deadline_remaining_ms(&deadline, &left);
 		if (status || !left)
@@ -339,7 +381,8 @@ st_connection_connect_dmodem(st_connection_t **result, const struct st_profile *
 		cfg.sip_port = st_settings.sip_port;
 		cfg.sip_listen = 0;
 		cfg.log_level = 1;
-		cfg.sip_log_level = transport->billing ? 3 : 1;
+		/* CONFIRMED and DISCONNECTED are level 3, full SIP traces are level 4. */
+		cfg.sip_log_level = 3;
 		transport->modem = dmodem_embed_new();
 		detail = "Cannot start D-Modem. Only one D-Modem call can be active.";
 		status = IO_ERROR_IO;
@@ -377,10 +420,17 @@ st_connection_connect_dmodem(st_connection_t **result, const struct st_profile *
 		status = command(transport, hooks, phase, dial, &detail);
 		st_dmodem_audio_stop(&transport->speaker);
 		int sip = atomic_load(&transport->sip_status);
-		if (sip == SIP_ANSWERED)
+		if (sip == SIP_ANSWERED || sip == SIP_REMOTE_HANGUP)
 			st_connection_log_hooks(hooks, "D-Modem", ST_CONNECTION_LOG_INFO, "SIP call answered");
 		if (status && status != IO_ERROR_CANCELLED && sip) {
-			if (sip == SIP_ANSWERED)
+			if (sip == SIP_REMOTE_HANGUP) {
+				st_connection_log_hooks(hooks, "D-Modem", ST_CONNECTION_LOG_INFO, "Remote hung up (SIP BYE)");
+				snprintf(diagnostic, sizeof(diagnostic),
+				    "%s (SIP call answered, remote hung up before CONNECT)", detail);
+			}
+			else if (sip == SIP_ANSWERED && !strcmp(detail, "NO ANSWER"))
+				snprintf(diagnostic, sizeof(diagnostic), "SIP call answered, no modem response (%s)", detail);
+			else if (sip == SIP_ANSWERED)
 				snprintf(diagnostic, sizeof(diagnostic), "%s (SIP call answered)", detail);
 			else if (sip == SIP_REALM_MISMATCH)
 				snprintf(diagnostic, sizeof(diagnostic), "%s (SIP authentication realm mismatch)", detail);
@@ -402,6 +452,8 @@ st_connection_connect_dmodem(st_connection_t **result, const struct st_profile *
 			st_connection_log_hooks(hooks, "D-Modem", ST_CONNECTION_LOG_ERROR, "%s", detail);
 		return st_connection_fail(error, status, phase, detail);
 	}
+	if (hooks)
+		transport->hooks = *hooks;
 	st_connection_log_hooks(hooks, "D-Modem", ST_CONNECTION_LOG_INFO, "Connected");
 	return st_connection_start(result, transport, &operations, "D-Modem", hooks, NULL, error);
 #endif

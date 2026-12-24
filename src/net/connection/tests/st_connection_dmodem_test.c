@@ -38,7 +38,7 @@ listen_for_carrier(void *context, enum st_connection_setup_phase phase)
 }
 
 struct call_log {
-	bool answered, connected, invalid;
+	bool answered, connected, remote_hangup, invalid;
 	unsigned errors;
 	char failure[1024];
 };
@@ -57,6 +57,8 @@ record_log(void *context, enum st_connection_log_level level, const char *source
 	}
 	if (!strcmp(message, "SIP call answered"))
 		log->answered = level == ST_CONNECTION_LOG_INFO;
+	if (!strcmp(message, "Remote hung up (SIP BYE)"))
+		log->remote_hangup = level == ST_CONNECTION_LOG_INFO;
 	if (!strcmp(message, "Connected"))
 		log->connected = level == ST_CONNECTION_LOG_INFO;
 }
@@ -133,7 +135,8 @@ main(int argc, char **argv)
 		CHECK(!has_audio(monitor.runtime));
 	}
 	/* ATM2 keeps the modem's speaker active even after CONNECT. */
-	strcpy(st_settings.dmodem_init, "ATX3M2");
+	bool local_timeout = argc == 4 && !strcmp(argv[3], "answered");
+	strcpy(st_settings.dmodem_init, local_timeout ? "ATX3M2S7=2" : "ATX3M2");
 	hooks.setup = listen_for_carrier;
 	hooks.setup_context = &monitor;
 	int status = st_connection_connect_dmodem(&conn, &profile, &hooks, &error);
@@ -142,9 +145,13 @@ main(int argc, char **argv)
 		st_audio_runtime_destroy(monitor.runtime);
 		fprintf(stderr, "D-Modem returned %d: %s\n", status, error.detail);
 		CHECK(!conn && status == IO_ERROR_PROTOCOL && error.phase == ST_CONNECTION_SETUP_DIALING);
-		CHECK(strstr(error.detail, "NO CARRIER") && strstr(error.detail, argv[3]));
+		CHECK(strstr(error.detail, local_timeout ? "NO ANSWER" : "NO CARRIER"));
+		CHECK(strstr(error.detail, argv[3]));
 		CHECK(!log.invalid && log.errors == 1 && !strcmp(log.failure, error.detail));
-		CHECK(log.answered == !strcmp(argv[3], "answered") && !log.connected);
+		bool remote = !strcmp(argv[3], "remote hung up");
+		CHECK(log.answered == (remote || local_timeout) && !log.connected);
+		CHECK(log.remote_hangup == remote);
+		CHECK(!!strstr(error.detail, "remote hung up") == remote);
 		st_profile_dispose(&profile);
 		st_settings_dispose(&st_settings);
 		return 0;
@@ -167,10 +174,11 @@ main(int argc, char **argv)
 	CHECK(st_connection_send_raw(conn, data, sizeof(data), 5000) == (ssize_t)sizeof(data));
 	while (st_connection_is_connected(conn)) {
 		ssize_t n = st_connection_receive_raw(conn, data, sizeof(data), 20000);
-		CHECK(n != IO_ERROR_TIMED_OUT);
+		CHECK(n == 0 || n == IO_ERROR_NOT_CONNECTED);
 	}
 	CHECK(!has_audio(monitor.runtime));
 	CHECK(!st_connection_close(conn));
+	CHECK(log.remote_hangup && !log.errors && !log.invalid);
 	st_audio_runtime_destroy(monitor.runtime);
 #endif
 	st_profile_dispose(&profile);

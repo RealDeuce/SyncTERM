@@ -65,14 +65,15 @@ main(void)
 		value = i != 0;
 		struct st_voipms_call *call = start();
 		CHECK(call && !st_voipms_cost(call, 1000, &cost));
-		st_voipms_event(call, "sip: call 1: CONFIRMED", 1000);
+		st_voipms_answered(call, 1000);
 		for (int n = 0; n < 2000 && !st_voipms_cost(call, 1000, &cost); ++n)
 			st_thread_sleep(&pause_time, NULL);
 		CHECK(st_voipms_cost(call, 1000, &cost) && cost == 900);
 		CHECK(st_voipms_cost(call, 7000, &cost) && cost == 900);
 		CHECK(st_voipms_cost(call, 7001, &cost) && cost == 1800);
-		st_voipms_event(call, "sip: call 1: CONFIRMED", 30000);
-		st_voipms_event(call, "sip: call 1: DISCONNECTED (200 OK)", 61000);
+		st_voipms_answered(call, 30000);
+		st_voipms_ended(call, 61000);
+		st_voipms_ended(call, 75000);
 		CHECK(st_voipms_cost(call, 80000, &cost) && cost == 9000);
 		st_voipms_stop(call);
 		CHECK(requests == 2);
@@ -91,7 +92,7 @@ main(void)
 		rates = invalid[i];
 		struct st_voipms_call *call = start();
 		CHECK(call);
-		st_voipms_event(call, "sip: call 1: CONFIRMED", 1000);
+		st_voipms_answered(call, 1000);
 		while (!st_voipms_ready(call))
 			st_thread_sleep(&pause_time, NULL);
 		CHECK(!st_voipms_cost(call, 2000, &cost));

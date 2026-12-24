@@ -262,19 +262,17 @@ st_voipms_stop(struct st_voipms_call *call)
 
 /* SIP answer precedes the modem's CONNECT by the negotiation time. */
 void
-st_voipms_event(struct st_voipms_call *call, const char *line, uint64_t now)
+st_voipms_answered(struct st_voipms_call *call, uint64_t now)
 {
 	uint_fast64_t unset = 0;
-	if (!strcmp(line, "dmodem0: result: NO CARRIER"))
-		atomic_compare_exchange_strong(&call->ended, &unset, now);
-	if (strncmp(line, "sip: call ", 10))
-		return;
-	line += 10;
-	size_t n = strspn(line, "0123456789");
-	if (n && !strcmp(line + n, ": CONFIRMED"))
-		atomic_compare_exchange_strong(&call->answered, &unset, now);
-	else if (n && !strncmp(line + n, ": DISCONNECTED (", 16))
-		atomic_compare_exchange_strong(&call->ended, &unset, now);
+	atomic_compare_exchange_strong(&call->answered, &unset, now);
+}
+
+void
+st_voipms_ended(struct st_voipms_call *call, uint64_t now)
+{
+	uint_fast64_t unset = 0;
+	atomic_compare_exchange_strong(&call->ended, &unset, now);
 }
 
 bool

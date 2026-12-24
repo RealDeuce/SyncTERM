@@ -79,6 +79,11 @@ foreach(part re dmodem_sip dmodem_embed)
 		message(FATAL_ERROR "SyncTERM requires a static ${part} library")
 	endif()
 endforeach()
+# The pinned libre tears down its poller before its asynchronous DNS queue.
+# Close the queue on D-Modem's SIP thread while fd_close still has a poller.
+target_compile_definitions(dmodem_sip PRIVATE libre_close=st_dmodem_libre_close)
+target_sources(re-objs PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/libre_close.c")
+
 # libre defines HAVE_ROUTE_LIST on Unix even when it did not select a
 # route backend (e.g. NetBSD). Let net/rt.c supply its fallback there.
 if(NOT WIN32)

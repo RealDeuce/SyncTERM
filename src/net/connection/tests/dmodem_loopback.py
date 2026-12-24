@@ -38,21 +38,26 @@ def rejected(client, local, remote, server):
                 caller.kill()
 
 
-def call(client, responder, local, remote, early_hangup):
+def call(client, responder, local, remote, failure=None):
     peer_args = [responder, "-p", remote, "-L", "-A", "127.0.0.1", "-s"]
     client_args = [client, local, remote]
-    if early_hangup:
+    if failure:
         peer_args.extend(["-S", "3"])
-        client_args.append("answered")
+        client_args.append(failure)
     with subprocess.Popen(peer_args, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
-                          stderr=subprocess.STDOUT if early_hangup else None) as peer:
+                          stderr=subprocess.STDOUT if failure else None) as peer:
         try:
             peer.stdin.write(b"ATS0=1\r")
             peer.stdin.flush()
             receive_until(peer, b"OK", 10)
             with subprocess.Popen(client_args) as caller:
                 try:
-                    if early_hangup:
+                    if failure == "answered":
+                        # Let the caller time out waiting for carrier with SIP still up.
+                        receive_until(peer, b": CONFIRMED", 15)
+                        if caller.wait(timeout=12):
+                            raise RuntimeError("Missing local carrier timeout diagnostic")
+                    elif failure == "remote hung up":
                         # Hang up after SIP answer, before modem negotiation finishes.
                         receive_until(peer, b": CONFIRMED", 15)
                         time.sleep(0.3)
@@ -74,6 +79,22 @@ def call(client, responder, local, remote, early_hangup):
                 peer.kill()
 
 
+def hostname_cleanup(responder, local, remote):
+    # Hostname resolution creates libre's asynchronous DNS worker queue.
+    with subprocess.Popen([responder, "-p", local, "-L", "-A", "127.0.0.1", "-S", "3", "-s"],
+                          stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.STDOUT) as peer:
+        try:
+            peer.stdin.write(f"ATX3\rATDTsip:bbs@localhost:{remote}\r".encode())
+            peer.stdin.flush()
+            receive_until(peer, b": dialling ", 10)
+            output, _ = peer.communicate(timeout=10)
+            if peer.returncode or b"fd_close err" in output:
+                raise RuntimeError(f"SIP hostname cleanup failed: {output!r}")
+        finally:
+            if peer.poll() is None:
+                peer.kill()
+
+
 def main(client, responder):
     with socket.socket(type=socket.SOCK_DGRAM) as a, socket.socket(type=socket.SOCK_DGRAM) as b:
         for sock in (a, b):
@@ -81,8 +102,10 @@ def main(client, responder):
         local, remote = (str(sock.getsockname()[1]) for sock in (a, b))
         a.close()
         rejected(client, local, remote, b)
-    call(client, responder, local, remote, True)
-    call(client, responder, local, remote, False)
+        hostname_cleanup(responder, local, remote)
+    call(client, responder, local, remote, "remote hung up")
+    call(client, responder, local, remote, "answered")
+    call(client, responder, local, remote)
 
 
 if __name__ == "__main__":

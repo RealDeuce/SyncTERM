@@ -13,7 +13,8 @@ typedef int (*st_voipms_get_fn)(const struct st_webget_request *, const char *, 
 bool st_voipms_number(const char *address, char digits[16]);
 struct st_voipms_call *st_voipms_start(const char *number, const char *email, const char *password,
     bool value_route, st_voipms_get_fn get);
-void st_voipms_event(struct st_voipms_call *call, const char *line, uint64_t now);
+void st_voipms_answered(struct st_voipms_call *call, uint64_t now);
+void st_voipms_ended(struct st_voipms_call *call, uint64_t now);
 bool st_voipms_ready(struct st_voipms_call *call);
 bool st_voipms_cost(struct st_voipms_call *call, uint64_t now, uint64_t *micro_usd);
 void st_voipms_stop(struct st_voipms_call *call);
