@@ -55,7 +55,7 @@ if(APPLE)
 endif()
 set(core_options ${options} -DBUILD_TESTING=OFF "-DLIBDOSBOX_SOURCE_RELEASE=${version}"
 	"-DLIBDOSBOX_BUILD_JOBS=$ENV{CMAKE_BUILD_PARALLEL_LEVEL}")
-if(CMAKE_SYSTEM_NAME STREQUAL "Linux" AND CMAKE_CXX_COMPILER_ID STREQUAL "GNU")
+if(CMAKE_EXECUTABLE_FORMAT STREQUAL "ELF" AND CMAKE_CXX_COMPILER_ID STREQUAL "GNU")
 	# libdosbox partially links its ELF objects, then makes their C++ symbols
 	# local. Dissolve COMDAT groups at that link so the application's linker
 	# cannot discard a section still referenced by a private symbol.
