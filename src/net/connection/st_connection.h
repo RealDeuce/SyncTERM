@@ -154,6 +154,8 @@ int st_connection_connect_ghost(st_connection_t **result, const struct st_profil
     const struct st_connection_hooks *hooks, struct st_connection_error *error);
 int st_connection_connect_mqtt(st_connection_t **result, const struct st_profile *profile,
     const struct st_connection_hooks *hooks, struct st_connection_error *error);
+int st_connection_connect_dmodem(st_connection_t **result, const struct st_profile *profile,
+    const struct st_connection_hooks *hooks, struct st_connection_error *error);
 int st_connection_connect_modem(st_connection_t **result, const struct st_profile *profile,
     const struct st_connection_hooks *hooks, struct st_connection_error *error);
 int st_connection_connect_shell(st_connection_t **result, const struct st_profile *profile,

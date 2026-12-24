@@ -21,6 +21,12 @@ copyright notices in the bundled headers. Their byte identities and source
 provenance are documented in `src/terminal/big/fonts/README.md`; surrounding
 C/CMake code has its own license notices.
 
+Builds with D-Modem include D-Modem (copyright 2026 D-Modem Authors)
+and libre (BSD 3-Clause). SyncTERM distributes the combined program under
+the GNU Affero General Public License version 3. Both license texts are
+available under SyncTERM Settings > Licenses. Individual source files
+retain their own license notices.
+
 All builds include SyncTERM Emoji, rasterized from Noto Emoji under the SIL
 Open Font License 1.1. Its copyright notice and full license are retained in
 `src/fonts/builtin/LICENSE.NOTO-EMOJI` and the in-program Licenses viewer.

@@ -39,12 +39,14 @@ provenance, so it is consumed as-is: SSH then runs on the package's backend
 rather than on `CRYPTO_BACKEND`, while SyncTERM's own crypto and TLS keep the
 selected provider. Explicit `none` retains the crypto-disabled configuration.
 
-The optional `-DST_DMODEM=ON` build prepares the embedded D-Modem SIP
-library and libre. Build the `st_dmodem` target to compile just those
-libraries and their dependencies. This option does not yet add a connection
-type. It requires the OpenSSL or Botan provider selected by SyncTERM.
-D-Modem uses that same provider through libre, including when
-`CRYPTO_BACKEND` is left empty for automatic selection.
+The D-Modem connection type uses the embedded D-Modem and libre libraries.
+`ST_DMODEM=AUTO` (the default) enables it when SyncTERM selects OpenSSL
+or Botan and the sources are available locally or downloads are enabled.
+Use `-DST_DMODEM=ON` to require support or `-DST_DMODEM=OFF` to omit it.
+D-Modem always uses the same crypto provider as SyncTERM, including when
+`CRYPTO_BACKEND` is left empty for automatic selection. The `st_dmodem`
+target builds just the libraries and their dependencies. SyncTERM binaries
+with D-Modem are distributed under the GNU AGPL version 3.
 
 FetchContent uses the pinned commits from `RealDeuce/D-Modem` (`botan3`)
 and `RealDeuce/re` (`botan3-tls`). For offline builds, populate the dependency

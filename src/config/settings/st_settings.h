@@ -72,6 +72,11 @@ struct st_settings {
 	st_settings_font_list_t custom_fonts;
 	double                  scaling_factor;
 	uint32_t                modem_rate;
+	uint16_t                sip_port;
+	char                    sip_domain[ST_PROFILE_ADDRESS_MAX + 1];
+	char                    sip_user[ST_PROFILE_NAME_MAX + 1];
+	char                    sip_password_ref[ST_SETTINGS_VALUE_MAX + 1];
+	char                    dmodem_init[ST_SETTINGS_VALUE_MAX + 1];
 	uint32_t                audio_output_modes;
 	uint32_t                midi_output_modes;
 	/*

@@ -1,4 +1,4 @@
-import "syncterm" for Error
+import "syncterm" for Error, ConnType, IOErr
 import "syncterm" for Screen
 import "syncterm" for FilePickerOptions, Host, Key, KeyEvent, Input
 import "menu_password" for PasswordManager
@@ -618,6 +618,7 @@ class SettingsMenu {
         helpItem_("Modem/Comm Rate", "The default modem-port DTE rate") +
         helpItem_("Modem Init String", "The command used to initialize a modem") +
         helpItem_("Modem Dial String", "The command prefix used to dial a modem") +
+        (hasDModem ? helpItem_("SIP / D-Modem", "Configure the SIP account and software modem") : "") +
         helpItem_("List Path", "The path or URI of the personal directory") +
         helpItem_("TERM For Shell", "The TERM value supplied to local shells") +
         helpItem_("TLS Client Certificate",
@@ -1236,6 +1237,105 @@ class SettingsMenu {
     if (pane != null) app.popModal()
   }
 
+  static hasDModem { Menu.connectionTypes.any {|row| row[0] == ConnType.dModem } }
+
+  static sipHelp_() {
+    return "# SIP / D-Modem\n\n" +
+        "D-Modem dials a phone number or SIP URI from the directory. " +
+        "Enter the provider's domain (optionally with a port) and username. " +
+        "Leave both blank for anonymous calls to a full SIP URI.\n\n" +
+        "The SIP password is separate from the BBS login. Prompt when dialing " +
+        "or use the system credential store. Saving a password changes the store immediately. " +
+        "Changing the account drops the link without deleting the credential.\n\n" +
+        "Local SIP port defaults to 5060. Use another port if it is busy. " +
+        "D-Modem init is one AT command (default ATX3). Keep verbose results enabled."
+  }
+
+  static sipPassword_(app, s) {
+    var title = "SIP password"
+    var rows = [[0, "Prompt when dialing"], [1, "Link existing credential"]]
+    if (!Host.safeMode) rows.add([2, "Save to system store"])
+    var linked = s.sipPasswordRef_ != ""
+    var choice = MenuUi.choice(app, title, rows, linked ? 1 : 0, sipHelp_())
+    if (choice == null) return
+    if (choice == 0) {
+      s.sipPasswordRef_ = ""
+      return
+    }
+    if (s.sipUser == "" || s.sipDomain == "") {
+      Alert.show(app, title, "Enter the SIP domain and username first.")
+      return
+    }
+    var password = ""
+    if (choice == 2) {
+      if (linked && !Confirm.show(app, "Replace the linked SIP password?")) return
+      password = MenuUi.promptBytes(app, title, "Password", "", 128, true, sipHelp_())
+      if (password == null || password == "") return
+    }
+    var result = PasswordManager.waitForSecret_(s.sipSecretStart_(
+        choice == 2 ? 2 : 0, choice == 2 ? s.sipPasswordRef_ : "", password))
+    if (result is MenuError) {
+      if (result.code != IOErr.cancelled) Alert.show(app, title, result.message)
+      return
+    }
+    if (result.count < 2) {
+      Alert.show(app, title, "No matching system credentials.")
+      return
+    }
+    var ref = result[1][0]
+    if (choice == 1) {
+      var matches = []
+      for (i in 1...result.count) matches.add(result[i])
+      ref = MenuUi.choice(app, title, matches, s.sipPasswordRef_)
+      if (ref == null) return
+    }
+    if (ref.bytes.count > 1023) {
+      Alert.show(app, title, "The system credential reference is too long.")
+      return
+    }
+    s.sipPasswordRef_ = ref
+  }
+
+  static sip_(app, s) {
+    var selected = 0
+    var view = ChoiceViewState.new()
+    var help = sipHelp_()
+    while (true) {
+      var rows = [
+        [0, "SIP domain      %(s.sipDomain)"],
+        [1, "SIP username    %(s.sipUser)"],
+        [2, "SIP password    " + (s.sipPasswordRef_ == "" ? "Prompt" : "Linked")],
+        [3, "Local SIP port  %(s.sipPort)"],
+        [4, "D-Modem init    %(s.dModemInit)"]
+      ]
+      var picked = MenuUi.choice(app, "SIP / D-Modem", rows, selected, help, Fn.new {|value|
+        selected = value
+        if (value == 0 || value == 1) {
+          var old = value == 0 ? s.sipDomain : s.sipUser
+          var next = MenuUi.promptBytes(app, "SIP account", value == 0 ? "Domain" : "Username",
+              old, value == 0 ? 64 : 60, false, help)
+          if (next != null && next != old) {
+            s.sipPasswordRef_ = ""
+            if (value == 0) {
+              s.sipDomain = next
+            } else {
+              s.sipUser = next
+            }
+          }
+        } else if (value == 2) {
+          sipPassword_(app, s)
+        } else if (value == 3) {
+          var next = MenuUi.integer(app, "Local SIP port", "Port", s.sipPort, 1, 65535, help)
+          if (next != null) s.sipPort = next
+        } else {
+          var next = MenuUi.promptBytes(app, "D-Modem init", "AT command", s.dModemInit, 1023, false, help)
+          if (next != null) s.dModemInit = next
+        }
+      }, view)
+      if (picked == null) return
+    }
+  }
+
   static program_(app, connected) {
     var s = Menu.settings
     var changed = false
@@ -1258,6 +1358,7 @@ class SettingsMenu {
       rows.add([9, settingsLine_("Modem/Comm Rate", rate)])
       rows.add([10, settingsLine_("Modem Init String", s.modemInit)])
       rows.add([11, settingsLine_("Modem Dial String", s.modemDial)])
+      if (hasDModem) rows.add([37, "SIP / D-Modem"])
       rows.add([12, settingsLine_("List Path", s.listPath)])
       rows.add([13, settingsLine_("TERM For Shell", s.shellTerm)])
       rows.add([14, settingsLine_("Scaling", Menu.scalingModes[s.scalingMode])])
@@ -1342,6 +1443,8 @@ class SettingsMenu {
           var next = MenuUi.promptBytes(app, "Modem Dial String", "Dial string",
               s.modemDial, 1023, false, modemDialHelp_())
           if (next != null) s.modemDial = next
+        } else if (value == 37) {
+          sip_(app, s)
         } else if (value == 12) {
           var next = MenuUi.promptBytes(app, "List Path", "Path or URI",
               s.listPath, Menu.maxPathLength, false, listPathHelp_())

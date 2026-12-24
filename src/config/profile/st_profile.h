@@ -52,6 +52,7 @@ enum st_connection_type {
 	ST_CONNECTION_MQTT,
 	ST_CONNECTION_TELNET_WS,
 	ST_CONNECTION_TELNET_WSS,
+	ST_CONNECTION_DMODEM,
 };
 
 enum st_screen_mode {

@@ -379,6 +379,7 @@ check_profile_default_ports(void)
 	    {"MQTT",           ST_CONNECTION_MQTT           },
 	    {"WSTelnet",       ST_CONNECTION_TELNET_WS      },
 	    {"WSSTelnet",      ST_CONNECTION_TELNET_WSS     },
+	    {"D-Modem",        ST_CONNECTION_DMODEM         },
 	};
 
 	char text[128];

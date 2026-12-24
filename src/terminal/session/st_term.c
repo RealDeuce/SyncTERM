@@ -554,6 +554,7 @@ st_term_profile_local_echo(const struct st_profile *profile)
 		case ST_CONNECTION_TELNET_WSS:
 		case ST_CONNECTION_RAW:
 		case ST_CONNECTION_MODEM:
+		case ST_CONNECTION_DMODEM:
 		case ST_CONNECTION_SERIAL:
 		case ST_CONNECTION_SERIAL_3WIRE:
 			return profile->local_echo;
@@ -929,6 +930,8 @@ st_term_connect_profile(st_connection_t **result, const struct st_profile *profi
 		case ST_CONNECTION_SERIAL:
 		case ST_CONNECTION_SERIAL_3WIRE:
 			return st_connection_connect_serial(result, profile, hooks, error);
+		case ST_CONNECTION_DMODEM:
+			return st_connection_connect_dmodem(result, profile, hooks, error);
 		case ST_CONNECTION_MODEM:
 			return st_connection_connect_modem(result, profile, hooks, error);
 		case ST_CONNECTION_SHELL:

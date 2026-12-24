@@ -1589,6 +1589,7 @@ class ConnType {
   static mqtt           { 13 }
   static wsTelnet       { 14 }
   static wssTelnet      { 15 }
+  static dModem         { 16 }
 }
 class Emulation {
   static ansiBbs   { 0 }

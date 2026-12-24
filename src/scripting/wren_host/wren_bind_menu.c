@@ -1230,6 +1230,27 @@ fn_secret_start(WrenVM *vm)
 }
 
 static void
+fn_settings_sip_secret_start(WrenVM *vm)
+{
+	struct st_wren_host     *host = st_wren_host_from_vm(vm);
+	struct foreign_settings *settings = settings_value(vm);
+	int64_t                  action;
+	const char              *reference, *password;
+	if (!settings || !slot_integer(vm, 1, ST_SECRET_LIST, ST_SECRET_WRITE, &action)
+	    || !slot_c_string(vm, 2, &reference) || !slot_c_string(vm, 3, &password))
+		return;
+	if (action == ST_SECRET_READ) {
+		menu_error(vm, IO_ERROR_INVALID_ARGUMENT, 0, "SIP passwords can only be read when dialing.");
+		return;
+	}
+	if (action == ST_SECRET_WRITE && !menu_writable(vm, "Passwords cannot be saved in safe mode."))
+		return;
+	int status = st_secret_start_sip(&host->secret_job, (enum st_secret_action)action,
+	    settings->settings.sip_domain, settings->settings.sip_user, reference, password);
+	menu_result(vm, status, true, "Check the SIP domain and username and select the credential again.");
+}
+
+static void
 fn_secret_poll(WrenVM *vm)
 {
 	struct st_wren_host *host = st_wren_host_from_vm(vm);
@@ -2027,33 +2048,39 @@ fn_menu_encryption_available(WrenVM *vm)
 	wrenSetSlotBool(vm, 0, st_list_crypto_encryption_available());
 }
 
+static const char *const connection_names[] = {
+    "Unknown",
+    "RLogin",
+    "RLogin (reversed)",
+    "Telnet",
+    "Raw TCP",
+    "SSH",
+    "SSH (no authentication)",
+    "Modem",
+    "Serial",
+    "Serial (no RTS/CTS)",
+    "Shell",
+    "MBBS GHOST",
+    "Telnet TLS",
+    "MQTT",
+    "Telnet over WebSocket",
+    "Telnet over Secure WebSocket",
+    "D-Modem",
+};
+
 static void
 fn_menu_connection_types(WrenVM *vm)
 {
-	static const char *const names[] = {
-	    "Unknown",
-	    "RLogin",
-	    "RLogin (reversed)",
-	    "Telnet",
-	    "Raw TCP",
-	    "SSH",
-	    "SSH (no authentication)",
-	    "Modem",
-	    "Serial",
-	    "Serial (no RTS/CTS)",
-	    "Shell",
-	    "MBBS GHOST",
-	    "Telnet TLS",
-	    "MQTT",
-	    "Telnet over WebSocket",
-	    "Telnet over Secure WebSocket",
-	};
-
 	wrenEnsureSlots(vm, 3);
 	wrenSetSlotNewList(vm, 0);
 	/* Keep protocol IDs stable while omitting the unspecified value. */
-	for (size_t i = ST_CONNECTION_RLOGIN; i < sizeof(names) / sizeof(names[0]); ++i)
-		push_row(vm, 0, 1, 2, (double)i, names[i]);
+	for (size_t i = ST_CONNECTION_RLOGIN; i <= ST_CONNECTION_DMODEM; ++i) {
+#ifndef ST_HAVE_DMODEM
+		if (i == ST_CONNECTION_DMODEM)
+			continue;
+#endif
+		push_row(vm, 0, 1, 2, (double)i, connection_names[i]);
+	}
 }
 
 static void
@@ -2061,7 +2088,7 @@ fn_menu_default_port(WrenVM *vm)
 {
 	int64_t type;
 
-	if (!slot_integer(vm, 1, 0, ST_CONNECTION_TELNET_WSS, &type))
+	if (!slot_integer(vm, 1, 0, ST_CONNECTION_DMODEM, &type))
 		return;
 	wrenSetSlotDouble(vm, 0, st_connection_default_port((enum st_connection_type)type));
 }
@@ -4726,6 +4753,11 @@ SETTINGS_BOOL_PROPERTY(atari_st_key_clicks, atari_st_key_clicks)
 SETTINGS_OWNED_PROPERTY(modem_device, modem_device)
 SETTINGS_FIXED_PROPERTY(modem_init, modem_init_string)
 SETTINGS_FIXED_PROPERTY(modem_dial, modem_dial_string)
+SETTINGS_FIXED_PROPERTY(sip_domain, sip_domain)
+SETTINGS_FIXED_PROPERTY(sip_user, sip_user)
+SETTINGS_FIXED_PROPERTY(sip_password_ref, sip_password_ref)
+SETTINGS_NUM_PROPERTY(sip_port, sip_port, uint16_t, 1, UINT16_MAX)
+SETTINGS_FIXED_PROPERTY(dmodem_init, dmodem_init)
 SETTINGS_OWNED_PROPERTY(list_path, stored_list_path)
 SETTINGS_FIXED_PROPERTY(shell_term, terminal_type)
 SETTINGS_OWNED_PROPERTY(tls_client_cert, tls_client_certificate)
@@ -5455,7 +5487,7 @@ BBS_OWNED_PROPERTY(tls_client_cert, tls_client_certificate)
 BBS_OWNED_PROPERTY(tls_client_key, tls_client_key)
 
 BBS_NUM_PROPERTY(port, port, uint16_t, 0, UINT16_MAX)
-BBS_NUM_PROPERTY(conn_type, connection_type, int, ST_CONNECTION_UNKNOWN, ST_CONNECTION_TELNET_WSS)
+BBS_NUM_PROPERTY(conn_type, connection_type, int, ST_CONNECTION_UNKNOWN, ST_CONNECTION_DMODEM)
 BBS_NUM_PROPERTY(music, music, int, ST_PROFILE_MUSIC_SYNCTERM, ST_PROFILE_MUSIC_ALL)
 BBS_NUM_PROPERTY(graphics, graphics_mode, int, ST_GRAPHICS_NONE, ST_GRAPHICS_TURBO56K)
 BBS_NUM_PROPERTY(disabled_door_detection, disabled_door_detection, unsigned, 0, ST_DOOR_DETECT_ALL)
@@ -5599,24 +5631,6 @@ fn_bbs_fingerprint_set(WrenVM *vm)
 static void
 fn_bbs_conn_type_name(WrenVM *vm)
 {
-	static const char *const names[] = {
-	    "Unknown",
-	    "RLogin",
-	    "RLogin (reversed)",
-	    "Telnet",
-	    "Raw TCP",
-	    "SSH",
-	    "SSH (no authentication)",
-	    "Modem",
-	    "Serial",
-	    "Serial (no RTS/CTS)",
-	    "Shell",
-	    "MBBS GHOST",
-	    "Telnet TLS",
-	    "MQTT",
-	    "Telnet over WebSocket",
-	    "Telnet over Secure WebSocket",
-	};
 	struct foreign_bbs *bbs = bbs_value(vm, 0);
 	int                 type;
 
@@ -5624,7 +5638,7 @@ fn_bbs_conn_type_name(WrenVM *vm)
 		return;
 	type = bbs->record->profile.connection_type;
 	wrenSetSlotString(vm, 0,
-	    type >= 0 && (size_t)type < sizeof(names) / sizeof(names[0]) ? names[type] : names[0]);
+	    connection_names[type >= 0 && type <= ST_CONNECTION_DMODEM ? type : 0]);
 }
 
 static void
@@ -6367,6 +6381,12 @@ static const struct binding bindings[] = {
     BIND_GETSET("Settings", "modemDevice", settings_modem_device),
     BIND_GETSET("Settings", "modemInit", settings_modem_init),
     BIND_GETSET("Settings", "modemDial", settings_modem_dial),
+    BIND_GETSET("Settings", "sipDomain", settings_sip_domain),
+    BIND_GETSET("Settings", "sipUser", settings_sip_user),
+    BIND_GETSET("Settings", "sipPasswordRef_", settings_sip_password_ref),
+    BIND_GETSET("Settings", "sipPort", settings_sip_port),
+    BIND_GETSET("Settings", "dModemInit", settings_dmodem_init),
+    {"Settings", false, "sipSecretStart_(_,_,_)", fn_settings_sip_secret_start},
     BIND_GETSET("Settings", "listPath", settings_list_path),
     BIND_GETSET("Settings", "shellTerm", settings_shell_term),
     BIND_GETSET("Settings", "tlsClientCert", settings_tls_client_cert),

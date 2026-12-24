@@ -252,10 +252,14 @@ if(NOT TARGET st_base64)
 endif()
 
 add_library(st_connection STATIC
-	connection.c connection_network.c connection_serial.c
+	connection.c connection_network.c connection_serial.c connection_dmodem.c
 	connection_stream.c connection_tls.c connection_telnet.c connection_websocket.c connection_ghost.c connection_mqtt.c
 	${ST_CONNECTION_SSH_SOURCE}
 	${ST_CONNECTION_SHELL_SOURCE})
+if(TARGET dmodem_embed)
+	target_compile_definitions(st_connection PUBLIC ST_HAVE_DMODEM)
+	target_link_libraries(st_connection PRIVATE dmodem_embed st_password)
+endif()
 if(NOT ST_CONNECTION_HAVE_TLS)
 	if(NOT TARGET st_libc_random)
 		add_subdirectory("../../base/libc_random" "${CMAKE_CURRENT_BINARY_DIR}/libc_random")
@@ -317,6 +321,26 @@ if(MSVC)
 endif()
 
 if(BUILD_TESTING)
+	add_executable(st_connection_dmodem_test tests/st_connection_dmodem_test.c)
+	target_link_libraries(st_connection_dmodem_test PRIVATE st_connection st_settings)
+	set_target_properties(st_connection_dmodem_test PROPERTIES
+		C_STANDARD ${SYNCTERM_C_STANDARD} C_STANDARD_REQUIRED YES C_EXTENSIONS NO)
+	st_connection_warnings(st_connection_dmodem_test)
+	add_test(NAME connection_dmodem COMMAND st_connection_dmodem_test)
+	if(TARGET dmodem_embed AND NOT WIN32)
+		find_package(Python3 QUIET COMPONENTS Interpreter)
+		get_property(dmodem_src TARGET dmodem_embed PROPERTY ST_DMODEM_SOURCE)
+		if(Python3_Interpreter_FOUND AND EXISTS "${dmodem_src}/frontend/embed/test/embed_cat.c")
+			add_executable(st_dmodem_peer "${dmodem_src}/frontend/embed/test/embed_cat.c")
+			target_link_libraries(st_dmodem_peer PRIVATE dmodem_embed)
+			set_target_properties(st_dmodem_peer PROPERTIES C_STANDARD ${SYNCTERM_C_STANDARD}
+				C_STANDARD_REQUIRED YES C_EXTENSIONS NO LINKER_LANGUAGE CXX)
+			add_test(NAME connection_dmodem_loopback COMMAND "${Python3_EXECUTABLE}"
+				"${CMAKE_CURRENT_SOURCE_DIR}/tests/dmodem_loopback.py"
+				$<TARGET_FILE:st_connection_dmodem_test> $<TARGET_FILE:st_dmodem_peer>)
+			set_tests_properties(connection_dmodem_loopback PROPERTIES TIMEOUT 180)
+		endif()
+	endif()
 	add_executable(st_connection_websocket_test tests/st_connection_websocket_test.c)
 	target_link_libraries(st_connection_websocket_test PRIVATE st_connection
 		st_profile st_time st_tls syncterm_socket syncterm_threads)

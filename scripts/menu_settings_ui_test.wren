@@ -194,6 +194,17 @@ class SettingsMenuTest {
         actions.add(answer_(edit[1].toString))
       }
     }
+    if (Menu.connectionTypes.any {|row| row[0] == ConnType.dModem }) {
+      actions.add(row_("SIP / D-Modem"))
+      for (edit in [["SIP domain", "sip.example.org"], ["SIP username", "test"],
+          ["Local SIP port", "5062"], ["D-Modem init", "ATX3E0"]]) {
+        actions.add(row_(edit[0]))
+        actions.add(answer_(edit[1]))
+      }
+      actions.add(row_("SIP password"))
+      actions.add(row_("Prompt when dialing"))
+      actions.add(cancel_)
+    }
     actions.add(row_("Modem/Comm Rate"))
     actions.add(Fn.new {|pane|
       var list = list_(pane)
@@ -261,6 +272,21 @@ class SettingsMenuTest {
         s.modemRate == 9600 && s.modemInit == "ATZ" &&
         s.modemDial == "ATDP" && s.shellTerm == "ansi",
         "audio, scrollback, modem and shell edits")
+    if (Menu.connectionTypes.any {|row| row[0] == ConnType.dModem }) {
+      check_(s.sipDomain == "sip.example.org" && s.sipUser == "test" &&
+          s.sipPort == 5062 && s.dModemInit == "ATX3E0" && s.sipPasswordRef_ == "",
+          "SIP settings independent of serial modem")
+      var d = {"connType": ConnType.telnet, "port": 23}
+      BbsEditor.changeConnection_(d, ConnType.dModem)
+      check_(d["port"] == 0 && Menu.defaultPort(ConnType.dModem) == 0 &&
+          !BbsEditor.serial_(d["connType"]) && !BbsEditor.network_(d["connType"]),
+          "D-Modem uses neither serial nor TCP settings")
+      var retro = SettingsTestApp.new([row_("SIP username"), answer_("draft"), cancel_])
+      var fields = DosForms.programFields_(retro, s, false, 4)
+      fields.where {|f| f[0] == "SIP / D-Modem" }.toList[0][6].call()
+      check_(retro.remaining == 0 && s.sipUser == "draft" && Menu.settings.sipUser == "test",
+          "Retro SIP changes stay in the draft until accepted")
+    }
     check_(s.scalingMode == 1 && s.invertWheel && s.kdfShift == 8,
         "scaling, wheel direction and KDF edits")
     check_(s.frameColor == 1 && s.textColor == 2 &&

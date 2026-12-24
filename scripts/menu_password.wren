@@ -149,7 +149,7 @@ class PasswordManager {
 
   static byEntry_(p) {
     return p.addr == "" || account_(p) == "" ||
-        [ConnType.modem, ConnType.serial, ConnType.serialNoRts, ConnType.shell].contains(p.connType)
+        [ConnType.modem, ConnType.dModem, ConnType.serial, ConnType.serialNoRts, ConnType.shell].contains(p.connType)
   }
 
   static context_(p, sys, name) {
@@ -160,7 +160,10 @@ class PasswordManager {
 
   // Yield to other sessions without painting over the caller's screen.
   static request_(action, p, sys, ref, password, name) {
-    var error = Menu.secretStart_(action, p, sys, ref, password, name)
+    return waitForSecret_(Menu.secretStart_(action, p, sys, ref, password, name))
+  }
+
+  static waitForSecret_(error) {
     if (error != null) return error
     var result = Menu.secretPoll_(false)
     while (result == null) {

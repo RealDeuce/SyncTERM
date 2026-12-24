@@ -132,6 +132,7 @@ st_connection_default_port(enum st_connection_type type)
 			return 443;
 		case ST_CONNECTION_UNKNOWN:
 		case ST_CONNECTION_RAW:
+		case ST_CONNECTION_DMODEM:
 		case ST_CONNECTION_MODEM:
 		case ST_CONNECTION_SERIAL:
 		case ST_CONNECTION_SERIAL_3WIRE:

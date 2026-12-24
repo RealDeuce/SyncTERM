@@ -3,7 +3,7 @@ file(READ "${BUILD_DIR}/syncterm-configuration.txt" report)
 file(STRINGS "${BUILD_DIR}/syncterm-generated/st_build_options.inc" rows
 	REGEX "^ST_BUILD_OPTION")
 list(LENGTH rows count)
-set(expected_count 56)
+set(expected_count 57)
 if(NOT count EQUAL expected_count)
 	message(FATAL_ERROR "Expected ${expected_count} Build Options entries, found ${count}")
 endif()
@@ -14,7 +14,7 @@ foreach(item "Unifont (SyncTERM Unicode)" UNSCII "Noto Emoji" "Noto Color Emoji"
 	ncurses ANSI libretro "Testing bitmap backend" OSS ALSA WASAPI PortAudio
 	PipeWire PulseAudio "Core Audio" libsndfile WinMM "Apple DLS" "ALSA Sequencer"
 	FluidSynth libADLMIDI
-	"DOS emulator (static libdosbox)"
+	"DOS emulator (static libdosbox)" "D-Modem (SIP)"
 	"MOD and S3M (libopenmpt)"
 	"GLX"
 	"Wayland EGL (EGL and wayland-egl)"

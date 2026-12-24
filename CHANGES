@@ -19,6 +19,8 @@ Add OpenGL scaling with adjustable RetroArch Slang presets, five bundled
     retro display effects and optional automatic monitor bezels
 Add a libretro core for running SyncTERM in RetroArch
 Add Telnet over WebSocket and Secure WebSocket
+Dial phone numbers and SIP addresses with D-Modem using a SIP account
+    configured in Program Settings
 Switch SSH connections to DeuceSSH with per-channel send queues and OpenSSL or Botan
 Keep using existing SyncTERM RSA keys for SSH and generate Ed25519 keys
     for new installations

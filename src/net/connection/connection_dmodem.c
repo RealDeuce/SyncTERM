@@ -1,0 +1,289 @@
+/* Copyright (c) 2026 Stephen Hurd; SPDX-License-Identifier: BSD-2-Clause */
+#include "connection_internal.h"
+
+#ifdef ST_HAVE_DMODEM
+#include <stdatomic.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <time.h>
+
+#include <dmodem_embed.h>
+
+#include "socket.h"
+#include "st_crypto.h"
+#include "st_password.h"
+#include "st_settings.h"
+#include "st_time.h"
+#include "string_util.h"
+
+struct dmodem_transport {
+	dmodem_embed   *modem;
+	socket_handle_t socket;
+	atomic_bool     lost_carrier;
+};
+
+/* The embedded API keeps its command socket open after a hangup. Watch
+ * the modem's own result callback, never scan the BBS's binary data.
+ * Other log lines may contain private data and must not be forwarded. */
+static void
+modem_log(void *context, const char *line)
+{
+	struct dmodem_transport *transport = context;
+	if (strcmp(line, "dmodem0: result: NO CARRIER") == 0)
+		atomic_store(&transport->lost_carrier, true);
+}
+
+static ssize_t
+modem_read(void *context, void *data, size_t size, int64_t timeout)
+{
+	struct dmodem_transport *transport = context;
+	unsigned events;
+	int status = socket_wait(transport->socket, SOCKET_WAIT_READABLE, timeout, &events);
+	if (atomic_load(&transport->lost_carrier))
+		return 0;
+	if (status)
+		return status;
+	return socket_receive(transport->socket, data, size, SOCKET_RECEIVE_NONE);
+}
+
+static ssize_t
+modem_write(void *context, const void *data, size_t size, int64_t timeout)
+{
+	struct dmodem_transport *transport = context;
+	unsigned events;
+	if (atomic_load(&transport->lost_carrier))
+		return IO_ERROR_NOT_CONNECTED;
+	int status = socket_wait(transport->socket, SOCKET_WAIT_WRITABLE, timeout, &events);
+	if (status)
+		return status;
+	return socket_send(transport->socket, data, size);
+}
+
+static void
+modem_interrupt(void *context)
+{
+	struct dmodem_transport *transport = context;
+	(void)socket_shutdown(transport->socket, SOCKET_SHUTDOWN_BOTH);
+}
+
+static void
+modem_destroy(void *context)
+{
+	struct dmodem_transport *transport = context;
+	/* Both connection workers have stopped. Join the embedded thread before
+	 * closing our descriptor and freeing the callback's context. */
+	if (transport->modem) {
+		dmodem_embed_stop(transport->modem);
+		if (socket_handle_is_valid(transport->socket))
+			socket_close(transport->socket);
+		dmodem_embed_free(transport->modem);
+	}
+	free(transport);
+}
+
+static const struct st_connection_transport_ops operations = {
+	.read = modem_read,
+	.write = modem_write,
+	.interrupt = modem_interrupt,
+	.destroy = modem_destroy,
+};
+
+static int
+sip_password(const struct st_connection_hooks *hooks, struct st_secret_result *secret)
+{
+	if (!*st_settings.sip_user)
+		return 0;
+	if (*st_settings.sip_password_ref) {
+		struct st_secret_job *job = NULL;
+		int status = st_secret_start_sip(&job, ST_SECRET_READ, st_settings.sip_domain, st_settings.sip_user,
+		    st_settings.sip_password_ref, "");
+		if (status)
+			return status;
+		while (!st_secret_ready(job)) {
+			if (st_connection_cancelled(hooks, ST_CONNECTION_SETUP_AUTHENTICATING)) {
+				st_secret_finish(&job, NULL);
+				return IO_ERROR_CANCELLED;
+			}
+			const struct timespec pause = {0, 20000000};
+			(void)st_thread_sleep(&pause, NULL);
+		}
+		st_secret_finish(&job, secret);
+		return secret->status;
+	}
+	if (!hooks || !hooks->prompt)
+		return IO_ERROR_PASSWORD_REQUIRED;
+	char *password = NULL;
+	char message[sizeof(st_settings.sip_user) + sizeof(st_settings.sip_domain) + 24];
+	snprintf(message, sizeof(message), "Password for %s@%s", st_settings.sip_user, st_settings.sip_domain);
+	int status = hooks->prompt(hooks->ui_context, "SIP Account", message, "", ST_PROFILE_PASSWORD_MAX, true, &password);
+	if (!status && !password)
+		return IO_ERROR_CANCELLED;
+	if (password) {
+		size_t size = strlen(password);
+		if (size >= sizeof(secret->password))
+			status = IO_ERROR_OUT_OF_RANGE;
+		if (!status)
+			memcpy(secret->password, password, size + 1);
+		st_crypto_clear(password, size);
+		free(password);
+	}
+	return status;
+}
+
+/* Each result ends with CR LF. Read exactly through the LF so that the
+ * first byte following CONNECT belongs to the input worker. */
+static int
+command(struct dmodem_transport *transport, const struct st_connection_hooks *hooks,
+    enum st_connection_setup_phase phase, const char *text, const char **detail)
+{
+	bool dialing = phase == ST_CONNECTION_SETUP_DIALING;
+	struct st_deadline deadline;
+	int status = st_deadline_start(&deadline, dialing ? 90000 : 10000);
+	if (status)
+		return status;
+	char line[ST_SETTINGS_VALUE_MAX + 1];
+	size_t length = 0, sent = 0, size = strlen(text);
+	for (;;) {
+		if (st_connection_cancelled(hooks, phase))
+			return IO_ERROR_CANCELLED;
+		int64_t left;
+		status = st_deadline_remaining_ms(&deadline, &left);
+		if (status || !left)
+			return status ? status : IO_ERROR_TIMED_OUT;
+		bool writing = sent < size;
+		unsigned events;
+		status = socket_wait(transport->socket, writing ? SOCKET_WAIT_WRITABLE : SOCKET_WAIT_READABLE,
+		    left < 100 ? left : 100, &events);
+		if (status == IO_ERROR_TIMED_OUT || status == IO_ERROR_INTERRUPTED)
+			continue;
+		if (status)
+			return status;
+		char byte;
+		ssize_t n = writing ? socket_send(transport->socket, text + sent, size - sent)
+		                    : socket_receive(transport->socket, &byte, 1, SOCKET_RECEIVE_NONE);
+		if (n == IO_ERROR_WOULD_BLOCK || n == IO_ERROR_INTERRUPTED)
+			continue;
+		if (n <= 0)
+			return n ? (int)n : IO_ERROR_NOT_CONNECTED;
+		if (writing) {
+			sent += (size_t)n;
+			continue;
+		}
+		if (byte == '\r')
+			continue;
+		if (byte != '\n') {
+			if (length == sizeof(line) - 1)
+				return IO_ERROR_MESSAGE_TOO_LARGE;
+			line[length++] = byte;
+			continue;
+		}
+		line[length] = 0;
+		length = 0;
+		if ((!dialing && !strcmp(line, "OK")) ||
+		    (dialing && !strncmp(line, "CONNECT", 7) && (!line[7] || line[7] == ' ')))
+			return 0;
+		static const char *const failures[] = {
+			"ERROR", "NO CARRIER", "NO DIALTONE", "NO DIAL TONE", "BUSY", "NO ANSWER", "BLACKLISTED"
+		};
+		for (size_t i = 0; i < sizeof(failures) / sizeof(*failures); ++i) {
+			if (!strcmp(line, failures[i])) {
+				*detail = failures[i];
+				return IO_ERROR_PROTOCOL;
+			}
+		}
+	}
+}
+
+static bool
+single_line(const char *text)
+{
+	for (; *text; ++text)
+		if ((unsigned char)*text < ' ' || *text == 127)
+			return false;
+	return true;
+}
+#endif
+
+int
+st_connection_connect_dmodem(st_connection_t **result, const struct st_profile *profile,
+    const struct st_connection_hooks *hooks, struct st_connection_error *error)
+{
+#ifndef ST_HAVE_DMODEM
+	(void)result;
+	(void)profile;
+	(void)hooks;
+	return st_connection_fail(error, IO_ERROR_NOT_SUPPORTED, ST_CONNECTION_SETUP_NONE,
+	    "This build does not include D-Modem support.");
+#else
+	enum st_connection_setup_phase phase = ST_CONNECTION_SETUP_INITIALIZING_MODEM;
+	if (!result || !profile || profile->connection_type != ST_CONNECTION_DMODEM ||
+	    !*profile->address || !single_line(profile->address) || !single_line(st_settings.dmodem_init))
+		return st_connection_fail(error, IO_ERROR_INVALID_ARGUMENT, phase, "Invalid D-Modem destination or init string.");
+	if (!single_line(st_settings.sip_domain) || !single_line(st_settings.sip_user)
+	    || !!*st_settings.sip_domain != !!*st_settings.sip_user
+	    || (!*st_settings.sip_user && !strchr(profile->address, '@')
+	        && !ascii_case_starts_with(profile->address, "sip:")
+	        && !ascii_case_starts_with(profile->address, "sips:")))
+		return st_connection_fail(error, IO_ERROR_INVALID_ARGUMENT, phase,
+		    "Set the SIP domain and username in Program Settings or dial a SIP URI anonymously.");
+	if (st_connection_cancelled(hooks, phase))
+		return st_connection_fail(error, IO_ERROR_CANCELLED, phase, "Connection cancelled.");
+	struct dmodem_transport *transport = calloc(1, sizeof(*transport));
+	if (!transport)
+		return st_connection_fail(error, IO_ERROR_OUT_OF_MEMORY, phase, "Cannot allocate D-Modem.");
+	transport->socket = SOCKET_HANDLE_INVALID;
+	atomic_init(&transport->lost_carrier, false);
+
+	struct st_secret_result secret = {0};
+	const char *detail = "Cannot read the SIP password. Check the SIP account in Program Settings.";
+	phase = ST_CONNECTION_SETUP_AUTHENTICATING;
+	int status = sip_password(hooks, &secret);
+	if (!status) {
+		phase = ST_CONNECTION_SETUP_INITIALIZING_MODEM;
+		dmodem_embed_config cfg;
+		dmodem_embed_config_init(&cfg);
+		cfg.sip_user = st_settings.sip_user;
+		cfg.sip_domain = st_settings.sip_domain;
+		cfg.sip_password = secret.password;
+		cfg.sip_port = st_settings.sip_port;
+		cfg.sip_listen = 0;
+		cfg.log_level = 1;
+		cfg.sip_log_level = 0;
+		transport->modem = dmodem_embed_new();
+		detail = "Cannot start D-Modem. Only one D-Modem call can be active.";
+		status = IO_ERROR_IO;
+		if (transport->modem) {
+			dmodem_embed_on_log(transport->modem, modem_log, transport);
+			int fd = dmodem_embed_start(transport->modem, &cfg);
+			if (fd >= 0) {
+				transport->socket = (socket_handle_t)fd;
+				status = 0;
+			}
+		}
+	}
+	st_secret_result_dispose(&secret);
+	if (!status) {
+		detail = "D-Modem initialization failed. Check the local SIP port and initialization string.";
+		char init[sizeof(st_settings.dmodem_init) + 1];
+		snprintf(init, sizeof(init), "%s\r", *st_settings.dmodem_init ? st_settings.dmodem_init : "ATX3");
+		status = command(transport, hooks, phase, init, &detail);
+	}
+	if (!status) {
+		char dial[ST_PROFILE_ADDRESS_MAX + sizeof("ATDT\r")];
+		snprintf(dial, sizeof(dial), "ATDT%s\r", profile->address);
+		phase = ST_CONNECTION_SETUP_DIALING;
+		detail = "D-Modem could not establish a connection.";
+		st_connection_log_hooks(hooks, "D-Modem", ST_CONNECTION_LOG_INFO, "Dialing over SIP");
+		status = command(transport, hooks, phase, dial, &detail);
+	}
+	if (status) {
+		modem_destroy(transport);
+		if (status == IO_ERROR_CANCELLED)
+			detail = "Connection cancelled.";
+		return st_connection_fail(error, status, phase, detail);
+	}
+	st_connection_log_hooks(hooks, "D-Modem", ST_CONNECTION_LOG_INFO, "Connected");
+	return st_connection_start(result, transport, &operations, "D-Modem", hooks, NULL, error);
+#endif
+}

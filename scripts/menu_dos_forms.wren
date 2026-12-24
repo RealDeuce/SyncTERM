@@ -765,6 +765,11 @@ class DosForms {
       [Fn.new { s.modemRate }, Fn.new {|value| s.modemRate = value }],
       [Fn.new { s.modemInit }, Fn.new {|value| s.modemInit = value }],
       [Fn.new { s.modemDial }, Fn.new {|value| s.modemDial = value }],
+      [Fn.new { s.sipDomain }, Fn.new {|value| s.sipDomain = value }],
+      [Fn.new { s.sipUser }, Fn.new {|value| s.sipUser = value }],
+      [Fn.new { s.sipPasswordRef_ }, Fn.new {|value| s.sipPasswordRef_ = value }],
+      [Fn.new { s.sipPort }, Fn.new {|value| s.sipPort = value }],
+      [Fn.new { s.dModemInit }, Fn.new {|value| s.dModemInit = value }],
       [Fn.new { s.kdfShift }, Fn.new {|value| s.kdfShift = value }],
       [Fn.new { s.frameColor }, Fn.new {|value| s.frameColor = value }],
       [Fn.new { s.textColor }, Fn.new {|value| s.textColor = value }],
@@ -1066,6 +1071,10 @@ class DosForms {
         if (value != s.modemDial) s.modemDial = value
       }
       fields.add(field_("Modem Dial String", "text", get, set, 1023, false, null, null, null, settingHelp_("Modem Dial String")))
+    }
+    if (page == 4 && SettingsMenu.hasDModem) {
+      fields.add(field_("SIP / D-Modem", "action", Fn.new { "Configure" }, null, null, false,
+          Fn.new { SettingsMenu.sip_(app, s) }, null, null, SettingsMenu.sipHelp_()))
     }
     if (page == 5) {
       fields.add(field_("Require System Storage", "bool", Fn.new { s.requireSystemPasswords },

@@ -5987,6 +5987,13 @@ exercise_menu_contract(st_wren_host_t *public_host)
 	    "import \"syncterm\" for ConnType\n"
 	    "if (ConnType.mqtt != 13) Fiber.abort(\"MQTT connection type\")\n"
 	    "import \"syncterm_menu\" for Menu\n"
+	    "if (ConnType.dModem != 16) Fiber.abort(\"D-Modem connection type\")\n"
+	    "var modem = Menu.connectionTypes.any {|row| row[0] == ConnType.dModem && row[1] == \"D-Modem\" }\n"
+#ifdef ST_HAVE_DMODEM
+	    "if (!modem) Fiber.abort(\"missing D-Modem\")\n"
+#else
+	    "if (modem) Fiber.abort(\"unavailable D-Modem\")\n"
+#endif
 	    "import \"menu_bbs_editor\" for BbsEditor\n"
 	    "import \"syncterm\" for Key, KeyEvent\n"
 	    "import \"ui_style\" for Theme\n"
@@ -6729,6 +6736,11 @@ exercise_build_options_contract(st_wren_host_t *public_host)
 	    {"Terminal", "Operation Overkill ][ Terminal", true},
 	    {"Terminal", "Baseline JPEG support", st_pixel_image_jpeg_compiled()},
 	    {"Terminal", "JPEG XL support", st_pixel_image_jxl_compiled()},
+#ifdef ST_HAVE_DMODEM
+	    {"Terminal", "D-Modem (SIP)", true},
+#else
+	    {"Terminal", "D-Modem (SIP)", false},
+#endif
 	    {"Terminal", "DOS emulator (static libdosbox)", ST_WREN_TEST_DOSBOX},
 	    {"Archives", libzip, ST_WREN_TEST_LIBZIP},
 	    {"Video", "SDL", (console & ST_CONSOLE_BUILD_SDL) != 0},

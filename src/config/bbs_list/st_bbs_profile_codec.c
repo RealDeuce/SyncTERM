@@ -18,7 +18,7 @@
 #include "string_compat.h"
 
 static const char *connection_types[] = {"Unknown", "RLogin", "RLoginReversed", "Telnet", "Raw", "SSH", "SSHNA",
-    "Modem", "Serial", "NoRTS", "Shell", "MBBSGhost", "TelnetS", "MQTT", "WSTelnet", "WSSTelnet", NULL};
+    "Modem", "Serial", "NoRTS", "Shell", "MBBSGhost", "TelnetS", "MQTT", "WSTelnet", "WSSTelnet", "D-Modem", NULL};
 
 static const char *screen_modes[] = {"Current", "80x25", "LCD80x25", "80x28", "80x30", "80x43", "80x50", "80x60",
     "132x37", "132x52", "132x25", "132x28", "132x30", "132x34", "132x43", "132x50", "132x60", "C64", "C128-40col",
@@ -142,7 +142,7 @@ st_bbs_decode_profile(struct st_profile *profile, const ini_section_t *section, 
 	copy_fixed(profile->address, sizeof(profile->address), section, "Address", "");
 	connection = (int)ini_section_get_enum_names(section, "ConnectionType", ENUM_NAMES(connection_types),
 	    ST_CONNECTION_SSH);
-	if (connection < ST_CONNECTION_UNKNOWN || connection > ST_CONNECTION_TELNET_WSS)
+	if (connection < ST_CONNECTION_UNKNOWN || connection > ST_CONNECTION_DMODEM)
 		connection = ST_CONNECTION_SSH;
 	if (ini_section_get_bool(section, "BeDumb", false))
 		connection = ST_CONNECTION_RAW;

@@ -1,4 +1,4 @@
-import "syncterm" for Host, KeyEvent, MouseEvent, Key, Mouse, REPL, Screen, Mod, IOErr
+import "syncterm" for Host, KeyEvent, MouseEvent, Key, Mouse, REPL, Screen, Mod, IOErr, ConnType
 import "syncterm_menu" for Menu, MenuError, BBSListSource
 import "wren_console" for WrenConsole
 import "menu_ui" for MenuUi, StandaloneChoice
@@ -1036,7 +1036,7 @@ class MainMenuApp {
     }
     bbs.profile.connType = type
     var port = Menu.defaultPort(type)
-    if (port >= 1 && port <= 65535) bbs.profile.port = port
+    if (type == ConnType.dModem || (port >= 1 && port <= 65535)) bbs.profile.port = port
 
     var label = addressLabel_(type)
     var address = bbs.profile.addr
@@ -1179,6 +1179,7 @@ class MainMenuApp {
   }
 
   addressLabel_(type) {
+    if (type == ConnType.dModem) return "Phone or SIP URI"
     if (type == 7) return "Phone Number"
     if (type == 8 || type == 9) return "Device Name"
     if (type == 10) return "Command"
@@ -1186,7 +1187,7 @@ class MainMenuApp {
   }
 
   addressCanContainPort_(type) {
-    return type != 7 && type != 8 && type != 9 && type != 10
+    return BbsEditor.network_(type)
   }
 
   splitAddressPort_(address) {
@@ -1205,6 +1206,7 @@ class MainMenuApp {
   }
 
   addAddressHelp_(type) {
+    if (type == ConnType.dModem) return BbsEditor.addressHelp_()
     var text = "# Address, Phone Number, Serial Port, or Command\n\n" +
         "Enter the hostname, IP address, phone number, or serial port " +
         "device of the system to connect to. For example: " +

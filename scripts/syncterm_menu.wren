@@ -330,6 +330,17 @@ foreign class Settings {
   foreign modemInit=(value)
   foreign modemDial
   foreign modemDial=(value)
+  foreign sipDomain
+  foreign sipDomain=(value)
+  foreign sipUser
+  foreign sipUser=(value)
+  foreign sipPasswordRef_
+  foreign sipPasswordRef_=(value)
+  foreign sipPort
+  foreign sipPort=(value)
+  foreign dModemInit
+  foreign dModemInit=(value)
+  foreign sipSecretStart_(action, reference, password)
   foreign listPath
   foreign listPath=(value)
   foreign shellTerm

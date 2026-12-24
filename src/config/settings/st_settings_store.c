@@ -154,6 +154,11 @@ static const struct setting_key known_keys[] = {
     {"SyncTERM",     "ModemComRate"                  },
     {"SyncTERM",     "ModemInit"                     },
     {"SyncTERM",     "ModemDial"                     },
+    {"SyncTERM",     "SIPDomain"                     },
+    {"SyncTERM",     "SIPUser"                       },
+    {"SyncTERM",     "SIPPort"                       },
+    {"SyncTERM",     "SIPPasswordRef"                },
+    {"SyncTERM",     "DModemInit"                    },
     {"SyncTERM",     "ListPath"                      },
     {"SyncTERM",     "TLSClientCertificate"          },
     {"SyncTERM",     "TLSClientKey"                  },
@@ -303,6 +308,8 @@ settings_defaults(struct st_settings *value, const char *personal_list)
 	value->theme_lightbar_background_color   = 8;
 	(void)strcpy(value->modem_init_string, "AT&F&C1&D2");
 	(void)strcpy(value->modem_dial_string, "ATDT");
+	value->sip_port = 5060;
+	(void)strcpy(value->dmodem_init, "ATX3");
 	(void)strcpy(value->terminal_type, "syncterm");
 	(void)strcpy(value->key_derivation_iterations, "scrypt-N15");
 }
@@ -391,6 +398,11 @@ decode_settings(struct st_settings *value, ini_document_t *document, const char 
 		value->color_emoji      = ini_section_get_bool(section, "ColorEmoji", value->color_emoji);
 		value->invert_wheel     = ini_section_get_bool(section, "InvertMouseWheel", false);
 		value->left_justify     = ini_section_get_bool(section, "LeftJustify", false);
+		value->sip_port = (uint16_t)bounded_int(section, "SIPPort", 5060, 1, UINT16_MAX);
+		copy_fixed(value->sip_domain, sizeof(value->sip_domain), section, "SIPDomain", "");
+		copy_fixed(value->sip_user, sizeof(value->sip_user), section, "SIPUser", "");
+		copy_fixed(value->sip_password_ref, sizeof(value->sip_password_ref), section, "SIPPasswordRef", "");
+		copy_fixed(value->dmodem_init, sizeof(value->dmodem_init), section, "DModemInit", "ATX3");
 		value->modem_rate       = bounded_uint32(section, "ModemComRate", 0);
 		copy_fixed(value->modem_init_string, sizeof(value->modem_init_string), section, "ModemInit",
 		    "AT&F&C1&D2");
@@ -664,6 +676,11 @@ encode_settings(ini_document_t *document, const struct st_settings *value)
 	SET_INT("ScrollBackLines", scrollback_lines);
 	SET_INT("TransferSuccessKeypressTimeout", transfer_success_keypress_timeout);
 	SET_INT("TransferFailureKeypressTimeout", transfer_failure_keypress_timeout);
+	SET(ini_section_set_string(section, "SIPDomain", value->sip_domain, &ini_default_style));
+	SET(ini_section_set_string(section, "SIPUser", value->sip_user, &ini_default_style));
+	SET(ini_section_set_string(section, "SIPPasswordRef", value->sip_password_ref, &ini_default_style));
+	SET(ini_section_set_string(section, "DModemInit", value->dmodem_init, &ini_default_style));
+	SET(ini_section_set_uint64(section, "SIPPort", value->sip_port, &ini_default_style));
 	SET(ini_section_set_uint64(section, "ModemComRate", value->modem_rate, &ini_default_style));
 	SET_INT("CustomColumns", custom_columns);
 	SET_INT("CustomRows", custom_rows);

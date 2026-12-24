@@ -75,7 +75,7 @@ class DosTable {
   static values(entry) {
     var p = entry.profile
     var last = entry.lastCallText
-    return [entry.name, p.addr, p.port, MenuUiName.connection(p.connType), terminal(p),
+    return [entry.name, p.addr, p.port, p.connTypeName, terminal(p),
         MenuUiName.encoding(p.encoding), entry.calls, last]
   }
 
@@ -90,10 +90,6 @@ class DosTable {
 }
 
 class MenuUiName {
-  static connection(value) {
-    for (row in Menu.connectionTypes) if (row[0] == value) return row[1]
-    return value.toString
-  }
   static encoding(value) {
     for (row in Menu.encodings) if (row[0] == value) return row[1]
     return value.toString

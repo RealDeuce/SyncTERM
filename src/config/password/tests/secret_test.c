@@ -138,8 +138,20 @@ main(void)
 	st_secret_finish(&job, NULL);
 	CHECK(!job);
 	st_secret_result_dispose(&list);
+	CHECK(!st_secret_start_sip(&job, ST_SECRET_LIST, "sip.example", "alice", "", ""));
+	st_secret_finish(&job, &list);
+	CHECK(!list.status && list.count == 1);
+	ref = list.items[0].reference;
+	CHECK(st_secret_start_sip(&job, ST_SECRET_READ, "elsewhere", "alice", ref, "") == IO_ERROR_CONFLICT);
+	CHECK(st_secret_start_sip(&job, ST_SECRET_READ, "sip.example", "bob", ref, "") == IO_ERROR_CONFLICT);
+	CHECK(st_secret_start(&job, ST_SECRET_READ, &p, p.name, false, ref, "") == IO_ERROR_CONFLICT);
+	CHECK(!st_secret_start_sip(&job, ST_SECRET_READ, "sip.example", "alice", ref, ""));
+	st_secret_finish(&job, &result);
+	CHECK(!result.status && !strcmp(result.password, "test"));
+	st_secret_result_dispose(&result);
+	st_secret_result_dispose(&list);
 	const enum st_connection_type types[] = {ST_CONNECTION_SERIAL, ST_CONNECTION_SERIAL_3WIRE,
-	    ST_CONNECTION_MODEM, ST_CONNECTION_SHELL, ST_CONNECTION_TELNET};
+	    ST_CONNECTION_MODEM, ST_CONNECTION_DMODEM, ST_CONNECTION_SHELL, ST_CONNECTION_TELNET};
 	for (size_t i = 0; i < sizeof(types) / sizeof(*types); ++i) {
 		p.connection_type = types[i];
 		strcpy(p.address, "/dev/tty00");

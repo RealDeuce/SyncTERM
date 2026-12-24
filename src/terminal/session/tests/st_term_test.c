@@ -1415,11 +1415,11 @@ st_term_test_main(void)
 	profile.graphics_mode = ST_GRAPHICS_NONE;
 	CHECK(st_term_profile_screen_mode(&profile) == ST_SCREEN_MODE_CUSTOM);
 	profile.screen_mode = ST_SCREEN_MODE_CURRENT;
-	for (int type = ST_CONNECTION_UNKNOWN; type <= ST_CONNECTION_TELNET_WSS; ++type) {
+	for (int type = ST_CONNECTION_UNKNOWN; type <= ST_CONNECTION_DMODEM; ++type) {
 		bool telnet = type == ST_CONNECTION_TELNET || type == ST_CONNECTION_TELNET_TLS
 		    || type == ST_CONNECTION_TELNET_WS || type == ST_CONNECTION_TELNET_WSS;
 		bool configurable = telnet || type == ST_CONNECTION_RAW || type == ST_CONNECTION_SERIAL
-		    || type == ST_CONNECTION_SERIAL_3WIRE || type == ST_CONNECTION_MODEM;
+		    || type == ST_CONNECTION_SERIAL_3WIRE || type == ST_CONNECTION_MODEM || type == ST_CONNECTION_DMODEM;
 		profile.connection_type = type;
 		profile.local_echo = true;
 		CHECK(st_term_profile_local_echo(&profile) == configurable);

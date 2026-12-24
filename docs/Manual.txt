@@ -707,6 +707,13 @@ sufficient.
 Modem::
 SyncTERM can directly control a modem for making outgoing calls.
 
+D-Modem::
+Dial a phone number or a SIP URI such as `sip:123@example.org` with
+the built-in software modem. Configure the SIP account in *Program
+Settings* under *SIP / D-Modem*. Enter the BBS login in the directory
+as usual. One D-Modem call can be active at a time. Check *Build Options*
+for D-Modem support.
+
 Serial::
 Direct communication with a serial port.
 
@@ -1527,6 +1534,19 @@ first opened to prepare it to be used.
 Modem Dial String::
 A string that is sent immediately before the phone
 number to cause the modem to dial.
+
+SIP / D-Modem::
+Enter the SIP provider's domain (with an optional port) and username
+to dial through your provider. Leave both blank to dial a full SIP URI
+anonymously. Choose *Prompt when dialing* to enter the SIP password for
+each call, or save or link a password in the system credential store.
+SyncTERM saves only the credential reference in its settings. Changing the
+account or choosing to prompt removes the link and keeps the credential.
++
+The local UDP port defaults to 5060. Change it if another SIP application
+uses that port. D-Modem sends one initialization command before dialing
+(default `ATX3`). Keep verbose modem results enabled so SyncTERM can
+recognize the response.
 
 List Path::
 The path to load the personal dialing directory from.

@@ -639,6 +639,7 @@ class BbsEditor {
     if (!defaults) {
       text = text + helpItem_("Name", "The name shown in the directory")
       var address = "The network address to connect to"
+      if (d["connType"] == ConnType.dModem) address = "The phone number or SIP URI to dial"
       if (d["connType"] == 7) address = "The phone number to dial"
       if (d["connType"] == 8 || d["connType"] == 9) {
         address = "The communications-port device to open"
@@ -661,7 +662,7 @@ class BbsEditor {
           helpItem_("Stop Bits", "The number of stop bits per byte") +
           helpItem_("Data Bits", "The number of data bits per byte") +
           helpItem_("Parity", "The parity applied to each byte")
-    } else if (d["connType"] != 10) {
+    } else if (network_(d["connType"])) {
       text = text + helpItem_("TCP Port", "The remote TCP port")
     }
     if (d["connType"] == 6) {
@@ -886,6 +887,8 @@ class BbsEditor {
     return "# Address, Phone Number, Device, or Command\n\n" +
         "Enter the hostname, IP address, phone number, or serial device " +
         "for the system. For example: `nix.synchro.net`.\n\n" +
+        "For D-Modem, enter a phone number or SIP URI such as sip:123@example.org. " +
+        "Configure your SIP account in Program Settings.\n\n" +
         "For a Shell connection, enter the local command to run. Shell " +
         "connections are available on Unix-like systems."
   }
@@ -899,6 +902,7 @@ class BbsEditor {
         "SSH\n:  Connect using Secure Shell\n" +
         "SSH (no auth)\n:  SSH without sending a password or public key\n" +
         "Modem\n:  Dial using a modem\n" +
+        "D-Modem\n:  Dial over SIP using the built-in software modem\n" +
         "Serial / 3-wire\n:  Open a serial communications port\n" +
         "Shell\n:  Run a local command in a PTY\n" +
         "MBBS GHost\n:  Use the Major BBS GHost protocol\n" +
@@ -1111,7 +1115,9 @@ class BbsEditor {
       d["user"] = ""
     }
     d["connType"] = type
-    if (!serial_(type) && type != 10) {
+    if (type == ConnType.dModem) {
+      d["port"] = 0
+    } else if (network_(type)) {
       var port = Menu.defaultPort(type)
       if (port >= 1 && port <= 65535) d["port"] = port
     }
@@ -1743,6 +1749,8 @@ class BbsEditor {
     var addrLabel = "Address"
     if (d["connType"] == 7) {
       addrLabel = "Phone Number"
+    } else if (d["connType"] == ConnType.dModem) {
+      addrLabel = "Phone or SIP URI"
     } else if (d["connType"] == 8 || d["connType"] == 9) {
       addrLabel = "Device Name"
     } else if (d["connType"] == 10) {
@@ -1750,8 +1758,12 @@ class BbsEditor {
     }
     if (!defaults) rows.add(textRow_(app, d, "addr", addrLabel, 64, false))
 
-    rows.add(row_("Connection Type",
-        MenuUi.rowName(Menu.connectionTypes, d["connType"]), Menu.connectionTypes, Fn.new {
+    var types = Menu.connectionTypes
+    var name = MenuUi.rowName(types, d["connType"])
+    if (d["connType"] == ConnType.dModem && !types.any {|row| row[0] == ConnType.dModem }) {
+      name = "D-Modem (unavailable)"
+    }
+    rows.add(row_("Connection Type", name, types, Fn.new {
       var value = chooseConnectionType(app, d["connType"])
       if (value != null) changeConnection_(d, value)
     }))
@@ -1794,7 +1806,7 @@ class BbsEditor {
         d["dataBits"] = d["dataBits"] == 8 ? 7 : 8
       }))
       rows.add(choiceRow_(app, d, "parity", "Parity", Menu.parities))
-    } else if (d["connType"] != 10) {
+    } else if (network_(d["connType"])) {
       rows.add(row_("TCP Port", d["port"], Fn.new {
         var value = MenuUi.integer(app, "TCP Port", "TCP port",
             d["port"], 1, 65535, tcpPortHelp_())
@@ -1836,7 +1848,8 @@ class BbsEditor {
       rows.add(boolRow_(d, "sshAllowAes128Cbc", "Allow AES128-CBC"))
       rows.add(boolRow_(d, "sshAcceptEarlyData", "Accept Early Data"))
     }
-    if (telnet_(d["connType"]) || serial_(d["connType"]) || d["connType"] == ConnType.raw) {
+    if (telnet_(d["connType"]) || serial_(d["connType"]) ||
+        d["connType"] == ConnType.raw || d["connType"] == ConnType.dModem) {
       rows.add(choiceRow_(app, d, "localEcho", "Initial local echo", [[2, "Off"], [1, "On"]]))
     }
     if (telnet_(d["connType"])) {

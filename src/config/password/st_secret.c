@@ -65,14 +65,14 @@ run(void *arg)
 }
 
 static const char *const protocols[] = {NULL, "rlogin", "rlogin-reversed", "telnet", "raw", "ssh", "sshna",
-    "modem", "serial", "serial-3wire", "shell", "ghost", "telnets", NULL, "ws", "wss"};
+    "modem", "serial", "serial-3wire", "shell", "ghost", "telnets", NULL, "ws", "wss", "dmodem"};
 
 static int
 destination(struct st_secret_job *job, const struct st_profile *p, const char *entry, bool system,
     int type, unsigned port)
 {
 	const char *user = p->connection_type == ST_CONNECTION_SSH_NO_AUTH ? p->password : p->username;
-	bool by_entry = !*p->address || !*user || type == ST_CONNECTION_MODEM
+	bool by_entry = !*p->address || !*user || type == ST_CONNECTION_MODEM || type == ST_CONNECTION_DMODEM
 	    || type == ST_CONNECTION_SERIAL || type == ST_CONNECTION_SERIAL_3WIRE
 	    || type == ST_CONNECTION_SHELL;
 	if ((by_entry && (!entry || !*entry || strlen(entry) > ST_PROFILE_NAME_MAX))
@@ -190,9 +190,29 @@ st_secret_rebind(char **out, const struct st_profile *before, const struct st_pr
 	return 0;
 }
 
-int
-st_secret_start(struct st_secret_job **out, enum st_secret_action action, const struct st_profile *p,
-    const char *entry, bool system, const char *reference, const char *password)
+/* SIP credentials belong to the account, never to a BBS login. Keep the
+ * store service and reference namespace distinct even for the same user. */
+static int
+sip_selection(struct st_secret_job *job, const char *domain, const char *user, const char **reference)
+{
+	if (!*domain || !*user || strlen(domain) > ST_PROFILE_ADDRESS_MAX || strlen(user) > ST_PROFILE_NAME_MAX)
+		return IO_ERROR_INVALID_ARGUMENT;
+	job->protocol = "sip";
+	strcpy(job->entry, user);
+	snprintf(job->service, sizeof(job->service), "SyncTERM:SIP:%s", domain);
+	snprintf(job->prefix, sizeof(job->prefix), "sip:%zu:%s:%zu:%s:", strlen(domain), domain, strlen(user), user);
+	if (**reference) {
+		size_t length = strlen(job->prefix);
+		if (strncmp(*reference, job->prefix, length) || !(*reference)[length])
+			return IO_ERROR_CONFLICT;
+		*reference += length;
+	}
+	return 0;
+}
+
+static int
+start(struct st_secret_job **out, enum st_secret_action action, const struct st_profile *p,
+    const char *entry, bool system, const char *domain, const char *user, const char *reference, const char *password)
 {
 	if (*out || (action == ST_SECRET_READ && !*reference)
 	    || (action == ST_SECRET_WRITE && (!*password || strlen(password) > ST_PROFILE_PASSWORD_MAX)))
@@ -200,7 +220,7 @@ st_secret_start(struct st_secret_job **out, enum st_secret_action action, const 
 	struct st_secret_job *job = calloc(1, sizeof(*job));
 	if (!job)
 		return IO_ERROR_OUT_OF_MEMORY;
-	int status = selection(job, p, entry, system, &reference);
+	int status = p ? selection(job, p, entry, system, &reference) : sip_selection(job, domain, user, &reference);
 	if (status)
 		goto fail;
 	job->action = action;
@@ -223,6 +243,20 @@ fail:
 	st_crypto_clear(job, sizeof(*job));
 	free(job);
 	return status;
+}
+
+int
+st_secret_start(struct st_secret_job **out, enum st_secret_action action, const struct st_profile *p,
+    const char *entry, bool system, const char *reference, const char *password)
+{
+	return start(out, action, p, entry, system, NULL, NULL, reference, password);
+}
+
+int
+st_secret_start_sip(struct st_secret_job **out, enum st_secret_action action, const char *domain,
+    const char *user, const char *reference, const char *password)
+{
+	return start(out, action, NULL, NULL, false, domain, user, reference, password);
 }
 
 bool

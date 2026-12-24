@@ -5572,6 +5572,13 @@ when `Menu.encryptionAvailable` is false.
   1023 bytes for either modem command, and 30 bytes for `shellTerm`, matching
   the intended controls and their backing fields.
 
+| `sipDomain`, `sipUser`, `sipPort`, `dModemInit`
+| D-Modem's SIP provider (host with optional port, 64 bytes), username
+  (60 bytes), local UDP port (1 through 65535, default 5060), and
+  initialization command (1023 bytes, default `ATX3`). The SIP password
+  is prompted for at dial time or retrieved from the system store.
+  It is separate from the profile's BBS login.
+
 | `listPath`
 | Stored personal-list path or URI.  The host resolves it to the active
   local or cached list path after a successful apply or save.  A command-line
@@ -5695,6 +5702,7 @@ Custom for that entry. The getter and a `null` argument use Program Settings.
   `logLevels`
 | Lists of `[value, displayName]` rows for directory-entry editors.
   `connectionTypes` omits the unspecified value 0 and retains protocol IDs.
+  D-Modem appears only when compiled in.
   `fontsCatalog` uses the loaded conio font index as `value`; a BBS's
   `font` property remains the display-name String. `encodings` omits
   pipe-glyph variants and Prestel's separated G1 set; UTF-8 is value 255.
@@ -6252,6 +6260,7 @@ user-facing choice list.
 | `mqtt`            | 13   | Synchronet node terminal stream over MQTT 5/TLS.
 | `wsTelnet`        | 14   | Binary Telnet over WebSocket (TCP/80).
 | `wssTelnet`       | 15   | Binary Telnet over WebSocket with TLS (TCP/443).
+| `dModem`          | 16   | Dial a phone number or SIP URI using D-Modem.
 |===
 
 ==== Emulation
