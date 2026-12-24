@@ -1230,14 +1230,23 @@ fn_secret_start(WrenVM *vm)
 }
 
 static void
+fn_settings_sip_is_voipms(WrenVM *vm)
+{
+	struct foreign_settings *settings = settings_value(vm);
+	if (settings)
+		wrenSetSlotBool(vm, 0, st_sip_is_voipms(settings->settings.sip_domain));
+}
+
+static void
 fn_settings_sip_secret_start(WrenVM *vm)
 {
 	struct st_wren_host     *host = st_wren_host_from_vm(vm);
 	struct foreign_settings *settings = settings_value(vm);
 	int64_t                  action;
 	const char              *reference, *password;
-	if (!settings || !slot_integer(vm, 1, ST_SECRET_LIST, ST_SECRET_WRITE, &action)
-	    || !slot_c_string(vm, 2, &reference) || !slot_c_string(vm, 3, &password))
+	bool                     api;
+	if (!settings || !slot_bool(vm, 1, &api) || !slot_integer(vm, 2, ST_SECRET_LIST, ST_SECRET_WRITE, &action)
+	    || !slot_c_string(vm, 3, &reference) || !slot_c_string(vm, 4, &password))
 		return;
 	if (action == ST_SECRET_READ) {
 		menu_error(vm, IO_ERROR_INVALID_ARGUMENT, 0, "SIP passwords can only be read when dialing.");
@@ -1245,9 +1254,15 @@ fn_settings_sip_secret_start(WrenVM *vm)
 	}
 	if (action == ST_SECRET_WRITE && !menu_writable(vm, "Passwords cannot be saved in safe mode."))
 		return;
-	int status = st_secret_start_sip(&host->secret_job, (enum st_secret_action)action,
-	    settings->settings.sip_domain, settings->settings.sip_user, reference, password);
-	menu_result(vm, status, true, "Check the SIP domain and username and select the credential again.");
+	if (api && !st_sip_is_voipms(settings->settings.sip_domain)) {
+		menu_error(vm, IO_ERROR_INVALID_ARGUMENT, 0, "A VoIP.ms SIP server is required.");
+		return;
+	}
+	int status = api ? st_secret_start_voipms(&host->secret_job, (enum st_secret_action)action,
+	                       settings->settings.voipms_email, reference, password)
+	                 : st_secret_start_sip(&host->secret_job, (enum st_secret_action)action,
+	                       settings->settings.sip_domain, settings->settings.sip_user, reference, password);
+	menu_result(vm, status, true, "Check the account and select the credential again.");
 }
 
 static void
@@ -4758,6 +4773,9 @@ SETTINGS_FIXED_PROPERTY(sip_user, sip_user)
 SETTINGS_FIXED_PROPERTY(sip_password_ref, sip_password_ref)
 SETTINGS_NUM_PROPERTY(sip_port, sip_port, uint16_t, 1, UINT16_MAX)
 SETTINGS_FIXED_PROPERTY(dmodem_init, dmodem_init)
+SETTINGS_FIXED_PROPERTY(voipms_email, voipms_email)
+SETTINGS_FIXED_PROPERTY(voipms_password_ref, voipms_password_ref)
+SETTINGS_BOOL_PROPERTY(voipms_value, voipms_value)
 SETTINGS_OWNED_PROPERTY(list_path, stored_list_path)
 SETTINGS_FIXED_PROPERTY(shell_term, terminal_type)
 SETTINGS_OWNED_PROPERTY(tls_client_cert, tls_client_certificate)
@@ -6386,7 +6404,11 @@ static const struct binding bindings[] = {
     BIND_GETSET("Settings", "sipPasswordRef_", settings_sip_password_ref),
     BIND_GETSET("Settings", "sipPort", settings_sip_port),
     BIND_GETSET("Settings", "dModemInit", settings_dmodem_init),
-    {"Settings", false, "sipSecretStart_(_,_,_)", fn_settings_sip_secret_start},
+    {"Settings", false, "sipSecretStart_(_,_,_,_)", fn_settings_sip_secret_start},
+    {"Settings", false, "sipIsVoipMs", fn_settings_sip_is_voipms},
+    BIND_GETSET("Settings", "voipMsEmail", settings_voipms_email),
+    BIND_GETSET("Settings", "voipMsPasswordRef_", settings_voipms_password_ref),
+    BIND_GETSET("Settings", "voipMsValue", settings_voipms_value),
     BIND_GETSET("Settings", "listPath", settings_list_path),
     BIND_GETSET("Settings", "shellTerm", settings_shell_term),
     BIND_GETSET("Settings", "tlsClientCert", settings_tls_client_cert),

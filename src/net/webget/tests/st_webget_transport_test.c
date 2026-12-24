@@ -6,6 +6,7 @@
  */
 
 #include <stdio.h>
+#include <string.h>
 
 #include "filesystem.h"
 #include "io_error.h"
@@ -32,6 +33,8 @@ struct st_tls_session {
 };
 
 struct fake_state {
+	const char *reply;
+	char wire[512];
 	bool   tls_success;
 	bool   happy_eyeballs;
 	bool   raw_closed;
@@ -134,8 +137,7 @@ tcp_client_connect(socket_handle_t *result, enum tcp_client_address_family *conn
 int
 st_tls_client_open(st_tls_session_t **result, socket_handle_t socket, const struct st_tls_client_options *options)
 {
-	(void)options;
-	if (socket != FAKE_SOCKET)
+	if (!options || options->server_auth != ST_TLS_SERVER_AUTH_WEB_PKI || socket != FAKE_SOCKET)
 		return IO_ERROR_INVALID_ARGUMENT;
 	fake.tls_open_calls++;
 	if (!fake.tls_success)
@@ -151,6 +153,12 @@ st_tls_send(st_tls_session_t *session, const void *data, size_t size, int64_t ti
 	(void)data;
 	(void)size;
 	(void)timeout_ms;
+	size_t used = strlen(fake.wire);
+	if (fake.reply && size < sizeof(fake.wire) - used) {
+		memcpy(fake.wire + used, data, size);
+		*sent = size;
+		return 0;
+	}
 	if (sent != NULL)
 		*sent = 0;
 	return IO_ERROR_IO;
@@ -163,6 +171,14 @@ st_tls_receive(st_tls_session_t *session, void *data, size_t size, int64_t timeo
 	(void)data;
 	(void)size;
 	(void)timeout_ms;
+	if (fake.reply) {
+		*received = strlen(fake.reply);
+		if (*received > size)
+			*received = size;
+		memcpy(data, fake.reply, *received);
+		fake.reply += *received;
+		return 0;
+	}
 	if (received != NULL)
 		*received = 0;
 	return IO_ERROR_IO;
@@ -219,6 +235,30 @@ int
 main(void)
 {
 	clean_fixture();
+
+	struct st_webget_request request = {.url = "http://example.org/api"};
+	char body[3];
+	CHECK(st_webget_query(&request, "x=y", body, sizeof(body)) == IO_ERROR_INVALID_ARGUMENT);
+	CHECK(fake.connect_calls == 0);
+	request.url = "https://example.org/api";
+	fake_reset(true);
+	fake.reply = "HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n2\r\n{}\r\n0\r\n\r\n";
+	CHECK(st_webget_query(&request, "x=y", body, sizeof(body)) == 0);
+	CHECK(!strcmp(body, "{}") && strstr(fake.wire, "GET /api?x=y HTTP/1.1\r\n") == fake.wire);
+	CHECK(strstr(fake.wire, "Cache-Control: no-store\r\n"));
+	CHECK(fake.tls_close_calls == 1 && fake.runtime_cleanup_calls == 1);
+	fake_reset(true);
+	fake.reply = "HTTP/1.1 302 Found\r\nLocation: https://other.example/\r\n\r\n";
+	CHECK(st_webget_query(&request, "x=y", body, sizeof(body)) == IO_ERROR_PROTOCOL);
+	CHECK(fake.connect_calls == 1 && fake.tls_close_calls == 1);
+	fake_reset(true);
+	CHECK(st_webget_query(&request, "x=y\r\n", body, sizeof(body)) == IO_ERROR_INVALID_ARGUMENT);
+	CHECK(!fake.connect_calls);
+	fake.reply = "HTTP/1.1 200 OK\r\nContent-Length: 2\r\n\r\n[]";
+	CHECK(!st_webget_query(&request, "x=y", body, sizeof(body)) && !strcmp(body, "[]"));
+	fake_reset(true);
+	fake.reply = "HTTP/1.1 200 OK\r\nContent-Length: 3\r\n\r\nabc";
+	CHECK(st_webget_query(&request, "x=y", body, sizeof(body)) == IO_ERROR_MESSAGE_TOO_LARGE);
 
 	fake_reset(false);
 	CHECK(run_request("tls-cancel", ST_WEBGET_TLS) == IO_ERROR_CANCELLED);

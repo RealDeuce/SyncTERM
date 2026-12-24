@@ -132,6 +132,13 @@ class StatusDefault {
   }
   static pad2_(n) { n < 10 ? "0%(n)" : "%(n)" }
 
+  static costString_(cost) {
+    if (cost == null) return null
+    var units = (cost * 10000).round
+    var fraction = (10000 + units % 10000).toString[1..-1]
+    return "~$%((units / 10000).floor).%(fraction)"
+  }
+
   // Complete text counterpart to the width-dependent visual bar.  This is
   // snapshotted when the disconnect notice appears, so elapsed time does not
   // continue advancing while the user waits or reads the popup.
@@ -142,6 +149,8 @@ class StatusDefault {
     var rate = isSerial ? Session.current.profile.bpsRate : CTerm.throttleSpeed
     if (rate > 0) lines.add("Speed: %(rate) bps")
     lines.add("Connected: %(elapsedString_())")
+    var cost = costString_(Conn.estimatedCost)
+    if (cost != null) lines.add("Estimated cost: %(cost) USD")
 
     var modes = []
     if (Host.safeMode) modes.add("SAFE")
@@ -294,8 +303,13 @@ class StatusDefault {
     var name = progress ? Transfer.snapshot()[1] : nameWithFlags_()
     var conn = padTo_(Session.current.profile.connTypeName, 6)
     __appleRow = w == 70 && CTerm.emulation == Emulation.proterm
-    var time = w >= 80 ? "Connected: %(elapsedString_())" : ""
-    if (__appleRow) time = elapsedString_()
+    var cost = costString_(Conn.estimatedCost)
+    var time = ""
+    if (cost != null && w >= 40) {
+      time = w >= 80 ? "Cost: %(cost)" : cost
+    } else if (w >= 80 || __appleRow) {
+      time = __appleRow ? elapsedString_() : "Connected: %(elapsedString_())"
+    }
     var menu = (w >= 80 || __appleRow) ? "%(Host.altKeyShort)-Z menu" : ""
 
     // Total width = 1 (leading space) + nameWidth + rightWidth + 1
@@ -307,7 +321,7 @@ class StatusDefault {
     var rightWidth = rightWidth_(slots, font)
     var nameWidth = w - rightWidth - 2
     if (Screen.checked_(Screen.textWidth(name, font)) > nameWidth && w >= 80) {
-      time = elapsedString_()
+      time = cost == null ? elapsedString_() : cost
       slots = [conn, time, menu]
       rightWidth = rightWidth_(slots, font)
       nameWidth = w - rightWidth - 2

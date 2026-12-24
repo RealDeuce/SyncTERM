@@ -158,6 +158,9 @@ static const struct setting_key known_keys[] = {
     {"SyncTERM",     "SIPUser"                       },
     {"SyncTERM",     "SIPPort"                       },
     {"SyncTERM",     "SIPPasswordRef"                },
+    {"SyncTERM",     "VoipMsEmail"                   },
+    {"SyncTERM",     "VoipMsPasswordRef"             },
+    {"SyncTERM",     "VoipMsValue"                   },
     {"SyncTERM",     "DModemInit"                    },
     {"SyncTERM",     "ListPath"                      },
     {"SyncTERM",     "TLSClientCertificate"          },
@@ -402,6 +405,9 @@ decode_settings(struct st_settings *value, ini_document_t *document, const char 
 		copy_fixed(value->sip_domain, sizeof(value->sip_domain), section, "SIPDomain", "");
 		copy_fixed(value->sip_user, sizeof(value->sip_user), section, "SIPUser", "");
 		copy_fixed(value->sip_password_ref, sizeof(value->sip_password_ref), section, "SIPPasswordRef", "");
+		copy_fixed(value->voipms_email, sizeof(value->voipms_email), section, "VoipMsEmail", "");
+		copy_fixed(value->voipms_password_ref, sizeof(value->voipms_password_ref), section, "VoipMsPasswordRef", "");
+		value->voipms_value = ini_section_get_bool(section, "VoipMsValue", false);
 		copy_fixed(value->dmodem_init, sizeof(value->dmodem_init), section, "DModemInit", "ATX3");
 		value->modem_rate       = bounded_uint32(section, "ModemComRate", 0);
 		copy_fixed(value->modem_init_string, sizeof(value->modem_init_string), section, "ModemInit",
@@ -679,6 +685,9 @@ encode_settings(ini_document_t *document, const struct st_settings *value)
 	SET(ini_section_set_string(section, "SIPDomain", value->sip_domain, &ini_default_style));
 	SET(ini_section_set_string(section, "SIPUser", value->sip_user, &ini_default_style));
 	SET(ini_section_set_string(section, "SIPPasswordRef", value->sip_password_ref, &ini_default_style));
+	SET(ini_section_set_string(section, "VoipMsEmail", value->voipms_email, &ini_default_style));
+	SET(ini_section_set_string(section, "VoipMsPasswordRef", value->voipms_password_ref, &ini_default_style));
+	SET(ini_section_set_bool(section, "VoipMsValue", value->voipms_value, &ini_default_style));
 	SET(ini_section_set_string(section, "DModemInit", value->dmodem_init, &ini_default_style));
 	SET(ini_section_set_uint64(section, "SIPPort", value->sip_port, &ini_default_style));
 	SET(ini_section_set_uint64(section, "ModemComRate", value->modem_rate, &ini_default_style));

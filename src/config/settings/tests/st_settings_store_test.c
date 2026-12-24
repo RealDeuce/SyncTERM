@@ -105,6 +105,13 @@ test_main_ui(const char *path)
 	strcpy(draft.sip_user, "test");
 	strcpy(draft.sip_password_ref, "account-reference");
 	strcpy(draft.dmodem_init, "ATX3");
+	CHECK(st_sip_is_voipms("voip.ms") && st_sip_is_voipms("Toronto1.VOIP.MS:5060"));
+	CHECK(!st_sip_is_voipms("notvoip.ms") && !st_sip_is_voipms("voip.ms.example"));
+	CHECK(!st_sip_is_voipms("voip.ms:bad") && !st_sip_is_voipms("x@host.voip.ms"));
+	CHECK(!*draft.voipms_email && !*draft.voipms_password_ref && !draft.voipms_value);
+	strcpy(draft.voipms_email, "test@example.org");
+	strcpy(draft.voipms_password_ref, "api-reference");
+	draft.voipms_value = true;
 	draft.sip_port = 5100;
 	draft.main_ui = ST_MAIN_UI_DOS;
 	CHECK(st_settings.main_ui == ST_MAIN_UI_CLASSIC);
@@ -116,6 +123,8 @@ test_main_ui(const char *path)
 	CHECK(st_settings.sip_port == 5100 && !strcmp(st_settings.sip_domain, "sip.example:5070"));
 	CHECK(!strcmp(st_settings.sip_user, "test") && !strcmp(st_settings.dmodem_init, "ATX3"));
 	CHECK(!strcmp(st_settings.sip_password_ref, "account-reference"));
+	CHECK(!strcmp(st_settings.voipms_email, "test@example.org") && st_settings.voipms_value);
+	CHECK(!strcmp(st_settings.voipms_password_ref, "api-reference"));
 	ini_document_t *document = NULL;
 	CHECK(read_document(path, &document) == 0);
 	ini_section_t *section = ini_document_find_section(document, "SyncTERM");

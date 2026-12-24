@@ -1238,6 +1238,7 @@ class Conn {
   foreign static scrollback()
   foreign static connected
   foreign static elapsedSeconds
+  foreign static estimatedCost
   foreign static type
   foreign static sessionLog
   foreign static queued

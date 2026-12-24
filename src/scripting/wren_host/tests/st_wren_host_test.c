@@ -2904,6 +2904,14 @@ exercise_connected_link_hover(st_wren_host_t *host, st_console_t *console, struc
 	    .status_enabled = true,
 	};
 	CHECK(st_wren_connected_create(&connected, &config) == 0);
+	CHECK(st_wren_connected_interpret(connected, "status_cost_test",
+		  "import \"syncterm\" for Conn\n"
+		  "import \"status_default\" for StatusDefault\n"
+		  "if (Conn.estimatedCost != null) Fiber.abort(\"unexpected call cost\")\n"
+		  "if (StatusDefault.costString_(null) != null) Fiber.abort(\"missing rate\")\n"
+		  "if (StatusDefault.costString_(0.009) != \"~$0.0090\") Fiber.abort(\"fractional cents\")\n"
+		  "if (StatusDefault.costString_(1.99999) != \"~$2.0000\") Fiber.abort(\"rounding\")\n")
+	      == 0);
 	const struct st_console_event move = {
 	    .type       = ST_CONSOLE_EVENT_MOUSE,
 	    .data.mouse = {.action = ST_CONSOLE_MOUSE_MOVE, .x = 1, .y = 0},

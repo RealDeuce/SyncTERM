@@ -1,0 +1,21 @@
+/* Copyright (c) 2026 Stephen Hurd; SPDX-License-Identifier: BSD-2-Clause */
+#ifndef ST_VOIPMS_H
+#define ST_VOIPMS_H
+
+#include <stdbool.h>
+#include <stdint.h>
+
+#include "st_webget.h"
+
+struct st_voipms_call;
+typedef int (*st_voipms_get_fn)(const struct st_webget_request *, const char *, char *, size_t);
+
+bool st_voipms_number(const char *address, char digits[16]);
+struct st_voipms_call *st_voipms_start(const char *number, const char *email, const char *password,
+    bool value_route, st_voipms_get_fn get);
+void st_voipms_event(struct st_voipms_call *call, const char *line, uint64_t now);
+bool st_voipms_ready(struct st_voipms_call *call);
+bool st_voipms_cost(struct st_voipms_call *call, uint64_t now, uint64_t *micro_usd);
+void st_voipms_stop(struct st_voipms_call *call);
+
+#endif

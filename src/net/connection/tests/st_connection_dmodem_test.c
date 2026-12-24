@@ -75,6 +75,8 @@ main(int argc, char **argv)
 	if (status)
 		fprintf(stderr, "D-Modem returned %d: %s\n", status, error.detail);
 	CHECK(!status && conn);
+	uint64_t cost;
+	CHECK(!st_connection_estimated_cost(conn, &cost));
 	static const char message[] = "SyncTERM\r\nNO CARRIER\r\n\0\xff!";
 	char data[sizeof(message)];
 	size_t used = 0;

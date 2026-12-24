@@ -4306,6 +4306,11 @@ Connection-level send and receive.
   state; `Session.current.lastConnected` is the persisted wall-clock `LastConnected`
   timestamp from the BBS list.
 
+| `Conn.estimatedCost`
+| Estimated VoIP.ms charge in US dollars as a Num, or `null` when
+  unavailable. Billing starts at SIP answer and rounds up to the rate's
+  billing increment. Reading this property performs no network I/O.
+
 | `Conn.type`
 | `ConnType` value.
 
@@ -5578,6 +5583,12 @@ when `Menu.encryptionAvailable` is false.
   initialization command (1023 bytes, default `ATX3`). The SIP password
   is prompted for at dial time or retrieved from the system store.
   It is separate from the profile's BBS login.
+
+| `sipIsVoipMs`, `voipMsEmail`, `voipMsValue`
+| `sipIsVoipMs` is a read-only Bool derived from the SIP domain.
+  For VoIP.ms calls, a nonempty API email (up to 254 bytes) enables cost
+  estimates. `voipMsValue` selects the Value rate when true and Premium
+  when false. The API password is prompted for or linked separately.
 
 | `listPath`
 | Stored personal-list path or URI.  The host resolves it to the active
@@ -7547,7 +7558,9 @@ The default implementation lives at
 `scripts/auto/connected/status_default.wren`.  It uses the layout
 `name (flags) │ ConnType │ speed │ HH:MM:SS │ ALT-Z menu` with
 right-pinned indicators for mouse mode (`M`) and SFTP transfers
-(arrows).  To override it, place a same-named file in the auto-load
+(arrows). When `Conn.estimatedCost` is available, the bar shows it
+in place of the clock, with a compact amount on 40-column screens.
+To override it, place a same-named file in the auto-load
 directory, or set `Status.callable = ...` from any later script.  The
 host releases the previous handle when the callable changes.
 

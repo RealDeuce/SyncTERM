@@ -45,6 +45,8 @@ int  st_secret_start(struct st_secret_job **job, enum st_secret_action action, c
      const char *entry, bool system, const char *reference, const char *password);
 int  st_secret_start_sip(struct st_secret_job **job, enum st_secret_action action, const char *domain,
      const char *user, const char *reference, const char *password);
+int  st_secret_start_voipms(struct st_secret_job **job, enum st_secret_action action,
+     const char *email, const char *reference, const char *password);
 bool st_secret_ready(struct st_secret_job *job);
 void st_secret_cancel(struct st_secret_job *job);
 void st_secret_finish(struct st_secret_job **job, struct st_secret_result *result);

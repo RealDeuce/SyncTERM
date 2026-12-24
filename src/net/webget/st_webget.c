@@ -42,10 +42,16 @@ struct cache_info {
 	bool     immutable;
 };
 
+struct body_sink {
+	FILE *file;
+	char *memory;
+};
+
 struct transport {
-	socket_handle_t   socket;
-	st_tls_session_t *tls;
-	int64_t           timeout_ms;
+	socket_handle_t                 socket;
+	st_tls_session_t               *tls;
+	int64_t                         timeout_ms;
+	const struct st_webget_request *direct;
 };
 
 struct response_info {
@@ -245,6 +251,8 @@ static int
 transport_receive(void *context, void *data, size_t size, size_t *received)
 {
 	struct transport *transport = context;
+	if (transport->direct && !report_progress(transport->direct, ST_WEBGET_HEADERS, 0, 0, false))
+		return IO_ERROR_CANCELLED;
 	if (transport->tls != NULL)
 		return st_tls_receive(transport->tls, data, size, transport->timeout_ms, received);
 	{
@@ -463,19 +471,21 @@ cache_is_fresh(const struct cache_info *cache, int64_t now)
 }
 
 static int
-write_bytes(FILE *output, const unsigned char *data, size_t size, uint64_t *total, size_t maximum,
+write_bytes(struct body_sink output, const unsigned char *data, size_t size, uint64_t *total, size_t maximum,
     const struct st_webget_request *request, uint64_t expected, bool known)
 {
 	if (*total > maximum || size > maximum - (size_t)*total)
 		return IO_ERROR_MESSAGE_TOO_LARGE;
-	if (size != 0 && fwrite(data, 1, size, output) != size)
+	if (output.memory)
+		memcpy(output.memory + (size_t)*total, data, size);
+	else if (size != 0 && fwrite(data, 1, size, output.file) != size)
 		return IO_ERROR_IO;
 	*total += size;
 	return report_progress(request, ST_WEBGET_BODY, *total, expected, known) ? 0 : IO_ERROR_CANCELLED;
 }
 
 static int
-read_fixed_body(struct st_http_reader *reader, FILE *output, uint64_t target, size_t maximum,
+read_fixed_body(struct st_http_reader *reader, struct body_sink output, uint64_t target, size_t maximum,
     const struct st_webget_request *request, uint64_t *total, uint64_t progress_total, bool progress_known)
 {
 	while (*total < target) {
@@ -499,7 +509,7 @@ read_fixed_body(struct st_http_reader *reader, FILE *output, uint64_t target, si
 }
 
 static int
-read_chunked_body(struct st_http_reader *reader, FILE *output, size_t maximum,
+read_chunked_body(struct st_http_reader *reader, struct body_sink output, size_t maximum,
     const struct st_webget_request *request, uint64_t *total)
 {
 	char   line[ST_HTTP_LINE_LIMIT];
@@ -554,7 +564,7 @@ read_chunked_body(struct st_http_reader *reader, FILE *output, size_t maximum,
 }
 
 static int
-read_close_body(struct st_http_reader *reader, FILE *output, size_t maximum,
+read_close_body(struct st_http_reader *reader, struct body_sink output, size_t maximum,
     const struct st_webget_request *request, uint64_t *total)
 {
 	for (;;) {
@@ -734,13 +744,80 @@ clear_response(struct response_info *response)
 	*response = (struct response_info) {0};
 }
 
+static int
+read_body(struct st_http_reader *reader, const struct response_info *response, struct body_sink output,
+    size_t maximum, const struct st_webget_request *request, uint64_t *total)
+{
+	if (response->have_length && response->length > maximum)
+		return IO_ERROR_MESSAGE_TOO_LARGE;
+	if (response->chunked)
+		return read_chunked_body(reader, output, maximum, request, total);
+	if (response->have_length)
+		return read_fixed_body(reader, output, response->length, maximum, request, total,
+		    response->length, true);
+	return read_close_body(reader, output, maximum, request, total);
+}
+
+int
+st_webget_query(const struct st_webget_request *request, const char *query, char *body, size_t capacity)
+{
+	if (!request || !request->url || strncmp(request->url, "https://", 8) || request->tls_options ||
+	    !query || strpbrk(query, " \r\n\t#") || strchr(request->url, '?') || !body || !capacity)
+		return IO_ERROR_INVALID_ARGUMENT;
+	struct st_http_endpoint url = {0};
+	struct response_info response = {0};
+	struct transport transport = {.socket = SOCKET_HANDLE_INVALID, .direct = request};
+	struct st_http_reader reader = {.context = &transport, .receive = transport_receive};
+	uint64_t total = 0;
+	char target[1024], header[1024];
+	int status = st_http_parse_endpoint(&url, request->url + 8, 443, false);
+	if (status < 0)
+		goto done;
+	int len = snprintf(target, sizeof(target), "GET %s?", url.target);
+	int n = snprintf(header, sizeof(header), " HTTP/1.1\r\nHost: %s\r\n"
+	    "Cache-Control: no-store\r\nUser-Agent: SyncTERM\r\nConnection: close\r\n\r\n", url.authority);
+	if (len < 0 || (size_t)len >= sizeof(target) || n < 0 || (size_t)n >= sizeof(header)) {
+		status = IO_ERROR_MESSAGE_TOO_LARGE;
+		goto done;
+	}
+	status = socket_runtime_init();
+	if (status < 0)
+		goto done;
+	status = connect_transport(&transport, &url, true, request);
+	if (!status && !report_progress(request, ST_WEBGET_REQUESTING, 0, 0, false))
+		status = IO_ERROR_CANCELLED;
+	/* Send the private query directly from its owner's buffer. */
+	if (!status)
+		status = transport_send(&transport, target, (size_t)len);
+	if (!status)
+		status = transport_send(&transport, query, strlen(query));
+	if (!status)
+		status = transport_send(&transport, header, (size_t)n);
+	if (!status)
+		status = st_http_read_response(&reader, false, &response.status, download_header, &response);
+	transport.direct = NULL;
+	if (!status && response.status != 200)
+		status = IO_ERROR_PROTOCOL;
+	if (!status)
+		status = read_body(&reader, &response, (struct body_sink){.memory = body}, capacity - 1, request, &total);
+	if (!status && memchr(body, 0, (size_t)total))
+		status = IO_ERROR_PROTOCOL;
+	close_transport(&transport);
+	(void)socket_runtime_cleanup();
+done:
+	body[status ? 0 : (size_t)total] = 0;
+	clear_response(&response);
+	st_http_endpoint_dispose(&url);
+	return status;
+}
+
 int
 st_webget(struct st_webget_result *result, const struct st_webget_request *request)
 {
 	struct st_http_endpoint url       = {0};
 	struct cache_info    cache     = {0};
 	struct response_info response  = {0};
-	struct transport     transport = {SOCKET_HANDLE_INVALID, NULL, 0};
+	struct transport     transport = {.socket = SOCKET_HANDLE_INVALID};
 	struct st_http_reader   reader    = {0};
 	struct fs_info       existing;
 	st_file_lock_t      *lock              = NULL;
@@ -939,13 +1016,7 @@ request_url:
 	status = fs_open(&output, temporary_path, "wb");
 	if (status < 0)
 		goto cleanup;
-	if (response.chunked)
-		status = read_chunked_body(&reader, output, maximum, request, &total);
-	else if (response.have_length)
-		status = read_fixed_body(&reader, output, response.length, maximum, request, &total,
-		    response.length, true);
-	else
-		status = read_close_body(&reader, output, maximum, request, &total);
+	status = read_body(&reader, &response, (struct body_sink){.file = output}, maximum, request, &total);
 	if (fclose(output) != 0 && status == 0)
 		status = IO_ERROR_IO;
 	output = NULL;

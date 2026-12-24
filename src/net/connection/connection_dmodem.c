@@ -16,8 +16,10 @@
 #include "st_settings.h"
 #include "st_time.h"
 #include "string_util.h"
+#include "voipms.h"
 
 struct dmodem_transport {
+	struct st_voipms_call *billing;
 	dmodem_embed   *modem;
 	socket_handle_t socket;
 	atomic_bool     lost_carrier;
@@ -30,6 +32,9 @@ static void
 modem_log(void *context, const char *line)
 {
 	struct dmodem_transport *transport = context;
+	uint64_t now;
+	if (transport->billing && !st_time_monotonic_ms(&now))
+		st_voipms_event(transport->billing, line, now);
 	if (strcmp(line, "dmodem0: result: NO CARRIER") == 0)
 		atomic_store(&transport->lost_carrier, true);
 }
@@ -79,6 +84,7 @@ modem_destroy(void *context)
 			socket_close(transport->socket);
 		dmodem_embed_free(transport->modem);
 	}
+	st_voipms_stop(transport->billing);
 	free(transport);
 }
 
@@ -90,14 +96,16 @@ static const struct st_connection_transport_ops operations = {
 };
 
 static int
-sip_password(const struct st_connection_hooks *hooks, struct st_secret_result *secret)
+account_password(const struct st_connection_hooks *hooks, struct st_secret_result *secret, bool api)
 {
-	if (!*st_settings.sip_user)
+	const char *user = api ? st_settings.voipms_email : st_settings.sip_user;
+	const char *ref = api ? st_settings.voipms_password_ref : st_settings.sip_password_ref;
+	if (!*user)
 		return 0;
-	if (*st_settings.sip_password_ref) {
+	if (*ref) {
 		struct st_secret_job *job = NULL;
-		int status = st_secret_start_sip(&job, ST_SECRET_READ, st_settings.sip_domain, st_settings.sip_user,
-		    st_settings.sip_password_ref, "");
+		int status = api ? st_secret_start_voipms(&job, ST_SECRET_READ, user, ref, "")
+		                 : st_secret_start_sip(&job, ST_SECRET_READ, st_settings.sip_domain, user, ref, "");
 		if (status)
 			return status;
 		while (!st_secret_ready(job)) {
@@ -114,9 +122,13 @@ sip_password(const struct st_connection_hooks *hooks, struct st_secret_result *s
 	if (!hooks || !hooks->prompt)
 		return IO_ERROR_PASSWORD_REQUIRED;
 	char *password = NULL;
-	char message[sizeof(st_settings.sip_user) + sizeof(st_settings.sip_domain) + 24];
-	snprintf(message, sizeof(message), "Password for %s@%s", st_settings.sip_user, st_settings.sip_domain);
-	int status = hooks->prompt(hooks->ui_context, "SIP Account", message, "", ST_PROFILE_PASSWORD_MAX, true, &password);
+	char message[sizeof(st_settings.voipms_email) + 32];
+	if (api)
+		snprintf(message, sizeof(message), "API password for %s", user);
+	else
+		snprintf(message, sizeof(message), "Password for %s@%s", user, st_settings.sip_domain);
+	int status = hooks->prompt(hooks->ui_context, api ? "VoIP.ms API" : "SIP Account", message, "",
+	    ST_PROFILE_PASSWORD_MAX, true, &password);
 	if (!status && !password)
 		return IO_ERROR_CANCELLED;
 	if (password) {
@@ -205,6 +217,22 @@ single_line(const char *text)
 }
 #endif
 
+bool
+st_connection_estimated_cost(st_connection_t *connection, uint64_t *micro_usd)
+{
+#ifdef ST_HAVE_DMODEM
+	uint64_t now;
+	if (connection && connection->operations == &operations && !st_time_monotonic_ms(&now)) {
+		struct dmodem_transport *transport = connection->transport;
+		return st_voipms_cost(transport->billing, now, micro_usd);
+	}
+#else
+	(void)connection;
+	(void)micro_usd;
+#endif
+	return false;
+}
+
 int
 st_connection_connect_dmodem(st_connection_t **result, const struct st_profile *profile,
     const struct st_connection_hooks *hooks, struct st_connection_error *error)
@@ -238,7 +266,16 @@ st_connection_connect_dmodem(st_connection_t **result, const struct st_profile *
 	struct st_secret_result secret = {0};
 	const char *detail = "Cannot read the SIP password. Check the SIP account in Program Settings.";
 	phase = ST_CONNECTION_SETUP_AUTHENTICATING;
-	int status = sip_password(hooks, &secret);
+	int status = account_password(hooks, &secret, false);
+	char digits[16];
+	if (!status && *st_settings.voipms_email && st_sip_is_voipms(st_settings.sip_domain) &&
+	    st_voipms_number(profile->address, digits)) {
+		struct st_secret_result api = {0};
+		if (!account_password(hooks, &api, true))
+			transport->billing = st_voipms_start(digits, st_settings.voipms_email, api.password,
+			    st_settings.voipms_value, st_webget_query);
+		st_secret_result_dispose(&api);
+	}
 	if (!status) {
 		phase = ST_CONNECTION_SETUP_INITIALIZING_MODEM;
 		dmodem_embed_config cfg;
@@ -249,7 +286,7 @@ st_connection_connect_dmodem(st_connection_t **result, const struct st_profile *
 		cfg.sip_port = st_settings.sip_port;
 		cfg.sip_listen = 0;
 		cfg.log_level = 1;
-		cfg.sip_log_level = 0;
+		cfg.sip_log_level = transport->billing ? 3 : 0;
 		transport->modem = dmodem_embed_new();
 		detail = "Cannot start D-Modem. Only one D-Modem call can be active.";
 		status = IO_ERROR_IO;

@@ -823,6 +823,16 @@ fn_conn_session_log(WrenVM *vm)
 }
 
 static void
+fn_conn_estimated_cost(WrenVM *vm)
+{
+	uint64_t micro_usd;
+	if (st_connection_estimated_cost(st_wren_context_from_vm(vm)->connection, &micro_usd))
+		wrenSetSlotDouble(vm, 0, (double)micro_usd / 1000000);
+	else
+		wrenSetSlotNull(vm, 0);
+}
+
+static void
 fn_conn_elapsed_seconds(WrenVM *vm)
 {
 	struct st_wren_context *context = st_wren_context_from_vm(vm);
@@ -1926,6 +1936,7 @@ static const struct session_binding bindings[] = {
     {"Conn",       "connected",           fn_conn_connected            },
     {"Conn",       "type",                fn_conn_type                 },
     {"Conn",       "queued",              fn_conn_queued               },
+    {"Conn",       "estimatedCost",       fn_conn_estimated_cost       },
     {"Conn",       "elapsedSeconds",      fn_conn_elapsed_seconds      },
     {"Conn",       "sessionLog",          fn_conn_session_log          },
     {"Capture",    "active",              fn_capture_active            },

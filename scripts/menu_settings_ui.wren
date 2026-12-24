@@ -1251,29 +1251,43 @@ class SettingsMenu {
         "D-Modem init is one AT command (default ATX3). Keep verbose results enabled."
   }
 
-  static sipPassword_(app, s) {
-    var title = "SIP password"
+  static voipMsHelp_() {
+    return "# VoIP.ms cost estimate\n\nEnter the account email to show estimated USD cost in place of time. " +
+        "Leave it blank to disable. Enable the VoIP.ms API, allow this IP address, and use the " +
+        "separate API password. Choose the rate route that matches your account. " +
+        "This setting only affects the estimate.\n\nSyncTERM sends the dialed number to VoIP.ms " +
+        "for a rate lookup. If unavailable, the status bar shows time."
+  }
+
+  static sipPassword_(app, s, api) {
+    var title = api ? "API password" : "SIP password"
+    var help = api ? voipMsHelp_() : sipHelp_()
+    var reference = api ? s.voipMsPasswordRef_ : s.sipPasswordRef_
     var rows = [[0, "Prompt when dialing"], [1, "Link existing credential"]]
     if (!Host.safeMode) rows.add([2, "Save to system store"])
-    var linked = s.sipPasswordRef_ != ""
-    var choice = MenuUi.choice(app, title, rows, linked ? 1 : 0, sipHelp_())
+    var linked = reference != ""
+    var choice = MenuUi.choice(app, title, rows, linked ? 1 : 0, help)
     if (choice == null) return
     if (choice == 0) {
-      s.sipPasswordRef_ = ""
+      setSipReference_(s, api, "")
       return
     }
-    if (s.sipUser == "" || s.sipDomain == "") {
+    if (api && s.voipMsEmail == "") {
+      Alert.show(app, title, "Enter the API email first.")
+      return
+    }
+    if (!api && (s.sipUser == "" || s.sipDomain == "")) {
       Alert.show(app, title, "Enter the SIP domain and username first.")
       return
     }
     var password = ""
     if (choice == 2) {
-      if (linked && !Confirm.show(app, "Replace the linked SIP password?")) return
-      password = MenuUi.promptBytes(app, title, "Password", "", 128, true, sipHelp_())
+      if (linked && !Confirm.show(app, "Replace the linked %(title)?")) return
+      password = MenuUi.promptBytes(app, title, "Password", "", 128, true, help)
       if (password == null || password == "") return
     }
     var result = PasswordManager.waitForSecret_(s.sipSecretStart_(
-        choice == 2 ? 2 : 0, choice == 2 ? s.sipPasswordRef_ : "", password))
+        api, choice == 2 ? 2 : 0, choice == 2 ? reference : "", password))
     if (result is MenuError) {
       if (result.code != IOErr.cancelled) Alert.show(app, title, result.message)
       return
@@ -1286,21 +1300,30 @@ class SettingsMenu {
     if (choice == 1) {
       var matches = []
       for (i in 1...result.count) matches.add(result[i])
-      ref = MenuUi.choice(app, title, matches, s.sipPasswordRef_)
+      ref = MenuUi.choice(app, title, matches, reference)
       if (ref == null) return
     }
     if (ref.bytes.count > 1023) {
       Alert.show(app, title, "The system credential reference is too long.")
       return
     }
-    s.sipPasswordRef_ = ref
+    setSipReference_(s, api, ref)
+  }
+
+  static setSipReference_(s, api, ref) {
+    if (api) {
+      s.voipMsPasswordRef_ = ref
+    } else {
+      s.sipPasswordRef_ = ref
+    }
   }
 
   static sip_(app, s) {
     var selected = 0
     var view = ChoiceViewState.new()
-    var help = sipHelp_()
     while (true) {
+      var help = sipHelp_()
+      if (s.sipIsVoipMs) help = help + "\n\n" + voipMsHelp_()
       var rows = [
         [0, "SIP domain      %(s.sipDomain)"],
         [1, "SIP username    %(s.sipUser)"],
@@ -1308,6 +1331,11 @@ class SettingsMenu {
         [3, "Local SIP port  %(s.sipPort)"],
         [4, "D-Modem init    %(s.dModemInit)"]
       ]
+      if (s.sipIsVoipMs) {
+        rows.add([5, "API email       %(s.voipMsEmail)"])
+        rows.add([6, "API password    " + (s.voipMsPasswordRef_ == "" ? "Prompt" : "Linked")])
+        rows.add([7, "Rate route      " + (s.voipMsValue ? "Value" : "Premium")])
+      }
       var picked = MenuUi.choice(app, "SIP / D-Modem", rows, selected, help, Fn.new {|value|
         selected = value
         if (value == 0 || value == 1) {
@@ -1322,8 +1350,17 @@ class SettingsMenu {
               s.sipUser = next
             }
           }
-        } else if (value == 2) {
-          sipPassword_(app, s)
+        } else if (value == 5) {
+          var email = MenuUi.promptBytes(app, "VoIP.ms API", "Account email", s.voipMsEmail, 254, false, voipMsHelp_())
+          if (email != null && email != s.voipMsEmail) {
+            s.voipMsEmail = email
+            s.voipMsPasswordRef_ = ""
+          }
+        } else if (value == 7) {
+          var route = MenuUi.choice(app, "Rate route", ["Premium", "Value"], s.voipMsValue ? 1 : 0, voipMsHelp_())
+          if (route != null) s.voipMsValue = route == 1
+        } else if (value == 2 || value == 6) {
+          sipPassword_(app, s, value == 6)
         } else if (value == 3) {
           var next = MenuUi.integer(app, "Local SIP port", "Port", s.sipPort, 1, 65535, help)
           if (next != null) s.sipPort = next

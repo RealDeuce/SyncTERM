@@ -1547,6 +1547,21 @@ The local UDP port defaults to 5060. Change it if another SIP application
 uses that port. D-Modem sends one initialization command before dialing
 (default `ATX3`). Keep verbose modem results enabled so SyncTERM can
 recognize the response.
++
+For a SIP domain of `voip.ms` or one of its servers, enter your VoIP.ms
+account email under *API email* to enable call cost estimates. Enable
+API access and allow your IP address in the VoIP.ms portal. Set *API
+password* to prompt or link the separate API password in the system
+credential store. Select the *Rate route* that matches your account
+for the destination. This choice affects only the estimate. Clear the
+API email to disable lookups.
++
+For phone numbers, SyncTERM sends the API credentials and dialed number
+to VoIP.ms in HTTPS queries. The provider may log these queries.
+The status bar shows estimated US dollars (for example, `~$0.0090`)
+from SIP answer, including modem negotiation. The estimate uses the
+returned billing increment. The provider's final charge may differ.
+SIP URIs and calls without a usable rate keep the normal time display.
 
 List Path::
 The path to load the personal dialing directory from.

@@ -16,6 +16,38 @@
 
 struct st_settings st_settings;
 
+bool
+st_sip_is_voipms(const char *domain)
+{
+	size_t n = strcspn(domain, ":");
+	if (domain[n]) {
+		unsigned port = 0;
+		for (const char *p = domain + n + 1; *p; ++p) {
+			if (!ascii_is_digit((unsigned char)*p))
+				return false;
+			port = port * 10 + (unsigned)(*p - '0');
+			if (port > 65535)
+				return false;
+		}
+		if (!port)
+			return false;
+	}
+	if (n && domain[n - 1] == '.')
+		--n;
+	if (n < 7 || ascii_case_ncompare(domain + n - 7, "voip.ms", 7) || (n > 7 && domain[n - 8] != '.'))
+		return false;
+	for (size_t i = 0; i < n; ++i) {
+		unsigned char c = ascii_to_lower((unsigned char)domain[i]);
+		if (c == '.' && i && domain[i - 1] != '.' && domain[i - 1] != '-')
+			continue;
+		if (c == '-' && i && domain[i - 1] != '.')
+			continue;
+		if ((c < 'a' || c > 'z') && !ascii_is_digit(c))
+			return false;
+	}
+	return true;
+}
+
 struct st_custom_screen_mode
 st_settings_custom_screen_mode(const struct st_custom_screen_mode *override)
 {

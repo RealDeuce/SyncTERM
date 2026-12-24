@@ -108,7 +108,7 @@ done:
 int
 st_secret_backend(struct st_secret_job *job)
 {
-	char own[sizeof(job->prefix) + sizeof("SyncTERM:")], endpoint[96];
+	char own[sizeof(job->service) + sizeof(job->entry) + sizeof("SyncTERM:")], endpoint[96];
 	if (*job->entry) {
 		snprintf(own, sizeof(own), "%s:%s", job->service, job->entry);
 		if (*job->id && strcmp(job->id, own))

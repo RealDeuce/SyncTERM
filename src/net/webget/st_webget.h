@@ -73,4 +73,8 @@ struct st_webget_result {
  */
 int st_webget(struct st_webget_result *result, const struct st_webget_request *request);
 
+/* Direct HTTPS GET with Web PKI verification. No redirects or disk cache.
+ * The caller supplies an encoded query and a buffer for the terminated text. */
+int st_webget_query(const struct st_webget_request *request, const char *query, char *body, size_t capacity);
+
 #endif

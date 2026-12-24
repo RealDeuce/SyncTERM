@@ -118,7 +118,7 @@ search(struct st_secret_job *job, CFMutableDictionaryRef query, CFDataRef replac
 		if (path && CFStringHasPrefix(path, CFSTR("/syncterm/"))
 		    && CFStringHasSuffix(path, CFSTR("/system")) != job->system)
 			continue;
-		char        name[256] = "", proto[32] = "", label[320];
+		char        name[256] = "", proto[32] = "", label[sizeof(job->entry) + sizeof(job->service) + 4];
 		int         port   = 0;
 		CFStringRef title  = CFDictionaryGetValue(item, kSecAttrLabel);
 		CFStringRef scheme = CFDictionaryGetValue(item, kSecAttrProtocol);

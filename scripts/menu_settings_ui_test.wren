@@ -201,6 +201,17 @@ class SettingsMenuTest {
         actions.add(row_(edit[0]))
         actions.add(answer_(edit[1]))
       }
+      actions.add(Fn.new {|pane|
+        check_(!list_(pane).items.any {|row| row.startsWith("API ") }, "API hidden for other providers")
+        select_(pane, "SIP domain")
+      })
+      actions.add(answer_("toronto1.voip.ms"))
+      actions.add(row_("API email"))
+      actions.add(answer_("test@example.org"))
+      actions.add(row_("API password"))
+      actions.add(row_("Prompt when dialing"))
+      actions.add(row_("Rate route"))
+      actions.add(row_("Value"))
       actions.add(row_("SIP password"))
       actions.add(row_("Prompt when dialing"))
       actions.add(cancel_)
@@ -273,7 +284,9 @@ class SettingsMenuTest {
         s.modemDial == "ATDP" && s.shellTerm == "ansi",
         "audio, scrollback, modem and shell edits")
     if (Menu.connectionTypes.any {|row| row[0] == ConnType.dModem }) {
-      check_(s.sipDomain == "sip.example.org" && s.sipUser == "test" &&
+      check_(s.voipMsEmail == "test@example.org" && s.voipMsValue && s.voipMsPasswordRef_ == "",
+          "VoIP.ms API settings stay separate")
+      check_(s.sipDomain == "toronto1.voip.ms" && s.sipUser == "test" &&
           s.sipPort == 5062 && s.dModemInit == "ATX3E0" && s.sipPasswordRef_ == "",
           "SIP settings independent of serial modem")
       var d = {"connType": ConnType.telnet, "port": 23}

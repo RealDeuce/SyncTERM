@@ -18,7 +18,7 @@ struct st_secret_job {
 	const char             *protocol;
 	unsigned                port;
 	bool                    system;
-	char                    service[ST_PROFILE_ADDRESS_MAX + sizeof("SyncTERM:SIP:")], entry[ST_PROFILE_NAME_MAX + 1];
+	char                    service[ST_PROFILE_ADDRESS_MAX + sizeof("SyncTERM:SIP:")], entry[255];
 	char                    prefix[320];
 	char                    binding[321]; /* Optional @destination prefix for a retained selection. */
 	char                   *id;

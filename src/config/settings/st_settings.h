@@ -76,6 +76,9 @@ struct st_settings {
 	char                    sip_domain[ST_PROFILE_ADDRESS_MAX + 1];
 	char                    sip_user[ST_PROFILE_NAME_MAX + 1];
 	char                    sip_password_ref[ST_SETTINGS_VALUE_MAX + 1];
+	char                    voipms_email[255];
+	char                    voipms_password_ref[ST_SETTINGS_VALUE_MAX + 1];
+	bool                    voipms_value;
 	char                    dmodem_init[ST_SETTINGS_VALUE_MAX + 1];
 	uint32_t                audio_output_modes;
 	uint32_t                midi_output_modes;
@@ -140,6 +143,7 @@ int                     st_settings_gl_parameters(const struct st_settings *sett
 enum st_settings_scaler st_settings_scaler(const struct st_settings *settings);
 void                    st_settings_set_scaler(struct st_settings *settings, enum st_settings_scaler scaler);
 
+bool st_sip_is_voipms(const char *domain);
 void st_settings_init(struct st_settings *settings);
 void st_settings_dispose(struct st_settings *settings);
 /* Result must previously have been initialized; it is replaced on success. */

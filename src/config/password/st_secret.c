@@ -195,12 +195,21 @@ st_secret_rebind(char **out, const struct st_profile *before, const struct st_pr
 static int
 sip_selection(struct st_secret_job *job, const char *domain, const char *user, const char **reference)
 {
-	if (!*domain || !*user || strlen(domain) > ST_PROFILE_ADDRESS_MAX || strlen(user) > ST_PROFILE_NAME_MAX)
+	if (!*user || strlen(user) >= sizeof(job->entry))
 		return IO_ERROR_INVALID_ARGUMENT;
-	job->protocol = "sip";
 	strcpy(job->entry, user);
-	snprintf(job->service, sizeof(job->service), "SyncTERM:SIP:%s", domain);
-	snprintf(job->prefix, sizeof(job->prefix), "sip:%zu:%s:%zu:%s:", strlen(domain), domain, strlen(user), user);
+	if (domain) {
+		if (!*domain || strlen(domain) > ST_PROFILE_ADDRESS_MAX || strlen(user) > ST_PROFILE_NAME_MAX)
+			return IO_ERROR_INVALID_ARGUMENT;
+		job->protocol = "sip";
+		snprintf(job->service, sizeof(job->service), "SyncTERM:SIP:%s", domain);
+		snprintf(job->prefix, sizeof(job->prefix), "sip:%zu:%s:%zu:%s:", strlen(domain), domain, strlen(user), user);
+	}
+	else {
+		job->protocol = "voipms-api";
+		strcpy(job->service, "SyncTERM:VoIP.ms API");
+		snprintf(job->prefix, sizeof(job->prefix), "voipms-api:%zu:%s:", strlen(user), user);
+	}
 	if (**reference) {
 		size_t length = strlen(job->prefix);
 		if (strncmp(*reference, job->prefix, length) || !(*reference)[length])
@@ -257,6 +266,13 @@ st_secret_start_sip(struct st_secret_job **out, enum st_secret_action action, co
     const char *user, const char *reference, const char *password)
 {
 	return start(out, action, NULL, NULL, false, domain, user, reference, password);
+}
+
+int
+st_secret_start_voipms(struct st_secret_job **out, enum st_secret_action action, const char *email,
+    const char *reference, const char *password)
+{
+	return start(out, action, NULL, NULL, false, NULL, email, reference, password);
 }
 
 bool

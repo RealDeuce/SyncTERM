@@ -205,6 +205,8 @@ bool   st_connection_is_connected(st_connection_t *connection);
  * Terminal loops call this even when no input bytes are available. */
 int      st_connection_process_requests(st_connection_t *connection);
 uint64_t st_connection_elapsed_ms(st_connection_t *connection);
+/* Available only for a rated VoIP.ms call, in millionths of a US dollar. */
+bool     st_connection_estimated_cost(st_connection_t *connection, uint64_t *micro_usd);
 int      st_connection_request_peer_echo(st_connection_t *connection, bool enable);
 int      st_connection_set_binary_mode(st_connection_t *connection, bool enabled);
 bool     st_connection_binary_mode(st_connection_t *connection);
