@@ -68,6 +68,13 @@ set(DMODEM_DPBX OFF)
 # Do not pull host USB or ALSA line drivers into the SIP library.
 set(CMAKE_DISABLE_FIND_PACKAGE_PkgConfig ON)
 add_subdirectory("${dmodem_SOURCE_DIR}" "${dmodem_BINARY_DIR}" EXCLUDE_FROM_ALL)
+# Some targets provide SOCK_CLOEXEC and MSG_NOSIGNAL but lack POLLRDHUP.
+# Use the same peer-close check in all consumers of D-Modem's portable.h.
+if(SYNCTERM_PLATFORM_POSIX AND NOT SYNCTERM_SOCKET_HAVE_POLLRDHUP)
+	foreach(part dmodem_front dmodem_sip dmodem_embed)
+		target_compile_definitions(${part} PRIVATE DMODEM_PORTABLE_FALLBACKS)
+	endforeach()
+endif()
 # D-Modem force-includes its POSIX shims in nested projects on MSVC.
 # libre already supplies ssize_t from SSIZE_T, which differs from the
 # shim's intptr_t on 32-bit Windows.
