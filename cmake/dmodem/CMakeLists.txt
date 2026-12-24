@@ -91,6 +91,12 @@ if(MSVC AND TARGET dmodem_sip)
 	endforeach()
 endif()
 if(provider STREQUAL "Botan")
+	# libre includes botan/ffi.h directly from C. Its MSVC fallback assumes
+	# dllimport unless BOTAN_DLL is defined, even for static archives.
+	get_property(botan_linkage TARGET "${_st_crypto_dependency}" PROPERTY ST_DEP_LINKAGE)
+	if(botan_linkage STREQUAL "STATIC")
+		target_compile_definitions(re-objs PRIVATE BOTAN_DLL=)
+	endif()
 	# The package adapter cannot inspect a pending Botan build at configure time.
 	target_sources(re-objs PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/botan_modules.c")
 else()
