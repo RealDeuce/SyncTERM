@@ -23,6 +23,7 @@
 #define ST_PROFILE_SYSTEM_PASSWORD_MAX  128
 #define ST_PROFILE_FONT_MAX             100
 #define ST_PROFILE_GHOST_PROGRAM_MAX    8
+#define ST_PROFILE_DMODEM_INIT_MAX      63
 #define ST_PROFILE_COMMENT_MAX          1023
 #define ST_PROFILE_WREN_SCRIPTS_MAX     1023
 #define ST_PROFILE_TLS_PSK_IDENTITY_MAX 128
@@ -53,6 +54,12 @@ enum st_connection_type {
 	ST_CONNECTION_TELNET_WS,
 	ST_CONNECTION_TELNET_WSS,
 	ST_CONNECTION_DMODEM,
+};
+
+enum st_voipms_route {
+	ST_VOIPMS_ROUTE_DEFAULT,
+	ST_VOIPMS_ROUTE_PREMIUM,
+	ST_VOIPMS_ROUTE_VALUE,
 };
 
 enum st_screen_mode {
@@ -207,6 +214,7 @@ struct st_profile {
 	int      cterm_log_level;
 	int      music;
 	int      address_family;
+	int      voipms_route;
 	int      graphics_mode;
 	unsigned disabled_door_detection;
 	uint16_t amiga_font_size;
@@ -226,6 +234,7 @@ struct st_profile {
 	char     password[ST_PROFILE_PASSWORD_MAX + 1];
 	char     system_password[ST_PROFILE_SYSTEM_PASSWORD_MAX + 1];
 	char     font[ST_PROFILE_FONT_MAX + 1];
+	char     dmodem_init[ST_PROFILE_DMODEM_INIT_MAX + 1];
 	char     ghost_program[ST_PROFILE_GHOST_PROGRAM_MAX + 1];
 	char     comment[ST_PROFILE_COMMENT_MAX + 1];
 	char     wren_scripts[ST_PROFILE_WREN_SCRIPTS_MAX + 1];

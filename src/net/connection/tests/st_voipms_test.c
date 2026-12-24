@@ -51,13 +51,33 @@ start(void)
 int
 main(void)
 {
-	char digits[16];
-	CHECK(st_voipms_number("(416) 555-0123", digits) && !strcmp(digits, "14165550123"));
-	CHECK(st_voipms_number("+442012345678", digits) && !strcmp(digits, "442012345678"));
-	CHECK(st_voipms_number("011442012345678", digits) && !strcmp(digits, "442012345678"));
-	CHECK(!st_voipms_number("sip:123@example.org", digits));
-	CHECK(!st_voipms_number("1234567890123456", digits));
-	CHECK(!st_voipms_number("911", digits));
+	struct st_profile profile = {0};
+	struct st_voipms_destination dest;
+	const char *provider = "toronto1.voip.ms";
+	strcpy(profile.address, "(416) 555-0123");
+	CHECK(st_voipms_prepare_destination(provider, &profile, true, &dest));
+	CHECK(!strcmp(dest.number, "14165550123") && !*dest.dial && dest.value_route);
+	profile.voipms_route = ST_VOIPMS_ROUTE_PREMIUM;
+	CHECK(!st_voipms_prepare_destination("example.org", &profile, true, &dest));
+	CHECK(st_voipms_prepare_destination(provider, &profile, true, &dest));
+	CHECK(!strcmp(dest.dial, "04414165550123") && !dest.value_route);
+	profile.voipms_route = ST_VOIPMS_ROUTE_VALUE;
+	const char *international[] = {"+442012345678", "011442012345678", "00442012345678", "044442012345678"};
+	for (size_t i = 0; i < sizeof(international) / sizeof(*international); ++i) {
+		strcpy(profile.address, international[i]);
+		CHECK(st_voipms_prepare_destination(provider, &profile, false, &dest));
+		CHECK(!strcmp(dest.number, "442012345678") && !strcmp(dest.dial, "033442012345678"));
+		CHECK(dest.value_route);
+	}
+	const char *skip[] = {"sip:123@example.org", "1234567890123456", "911", "4443", "1234567", "*97"};
+	for (size_t i = 0; i < sizeof(skip) / sizeof(*skip); ++i) {
+		strcpy(profile.address, skip[i]);
+		CHECK(!st_voipms_prepare_destination(provider, &profile, false, &dest));
+	}
+	profile.voipms_route = ST_VOIPMS_ROUTE_DEFAULT;
+	strcpy(profile.address, "03314165550123");
+	CHECK(st_voipms_prepare_destination(provider, &profile, false, &dest));
+	CHECK(!strcmp(dest.number, "14165550123") && !*dest.dial && dest.value_route);
 	rates = "{\"status\":\"success\",\"rates\":[{\"prefix\":1416,\"rate\":\"0.00900\",\"increment\":\"6\"},"
 	    "{\"prefix\":\"1\",\"rate\":0.02,\"increment\":60},{\"prefix\":1417,\"rate\":0.03,\"increment\":60}]}";
 	uint64_t cost;

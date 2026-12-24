@@ -1450,6 +1450,10 @@ foreign class Profile {
   foreign connTypeName
   foreign addr
   foreign addr=(value)
+  foreign dModemInit
+  foreign dModemInit=(value)
+  foreign voipMsRoute
+  foreign voipMsRoute=(value)
   foreign webSocketTarget
   foreign webSocketTarget=(value)
   foreign port

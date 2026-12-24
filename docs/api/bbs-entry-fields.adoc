@@ -18,6 +18,8 @@ Six metadata/derived members below are not additional INI keys.
 | password | Password | password / ghostProgram | Authentication, auto-login and GHost program
 | system_password | SystemPassword | syspass | Connected auto-login
 | websocket_target | WebSocketTarget | webSocketTarget | HTTP path and optional query for WebSocket Telnet
+| dmodem_init | DModemInit | dModemInit | Per-entry D-Modem initialization command
+| voipms_route | VoipMsRoute | voipMsRoute | VoIP.ms dialing prefix and cost estimate
 | connection_type | ConnectionType | connType | Connection dispatch; MQTT response policy
 | flow_control | FlowControl | flowControl | Serial/modem configuration
 | screen_mode | ScreenMode | screenMode | Session geometry/emulation; picker mode restored afterward

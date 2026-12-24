@@ -4911,6 +4911,14 @@ updating another entry's statistics.
 | `bpsRate`, `stopBits`, `dataBits`, `parity`, `flowControl`,
   `localEcho` (1 = on, 2 = off), `telnetNoBinary`, `deferTelnetNegotiation`
 
+| D-Modem
+| `dModemInit` replaces the Program Settings command with one AT line
+  (63 bytes maximum). An empty string inherits the program setting.
+  `voipMsRoute` selects default dialing (0), Premium (1), or Value (2)
+  for VoIP.ms phone numbers. An explicit route also selects the rate
+  for cost estimates. Both properties are per entry and reject assignments
+  on `Menu.defaults`.
+
 | Scripts
 | `wrenScripts`, the ordered List of entry-selected connection modules.
   Defaults expose an empty List and reject assignments.
@@ -5588,7 +5596,8 @@ when `Menu.encryptionAvailable` is false.
 | `sipIsVoipMs` is a read-only Bool derived from the SIP domain.
   For VoIP.ms calls, a nonempty API email (up to 254 bytes) enables cost
   estimates. `voipMsValue` selects the Value rate when true and Premium
-  when false. The API password is prompted for or linked separately.
+  when false, unless the entry or dialed prefix selects a route.
+  The API password is prompted for or linked separately.
 
 | `listPath`
 | Stored personal-list path or URI.  The host resolves it to the active

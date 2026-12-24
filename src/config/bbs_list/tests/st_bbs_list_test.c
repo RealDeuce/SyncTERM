@@ -78,6 +78,8 @@ check_complete_profile_roundtrip(void)
 			PROFILE_TEXT(font, "Codepage 850 Multilingual Latin I");
 			PROFILE_TEXT(comment, "field coverage");
 			PROFILE_TEXT(wren_scripts, "one,two");
+			PROFILE_TEXT(dmodem_init, "ATX3+MS=CLEAR");
+			source.voipms_route = ST_VOIPMS_ROUTE_PREMIUM;
 			PROFILE_TEXT(tls_psk_identity, "identity");
 			PROFILE_TEXT(tls_psk, "0123");
 			PROFILE_TEXT(terminal_name, "ansi");
@@ -191,6 +193,8 @@ check_complete_profile_roundtrip(void)
 		STRING(ghost_program);
 		STRING(comment);
 		STRING(wren_scripts);
+		STRING(dmodem_init);
+		CHECK(result.voipms_route == source.voipms_route);
 		STRING(tls_psk_identity);
 		STRING(tls_psk);
 		STRING(terminal_name);
@@ -520,6 +524,42 @@ check_scripts_are_per_entry(const struct st_app_paths *base)
 	CHECK(st_bbs_list_find(list, "Empty")->profile->wren_scripts[0] == '\0');
 	CHECK(st_bbs_list_find(list, "New")->profile->wren_scripts[0] == '\0');
 	CHECK(strcmp(st_bbs_list_find(list, "Explicit")->profile->wren_scripts, "entry_script") == 0);
+	st_profile_dispose(&profile);
+	st_bbs_list_close(list);
+	return 0;
+}
+
+static int
+check_dmodem_overrides(const struct st_app_paths *base)
+{
+	struct st_app_paths paths = *base;
+	st_bbs_list_t *list = NULL;
+	struct st_profile profile;
+
+	paths.personal_list = ST_BBS_TEST_DIRECTORY "/dmodem.lst";
+	CHECK(write_text(paths.personal_list,
+		  "DModemInit=ATZ\nVoipMsRoute=Premium\n"
+		  "[Board]\nConnectionType=D-Modem\nAddress=14165550123\n"
+		  "[Other]\nConnectionType=D-Modem\nAddress=14165550124\nVoipMsRoute=4294967298\n") == 0);
+	CHECK(st_bbs_list_open(&list, &paths, NULL, 0) == 0);
+	CHECK(!*st_bbs_list_defaults(list)->dmodem_init);
+	CHECK(st_bbs_list_defaults(list)->voipms_route == ST_VOIPMS_ROUTE_DEFAULT);
+	st_profile_init(&profile);
+	CHECK(copy_named(&profile, list, "Board") == 0);
+	strcpy(profile.dmodem_init, "ATX3+MS=CLEAR");
+	profile.voipms_route = ST_VOIPMS_ROUTE_VALUE;
+	CHECK(st_bbs_list_update(list, "Board", &profile, NULL) == 0);
+	CHECK(st_bbs_list_reload(list) == 0);
+	CHECK(copy_named(&profile, list, "Other") == 0);
+	CHECK(!*profile.dmodem_init && profile.voipms_route == ST_VOIPMS_ROUTE_DEFAULT);
+	CHECK(copy_named(&profile, list, "Board") == 0);
+	CHECK(!strcmp(profile.dmodem_init, "ATX3+MS=CLEAR") && profile.voipms_route == ST_VOIPMS_ROUTE_VALUE);
+	profile.dmodem_init[0] = '\0';
+	profile.voipms_route = ST_VOIPMS_ROUTE_DEFAULT;
+	CHECK(st_bbs_list_update(list, "Board", &profile, NULL) == 0);
+	CHECK(st_bbs_list_reload(list) == 0);
+	CHECK(copy_named(&profile, list, "Board") == 0);
+	CHECK(!*profile.dmodem_init && profile.voipms_route == ST_VOIPMS_ROUTE_DEFAULT);
 	st_profile_dispose(&profile);
 	st_bbs_list_close(list);
 	return 0;
@@ -957,7 +997,7 @@ main(void)
 	static const char shared_text[] =
 	    "[Alpha]\nAddress=shared.example\n[Shared]\n"
 	    "Address=shared-only.example\nUserName=ignored\nPassword=ignored\n"
-	    "TotalCalls=99\n[STRASSE]\nAddress=unicode-shared.example\n";
+	    "DModemInit=ATZ\nVoipMsRoute=Value\nTotalCalls=99\n[STRASSE]\nAddress=unicode-shared.example\n";
 	static const char             password[] = "list password";
 	struct st_app_paths           paths      = {0};
 	struct st_profile             profile;
@@ -1032,6 +1072,7 @@ main(void)
 	CHECK(check_custom_modes(&paths) == 0);
 	CHECK(check_connection_stats(&paths) == 0);
 	CHECK(check_scripts_are_per_entry(&paths) == 0);
+	CHECK(check_dmodem_overrides(&paths) == 0);
 
 	status = st_bbs_list_open(&first, &paths, NULL, 0);
 	CHECK(status == 0);
@@ -1063,6 +1104,8 @@ main(void)
 	CHECK(st_bbs_list_find(first, "Shared")->profile->username[0] == '\0');
 	CHECK(st_bbs_list_find(first, "Shared")->profile->password[0] == '\0');
 	CHECK(st_bbs_list_find(first, "Shared")->profile->calls == 0);
+	CHECK(!*st_bbs_list_find(first, "Shared")->profile->dmodem_init);
+	CHECK(st_bbs_list_find(first, "Shared")->profile->voipms_route == ST_VOIPMS_ROUTE_DEFAULT);
 	entry = st_bbs_list_find(first, "strasse");
 	CHECK(entry != NULL && entry->source == ST_BBS_SOURCE_PERSONAL);
 	CHECK(entry->name_key_size == 7 && memcmp(entry->name_key, "strasse", entry->name_key_size) == 0);

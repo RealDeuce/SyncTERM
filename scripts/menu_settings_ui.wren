@@ -1248,14 +1248,16 @@ class SettingsMenu {
         "or use the system credential store. Saving a password changes the store immediately. " +
         "Changing the account drops the link without deleting the credential.\n\n" +
         "Local SIP port defaults to 5060. Use another port if it is busy. " +
-        "D-Modem init is one AT command (default ATX3). Keep verbose results enabled."
+        "D-Modem init is one AT command (default ATX3). Keep verbose results enabled. " +
+        "You can override this command in a directory entry."
   }
 
   static voipMsHelp_() {
     return "# VoIP.ms cost estimate\n\nEnter the account email to show estimated USD cost in place of time. " +
         "Leave it blank to disable. Enable the VoIP.ms API, allow this IP address, and use the " +
         "separate API password. Choose the rate route that matches your account. " +
-        "This setting only affects the estimate.\n\nSyncTERM sends the dialed number to VoIP.ms " +
+        "This setting only affects the estimate. Select a route in a directory entry to override both " +
+        "the dialed route and the estimate.\n\nSyncTERM sends the dialed number to VoIP.ms " +
         "for a rate lookup. If unavailable, the status bar shows time."
   }
 

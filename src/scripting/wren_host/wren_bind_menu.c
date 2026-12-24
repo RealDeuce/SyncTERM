@@ -5391,6 +5391,65 @@ fn_settings_reload(WrenVM *vm)
 
 BBS_FIXED_PROPERTY(addr, address)
 
+static struct st_profile *
+bbs_dialing_override(WrenVM *vm, struct foreign_bbs *bbs)
+{
+	struct st_profile *profile = bbs_mutable_profile(vm, bbs);
+	if (profile && bbs->kind == ST_WREN_BBS_DEFAULTS) {
+		st_wren_abort(vm, "D-Modem overrides require a directory entry or detached profile");
+		return NULL;
+	}
+	return profile;
+}
+
+static void
+fn_bbs_dmodem_init(WrenVM *vm)
+{
+	struct foreign_bbs *bbs = bbs_value(vm, 0);
+	if (bbs)
+		wrenSetSlotString(vm, 0, bbs->record->profile.dmodem_init);
+}
+
+static void
+fn_bbs_dmodem_init_set(WrenVM *vm)
+{
+	struct foreign_bbs *bbs = bbs_value(vm, 0);
+	struct st_profile *profile = bbs_dialing_override(vm, bbs);
+	char init[sizeof(profile->dmodem_init)];
+
+	if (!profile || !slot_fixed_string(vm, 1, init, sizeof(init)))
+		return;
+	for (const char *p = init; *p; ++p) {
+		if ((unsigned char)*p < ' ' || *p == 127) {
+			st_wren_abort(vm, "D-Modem init must be a single command line");
+			return;
+		}
+	}
+	memcpy(profile->dmodem_init, init, strlen(init) + 1);
+	bbs_changed(bbs);
+}
+
+static void
+fn_bbs_voipms_route(WrenVM *vm)
+{
+	struct foreign_bbs *bbs = bbs_value(vm, 0);
+	if (bbs)
+		st_wren_return_i64(vm, bbs->record->profile.voipms_route);
+}
+
+static void
+fn_bbs_voipms_route_set(WrenVM *vm)
+{
+	struct foreign_bbs *bbs = bbs_value(vm, 0);
+	struct st_profile *profile = bbs_dialing_override(vm, bbs);
+	int64_t value;
+
+	if (profile && slot_integer(vm, 1, ST_VOIPMS_ROUTE_DEFAULT, ST_VOIPMS_ROUTE_VALUE, &value)) {
+		profile->voipms_route = (int)value;
+		bbs_changed(bbs);
+	}
+}
+
 static void
 fn_bbs_websocket_target(WrenVM *vm)
 {
@@ -6472,6 +6531,8 @@ static const struct binding bindings[] = {
     {"DirectoryEntry",     false, "toString",                   fn_bbs_to_string                      },
     BIND_GETSET("Profile", "customScreenMode", bbs_custom_mode),
     BIND_GETSET("Profile", "addr", bbs_addr),
+    BIND_GETSET("Profile", "dModemInit", bbs_dmodem_init),
+    BIND_GETSET("Profile", "voipMsRoute", bbs_voipms_route),
     BIND_GETSET("Profile", "webSocketTarget", bbs_websocket_target),
     BIND_GETSET("Profile", "port", bbs_port),
     BIND_GETSET("Profile", "connType", bbs_conn_type),

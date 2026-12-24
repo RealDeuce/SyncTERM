@@ -43,12 +43,14 @@ def rejected(client, local, remote, server, destination, user):
                 caller.kill()
 
 
-def call(client, responder, local, remote, failure=None):
+def call(client, responder, local, remote, scenario=None):
     peer_args = [responder, "-p", remote, "-L", "-A", "127.0.0.1", "-s"]
     client_args = [client, local, f"sip:bbs@127.0.0.1:{remote}"]
+    failure = scenario in ("answered", "remote hung up")
     if failure:
         peer_args.extend(["-S", "3"])
-        client_args.append(failure)
+    if scenario:
+        client_args.append(scenario)
     with subprocess.Popen(peer_args, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
                           stderr=subprocess.STDOUT if failure else None) as peer:
         try:
@@ -57,17 +59,17 @@ def call(client, responder, local, remote, failure=None):
             receive_until(peer, b"OK", 10)
             with subprocess.Popen(client_args) as caller:
                 try:
-                    if failure == "answered":
+                    if scenario == "answered":
                         # Let the caller time out waiting for carrier with SIP still up.
                         receive_until(peer, b": CONFIRMED", 15)
                         if caller.wait(timeout=12):
                             raise RuntimeError("Missing local carrier timeout diagnostic")
-                    elif failure == "remote hung up":
+                    elif scenario == "remote hung up":
                         # Hang up after SIP answer, before modem negotiation finishes.
                         receive_until(peer, b": CONFIRMED", 15)
                         time.sleep(0.3)
                     else:
-                        receive_until(peer, b"CONNECT", 95)
+                        receive_until(peer, b"CONNECT 64000" if scenario == "clear" else b"CONNECT", 95)
                         time.sleep(1)
                         message = b"SyncTERM\r\nNO CARRIER\r\n\0\xff!\0"
                         peer.stdin.write(message)
@@ -113,6 +115,7 @@ def main(client, responder):
     hostname_cleanup(responder, local, remote)
     call(client, responder, local, remote, "remote hung up")
     call(client, responder, local, remote, "answered")
+    call(client, responder, local, remote, "clear")
     call(client, responder, local, remote)
 
 

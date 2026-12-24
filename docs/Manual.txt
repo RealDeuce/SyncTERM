@@ -713,6 +713,20 @@ Dial a phone number or a SIP address such as `bbs@example.org` or
 SIP account in *Program Settings* under *SIP / D-Modem*. Enter the BBS
 login in the directory as usual. One D-Modem call can be active at a
 time. Check *Build Options* for D-Modem support.
++
+Leave *D-Modem init* blank to use the command in *Program Settings*.
+To override it for this BBS, enter one complete AT command line (up to
+63 bytes). For example, try `ATX3+MS=CLEAR` when both modems and the
+SIP path support CLEARMODE. Clear the field to use Program Settings again.
++
+With a VoIP.ms account, *VoIP.ms route* defaults to dialing as entered.
+Select *Premium* (`044`) or *Value* (`033`) to override the route and the
+estimated rate for this number. Dialing works without API credentials.
+Enter a 10-digit North American number, 1 followed by 10 digits,
+or an international number starting with `+`, `011` or `00` and the country
+code. SyncTERM replaces any existing `033` or `044` prefix. SIP addresses
+and service codes are dialed unchanged. VoIP.ms offers only Premium for
+the contiguous US.
 
 Serial::
 Direct communication with a serial port.
@@ -1555,8 +1569,9 @@ account email under *API email* to enable call cost estimates. Enable
 API access and allow your IP address in the VoIP.ms portal. Set *API
 password* to prompt or link the separate API password in the system
 credential store. Select the *Rate route* that matches your account
-for the destination. This choice affects only the estimate. Clear the
-API email to disable lookups.
+for the destination. This choice affects only the estimate. A route
+selected in a directory entry or a manually dialed route prefix takes
+precedence. Clear the API email to disable lookups.
 +
 For phone numbers, SyncTERM sends the API credentials and dialed number
 to VoIP.ms in HTTPS queries. The provider may log these queries.

@@ -338,8 +338,11 @@ st_connection_connect_dmodem(st_connection_t **result, const struct st_profile *
 #else
 	enum st_connection_setup_phase phase = ST_CONNECTION_SETUP_INITIALIZING_MODEM;
 	if (!result || !profile || profile->connection_type != ST_CONNECTION_DMODEM ||
-	    !*profile->address || !single_line(profile->address) || !single_line(st_settings.dmodem_init))
-		return st_connection_fail(error, IO_ERROR_INVALID_ARGUMENT, phase, "Invalid D-Modem destination or init string.");
+	    !*profile->address || !single_line(profile->address))
+		return st_connection_fail(error, IO_ERROR_INVALID_ARGUMENT, phase, "Invalid D-Modem destination.");
+	const char *init_string = *profile->dmodem_init ? profile->dmodem_init : st_settings.dmodem_init;
+	if (!single_line(init_string))
+		return st_connection_fail(error, IO_ERROR_INVALID_ARGUMENT, phase, "Invalid D-Modem init string.");
 	bool has_scheme = ascii_case_starts_with(profile->address, "sip:")
 	                  || ascii_case_starts_with(profile->address, "sips:");
 	bool bare_uri = !has_scheme && strchr(profile->address, '@') != NULL;
@@ -363,13 +366,14 @@ st_connection_connect_dmodem(st_connection_t **result, const struct st_profile *
 	phase = ST_CONNECTION_SETUP_AUTHENTICATING;
 	int status = account_password(hooks, &secret, false);
 	char diagnostic[256];
-	char digits[16];
-	if (!status && *st_settings.voipms_email && st_sip_is_voipms(st_settings.sip_domain) &&
-	    st_voipms_number(profile->address, digits)) {
+	struct st_voipms_destination dest;
+	bool voipms = st_voipms_prepare_destination(st_settings.sip_domain, profile, st_settings.voipms_value, &dest);
+	const char *address = voipms && *dest.dial ? dest.dial : profile->address;
+	if (!status && voipms && *st_settings.voipms_email) {
 		struct st_secret_result api = {0};
 		if (!account_password(hooks, &api, true))
-			transport->billing = st_voipms_start(digits, st_settings.voipms_email, api.password,
-			    st_settings.voipms_value, st_webget_query);
+			transport->billing = st_voipms_start(dest.number, st_settings.voipms_email, api.password,
+			    dest.value_route, st_webget_query);
 		st_secret_result_dispose(&api);
 	}
 	if (!status) {
@@ -402,7 +406,7 @@ st_connection_connect_dmodem(st_connection_t **result, const struct st_profile *
 	if (!status) {
 		detail = "D-Modem initialization failed. Check the local SIP port and initialization string.";
 		char init[sizeof(st_settings.dmodem_init) + 1];
-		snprintf(init, sizeof(init), "%s\r", *st_settings.dmodem_init ? st_settings.dmodem_init : "ATX3");
+		snprintf(init, sizeof(init), "%s\r", *init_string ? init_string : "ATX3");
 		status = command(transport, hooks, phase, init, &detail);
 	}
 	if (!status) {
@@ -410,7 +414,7 @@ st_connection_connect_dmodem(st_connection_t **result, const struct st_profile *
 		 * for user@host so names starting with L or S1 cannot trigger
 		 * Hayes redial or stored-number commands. */
 		char dial[ST_PROFILE_ADDRESS_MAX + sizeof("ATDsip:\r")];
-		snprintf(dial, sizeof(dial), "ATD%s%s\r", bare_uri ? "sip:" : "", profile->address);
+		snprintf(dial, sizeof(dial), "ATD%s%s\r", bare_uri ? "sip:" : "", address);
 		phase = ST_CONNECTION_SETUP_DIALING;
 		detail = "D-Modem could not establish a connection.";
 		if (hooks && hooks->modem_audio) {

@@ -7,6 +7,7 @@
 
 #include "voipms.h"
 #include "st_crypto.h"
+#include "st_settings.h"
 #include "st_threads.h"
 #include "string_util.h"
 
@@ -33,15 +34,27 @@ struct st_voipms_call {
 };
 
 bool
-st_voipms_number(const char *address, char digits[16])
+st_voipms_prepare_destination(const char *domain, const struct st_profile *profile, bool default_value,
+    struct st_voipms_destination *dest)
 {
-	bool international = *address == '+';
-	if (international)
+	if (!st_sip_is_voipms(domain))
+		return false;
+	const char *address = profile->address;
+	char *digits = dest->number;
+	bool international = true;
+	if (*address == '+')
 		++address;
-	else if (!strncmp(address, "011", 3)) {
+	else if (!strncmp(address, "011", 3))
 		address += 3;
-		international = true;
+	else if (!strncmp(address, "00", 2))
+		address += 2;
+	else if (!strncmp(address, "033", 3) || !strncmp(address, "044", 3)) {
+		/* A manually dialed route also determines the default estimate. */
+		default_value = address[1] == '3';
+		address += 3;
 	}
+	else
+		international = false;
 	size_t n = 0;
 	for (; *address; ++address) {
 		if (strchr(" ()-.", *address))
@@ -52,12 +65,23 @@ st_voipms_number(const char *address, char digits[16])
 	}
 	if (n < 7 || digits[0] == '0')
 		return false;
+	/* Only rewrite full international or North American phone numbers. */
+	if (profile->voipms_route != ST_VOIPMS_ROUTE_DEFAULT && !international
+	    && n != 10 && !(n == 11 && digits[0] == '1'))
+		return false;
 	if (n == 10 && !international) {
 		memmove(digits + 1, digits, n);
 		++n;
 		digits[0] = '1';
 	}
 	digits[n] = 0;
+	dest->value_route = default_value;
+	dest->dial[0] = 0;
+	if (profile->voipms_route == ST_VOIPMS_ROUTE_VALUE || profile->voipms_route == ST_VOIPMS_ROUTE_PREMIUM) {
+		dest->value_route = profile->voipms_route == ST_VOIPMS_ROUTE_VALUE;
+		memcpy(dest->dial, dest->value_route ? "033" : "044", 3);
+		memcpy(dest->dial + 3, digits, n + 1);
+	}
 	return true;
 }
 

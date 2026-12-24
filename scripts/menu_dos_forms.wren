@@ -561,7 +561,7 @@ class DosForms {
 
   static entryPage_(key, label) {
     if (["Password Manager", "Password", "System Password", "BBS Password"].contains(label)) return 0
-    if (["name", "addr", "connType", "addressFamily", "port", "flowControl", "bpsRate", "stopBits", "dataBits", "parity", "sortOrder"].contains(key)) return 0
+    if (["name", "addr", "connType", "dModemInit", "voipMsRoute", "addressFamily", "port", "flowControl", "bpsRate", "stopBits", "dataBits", "parity", "sortOrder"].contains(key)) return 0
     if (["user", "password", "syspass", "sftpPublicKey", "sshAllowAes128Cbc", "sshAcceptEarlyData", "localEcho", "telnetNoBinary", "deferTelnetNegotiation", "tlsTrustWebPki", "tlsTrustedCert", "tlsClientCert", "tlsClientKey", "tlsPskIdentity", "tlsPsk", "tlsPskVersion"].contains(key)) return 0
     if (["dlDir", "ulDir", "logFile", "appendLogFile", "xferLogLevel", "protocolLogLevel", "ctermLogLevel", "comment"].contains(key) || label == "Log Configuration") return 2
     return 1
@@ -569,7 +569,7 @@ class DosForms {
 
   static entryFields_(app, profile, draft, defaults, page) {
     var fields = []
-    var keys = {"Name": "name", "Connection Type": "connType", "Address Family": "addressFamily", "Flow Control": "flowControl", "Comm Rate": "bpsRate", "Stop Bits": "stopBits", "Data Bits": "dataBits", "Parity": "parity", "TCP Port": "port", "Initial local echo": "localEcho", "Trust Web PKI": "tlsTrustWebPki", "TLS PSK Version": "tlsPskVersion", "Screen Mode": "screenMode", "Encoding": "encoding", "Font": "font", "Terminal Type": "termName", "Graphics": "graphics", "ANSI Music": "music", "Fake Comm Rate": "bpsRate", "File Transfer Log Level": "xferLogLevel", "Protocol Log Level": "protocolLogLevel", "CTerm Log Level": "ctermLogLevel"}
+    var keys = {"Name": "name", "Connection Type": "connType", "VoIP.ms route": "voipMsRoute", "Address Family": "addressFamily", "Flow Control": "flowControl", "Comm Rate": "bpsRate", "Stop Bits": "stopBits", "Data Bits": "dataBits", "Parity": "parity", "TCP Port": "port", "Initial local echo": "localEcho", "Trust Web PKI": "tlsTrustWebPki", "TLS PSK Version": "tlsPskVersion", "Screen Mode": "screenMode", "Encoding": "encoding", "Font": "font", "Terminal Type": "termName", "Graphics": "graphics", "ANSI Music": "music", "Fake Comm Rate": "bpsRate", "File Transfer Log Level": "xferLogLevel", "Protocol Log Level": "protocolLogLevel", "CTerm Log Level": "ctermLogLevel"}
     var rows = BbsEditor.rows_(app, profile, draft, defaults)
     if (page == 2) {
       rows = rows.where {|row| row[3][0] != "Log Configuration" }.toList
@@ -591,7 +591,7 @@ class DosForms {
       if (key == "name" || key == "termName") kind = "text"
       if (key == "port") kind = "number"
       if (key == "tlsTrustWebPki") kind = "bool"
-      if (["connType", "addressFamily", "flowControl", "bpsRate", "parity", "localEcho", "tlsPskVersion", "screenMode", "encoding", "font", "graphics", "music", "xferLogLevel", "protocolLogLevel", "ctermLogLevel"].contains(key)) kind = "enum"
+      if (["connType", "voipMsRoute", "addressFamily", "flowControl", "bpsRate", "parity", "localEcho", "tlsPskVersion", "screenMode", "encoding", "font", "graphics", "music", "xferLogLevel", "protocolLogLevel", "ctermLogLevel"].contains(key)) kind = "enum"
       var get = Fn.new { meta[5] }
       var set = null
       var limit = meta[3]

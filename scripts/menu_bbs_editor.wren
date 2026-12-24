@@ -445,6 +445,8 @@ class BbsEditor {
       "name": b is DirectoryEntry ? b.name : "",
       "addr": p.addr,
       "webSocketTarget": p.webSocketTarget,
+      "dModemInit": p.dModemInit,
+      "voipMsRoute": p.voipMsRoute,
       "port": p.port,
       "connType": p.connType,
       "user": p.user,
@@ -648,6 +650,12 @@ class BbsEditor {
       text = text + helpItem_("Address", address)
     }
     text = text + helpItem_("Connection Type", "The connection protocol")
+    if (!defaults && d["connType"] == ConnType.dModem) {
+      text = text + helpItem_("D-Modem init", "Leave blank to use the command in Program Settings.")
+      if (Menu.settings.sipIsVoipMs) {
+        text = text + helpItem_("VoIP.ms route", "Override the phone route and its estimated rate for this BBS.")
+      }
+    }
     if (websocket_(d["connType"])) {
       text = text + helpItem_("WebSocket Path and Query",
           "The HTTP path, optionally followed by a query, for example /wss?mode=ansi. Blank requests /.")
@@ -818,6 +826,15 @@ class BbsEditor {
           "and password during auto-login. It can also serve as a third " +
           "response for non-Synchronet systems. Use Password Manager to " +
           "generate a value or link a system credential."
+    }
+    if (key == "dModemInit") {
+      return "# D-Modem init\n\nEnter one AT command line to replace the command in Program Settings for this BBS. " +
+          "Leave blank to inherit it. Keep verbose results enabled. For a compatible peer and SIP path, try ATX3+MS=CLEAR."
+    }
+    if (key == "voipMsRoute") {
+      return "# VoIP.ms route\n\nDefault dials as entered and uses the configured rate estimate. " +
+          "Premium (044) or Value (033) selects the phone route and estimated rate for this entry. " +
+          "Use a full phone number. SIP addresses and service codes are unchanged. The contiguous US is Premium only."
     }
     if (key == "termName") return terminalTypeHelp_()
     if (key == "font") return fontHelp_()
@@ -1758,6 +1775,7 @@ class BbsEditor {
     }
     if (!defaults) rows.add(textRow_(app, d, "addr", addrLabel, 64, false))
 
+    var settings = Menu.settings
     var types = Menu.connectionTypes
     var name = MenuUi.rowName(types, d["connType"])
     if (d["connType"] == ConnType.dModem && !types.any {|row| row[0] == ConnType.dModem }) {
@@ -1767,6 +1785,18 @@ class BbsEditor {
       var value = chooseConnectionType(app, d["connType"])
       if (value != null) changeConnection_(d, value)
     }))
+    if (!defaults && d["connType"] == ConnType.dModem) {
+      var init = textRow_(app, d, "dModemInit", "D-Modem init", 63, false)
+      if (d["dModemInit"] == "") init[0] = line_("D-Modem init", "<Program Settings>")
+      init[2] = Fn.new { d["dModemInit"] = "" }
+      rows.add(init)
+      if (settings.sipIsVoipMs) {
+        var route = choiceRow_(app, d, "voipMsRoute", "VoIP.ms route",
+            [[0, "Default"], [1, "Premium"], [2, "Value"]])
+        route[2] = Fn.new { d["voipMsRoute"] = 0 }
+        rows.add(route)
+      }
+    }
     if (websocket_(d["connType"])) {
       rows.add(textRow_(app, d, "webSocketTarget", "WebSocket Path and Query", 2048, false))
     }
@@ -1823,7 +1853,6 @@ class BbsEditor {
     }
     var sysLabel = d["connType"] == 6 ? "BBS Password" : "System Password"
     rows.add(textRow_(app, d, "user", userLabel, 30, false))
-    var settings = Menu.settings
     var canStore = !defaults && d["connType"] != ConnType.mqtt && !Host.safeMode
     for (field in [["password", passLabel, "passwordRef"], ["syspass", sysLabel, "systemPasswordRef"]]) {
       var key = field[0]
@@ -2136,6 +2165,15 @@ class BbsEditor {
         d[pair[1]] = link
       }
     }
+    if (!defaults && d["dModemInit"] != p.dModemInit) {
+      var edit = Fiber.new { p.dModemInit = d["dModemInit"] }
+      edit.try()
+      if (edit.error != null) {
+        Alert.show(app, "D-Modem init", "Enter one command line of up to 63 bytes.")
+        d["dModemInit"] = p.dModemInit
+        return false
+      }
+    }
     if (tlsIdentityChanged) d["tlsVersionFloor"] = TLSVersion.unknown
     p.addr = d["addr"]
     p.port = d["port"]
@@ -2193,7 +2231,10 @@ class BbsEditor {
     p.sshAllowAes128Cbc = d["sshAllowAes128Cbc"]
     p.sshAcceptEarlyData = d["sshAcceptEarlyData"]
     p.sshFingerprint = d["sshFingerprint"]
-    if (!defaults) p.wrenScripts = d["wrenScripts"]
+    if (!defaults) {
+      p.wrenScripts = d["wrenScripts"]
+      p.voipMsRoute = d["voipMsRoute"]
+    }
     p.palette = d["palette"]
     if (!defaults && b is DirectoryEntry) b.sortOrder = d["sortOrder"]
     return true

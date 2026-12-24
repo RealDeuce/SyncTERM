@@ -5,12 +5,20 @@
 #include <stdbool.h>
 #include <stdint.h>
 
+#include "st_profile.h"
 #include "st_webget.h"
 
 struct st_voipms_call;
 typedef int (*st_voipms_get_fn)(const struct st_webget_request *, const char *, char *, size_t);
 
-bool st_voipms_number(const char *address, char digits[16]);
+struct st_voipms_destination {
+	char number[16]; /* E.164 digits for the rate lookup */
+	char dial[3 + 16]; /* empty to dial the original address */
+	bool value_route;
+};
+
+bool st_voipms_prepare_destination(const char *domain, const struct st_profile *profile, bool default_value,
+    struct st_voipms_destination *dest);
 struct st_voipms_call *st_voipms_start(const char *number, const char *email, const char *password,
     bool value_route, st_voipms_get_fn get);
 void st_voipms_answered(struct st_voipms_call *call, uint64_t now);

@@ -25,6 +25,7 @@ static const char *screen_modes[] = {"Current", "80x25", "LCD80x25", "80x28", "8
     "C128-80col", "Atari", "Atari-XEP80", "Custom", "EGA80x25", "VGA80x25", "Prestel", "BBCMicro7", "AtariST40x25",
     "AtariST80x25", "AtariST80x25Mono", "Amiga640x200", "Amiga640x400", "CGA80x25", "ProTERM-IIc", "ProTERM-IIgs", "VIC-20", NULL};
 
+static const char *voipms_routes[] = {"Default", "Premium", "Value", NULL};
 static const char *local_echo_modes[] = {"Off", "On", NULL};
 static const char *flow_controls[] = {"RTSCTS", "XONXOFF", "RTSCTS_XONXOFF", "None", NULL};
 static const char *log_levels[] = {"Emergency", "Alert", "Critical", "Error", "Warning", "Notice", "Info", "Debug",
@@ -245,10 +246,16 @@ st_bbs_decode_profile(struct st_profile *profile, const ini_section_t *section, 
 		copy_fixed(profile->password, sizeof(profile->password), section, "Password", "");
 		copy_fixed(profile->system_password, sizeof(profile->system_password), section, "SystemPassword",
 		    "");
-		/* Scripts belong to named entries, never the root defaults. */
-		if (name != NULL)
+		/* Only named personal entries can supply scripts or dialing overrides. */
+		if (name != NULL) {
 			(void)st_profile_scripts_parse(profile->wren_scripts,
 			    ini_section_get_string(section, "WrenScripts", ""));
+			copy_fixed(profile->dmodem_init, sizeof(profile->dmodem_init), section, "DModemInit", "");
+			size_t route = ini_section_get_enum_names(section, "VoipMsRoute", ENUM_NAMES(voipms_routes),
+			    ST_VOIPMS_ROUTE_DEFAULT);
+			if (route <= ST_VOIPMS_ROUTE_VALUE)
+				profile->voipms_route = (int)route;
+		}
 		copy_fixed(profile->tls_psk_identity, sizeof(profile->tls_psk_identity), section, "TLSPSKIdentity",
 		    "");
 		copy_fixed(profile->tls_psk, sizeof(profile->tls_psk), section, "TLSPSK", "");
@@ -437,6 +444,15 @@ st_bbs_encode_profile(ini_section_t *section, const struct st_profile *profile, 
 		    (size_t)profile->cterm_log_level, &ini_default_style));
 		(void)ini_section_remove_key(section, "TelnetLogLevel");
 		ENCODE(ini_section_set_string(section, "Comment", profile->comment, &ini_default_style));
+		if (*profile->dmodem_init)
+			ENCODE(ini_section_set_string(section, "DModemInit", profile->dmodem_init, &ini_default_style));
+		else
+			(void)ini_section_remove_key(section, "DModemInit");
+		if (profile->voipms_route != ST_VOIPMS_ROUTE_DEFAULT)
+			ENCODE(ini_section_set_enum_names(section, "VoipMsRoute", ENUM_NAMES(voipms_routes),
+			    (size_t)profile->voipms_route, &ini_default_style));
+		else
+			(void)ini_section_remove_key(section, "VoipMsRoute");
 		ENCODE(ini_section_set_string(section, "WrenScripts", profile->wren_scripts, &ini_default_style));
 		ENCODE(ini_section_set_bool(section, "TLSTrustWebPKI", profile->tls_trust_web_pki,
 		    &ini_default_style));

@@ -294,6 +294,7 @@ class SettingsMenuTest {
       check_(d["port"] == 0 && Menu.defaultPort(ConnType.dModem) == 0 &&
           !BbsEditor.serial_(d["connType"]) && !BbsEditor.network_(d["connType"]),
           "D-Modem uses neither serial nor TCP settings")
+      testDModemEntry_(s)
       var retro = SettingsTestApp.new([row_("SIP username"), answer_("draft"), cancel_])
       var fields = DosForms.programFields_(retro, s, false, 4)
       fields.where {|f| f[0] == "SIP / D-Modem" }.toList[0][6].call()
@@ -310,6 +311,42 @@ class SettingsMenuTest {
         s.customFontHeight == 8 && s.customAspectWidth == 16 &&
         s.customAspectHeight == 9 && s.tlsClientCert == "" &&
         s.tlsClientKey == "", "custom geometry and clearing TLS files")
+  }
+  static testDModemEntry_(s) {
+    var p = Menu.defaults.copy()
+    p.addr = "14165550123"
+    p.connType = ConnType.dModem
+    var draft = BbsEditor.draft_(p)
+    var editor = SettingsTestApp.new([row_("Premium")])
+    var fields = DosForms.entryFields_(editor, p, draft, false, 0)
+    var init = fields.where {|f| f[0] == "D-Modem init" }.toList[0]
+    var route = fields.where {|f| f[0] == "VoIP.ms route" }.toList[0]
+    check_(init[2].call() == "" && init[4] == 63 && route[2].call() == "Default",
+        "D-Modem entries inherit settings")
+    init[3].call("ATX3+MS=CLEAR")
+    route[6].call()
+    check_(BbsEditor.update_(editor, p, draft, false) && p.dModemInit == "ATX3+MS=CLEAR" &&
+        p.voipMsRoute == 1 && s.voipMsValue && s.dModemInit == "ATX3E0", "D-Modem overrides")
+    var rows = BbsEditor.rows_(editor, p, draft, false)
+    rows.where {|r| r[3][2] == "dModemInit" }.toList[0][2].call()
+    rows.where {|r| r[3][0] == "VoIP.ms route" }.toList[0][2].call()
+    check_(BbsEditor.update_(editor, p, draft, false) && p.dModemInit == "" && p.voipMsRoute == 0,
+        "clear D-Modem overrides")
+    var invalid = Fiber.new { p.dModemInit = "ATZ\rATD123" }
+    check_(invalid.try() != null && p.dModemInit == "", "reject multiline init")
+    draft["dModemInit"] = "ATZ\rATD123"
+    check_(!BbsEditor.update_(editor, p, draft, false) && draft["dModemInit"] == "" && editor.alerts == 1,
+        "invalid init returns to the editor")
+    var tooLong = Fiber.new { p.dModemInit = "A" * 64 }
+    check_(tooLong.try() != null && p.dModemInit == "", "reject overlong init")
+    var invalidRoute = Fiber.new { p.voipMsRoute = 3 }
+    check_(invalidRoute.try() != null && p.voipMsRoute == 0, "reject invalid route")
+    var defaults = Fiber.new { Menu.defaults.voipMsRoute = 2 }
+    check_(defaults.try() != null && Menu.defaults.voipMsRoute == 0, "reject default route override")
+    BbsEditor.changeConnection_(draft, ConnType.telnet)
+    rows = BbsEditor.rows_(editor, p, draft, false)
+    check_(!rows.any {|r| ["D-Modem init", "VoIP.ms route"].contains(r[3][0]) },
+        "hide D-Modem overrides for other connection types")
   }
   static testCustomProfile_() {
     var entry = Menu.create("Custom Geometry")

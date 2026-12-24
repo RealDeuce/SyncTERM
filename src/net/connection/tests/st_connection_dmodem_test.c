@@ -116,6 +116,10 @@ main(int argc, char **argv)
 	strcpy(profile.address, "sip:bbs@127.0.0.1\rATDT123");
 	CHECK(st_connection_connect_dmodem(&conn, &profile, &hooks, &error) == IO_ERROR_INVALID_ARGUMENT);
 	CHECK(!conn);
+	strcpy(profile.address, "sip:bbs@127.0.0.1");
+	strcpy(profile.dmodem_init, "ATX3\rATD123");
+	CHECK(st_connection_connect_dmodem(&conn, &profile, &hooks, &error) == IO_ERROR_INVALID_ARGUMENT);
+	profile.dmodem_init[0] = 0;
 	if (argc != 3 && argc != 4) {
 		st_profile_dispose(&profile);
 		st_settings_dispose(&st_settings);
@@ -141,11 +145,16 @@ main(int argc, char **argv)
 	/* ATM2 keeps the modem's speaker active even after CONNECT. */
 	bool local_timeout = argc == 4 && !strcmp(argv[3], "answered");
 	strcpy(st_settings.dmodem_init, local_timeout ? "ATX3M2S7=2" : "ATX3M2");
+	bool clear = argc == 4 && !strcmp(argv[3], "clear");
+	if (clear) {
+		strcpy(st_settings.dmodem_init, "AT+INVALID");
+		strcpy(profile.dmodem_init, "ATX3+MS=CLEAR");
+	}
 	hooks.setup = listen_for_carrier;
 	hooks.setup_context = &monitor;
 	int status = st_connection_connect_dmodem(&conn, &profile, &hooks, &error);
 	CHECK(!has_audio(monitor.runtime));
-	if (argc == 4) {
+	if (argc == 4 && !clear) {
 		st_audio_runtime_destroy(monitor.runtime);
 		fprintf(stderr, "D-Modem returned %d: %s\n", status, error.detail);
 		CHECK(!conn && status == IO_ERROR_PROTOCOL && error.phase == ST_CONNECTION_SETUP_DIALING);
@@ -162,7 +171,11 @@ main(int argc, char **argv)
 	}
 	if (status)
 		fprintf(stderr, "D-Modem returned %d: %s\n", status, error.detail);
-	CHECK(!status && conn && monitor.heard_audio);
+	CHECK(!status && conn);
+	if (clear)
+		CHECK(!strcmp(st_settings.dmodem_init, "AT+INVALID"));
+	else
+		CHECK(monitor.heard_audio);
 	CHECK(log.answered && log.connected && !log.errors && !log.invalid);
 	uint64_t cost;
 	CHECK(!st_connection_estimated_cost(conn, &cost));

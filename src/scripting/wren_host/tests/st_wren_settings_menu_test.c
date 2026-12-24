@@ -1260,7 +1260,7 @@ main(void)
 	struct st_console_font      builtin;
 	struct st_presentation_font presentation = {0};
 	uint16_t                    font;
-	char                        source[32768];
+	char                        source[65536];
 	FILE                       *stream;
 	size_t                      size;
 
