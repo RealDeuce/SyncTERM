@@ -98,6 +98,10 @@ add_subdirectory(src/io/filesystem)
 add_subdirectory(src/config/app_paths)
 add_subdirectory(src/io/file_map)
 add_subdirectory(src/base/crypto)
+option(ST_DMODEM "Build the embedded D-Modem SIP libraries" OFF)
+if(ST_DMODEM)
+	add_subdirectory(cmake/dmodem)
+endif()
 add_subdirectory(src/config/consent_token)
 add_subdirectory(src/base/threads)
 add_subdirectory(src/net/socket)
@@ -181,6 +185,9 @@ if(BUILD_TESTING)
 	add_test(NAME dependency_policy COMMAND "${CMAKE_COMMAND}"
 		"-DTEST_ROOT=${PROJECT_BINARY_DIR}/dependency-policy-tests"
 		-P "${CMAKE_CURRENT_SOURCE_DIR}/cmake/tests/dependency_policy.cmake")
+	add_test(NAME dmodem_provider COMMAND "${CMAKE_COMMAND}"
+		"-DTEST_ROOT=${PROJECT_BINARY_DIR}/dmodem-provider-tests"
+		-P "${CMAKE_CURRENT_SOURCE_DIR}/cmake/tests/dmodem_provider.cmake")
 	find_package(Python3 QUIET COMPONENTS Interpreter)
 	if(Python3_Interpreter_FOUND)
 		add_test(NAME rip3_builtin_inventory COMMAND "${Python3_EXECUTABLE}"

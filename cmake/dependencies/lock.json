@@ -9,6 +9,20 @@
       "license": "BSD-2-Clause",
       "provenance": "GitHub commit archive verified against git archive for early access to AES-256-GCM and key exchange aliases."
     },
+    "LIBRE": {
+      "version": "7e12070962efa29bcf60d366e91c250de393f9fe",
+      "url": "https://codeload.github.com/RealDeuce/re/tar.gz/7e12070962efa29bcf60d366e91c250de393f9fe",
+      "sha256": "531465d07354a1a22160ae6f1c076d3599540adcd9bbe03ac29040ec2d2dc415",
+      "license": "BSD-3-Clause",
+      "provenance": "RealDeuce/re botan3-tls branch with Botan 3 support for libre."
+    },
+    "DMODEM": {
+      "version": "9371565c1eb2d5d9cda79553ce5670d5d028e5a9",
+      "url": "https://codeload.github.com/RealDeuce/D-Modem/tar.gz/9371565c1eb2d5d9cda79553ce5670d5d028e5a9",
+      "sha256": "e47825c113de75d74d0e4e31752c0a7dbbc456cabcf2f24a6b929916d422e5a3",
+      "license": "AGPL-3.0-only",
+      "provenance": "RealDeuce/D-Modem botan3 branch with selectable libre crypto provider."
+    },
     "LIBDOSBOX": {
       "version": "cfbdcdcc3a82215e798da3e6634eab898dbf0f52",
       "url": "https://gitlab.synchro.net/Deuce/libdosbox/-/archive/cfbdcdcc3a82215e798da3e6634eab898dbf0f52/libdosbox-cfbdcdcc3a82215e798da3e6634eab898dbf0f52.tar.gz",

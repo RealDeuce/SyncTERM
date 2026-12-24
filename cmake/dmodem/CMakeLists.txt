@@ -1,0 +1,76 @@
+# Copyright (c) 2026 Stephen Hurd; SPDX-License-Identifier: BSD-2-Clause
+include(FetchContent)
+
+get_property(provider TARGET st_crypto PROPERTY ST_CRYPTO_PROVIDER)
+get_property(_st_crypto_dependency TARGET st_crypto PROPERTY ST_CRYPTO_DEPENDENCY)
+if(provider STREQUAL "Botan")
+	set(DMODEM_CRYPTO botan3 CACHE INTERNAL "SyncTERM crypto provider for libre" FORCE)
+	set(Botan_DIR "${CMAKE_CURRENT_SOURCE_DIR}")
+elseif(provider STREQUAL "OpenSSL")
+	set(DMODEM_CRYPTO openssl CACHE INTERNAL "SyncTERM crypto provider for libre" FORCE)
+	set(CMAKE_FIND_PACKAGE_PREFER_CONFIG OFF)
+	list(PREPEND CMAKE_MODULE_PATH "${CMAKE_CURRENT_SOURCE_DIR}")
+else()
+	message(FATAL_ERROR "ST_DMODEM requires OpenSSL or Botan")
+endif()
+
+# Populate only. D-Modem adds libre itself, and we want only the embedded
+# library from D-Modem, without its executable or install rules.
+if(POLICY CMP0135)
+	cmake_policy(SET CMP0135 NEW)
+endif()
+get_filename_component(lock_file "${CMAKE_CURRENT_SOURCE_DIR}/../dependencies/lock.json" ABSOLUTE)
+set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${lock_file}")
+file(READ "${lock_file}" lock)
+foreach(name LIBRE DMODEM)
+	set(ST_DEP_${name}_ARCHIVE "" CACHE FILEPATH "Local copy of the pinned ${name} source archive")
+	foreach(field version url sha256)
+		string(JSON ${field} GET "${lock}" dependencies ${name} ${field})
+	endforeach()
+	set(archive "${name}-${version}.tar")
+	if(ST_DEP_${name}_ARCHIVE)
+		set(url "${ST_DEP_${name}_ARCHIVE}")
+	elseif(NOT SYNCTERM_DEPENDENCY_DOWNLOADS)
+		set(url "${SYNCTERM_DEPENDENCY_CACHE}/${archive}")
+	endif()
+	FetchContent_Declare(${name} SOURCE_SUBDIR syncterm-populate-only
+		DOWNLOAD_DIR "${SYNCTERM_DEPENDENCY_CACHE}" DOWNLOAD_NAME "${archive}"
+		URL "${url}" URL_HASH "SHA256=${sha256}" TLS_VERIFY ON)
+endforeach()
+FetchContent_MakeAvailable(libre dmodem)
+
+# An empty source path would let D-Modem fall back to its own downloads.
+if(NOT EXISTS "${libre_SOURCE_DIR}/CMakeLists.txt" OR NOT EXISTS "${dmodem_SOURCE_DIR}/CMakeLists.txt")
+	message(FATAL_ERROR "ST_DMODEM requires populated libre and D-Modem source directories")
+endif()
+set(DMODEM_LIBRE_SOURCE_DIR "${libre_SOURCE_DIR}" CACHE INTERNAL "SyncTERM libre source" FORCE)
+set(DMODEM_PREFER_CLANG OFF)
+set(DMODEM_DMODEMD ON)
+set(DMODEM_EMBED ON)
+set(DMODEM_TESTS OFF)
+set(DMODEM_USB OFF)
+set(DMODEM_ASTERISK OFF)
+set(DMODEM_FREESWITCH OFF)
+set(DMODEM_ARI OFF)
+set(DMODEM_DPBX OFF)
+# Do not pull host USB or ALSA line drivers into the SIP library.
+set(CMAKE_DISABLE_FIND_PACKAGE_PkgConfig ON)
+add_subdirectory("${dmodem_SOURCE_DIR}" "${dmodem_BINARY_DIR}" EXCLUDE_FROM_ALL)
+if(provider STREQUAL "Botan")
+	# The package adapter cannot inspect a pending Botan build at configure time.
+	target_sources(re-objs PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/botan_modules.c")
+else()
+	# libre normally uses only OPENSSL_INCLUDE_DIR when compiling its objects.
+	# The selected provider also carries the build order for generated headers.
+	target_link_libraries(re-objs PRIVATE "${_st_crypto_dependency}")
+endif()
+add_custom_target(st_dmodem ALL DEPENDS dmodem_embed)
+
+if(BUILD_TESTING)
+	enable_language(CXX)
+	add_executable(st_dmodem_link_test ../tests/dmodem_link.c)
+	target_link_libraries(st_dmodem_link_test PRIVATE dmodem_embed)
+	set_target_properties(st_dmodem_link_test PROPERTIES C_STANDARD ${SYNCTERM_C_STANDARD}
+		C_STANDARD_REQUIRED YES C_EXTENSIONS NO LINKER_LANGUAGE CXX)
+	add_test(NAME dmodem_link COMMAND st_dmodem_link_test)
+endif()
