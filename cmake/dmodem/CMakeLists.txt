@@ -77,6 +77,10 @@ if(libre_options)
 	set_property(TARGET re-objs PROPERTY COMPILE_OPTIONS "${libre_options}")
 endif()
 if(MSVC AND TARGET dmodem_sip)
+	# sip.cpp imports libre's ssize_t into scope. Use the existing guard in
+	# dmodem_msvc.h to omit the competing global typedef in this file only.
+	set_property(SOURCE "${dmodem_SOURCE_DIR}/frontend/dmodemd/sip.cpp"
+		TARGET_DIRECTORY dmodem_sip APPEND PROPERTY COMPILE_DEFINITIONS _SSIZE_T_DEFINED)
 	# The standalone modem defaults to /MT. Match the consuming DLL's CRT
 	# for every object that goes into the two archives and libre.
 	foreach(part dmodem_embed dmodem_sip dmodem_front dmodem_core dmodem_dsp
