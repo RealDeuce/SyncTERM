@@ -18,11 +18,18 @@
 #include "string_util.h"
 #include "voipms.h"
 
+enum {
+	SIP_NO_STATUS = -1,
+	SIP_REALM_MISMATCH = -2,
+	SIP_ANSWERED = 200,
+};
+
 struct dmodem_transport {
 	struct st_voipms_call *billing;
 	dmodem_embed   *modem;
 	socket_handle_t socket;
 	atomic_bool     lost_carrier;
+	atomic_int      sip_status; /* Published by the modem callbacks to the setup thread. */
 };
 
 /* The embedded API keeps its command socket open after a hangup. Watch
@@ -37,6 +44,23 @@ modem_log(void *context, const char *line)
 		st_voipms_event(transport->billing, line, now);
 	if (strcmp(line, "dmodem0: result: NO CARRIER") == 0)
 		atomic_store(&transport->lost_carrier, true);
+
+	/* These control messages precede the modem result. Keep only the
+	 * numeric outcome, never a remote reason phrase, URI or realm. */
+	static const char failed[] = "dmodemd: SIP: FAILED ";
+	static const char realm[] = "sip: SIP: credentials asked for realm ";
+	if (!strcmp(line, "dmodemd: SIP: ANSWERED"))
+		atomic_store(&transport->sip_status, SIP_ANSWERED);
+	else if (!strncmp(line, realm, sizeof(realm) - 1))
+		atomic_store(&transport->sip_status, SIP_REALM_MISMATCH);
+	else if (!strncmp(line, failed, sizeof(failed) - 1)) {
+		const char *s = line + sizeof(failed) - 1;
+		int code = SIP_NO_STATUS;
+		if (strlen(s) == 3 && s[0] >= '3' && s[0] <= '6' && strspn(s, "0123456789") == 3)
+			code = (s[0] - '0') * 100 + (s[1] - '0') * 10 + s[2] - '0';
+		int unset = 0;
+		atomic_compare_exchange_strong(&transport->sip_status, &unset, code);
+	}
 }
 
 static ssize_t
@@ -207,6 +231,26 @@ command(struct dmodem_transport *transport, const struct st_connection_hooks *ho
 	}
 }
 
+static const char *
+sip_reason(int code)
+{
+	switch (code) {
+		case 401: return "Unauthorized";
+		case 403: return "Forbidden";
+		case 404: return "Not Found";
+		case 407: return "Proxy Authentication Required";
+		case 408: return "Request Timeout";
+		case 480: return "Temporarily Unavailable";
+		case 484: return "Address Incomplete";
+		case 486: return "Busy Here";
+		case 488: return "Not Acceptable Here";
+		case 500: return "Server Internal Error";
+		case 503: return "Service Unavailable";
+		case 603: return "Decline";
+		default: return "";
+	}
+}
+
 static bool
 single_line(const char *text)
 {
@@ -262,11 +306,13 @@ st_connection_connect_dmodem(st_connection_t **result, const struct st_profile *
 		return st_connection_fail(error, IO_ERROR_OUT_OF_MEMORY, phase, "Cannot allocate D-Modem.");
 	transport->socket = SOCKET_HANDLE_INVALID;
 	atomic_init(&transport->lost_carrier, false);
+	atomic_init(&transport->sip_status, 0);
 
 	struct st_secret_result secret = {0};
 	const char *detail = "Cannot read the SIP password. Check the SIP account in Program Settings.";
 	phase = ST_CONNECTION_SETUP_AUTHENTICATING;
 	int status = account_password(hooks, &secret, false);
+	char diagnostic[256];
 	char digits[16];
 	if (!status && *st_settings.voipms_email && st_sip_is_voipms(st_settings.sip_domain) &&
 	    st_voipms_number(profile->address, digits)) {
@@ -286,7 +332,7 @@ st_connection_connect_dmodem(st_connection_t **result, const struct st_profile *
 		cfg.sip_port = st_settings.sip_port;
 		cfg.sip_listen = 0;
 		cfg.log_level = 1;
-		cfg.sip_log_level = transport->billing ? 3 : 0;
+		cfg.sip_log_level = transport->billing ? 3 : 1;
 		transport->modem = dmodem_embed_new();
 		detail = "Cannot start D-Modem. Only one D-Modem call can be active.";
 		status = IO_ERROR_IO;
@@ -313,11 +359,30 @@ st_connection_connect_dmodem(st_connection_t **result, const struct st_profile *
 		detail = "D-Modem could not establish a connection.";
 		st_connection_log_hooks(hooks, "D-Modem", ST_CONNECTION_LOG_INFO, "Dialing over SIP");
 		status = command(transport, hooks, phase, dial, &detail);
+		int sip = atomic_load(&transport->sip_status);
+		if (sip == SIP_ANSWERED)
+			st_connection_log_hooks(hooks, "D-Modem", ST_CONNECTION_LOG_INFO, "SIP call answered");
+		if (status && status != IO_ERROR_CANCELLED && sip) {
+			if (sip == SIP_ANSWERED)
+				snprintf(diagnostic, sizeof(diagnostic), "%s (SIP call answered)", detail);
+			else if (sip == SIP_REALM_MISMATCH)
+				snprintf(diagnostic, sizeof(diagnostic), "%s (SIP authentication realm mismatch)", detail);
+			else if (sip == SIP_NO_STATUS)
+				snprintf(diagnostic, sizeof(diagnostic), "%s (SIP call failed without a response code)", detail);
+			else {
+				const char *reason = sip_reason(sip);
+				snprintf(diagnostic, sizeof(diagnostic), "%s (SIP %d%s%s)", detail, sip,
+				    *reason ? " " : "", reason);
+			}
+			detail = diagnostic;
+		}
 	}
 	if (status) {
 		modem_destroy(transport);
 		if (status == IO_ERROR_CANCELLED)
 			detail = "Connection cancelled.";
+		else
+			st_connection_log_hooks(hooks, "D-Modem", ST_CONNECTION_LOG_ERROR, "%s", detail);
 		return st_connection_fail(error, status, phase, detail);
 	}
 	st_connection_log_hooks(hooks, "D-Modem", ST_CONNECTION_LOG_INFO, "Connected");

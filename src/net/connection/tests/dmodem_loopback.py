@@ -20,25 +20,49 @@ def receive_until(peer, marker, timeout):
         data.extend(chunk)
 
 
-def main(client, responder):
-    with socket.socket(type=socket.SOCK_DGRAM) as a, socket.socket(type=socket.SOCK_DGRAM) as b:
-        for sock in (a, b):
-            sock.bind(("127.0.0.1", 0))
-        local, remote = (str(sock.getsockname()[1]) for sock in (a, b))
-    with subprocess.Popen([responder, "-p", remote, "-L", "-A", "127.0.0.1", "-s"],
-                          stdin=subprocess.PIPE, stdout=subprocess.PIPE) as peer:
+def rejected(client, local, remote, server):
+    # Return an untrusted reason phrase. Only the status code should escape.
+    server.settimeout(10)
+    with subprocess.Popen([client, local, remote, "SIP 403 Forbidden"]) as caller:
+        try:
+            invite, address = server.recvfrom(8192)
+            headers = [b"SIP/2.0 403 private-reason"]
+            for header in invite.split(b"\r\n\r\n", 1)[0].split(b"\r\n"):
+                if header.startswith((b"Via:", b"From:", b"To:", b"Call-ID:", b"CSeq:")):
+                    headers.append(header + b";tag=local" if header.startswith(b"To:") else header)
+            server.sendto(b"\r\n".join(headers + [b"Content-Length: 0", b"", b""]), address)
+            if caller.wait(timeout=15):
+                raise RuntimeError("Missing SIP rejection diagnostic")
+        finally:
+            if caller.poll() is None:
+                caller.kill()
+
+
+def call(client, responder, local, remote, early_hangup):
+    peer_args = [responder, "-p", remote, "-L", "-A", "127.0.0.1", "-s"]
+    client_args = [client, local, remote]
+    if early_hangup:
+        peer_args.extend(["-S", "3"])
+        client_args.append("answered")
+    with subprocess.Popen(peer_args, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+                          stderr=subprocess.STDOUT if early_hangup else None) as peer:
         try:
             peer.stdin.write(b"ATS0=1\r")
             peer.stdin.flush()
             receive_until(peer, b"OK", 10)
-            with subprocess.Popen([client, local, remote]) as caller:
+            with subprocess.Popen(client_args) as caller:
                 try:
-                    receive_until(peer, b"CONNECT", 95)
-                    time.sleep(1)
-                    message = b"SyncTERM\r\nNO CARRIER\r\n\0\xff!\0"
-                    peer.stdin.write(message)
-                    peer.stdin.flush()
-                    receive_until(peer, message, 25)
+                    if early_hangup:
+                        # Hang up after SIP answer, before modem negotiation finishes.
+                        receive_until(peer, b": CONFIRMED", 15)
+                        time.sleep(0.3)
+                    else:
+                        receive_until(peer, b"CONNECT", 95)
+                        time.sleep(1)
+                        message = b"SyncTERM\r\nNO CARRIER\r\n\0\xff!\0"
+                        peer.stdin.write(message)
+                        peer.stdin.flush()
+                        receive_until(peer, message, 25)
                     peer.stdin.close()
                     if peer.wait(timeout=10) or caller.wait(timeout=25):
                         raise RuntimeError("D-Modem failed to terminate cleanly")
@@ -48,6 +72,17 @@ def main(client, responder):
         finally:
             if peer.poll() is None:
                 peer.kill()
+
+
+def main(client, responder):
+    with socket.socket(type=socket.SOCK_DGRAM) as a, socket.socket(type=socket.SOCK_DGRAM) as b:
+        for sock in (a, b):
+            sock.bind(("127.0.0.1", 0))
+        local, remote = (str(sock.getsockname()[1]) for sock in (a, b))
+        a.close()
+        rejected(client, local, remote, b)
+    call(client, responder, local, remote, True)
+    call(client, responder, local, remote, False)
 
 
 if __name__ == "__main__":

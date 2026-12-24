@@ -9,6 +9,30 @@
 #define CHECK(x) do { if (!(x)) { fprintf(stderr, "line %d: %s\n", __LINE__, #x); return 1; } } while (0)
 
 #ifdef ST_HAVE_DMODEM
+struct call_log {
+	bool answered, connected, invalid;
+	unsigned errors;
+	char failure[1024];
+};
+
+static void
+record_log(void *context, enum st_connection_log_level level, const char *source, const char *message)
+{
+	struct call_log *log = context;
+	if (strcmp(source, "D-Modem"))
+		return;
+	if (strstr(message, "private-reason") || strstr(message, "sip:bbs@"))
+		log->invalid = true;
+	if (level == ST_CONNECTION_LOG_ERROR) {
+		++log->errors;
+		snprintf(log->failure, sizeof(log->failure), "%s", message);
+	}
+	if (!strcmp(message, "SIP call answered"))
+		log->answered = level == ST_CONNECTION_LOG_INFO;
+	if (!strcmp(message, "Connected"))
+		log->connected = level == ST_CONNECTION_LOG_INFO;
+}
+
 static int
 cancel_password(void *context, const char *title, const char *message, const char *initial,
     size_t limit, bool masked, char **result)
@@ -62,19 +86,36 @@ main(int argc, char **argv)
 	strcpy(profile.address, "sip:bbs@127.0.0.1\rATDT123");
 	CHECK(st_connection_connect_dmodem(&conn, &profile, &hooks, &error) == IO_ERROR_INVALID_ARGUMENT);
 	CHECK(!conn);
-	if (argc != 3) {
+	if (argc != 3 && argc != 4) {
 		st_profile_dispose(&profile);
 		st_settings_dispose(&st_settings);
 		return 0;
 	}
 	st_settings.sip_port = (uint16_t)atoi(argv[1]);
 	snprintf(profile.address, sizeof(profile.address), "sip:bbs@127.0.0.1:%s", argv[2]);
-	CHECK(st_connection_connect_dmodem(&conn, &profile, &hooks, &error) == IO_ERROR_CANCELLED);
-	CHECK(!conn && error.phase == ST_CONNECTION_SETUP_DIALING);
-	int status = st_connection_connect_dmodem(&conn, &profile, NULL, &error);
+	struct call_log log = {0};
+	hooks.log = record_log;
+	hooks.log_context = &log;
+	if (argc == 3) {
+		CHECK(st_connection_connect_dmodem(&conn, &profile, &hooks, &error) == IO_ERROR_CANCELLED);
+		CHECK(!conn && error.phase == ST_CONNECTION_SETUP_DIALING && !log.errors);
+	}
+	hooks.setup = NULL;
+	int status = st_connection_connect_dmodem(&conn, &profile, &hooks, &error);
+	if (argc == 4) {
+		fprintf(stderr, "D-Modem returned %d: %s\n", status, error.detail);
+		CHECK(!conn && status == IO_ERROR_PROTOCOL && error.phase == ST_CONNECTION_SETUP_DIALING);
+		CHECK(strstr(error.detail, "NO CARRIER") && strstr(error.detail, argv[3]));
+		CHECK(!log.invalid && log.errors == 1 && !strcmp(log.failure, error.detail));
+		CHECK(log.answered == !strcmp(argv[3], "answered") && !log.connected);
+		st_profile_dispose(&profile);
+		st_settings_dispose(&st_settings);
+		return 0;
+	}
 	if (status)
 		fprintf(stderr, "D-Modem returned %d: %s\n", status, error.detail);
 	CHECK(!status && conn);
+	CHECK(log.answered && log.connected && !log.errors && !log.invalid);
 	uint64_t cost;
 	CHECK(!st_connection_estimated_cost(conn, &cost));
 	static const char message[] = "SyncTERM\r\nNO CARRIER\r\n\0\xff!";
