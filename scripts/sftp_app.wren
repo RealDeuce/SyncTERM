@@ -22,7 +22,7 @@
 // false and the term.c disconnect path can run normally.
 
 import "syncterm" for Cleanup_, Conn, CTerm, Digest, Error, File, FileError, Format, Host, Key, Text, Mod,
-                       KeyEvent, Screen, SFTP, SFTPError
+                       KeyEvent, Screen, Session, ConnType, SFTP, SFTPError
 import "ui_app"    for App
 import "ui_pane"   for Pane
 import "ui_list"   for ListView
@@ -379,6 +379,38 @@ class SftpApp is App {
   // "stop transfers + persist + disconnect").  Set for the
   // duration of run().
   static current { __current }
+
+  static available {
+    var type = Session.current.profile.connType
+    return SFTP.available || type == ConnType.ssh || type == ConnType.sshNoAuth
+  }
+
+  // Both the menu and the hotkeys can run while negotiation is pending.
+  // Only the browser needs a channel to open.
+  static openBrowser() {
+    if (current != null) return false
+    if (__browserOpening) return true
+    __browserOpening = true
+    Fiber.new {
+      var ready = SFTP.start().await()
+      __browserOpening = false
+      if (current != null) return
+      if (ready is SFTPError) {
+        Screen.checked_(Screen.modalRun(Fn.new {
+          Alert.runStandalone(App.new(), "SFTP", ready.toString)
+        }))
+      } else {
+        SftpApp.new("browser").run()
+      }
+    }.call()
+    return true
+  }
+
+  static openQueue() {
+    if (current != null) return false
+    Fiber.new { SftpApp.new("queue").run() }.call()
+    return true
+  }
 
   construct new(mode) {
     super()

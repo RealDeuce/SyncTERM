@@ -2035,6 +2035,7 @@ cterm_init(int height, int width, int xpos, int ypos, int backlines, int emulati
 	cterm->emulation  = emulation;
 	if (initial != NULL) {
 		cterm->api_log_level          = initial->log_level;
+		cterm->api_live_log_level     = initial->live_log_level;
 		cterm->api_diagnostic         = initial->diagnostic;
 		cterm->api_diagnostic_context = initial->diagnostic_context;
 		if (initial->force_lcf)

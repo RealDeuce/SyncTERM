@@ -1626,6 +1626,7 @@ src/net/connection/st_connection.h	field:st_connection_hooks.setup	78	st_connect
 src/net/connection/st_connection.h	field:st_connection_hooks.setup_context	79	void *	connection.setup-owner
 src/net/connection/st_connection.h	field:st_connection_hooks.log	80	st_connection_log_fn	connection.setup-owner
 src/net/connection/st_connection.h	field:st_connection_hooks.log_context	81	void *	connection.setup-owner
+src/net/connection/st_connection.h	field:st_connection_hooks.live_log_level	89	bool	connection.setup-owner
 src/net/connection/st_connection.h	field:st_connection_hooks.prompt	84	int (*)(void *, const char *, const char *, const char *, size_t, bool, char **)	connection.setup-owner
 src/net/connection/st_connection.h	field:st_connection_hooks.choice	86	int (*)(void *, const char *, const char *, const char *const *, size_t)	connection.setup-owner
 src/net/connection/st_connection.h	field:st_connection_hooks.ui_context	88	void *	connection.setup-owner
@@ -1980,6 +1981,7 @@ src/scripting/wren_host/st_wren_host.h	field:st_wren_connected_config.transfer_l
 src/scripting/wren_host/st_wren_host.h	field:st_wren_connected_config.transfer_log_context	47	void *	embedding.owner
 src/scripting/wren_host/st_wren_host.h	field:st_wren_connected_config.session_log	50	int (*)(void *, char **)	embedding.owner
 src/scripting/wren_host/st_wren_host.h	field:st_wren_connected_config.session_log_context	51	void *	embedding.owner
+src/scripting/wren_host/st_wren_host.h	field:st_wren_connected_config.set_log_levels	54	void (*)(void *, int, int)	embedding.owner
 src/scripting/wren_host/st_wren_host.h	field:st_wren_host_config.display	55	st_console_display_t *	embedding.owner
 src/scripting/wren_host/st_wren_host.h	field:st_wren_host_config.console	56	st_console_t *	embedding.owner
 src/scripting/wren_host/st_wren_host.h	field:st_wren_host_config.picker_console	58	st_console_t *	embedding.owner
@@ -2165,6 +2167,7 @@ src/terminal/cterm/st_cterm.h	field:st_cterm_config.capture	187	st_cterm_capture
 src/terminal/cterm/st_cterm.h	field:st_cterm_config.capture_active	188	bool (*)(void *)	cterm.owner
 src/terminal/cterm/st_cterm.h	field:st_cterm_config.capture_context	189	void *	cterm.owner
 src/terminal/cterm/st_cterm.h	field:st_cterm_config.log_level	191	int	cterm.owner
+src/terminal/cterm/st_cterm.h	field:st_cterm_config.live_log_level	199	const int *	cterm.owner
 src/terminal/cterm/st_cterm.h	field:st_cterm_config.diagnostic	192	st_cterm_log_callback_t	cterm.owner
 src/terminal/cterm/st_cterm.h	field:st_cterm_config.diagnostic_context	193	void *	cterm.owner
 src/terminal/cterm/st_cterm.h	function:st_cterm_create	201	int (st_cterm_t **, const struct st_cterm_config *)	cterm.owner
@@ -2373,6 +2376,7 @@ src/terminal/session/st_term.h	field:st_term_config.capture_context	101	void *	t
 src/terminal/session/st_term.h	field:st_term_config.cterm_log_level	102	int	term.owner
 src/terminal/session/st_term.h	field:st_term_config.cterm_diagnostic	103	st_cterm_log_callback_t	term.owner
 src/terminal/session/st_term.h	field:st_term_config.cterm_diagnostic_context	104	void *	term.owner
+src/terminal/session/st_term.h	field:st_term_config.live_cterm_log_level	165	const int *	term.owner
 src/terminal/session/st_term.h	function:st_term_connect_profile	107	int (st_connection_t **, const struct st_profile *, st_console_t *, const struct st_connection_hooks *, struct st_connection_error *)	term.owner
 src/terminal/session/st_term.h	function:st_term_profile_encoding	111	enum st_cterm_encoding (const struct st_profile *)	term.owner
 src/terminal/session/st_term.h	function:st_term_profile_graphics_mode	113	enum st_cterm_graphics_mode (const struct st_profile *)	term.owner

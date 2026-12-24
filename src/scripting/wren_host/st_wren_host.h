@@ -50,6 +50,8 @@ struct st_wren_connected_config {
 	 * malloc-owned UTF-8 snapshot (empty is allowed), freed by the binding. */
 	int   (*session_log)(void *context, char **text);
 	void *session_log_context;
+	/* Owner-thread updates for this connection only, using session_log_context. */
+	void (*set_log_levels)(void *context, int protocol, int cterm);
 };
 
 typedef void (*st_wren_connection_row_fn)(void *, uint64_t id, const char *name, const char *state, bool changed);

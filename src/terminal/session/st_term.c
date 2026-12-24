@@ -762,7 +762,8 @@ static void
 musicomm_warning(void *context, const char *message)
 {
 	st_term_session_t *session = context;
-	if (session->config.cterm_diagnostic != NULL && session->config.cterm_log_level >= ST_CTERM_LOG_WARNING)
+	if (session->config.cterm_diagnostic != NULL
+	    && *session->config.live_cterm_log_level >= ST_CTERM_LOG_WARNING)
 		session->config.cterm_diagnostic(session->config.cterm_diagnostic_context, ST_CTERM_LOG_WARNING,
 		    message);
 }
@@ -1511,6 +1512,8 @@ st_term_session_create(st_term_session_t **result, const struct st_term_config *
 	if (session == NULL)
 		return IO_ERROR_OUT_OF_MEMORY;
 	session->config = *config;
+	if (session->config.live_cterm_log_level == NULL)
+		session->config.live_cterm_log_level = &session->config.cterm_log_level;
 	session->echo = (struct st_cterm_echo){.enabled = config->initial_local_echo,
 	    .reset_enabled = config->initial_local_echo, .request = request_echo,
 	    .send_key = terminal_key_output, .context = session};
@@ -1591,7 +1594,7 @@ st_term_session_create(st_term_session_t **result, const struct st_term_config *
 	    .capture              = config->capture,
 	    .capture_active       = config->capture_active,
 	    .capture_context      = config->capture_context,
-	    .log_level            = config->cterm_log_level,
+	    .live_log_level       = session->config.live_cterm_log_level,
 	    .diagnostic           = config->cterm_diagnostic,
 	    .diagnostic_context   = config->cterm_diagnostic_context,
 	};

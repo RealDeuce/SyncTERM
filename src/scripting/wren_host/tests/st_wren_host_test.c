@@ -2144,6 +2144,10 @@ exercise_connected_without_sftp(st_wren_host_t *host, st_console_t *console, str
 	    st_wren_connected_interpret(connected, "live_log_level",
 		"import \"syncterm\" for Host, Session\n"
 		"if (Host.logLevel != Session.current.profile.xferLogLevel || Host.logLevelNames.count != 8 || Host.logLevelNames[7] != \"Debug\") Fiber.abort(\"initial log level\")\n"
+		"if (Host.protocolLogLevel != Session.current.profile.protocolLogLevel || Host.ctermLogLevel != Session.current.profile.ctermLogLevel) Fiber.abort(\"initial diagnostic levels\")\n"
+		"Host.protocolLogLevel = 99\n"
+		"Host.ctermLogLevel = -4\n"
+		"if (Host.protocolLogLevel != 7 || Host.ctermLogLevel != 0) Fiber.abort(\"diagnostic clamps\")\n"
 		"Host.logLevel = 99\n"
 		"if (Host.logLevel != 7 || Session.current.profile.xferLogLevel == 7) Fiber.abort(\"clamp/persistence\")\n"
 		"Host.logLevel = -4\n"
@@ -2700,7 +2704,9 @@ exercise_connected_session_log(st_wren_host_t *host, st_console_t *console, stru
 	    st_wren_connected_interpret(connected, "session_log_menu",
 		"import \"online_menu\" for OnlineMenu\n"
 		"import \"syncterm\" for CTerm\n"
-		"var labels = OnlineMenu.entries_().map {|e| e[0] }.toList\n"
+		"var menu = OnlineMenu.entries_()\n"
+		"var audio = menu.where {|e| e[0] == \"Audio\" }.toList[0]\n"
+		"var labels = audio[2].map {|e| e[0] }.toList\n"
 		"if (!labels.contains(\"Audio Channels\")) Fiber.abort(\"audio menu\")\n"
 		"if (CTerm.audioChannels.count != 0 || CTerm.ambientPlaylist.count != 0) Fiber.abort(\"audio idle\")\n"
 		"CTerm.flushAudio(0)\n"
@@ -2709,7 +2715,8 @@ exercise_connected_session_log(st_wren_host_t *host, st_console_t *console, stru
 		"CTerm.skipAmbient()\n"
 		"CTerm.removeAmbient(null)\n"
 		"CTerm.removeAmbient(\"absent.wav\")\n"
-		"var entries = labels.where {|label| label.startsWith(\"View Session Log\") }.toList\n"
+		"var logs = menu.where {|e| e[0] == \"Logs & Capture\" }.toList[0]\n"
+		"var entries = logs[2].where {|e| e[0] == \"View Session Log\" }.toList\n"
 		"if (entries.count != 1) Fiber.abort(\"online log entry\")\n")
 	    == 0);
 	/* Stage a file without starting playback, then remove it in the picker. */
@@ -2747,12 +2754,15 @@ exercise_connected_session_log(st_wren_host_t *host, st_console_t *console, stru
 		  &claimed)
 	          == 0
 	      && claimed);
-	const struct st_console_event select_log = {
-	    .type                = ST_CONSOLE_EVENT_TEXT,
-	    .data.text.codepoint = 'v',
-	};
-	CHECK(st_wren_connected_handle_event(connected, &select_log, &claimed) == 0 && claimed);
-	CHECK(st_wren_connected_pump(connected, 0) == 0);
+	for (const char *letter = "logs"; *letter; ++letter) {
+		const struct st_console_event select_log = {
+		    .type                = ST_CONSOLE_EVENT_TEXT,
+		    .data.text.codepoint = (unsigned char)*letter,
+		};
+		CHECK(st_wren_connected_handle_event(connected, &select_log, &claimed) == 0 && claimed);
+		CHECK(st_wren_connected_pump(connected, 0) == 0);
+	}
+	CHECK(session_log_key(connected, 13) == 0);
 	CHECK(session_log_key(connected, 13) == 0);
 	CHECK(
 	    st_wren_connected_interpret(connected, "session_log_menu_visible",

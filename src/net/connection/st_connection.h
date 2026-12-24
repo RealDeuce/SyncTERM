@@ -85,6 +85,8 @@ struct st_connection_hooks {
 	void                  *setup_context;
 	st_connection_log_fn   log;
 	void                  *log_context;
+	/* Deliver all provider diagnostics when the callback filters at a live threshold. */
+	bool                   live_log_level;
 	/* Setup UI runs on the connecting thread. Prompt returns a malloc-owned
 	 * string, or NULL on cancel. Choice returns an index or IO_ERROR_*. */
 	int   (*prompt)(void *context, const char *title, const char *message, const char *initial,

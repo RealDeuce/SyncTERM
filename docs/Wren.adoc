@@ -908,16 +908,13 @@ The currently embedded scripts are:
 | `online_menu`
 | auto / connected
 | `OnlineMenu.run()` — the SyncTERM "Online Menu" reached via
-  Alt+Z, plus Ctrl+S in ANSI/ncurses modes.  Lists the in-terminal
-  control commands and dispatches the selection back into the
-  primitives that drive the individual hot-keys
-  (`Conn.scrollback`, `Conn.upload`, `Conn.download`, `CaptureMenu.run`,
-  `MusicMenu.run`, ...).  The Output Rate and Log Level entries chain
-  into a sub-list before closing, and the Wren Console entry opens the
-  connected VM's REPL. View Session Log opens the same diagnostic viewer
-  as Alt+V. Disconnect / Exit selections call
-  `Conn.endSession` directly — no Confirm popup, since selecting the
-  entry IS the confirmation.
+  Alt+Z, plus Ctrl+S in ANSI/ncurses modes. Login & Passwords,
+  File Transfers, Terminal, Audio and Logs & Capture group related
+  commands. Submenus are modal panes at the top left. Esc reactivates
+  the parent with the previous selection. Actions that use the terminal
+  run after screen restoration. View Session Log opens the
+  same viewer as Alt+V. Disconnect and Exit call `Conn.endSession`
+  directly without a separate confirmation.
 
 | `status_default`
 | auto / connected
@@ -6707,13 +6704,17 @@ if (Host.launchScript != null && Host.launchScript.endsWith("foo.wren")) {
   `CTerm.throttleSpeed = bps`.  The `online_menu` Output Rate
   picker uses these to populate its sub-list.
 
-| `Host.logLevel`, `Host.logLevel = n`, `Host.logLevelNames`
-| Transfer log threshold (`0` = Emergency, ..., `7` = Debug) and
-  the matching display labels indexed by the same number.  Out-of-
-  range values are clamped on write.  The `online_menu` Log Level
-  picker writes the setter. Each connected VM starts from Session.current.profile.xferLogLevel;
-  live changes affect only that connection's transfer diagnostic callback,
-  not the stored entry or the independent protocol log threshold.
+| `Host.logLevel`, `Host.protocolLogLevel`, `Host.ctermLogLevel`
+| Read or assign the transfer, protocol and terminal diagnostic thresholds
+  respectively. Assignments accept finite numbers and clamp to 0 through 7.
+  Each connected VM starts with the profile's `xferLogLevel`,
+  `protocolLogLevel` and `ctermLogLevel`. Changes apply to subsequent
+  messages for this connection only. The Online Menu's Logs & Capture
+  submenu uses these properties and leaves the saved profile unchanged.
+
+| `Host.logLevelNames`
+| Display labels for all three thresholds, indexed from 0 (Emergency)
+  through 7 (Debug).
 
 | `Host.haveOOII`
 | `true`: Operation Overkill ][ terminal support is part of the base build.

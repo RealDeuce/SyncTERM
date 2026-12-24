@@ -2112,11 +2112,13 @@ class Host {
   foreign static outputRates
   foreign static outputRateNames
 
-  // Transfer log threshold (0 = Emergency, ..., 7 = Debug).  Set via
-  // logLevel=; Host.logLevelNames returns the human labels indexed by
-  // the same number.
+  // Live thresholds (0 = Emergency, ..., 7 = Debug). logLevel controls transfers.
   foreign static logLevel
   foreign static logLevel=(n)
+  foreign static protocolLogLevel
+  foreign static protocolLogLevel=(n)
+  foreign static ctermLogLevel
+  foreign static ctermLogLevel=(n)
   foreign static logLevelNames
 
   // Suspend the active terminal and enter the trusted persistent menu VM.

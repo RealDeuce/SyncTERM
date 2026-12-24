@@ -1834,6 +1834,9 @@ st_wren_connected_create(st_wren_connected_t **result, const struct st_wren_conn
 	connected->context.connected            = connected;
 	connected->context.profile              = &connected->profile;
 	connected->context.transfer_log_level   = config->profile->transfer_log_level;
+	connected->context.protocol_log_level   = config->profile->protocol_log_level;
+	connected->context.cterm_log_level      = config->profile->cterm_log_level;
+	connected->context.set_log_levels       = config->set_log_levels;
 	connected->context.transfer_log         = config->transfer_log;
 	connected->context.transfer_log_context = config->transfer_log_context;
 	connected->context.session_log          = config->session_log;

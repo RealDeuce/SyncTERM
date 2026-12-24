@@ -172,6 +172,7 @@ struct cterminal {
 	bool                       (*api_capture_active)(void *context);
 	void                      *api_capture_context;
 	int                        api_log_level;
+	const int                 *api_live_log_level;
 	st_cterm_log_callback_t    api_diagnostic;
 	void                      *api_diagnostic_context;
 	st_cterm_output_callback_t api_output;

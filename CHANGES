@@ -52,7 +52,9 @@ Initialize sound and supported MIDI output while connecting to a BBS
 Keep standard error messages off the curses and ANSI display on POSIX systems
 Add PipeWire support
 Preserve graphics and different screen widths in scrollback
-Add a session log viewer (Alt+V)
+Group Online Menu (Alt+Z) commands into submenus with shortcut hints
+Add a session log viewer (Alt+V) and let users adjust transfer, protocol
+    and CTerm log levels independently during a connection
 Add a searchable emoji picker (Alt+P)
 Include GNU Unifont glyphs in the default 8x16 Unicode font
 Allow custom screen sizes and square pixels per BBS

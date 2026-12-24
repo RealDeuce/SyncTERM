@@ -30,7 +30,8 @@ cterm_log_enabled(const struct cterminal *cterm, int level)
 		return false;
 	while (cterm->parent != NULL)
 		cterm = cterm->parent;
-	return cterm->api_diagnostic != NULL && level <= cterm->api_log_level;
+	return cterm->api_diagnostic != NULL
+	       && level <= (cterm->api_live_log_level ? *cterm->api_live_log_level : cterm->api_log_level);
 }
 
 void

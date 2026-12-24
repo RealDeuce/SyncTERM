@@ -337,8 +337,8 @@ def run_preferences(executable, reports, encoding, height=8):
                 assert shown.cells[(shown.metadata["rows"]-1)*shown.metadata["columns"]+status_x].glyph == ord("P")
                 client.command_key(44)
                 menu=client.wait_text("SyncTERM Online Menu")
-                row=next(y for y,line in enumerate(menu.lines) if "ANSI Music Control" in line)
-                column=menu.lines[row].index("ANSI Music Control")
+                row=next(y for y,line in enumerate(menu.lines) if "Audio" in line)
+                column=menu.lines[row].index("Audio")
                 cell=menu.cells[row*menu.metadata["columns"]+column]
                 assert cell.font==system_font and cell.glyph==ord("A")
                 # Literal CP437 English 8x16 A, independent of Amiga metrics.
@@ -350,7 +350,8 @@ def run_preferences(executable, reports, encoding, height=8):
                         colour=menu.primary[index]
                         colour=(colour if colour&0x80000000 else menu.palette[colour])&0xffffff
                         assert (colour!=background)==bool(expected[y]&(0x80>>(x*8//expected_width))),(encoding,height,x,y)
-                click_text(client,menu,"Download")
+                click_text(client,menu,"File Transfers")
+                click_text(client,client.wait_text("Download"),"Download")
                 dialog=client.wait_text("Download Protocol")
                 row=next(y for y,line in enumerate(dialog.lines) if "Download Protocol" in line)
                 column=dialog.lines[row].index("Download Protocol")
@@ -481,8 +482,8 @@ Hook.onKey(Key.f8) {|event|
                 client.command_key(44)
                 menu=client.wait_text("SyncTERM Online Menu")
                 assert menu.metadata["cell_width"]==8 and menu.metadata["cell_height"]==8,menu.metadata
-                row=next(y for y,line in enumerate(menu.lines) if "ANSI Music Control" in line)
-                column=menu.lines[row].index("ANSI Music Control")
+                row=next(y for y,line in enumerate(menu.lines) if "Audio" in line)
+                column=menu.lines[row].index("Audio")
                 cell=menu.cells[row*80+column]
                 expected=(0x30,0x78,0xcc,0xcc,0xfc,0xcc,0xcc,0)
                 bg=(cell.background if cell.background&0x80000000 else menu.palette[cell.background])&0xffffff

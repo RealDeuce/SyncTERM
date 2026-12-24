@@ -160,9 +160,10 @@ st_connection_stream_open(struct st_connection_stream *stream, const struct st_p
 			tls.diagnostic         = capture_tls_diagnostic;
 			tls.diagnostic_context = stream;
 			tls.diagnostic_level =
-			    profile->protocol_log_level <= ST_PROFILE_LOG_ERROR  ? ST_TLS_LOG_ERROR
-			    : profile->protocol_log_level < ST_PROFILE_LOG_DEBUG ? ST_TLS_LOG_WARNING
-			                                                         : ST_TLS_LOG_DEBUG;
+			    hooks != NULL && hooks->live_log_level                ? ST_TLS_LOG_DEBUG
+			    : profile->protocol_log_level <= ST_PROFILE_LOG_ERROR ? ST_TLS_LOG_ERROR
+			    : profile->protocol_log_level < ST_PROFILE_LOG_DEBUG  ? ST_TLS_LOG_WARNING
+			                                                          : ST_TLS_LOG_DEBUG;
 			status = st_connection_stream_start_tls(stream, profile, &tls, error);
 			if (status != 0) {
 				st_connection_stream_close(stream);

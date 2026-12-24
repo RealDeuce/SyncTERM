@@ -195,6 +195,8 @@ struct st_cterm_config {
 	void              *capture_context;
 	/* Syslog-style maximum priority (0..7). No callback disables logging. */
 	int                     log_level;
+	/* Optional owner-thread threshold, borrowed until destroy. Overrides log_level. */
+	const int              *live_log_level;
 	st_cterm_log_callback_t diagnostic;
 	void                   *diagnostic_context;
 };

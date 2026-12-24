@@ -233,6 +233,9 @@ struct st_wren_context {
 	struct st_profile            *profile;
 	struct st_wren_session_path   upload_path, download_path;
 	int                           transfer_log_level;
+	int                           protocol_log_level;
+	int                           cterm_log_level;
+	void                          (*set_log_levels)(void *context, int protocol, int cterm);
 	void                          (*transfer_log)(void *context, int level, const char *message);
 	void                         *transfer_log_context;
 	int                           (*session_log)(void *context, char **text);

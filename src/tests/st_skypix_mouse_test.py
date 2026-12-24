@@ -164,9 +164,8 @@ def run(executable, reports, kick, encoding, status):
                 exchange()
                 client.command_key(44)  # Alt/Command-Z
                 menu = client.wait_text('SyncTERM Online Menu')
-                if 'Toggle Remote Mouse' not in menu.text:
-                    client.key('end')
-                    menu = client.wait_text('Toggle Remote Mouse')
+                click_text(client, menu, 'Terminal')
+                menu = client.wait_text('Toggle Remote Mouse')
                 # UI-handled clicks must not leak controller messages.
                 click_text(client, menu, 'Toggle Remote Mouse')
                 # The modal input claim can still own queued keys while it

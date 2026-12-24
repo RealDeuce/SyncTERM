@@ -1520,6 +1520,7 @@ test_diagnostics(void)
 {
 	struct rig         rig;
 	struct diagnostics log = {0};
+	int                level = ST_CTERM_LOG_DEBUG;
 	open_rig(&rig, ST_CTERM_ENCODING_UTF8);
 	st_cterm_destroy(&rig.terminal);
 	const struct st_cterm_config config = {
@@ -1529,7 +1530,7 @@ test_diagnostics(void)
 	    .encoding           = ST_CTERM_ENCODING_UTF8,
 	    .codepage           = ST_CODEPAGE_CP437,
 	    .quiet              = true,
-	    .log_level          = ST_CTERM_LOG_DEBUG,
+	    .live_log_level     = &level,
 	    .diagnostic         = diagnostic,
 	    .diagnostic_context = &log,
 	};
@@ -1603,8 +1604,8 @@ test_diagnostics(void)
 	CHECK(strstr(log.text, "Invalid sequence parameters (limit exceeded)") != NULL);
 	feed(&rig, "\xff", 1);
 	CHECK(strstr(log.text, "Invalid UTF-8 input") != NULL);
-	log                         = (struct diagnostics) {0};
-	rig.terminal->api_log_level = ST_CTERM_LOG_ERROR;
+	log   = (struct diagnostics) {0};
+	level = ST_CTERM_LOG_ERROR;
 	feed(&rig, missing, sizeof(missing) - 1);
 	feed(&rig, "\033[12345~", sizeof("\033[12345~") - 1);
 	CHECK(st_cterm_finish(rig.terminal) == 0 && log.count == 0);

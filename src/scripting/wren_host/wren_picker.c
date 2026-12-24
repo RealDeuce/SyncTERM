@@ -852,7 +852,9 @@ fn_host_pick_transfer_directory(WrenVM *vm)
 		return;
 	}
 	bool        upload  = wrenGetSlotBool(vm, 1);
-	const char *initial = host->config.paths ? host->config.paths->download_directory : NULL;
+	const char *initial = upload ? context->profile->upload_directory : context->profile->download_directory;
+	if (!existing_directory(initial) && host->config.paths != NULL)
+		initial = host->config.paths->download_directory;
 	struct st_wren_picker_call call = {
 	    .mode         = ST_WREN_PICKER_DIRECTORY,
 	    .title        = upload ? "Choose Upload Directory" : "Choose Download Directory",

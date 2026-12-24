@@ -579,6 +579,8 @@ struct connection_ui {
 	struct st_profile             *profile;
 	bool                           closed;
 	enum st_connection_setup_phase phase;
+	atomic_int                     protocol_log_level; /* Read by transport workers. */
+	int                            cterm_log_level;
 	st_mutex_t                     log_mutex;
 	char                          *log;
 	size_t                         log_size;
@@ -742,7 +744,7 @@ connection_log(void *context, enum st_connection_log_level level, const char *so
 	struct connection_ui *ui           = context;
 	const int             priorities[] = {3, 4, 6, 7};
 	if ((unsigned)level >= sizeof(priorities) / sizeof(priorities[0])
-	    || priorities[level] > ui->profile->protocol_log_level)
+	    || priorities[level] > atomic_load(&ui->protocol_log_level))
 		return;
 	connection_log_message(ui, source,
 	    level == ST_CONNECTION_LOG_ERROR     ? "Error"
@@ -753,11 +755,17 @@ connection_log(void *context, enum st_connection_log_level level, const char *so
 }
 
 static void
+connection_set_log_levels(void *context, int protocol, int cterm)
+{
+	struct connection_ui *ui = context;
+	atomic_store(&ui->protocol_log_level, protocol);
+	ui->cterm_log_level = cterm;
+}
+
+static void
 connection_cterm_log(void *context, enum st_cterm_log_level level, const char *message)
 {
 	struct connection_ui *ui = context;
-	if ((int)level > ui->profile->cterm_log_level)
-		return;
 	connection_log_message(ui, "CTerm",
 	    level == ST_CTERM_LOG_ERROR     ? "Error"
 	    : level == ST_CTERM_LOG_WARNING ? "Warning"
@@ -1076,9 +1084,11 @@ run_session(st_wren_host_t *host, st_console_display_t *display, st_console_t *c
 	bool                       notify_disconnect;
 	struct st_connection_error error         = {0};
 	struct connection_ui       connection_ui = {
-	    .host    = host,
-	    .console = console,
-	    .profile = profile,
+	    .host               = host,
+	    .console            = console,
+	    .profile            = profile,
+	    .protocol_log_level = profile->protocol_log_level,
+	    .cterm_log_level    = profile->cterm_log_level,
 	};
 	struct st_connection_hooks connection_hooks = {
 	    .owner_waiting         = st_console_owner_waiting,
@@ -1096,6 +1106,7 @@ run_session(st_wren_host_t *host, st_console_display_t *display, st_console_t *c
 	    .status                = connection_status,
 	    .log                   = connection_log,
 	    .log_context           = &connection_ui,
+	    .live_log_level        = true,
 	    .remember_tls_version  = remember_tls_version,
 	    .trust_tls_certificate = st_wren_host_can_trust_tls(host, profile) ? trust_tls_certificate : NULL,
 	};
@@ -1259,7 +1270,7 @@ run_session(st_wren_host_t *host, st_console_display_t *display, st_console_t *c
 	    .capture                  = run_wren_capture_input,
 	    .capture_active           = wren_capture_active,
 	    .capture_context          = &connected,
-	    .cterm_log_level          = profile->cterm_log_level,
+	    .live_cterm_log_level     = &connection_ui.cterm_log_level,
 	    .cterm_diagnostic         = connection_cterm_log,
 	    .cterm_diagnostic_context = &connection_ui,
 	};
@@ -1286,6 +1297,7 @@ run_session(st_wren_host_t *host, st_console_display_t *display, st_console_t *c
 		    .transfer_log_context = &connection_ui,
 		    .session_log          = connection_log_snapshot,
 		    .session_log_context  = &connection_ui,
+		    .set_log_levels       = connection_set_log_levels,
 		};
 
 		status = st_wren_connected_create(&connected, &wren_config);

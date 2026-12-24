@@ -1,8 +1,11 @@
 // Copyright (c) 2026 Stephen Hurd
 // SPDX-License-Identifier: BSD-2-Clause
 
-import "syncterm" for Conn, ConnType, Session, CTerm, Emulation, Error, FilePickerOptions, GraphicsMode, Hook, Host, Input, Key, Screen, Emoji, Mod
+import "syncterm" for Conn, ConnType, Session, CTerm, Emulation, Error, FilePickerOptions, GraphicsMode, Hook, Host, Key, Screen, Emoji, Mod
 import "ui_app" for App
+import "ui_list" for ListView
+import "ui_pane" for Pane
+import "ui_widget" for Rect
 import "ui_picker" for ListPicker
 import "ui_popup" for Alert
 import "connected" for Connected
@@ -13,7 +16,30 @@ import "scrollback_view" for ScrollbackView
 import "wren_console" for WrenConsole
 import "session_log" for SessionLogView
 import "transfer_pick" for TransferFlow
+import "sftp_app" for SftpApp
 import "emoji_pick" for EmojiFlow
+
+// Settings stay in their parent menu so Esc cancels just the picker
+// and several values can be changed on one visit.
+class OnlineSetting {
+  construct new(names, selected, help, apply) {
+    _names = names
+    _selected = selected
+    _help = help
+    _apply = apply
+  }
+
+  toString { _names[_selected] }
+
+  names { _names }
+  selected { _selected }
+  help { _help }
+
+  select(index) {
+    _apply.call(index)
+    _selected = index
+  }
+}
 
 class OnlineMenu {
   static startPit_() {
@@ -69,26 +95,14 @@ class OnlineMenu {
     }))
   }
 
-  static logLevel_() {
-    var picked = -1
+  static directory_(upload) {
     Screen.checked_(Screen.modalRun(Fn.new {
-      picked = ListPicker.pickWithSelection("Log Level",
-          "# Log Level\n\nSelect the transfer diagnostic threshold for this connection.",
-          Host.logLevelNames, Host.logLevel)
+      while (Host.pickTransferDirectory_(upload) == false) {
+        var reason = "Choose an existing directory."
+        if (!upload) reason = reason + "\nYour home directory cannot be used."
+        Alert.runStandalone(App.new(), "Transfer Directory", reason)
+      }
     }))
-    if (picked >= 0) Host.logLevel = picked
-  }
-
-  static outputRate_() {
-    var rates = Host.outputRates
-    var names = Host.outputRateNames
-    var picked = -1
-    Screen.checked_(Screen.modalRun(Fn.new {
-      picked = ListPicker.pick("Output Rate",
-          "# Output Rate\n\nLimit the remote display rate, or use Current for no limit.",
-          names)
-    }))
-    if (picked >= 0) CTerm.throttleSpeed = rates[picked]
   }
 
   static saveTurbo_(load) {
@@ -108,76 +122,228 @@ class OnlineMenu {
     }
   }
 
-  static entries_() {
-    var entries = [
-      ["Scrollback", Fn.new { ScrollbackView.run() }],
-      ["Disconnect", Fn.new { Conn.endSession(false) }],
-      ["Send Login", Fn.new { Connected.sendLogin() }],
-      ["Upload", Fn.new { TransferFlow.upload() }],
-      ["Download", Fn.new { TransferFlow.download() }],
-      ["ANSI Music Control", Fn.new { MusicMenu.run() }],
-      ["Start Musicomm (any key stops)", Fn.new { Screen.checked_(CTerm.startMusicomm()) }],
-      ["Audio Channels", Fn.new { audioChannels_() }],
-      ["Capture Control", Fn.new { CaptureMenu.run() }],
-      ["Font Setup", Fn.new { FontApp.run() }],
-      ["Output Rate", Fn.new { outputRate_() }],
-      ["Log Level", Fn.new { logLevel_() }],
-      ["View Session Log (%(Host.altKeyShort)-V)", Fn.new { SessionLogView.run() }],
-      ["Toggle Doorway Mode", Fn.new {
-        CTerm.doorwayMode = !CTerm.doorwayMode
-      }],
-      ["Toggle Operation Overkill ][ Mode", Fn.new {
-        CTerm.ooiiMode = (CTerm.ooiiMode + 1) % (Host.maxOOIIMode + 1)
-      }],
-      ["Toggle Remote Mouse", Fn.new {
-        CTerm.mouseDisabled = !CTerm.mouseDisabled
-      }],
-      ["Wren Console", Fn.new { WrenConsole.run() }],
-      ["Edit Dialing Directory", Fn.new { Host.editBBSList() }],
-      ["Exit", Fn.new { Conn.endSession(true) }],
-    ]
-    var type = Session.current.profile.connType
-    if (type != ConnType.mbbsGhost && type != ConnType.mqtt) {
-      entries.add(["Send Password (%(Host.altKeyShort)-K)", Fn.new { Connected.sendPassword() }])
-      entries.add(["Generate Password", Fn.new { Connected.manager(true) }])
-      entries.add(["Password Manager", Fn.new { Connected.manager(false) }])
+  static command_(label, key, action) { [label, "%(Host.altKeyShort)+%(key)", action] }
+
+  static transfers_(type) {
+    var rows = []
+    if (!Host.safeMode && type != ConnType.mqtt) {
+      rows.add(command_("Upload", "U", Fn.new { TransferFlow.upload() }))
+      rows.add(command_("Download", "D", Fn.new { TransferFlow.download() }))
+      rows.add(["Upload Directory...", "", Fn.new { directory_(true) }])
+      rows.add(["Download Directory...", "", Fn.new { directory_(false) }])
     }
-    var textTerminal = Screen.checked_(Host.textTerminal)
-    if (!textTerminal && CTerm.emulation == Emulation.ansiBbs) {
-      if (CTerm.pitActive_) {
-        entries.insert(6, ["Stop The PIT! Terminal", Fn.new { CTerm.stopPit_() }])
-      } else {
-        entries.insert(6, ["Start The PIT! Terminal", Fn.new { startPit_() }])
-      }
+    if (SftpApp.available) {
+      rows.add(command_("SFTP Browser", "S", Fn.new { SftpApp.openBrowser() }))
+      rows.add(command_("SFTP Queue", "Q", Fn.new { SftpApp.openQueue() }))
     }
     if (CTerm.graphicsMode == GraphicsMode.turbo56k) {
       var load = CTerm.turboLoad
       if (load != null) {
-        entries.insert(5, ["Save last load as PRG (address %(load[0]), %(load[1].bytes.count) bytes)",
-            Fn.new { saveTurbo_(load) }])
+        rows.add(["Save last load as PRG", "%(load[1].bytes.count) B", Fn.new { saveTurbo_(load) }])
+      }
+    }
+    return rows
+  }
+
+  static logLevel_(title, level, apply) {
+    var help = "Select the most detailed messages to log for this connection."
+    return [title, "", OnlineSetting.new(Host.logLevelNames, level, help, apply)]
+  }
+
+  static outputRate_() {
+    var speed = CTerm.throttleSpeed
+    var rates = Host.outputRates
+    var names = Host.outputRateNames
+    names[-1] = "Unlimited"
+    if (!rates.contains(speed)) {
+      rates.add(speed)
+      names.add(speed.toString)
+    }
+    var help = "Limit the display rate in bits per second. %(Host.altKeyShort)+Up and %(Host.altKeyShort)+Down step through rates."
+    return OnlineSetting.new(names, rates.indexOf(speed), help,
+        Fn.new {|index| CTerm.throttleSpeed = rates[index] })
+  }
+
+  static terminal_(type) {
+    var modes = ["Off", "OOTerm", "OOTerm1", "OOTerm2"]
+    var rows = [
+      command_("Font Setup", "F", Fn.new { FontApp.run() }),
+      ["Doorway Mode", CTerm.doorwayMode ? "On" : "Off", Fn.new {
+        CTerm.doorwayMode = !CTerm.doorwayMode
+      }],
+      ["Operation Overkill ][", modes[CTerm.ooiiMode], Fn.new {
+        CTerm.ooiiMode = (CTerm.ooiiMode + 1) % (Host.maxOOIIMode + 1)
+      }],
+      command_("Toggle Remote Mouse", "O", Fn.new { CTerm.mouseDisabled = !CTerm.mouseDisabled }),
+    ]
+    if (type != ConnType.serial && type != ConnType.serialNoRts) {
+      rows.insert(1, ["Output Rate", "", outputRate_()])
+    }
+    return rows
+  }
+
+  static entries_() {
+    var type = Session.current.profile.connType
+    var textTerminal = Screen.checked_(Host.textTerminal)
+    var rows = [command_("Scrollback", "B", Fn.new { ScrollbackView.run() })]
+    if (Emoji.canSend) rows.add(command_("Insert Emoji...", "P", Fn.new { EmojiFlow.run() }))
+    rows.add(["Paste", "Shift+Ins", Fn.new {
+      if (!CTerm.keyboardLocked) Conn.paste()
+    }])
+    var login = command_("Send Login", "L", Fn.new { Connected.sendLogin() })
+    if (type == ConnType.mbbsGhost || type == ConnType.mqtt) {
+      rows.add(login)
+    } else {
+      rows.add(["Login & Passwords", ">", [
+        login,
+        command_("Send Password", "K", Fn.new { Connected.sendPassword() }),
+        ["Generate Password", "", Fn.new { Connected.manager(true) }],
+        ["Password Manager", "", Fn.new { Connected.manager(false) }],
+      ]])
+    }
+    var transfers = transfers_(type)
+    if (!transfers.isEmpty) rows.add(["File Transfers", ">", transfers])
+    rows.add(["Terminal", ">", terminal_(type)])
+    rows.add(["Audio", ">", [
+      command_("ANSI Music Control", "M", Fn.new { MusicMenu.run() }),
+      ["Start Musicomm (any key stops)", "", Fn.new { Screen.checked_(CTerm.startMusicomm()) }],
+      ["Audio Channels", "", Fn.new { audioChannels_() }],
+    ]])
+    rows.add(["Logs & Capture", ">", [
+      command_("View Session Log", "V", Fn.new { SessionLogView.run() }),
+      command_("Capture Control", "C", Fn.new { CaptureMenu.run() }),
+      logLevel_("Transfer Log Level", Host.logLevel, Fn.new {|level| Host.logLevel = level }),
+      logLevel_("Protocol Log Level", Host.protocolLogLevel, Fn.new {|level| Host.protocolLogLevel = level }),
+      logLevel_("CTerm Log Level", Host.ctermLogLevel, Fn.new {|level| Host.ctermLogLevel = level }),
+    ]])
+    if (!textTerminal && CTerm.emulation == Emulation.ansiBbs) {
+      if (CTerm.pitActive_) {
+        rows.add(["Stop The PIT! Terminal", "Ctrl+Esc", Fn.new { CTerm.stopPit_() }])
+      } else {
+        rows.add(["Start The PIT! Terminal", "", Fn.new { startPit_() }])
       }
     }
     if (CTerm.emulation == Emulation.atariVt52) {
       var action = CTerm.thievesGuild ? "Disable" : "Enable"
-      entries.insert(6, ["%(action) Thieves' Guild", Fn.new {
+      rows.add(["%(action) Thieves' Guild", "", Fn.new {
         Screen.checked_(CTerm.setThievesGuild(!CTerm.thievesGuild))
       }])
     }
-    if (Emoji.canSend) entries.insert(1, ["Insert Emoji...", Fn.new { EmojiFlow.run() }])
-    if (textTerminal) entries.insert(1, ["Connections", Fn.new { Host.showConnections() }])
-    return entries
+    rows.add(["Wren Console", textTerminal ? "" : "Ctrl+`", Fn.new { WrenConsole.run() }])
+    rows.add(command_("Edit Directory", "E", Fn.new { Host.editBBSList() }))
+    rows.add(command_("Connections", "J", Fn.new { Host.showConnections() }))
+    var hangup = Screen.checked_(Host.localControlKeys) ? "Ctrl+Q" : "%(Host.altKeyShort)+H"
+    rows.add(["Disconnect", hangup, Fn.new { Conn.endSession(false) }])
+    rows.add(command_("Exit", "X", Fn.new { Conn.endSession(true) }))
+    return rows
+  }
+
+  // Align the right edge, allowing long labels without a shortcut to
+  // use the full row. A 40-column screen has 32 cells inside the picker.
+  static labels_(rows) {
+    var width = 0
+    var hints = []
+    for (row in rows) {
+      var hint = row[2] is OnlineSetting ? row[2].toString : row[1]
+      hints.add(hint)
+      width = width.max(row[0].count + (hint == "" ? 0 : hint.count + 2))
+    }
+    var labels = []
+    for (i in 0...rows.count) {
+      var label = rows[i][0]
+      while (label.count + hints[i].count < width) label = label + " "
+      labels.add(label + hints[i])
+    }
+    return labels
+  }
+
+  construct new() {
+    _app = App.new()
+    _app.bind(Key.escape, Fn.new {|key| back_() })
+  }
+
+  back_() {
+    if (_app.modalTop == _app.root) {
+      _app.quit()
+    } else {
+      _app.popModal()
+    }
+  }
+
+  help_(title, rows) {
+    var help = "# %(title)\n\n"
+    if (rows is OnlineSetting) return help + rows.help
+    help = help + "Enter selects an item. Esc goes back."
+    if (title == "File Transfers") {
+      help = help + "\n\nDirectory changes apply to this connection only."
+      if (CTerm.graphicsMode == GraphicsMode.turbo56k && CTerm.turboLoad != null) {
+        help = help + "\n\nLast load address: %(CTerm.turboLoad[0])"
+      }
+    }
+    if (title == "Logs & Capture") help = help + "\n\nLog levels apply to this connection only."
+    return help
+  }
+
+  layout_(pane, list, main) {
+    pane.fitContentToScreen()
+    if (!main) {
+      pane.bounds = Rect.new(1, 1, pane.bounds.w, pane.bounds.h)
+      list.bounds = pane.innerBounds
+    }
+  }
+
+  show_(title, rows, main) {
+    var pane = Pane.new()
+    pane.title = title
+    pane.helpText = help_(title, rows)
+    pane.focused = true
+    pane.shadow = true
+    pane.onClose = Fn.new { back_() }
+    var list = ListView.new()
+    pane.add(list)
+    if (rows is OnlineSetting) {
+      list.items = rows.names
+      list.selected = rows.selected
+      list.onSelect = Fn.new {|i, item|
+        rows.select(i)
+        _app.popModal()
+      }
+    } else {
+      list.items = OnlineMenu.labels_(rows)
+      list.onSelect = Fn.new {|i, item|
+        var row = rows[i]
+        if (row[2] is Fn) {
+          _action = row[2]
+          _app.quit()
+        } else {
+          show_(row[0], row[2], false)
+          if (row[2] is OnlineSetting) {
+            list.items = OnlineMenu.labels_(rows)
+            layout_(pane, list, main)
+          }
+        }
+      }
+    }
+    layout_(pane, list, main)
+    if (main) {
+      _app.root.add(pane)
+      _app.run()
+    } else {
+      // App paints the parent in its inactive theme and routes input
+      // only to the child until it closes.
+      _app.modal(pane)
+    }
+  }
+
+  choose_() {
+    show_("SyncTERM Online Menu", OnlineMenu.entries_(), true)
+    return _action
   }
 
   static run() {
     Fiber.new {
-      var entries = entries_()
-      var picked = -1
-      Screen.checked_(Screen.modalRun(Fn.new {
-        picked = ListPicker.pick("SyncTERM Online Menu",
-            "# Online Menu\n\nChoose a connected-session control.",
-            entries.map {|entry| entry[0] }.toList)
-      }))
-      if (picked >= 0) entries[picked][1].call()
+      var action = Screen.checked_(Screen.modalRun(Fn.new { OnlineMenu.new().choose_() }))
+      if (action != null) action.call()
     }.call()
   }
 }

@@ -1061,9 +1061,10 @@ st_connection_connect_ssh(st_connection_t **result, const struct st_profile *pro
 		status = dssh_session_set_log_cb(t->session, ssh_diagnostic, t);
 	if (status == 0)
 		status = dssh_session_set_log_level(t->session,
-		    profile->protocol_log_level <= ST_PROFILE_LOG_ERROR  ? DSSH_LOG_ERROR
-		    : profile->protocol_log_level < ST_PROFILE_LOG_DEBUG ? DSSH_LOG_WARNING
-		                                                         : DSSH_LOG_DEBUG);
+		    hooks != NULL && hooks->live_log_level                ? DSSH_LOG_DEBUG
+		    : profile->protocol_log_level <= ST_PROFILE_LOG_ERROR ? DSSH_LOG_ERROR
+		    : profile->protocol_log_level < ST_PROFILE_LOG_DEBUG  ? DSSH_LOG_WARNING
+		                                                          : DSSH_LOG_DEBUG);
 	if (status == 0 && !profile->ssh_allow_aes128_cbc) {
 		static const char *const allowed[] = {"AEAD_AES_256_GCM", "aes256-gcm@openssh.com", "aes256-ctr"};
 		status = dssh_session_set_enc_filter(t->session, allowed, sizeof(allowed) / sizeof(allowed[0]));

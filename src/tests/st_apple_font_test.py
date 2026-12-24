@@ -111,8 +111,8 @@ def run(executable, reports, model, sample, foreground, background, status=False
                 client.command_key(44)
                 menu = client.wait_text("SyncTERM Online Menu")
                 assert (menu.metadata["columns"], menu.metadata["cell_width"], menu.metadata["plane_width"]) == (70, 8, 560)
-                y = next(i for i, line in enumerate(menu.lines) if "ANSI Music Control" in line)
-                col = menu.lines[y].index("ANSI Music Control")
+                y = next(i for i, line in enumerate(menu.lines) if "Audio" in line)
+                col = menu.lines[y].index("Audio")
                 a = cell_at(menu, col, y)
                 assert a.glyph == ord("A")
                 for dy, bits in enumerate((0x30, 0x78, 0xcc, 0xcc, 0xfc, 0xcc, 0xcc, 0)):

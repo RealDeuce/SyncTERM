@@ -41,7 +41,8 @@ def run(executable, reports, encoding, graphics):
                 def arm():
                     client.command_key(44)  # Alt-Z online menu.
                     menu = client.wait_text('SyncTERM Online Menu')
-                    click_text(client, menu, 'Start Musicomm')
+                    click_text(client, menu, 'Audio')
+                    click_text(client, client.wait_text('Start Musicomm'), 'Start Musicomm')
                     client.wait_for(lambda f: f.application.get('cterm.musicomm') == 1)
 
                 def scene(text, x):

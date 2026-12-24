@@ -998,14 +998,13 @@ The saved BBS entry stays unchanged. For downloads, choose a directory
 other than your home directory.
 
 Log Configuration::
-This brings up a sub-menu to control a debug log.
-There are four options in this sub-menu:
+Set the initial log levels for each connection. To adjust them while
+connected, open *Logs & Capture* in the Online Menu.
 Log Filename:::
-	If this is not blank, specifies the file to write
-	the log data to.  When this is blank, disable logging.
+	Choose a file to keep a copy of the session log. Leave this blank
+	to use only the in-memory log viewer.
 File Transfer Log Level:::
-	May be one of None, Alerts, Critical Errors,
-	Errors, Warnings, Notices, Normal, or Debug.
+	Select the most detailed messages to record, from Emergency to Debug.
 	Select Debug to record individual protocol frames in the session log.
 	The foreground transfer dialog shows progress, notices, warnings, and errors.
 Protocol Log Level:::
@@ -1016,9 +1015,12 @@ Protocol Log Level:::
 	numbers, shell commands, MQTT topics, or message payloads. The global
 	default is Errors when neither the new ProtocolLogLevel nor legacy
 	TelnetLogLevel setting is present.
-Append Log File::: If set you Yes, the log file retains old information
-	and will keep growing.  If set to No, the log file is emptied
-	for each new connection.
+CTerm Log Level:::
+	Controls terminal diagnostics. Debug includes missing glyphs and their
+	Unicode code points.
+Append Log File:::
+	Choose Yes to keep earlier messages or No to empty the file at the
+	start of each connection.
 
 Comm Rate (Modem, Serial, and 3-wire)::
 Specifies the baud rate for the serial port. For a Modem entry, *Current*
@@ -1330,10 +1332,10 @@ Regenerate replaces the preview. Saving sends nothing. Press kbd:[Alt+K]
 once at each password prompt, including the confirmation prompt.
 Only the BBS can accept or change your account password.
 
-If a password already exists, use *Generate Password* in the Online Menu
-to replace it. A change made through the online password manager takes
-effect in that session immediately. Other open sessions retain their own
-credentials. A temporary connection offers to create a personal entry or
+To replace an existing password, open *Login & Passwords* in the Online
+Menu and choose *Generate Password*. The new password takes effect in
+that session immediately. Other open sessions retain their own credentials.
+A temporary connection offers to create a personal entry or
 keep the password for this session only. Safe mode allows session-only
 generation. GHost program names and MQTT connection secrets are excluded
 from the password shortcut.
@@ -1881,72 +1883,64 @@ cache directory. Its parent's `syncterm-cache-name.txt` identifies the entry.
 
 === Online Menu
 
-Allows menu-based selection of some of the above options, as well as
-some less-common operations that don't have a keyboard shortcut.
+Press kbd:[Alt+Z] (kbd:[Cmd+Z] on macOS) or kbd:[Ctrl+S] in ANSI and
+Curses modes. The right column shows available shortcuts and marks
+submenus with `>`. Press kbd:[Enter] to select an item. Submenus open
+at the top left, with the main menu dimmed behind them. Press kbd:[Esc]
+to return to the previous selection. Available actions depend on the
+connection.
 
-Connections::
-Opens the session list. In Curses or ANSI mode use kbd:[Ctrl+S] and choose
-*Connections* to switch sessions or start another connection.
+Scrollback, Insert Emoji... and Paste::
+View scrollback, send an emoji on a UTF-8 connection, or paste clipboard
+text into the session.
 
-Scrollback::
-Same as kbd:[Alt+B]
+Login & Passwords::
+Send Login sends the usual login sequence. Send Password sends just the
+password. Generate Password can replace an existing password. Password
+Manager manages credentials and their storage.
 
-Insert Emoji...::
-Opens the emoji picker on UTF-8 connections. Same as kbd:[Alt+P].
+File Transfers::
+Upload or download files. Choose *Upload Directory...* or
+*Download Directory...* to change the directory for this connection only.
+SSH connections also offer the SFTP browser and queue. After a Turbo56K
+load, use *Save last load as PRG* to save the program.
 
-Disconnect::
-Same as kbd:[Alt+H]
+Terminal::
+Choose a font or an output rate. *Unlimited* removes the rate limit.
+Toggle remote mouse reporting or Doorway Mode to regain local control.
+*Operation Overkill ][* cycles through off, OOTerm, OOTerm1 and OOTerm2.
 
-Send Password::
-Same as kbd:[Alt+K].
+Audio::
+Choose ANSI Music Control, start Musicomm (press any key to stop it),
+or manage Audio Channels.
 
-Generate Password::
-Generate a new password even if one is already saved.
-
-Password Manager::
-Manage the current BBS credentials and their storage.
-
-Send Login::
-Same as kbd:[Alt+L]
-
-Upload::
-Same as kbd:[Alt+U]
-
-Download::
-Same as kbd:[Alt+D]
-
-Change Output Rate::
-Allows selecting a specific character pacing to use.
-
-Change Log Level::
-Temporarily changes the file transfer log level
-
-Capture Control::
-Same as kbd:[Alt+C]
-
-ANSI Music Control::
-Same as kbd:[Alt+M]
-
-Audio Channels::
+Audio Channels:::
 Lists active channels. Choose Flush to stop a channel and clear its queue.
 For music left playing by a door, flush 0. For sound effects, flush 1.
 New sounds can still play. On channel 16 you can skip an ambient track,
 remove the current track or choose one by name. Flushing 16 clears the
 playlist. Choose Refresh to update the list while the menu is open.
 
+Logs & Capture::
+View the session log, open Capture Control, or change the transfer,
+protocol and CTerm log levels independently. Each level starts at the
+entry's configured value. Changes affect subsequent messages for this
+connection only. Press kbd:[Esc] after adjusting the levels to return
+to the Online Menu.
+
 Wren Console::
-Opens the Wren console.  In ANSI and Curses modes, both kbd:[Ctrl+Q] and
+Opens the Wren console. In ANSI and Curses modes, both kbd:[Ctrl+Q] and
 kbd:[Ctrl+S] close the console and return to the connected session.
 
-Font Setup::
-Same as kbd:[Alt+F]
+Edit Directory::
+Opens the dialing directory to edit saved settings.
 
-Toggle Doorway Mode::
-Turns on or off Doorway mode without the host
-specifying it.  Can be used to recover from broken remote software.
+Connections::
+Switch sessions or start another connection.
 
-Toggle Remote Mouse::
-Same as kbd:[Alt+O]
+Disconnect and Exit::
+Disconnect closes the current session. Exit quits SyncTERM. Selecting
+either command from this menu confirms the action.
 
 Start The PIT! Terminal::
 On bitmap displays in ANSI-BBS sessions, SyncTERM recognizes the graphics
@@ -1975,16 +1969,6 @@ screen automatically. During play, SyncTERM uses the built-in artwork,
 sounds and local menus. Press Return when the door asks. Leaving a graphical
 scene restores the previous text screen. The option starts disabled on each
 connection.
-
-Toggle Operation Overkill ][ Mode::
-Cycles through off, OOTerm, OOTerm1, and OOTerm2 modes.
-Can be used to recover from broken remote software.
-
-Exit::
-Same as kbd:[Alt+X]
-
-Edit Dialing Directory::
-Same as kbd:[Alt+E]
 
 
 == Techical Details

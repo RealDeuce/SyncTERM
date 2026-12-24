@@ -5192,15 +5192,54 @@ fn_host_log_level(WrenVM *vm)
 	wrenSetSlotDouble(vm, 0, st_wren_context_from_vm(vm)->transfer_log_level);
 }
 
-static void
-fn_host_log_level_set(WrenVM *vm)
+static bool
+set_log_level(WrenVM *vm, int *level)
 {
 	double value;
 	if (wrenGetSlotType(vm, 1) != WREN_TYPE_NUM || !isfinite(value = wrenGetSlotDouble(vm, 1))) {
-		st_wren_abort(vm, "Host.logLevel expects a finite Number");
-		return;
+		st_wren_abort(vm, "Log level expects a finite Number");
+		return false;
 	}
-	st_wren_context_from_vm(vm)->transfer_log_level = value < 0 ? 0 : value > 7 ? 7 : (int)value;
+	*level = value < 0 ? 0 : value > 7 ? 7 : (int)value;
+	return true;
+}
+
+static void
+fn_host_log_level_set(WrenVM *vm)
+{
+	(void)set_log_level(vm, &st_wren_context_from_vm(vm)->transfer_log_level);
+}
+
+static void
+set_session_log_level(WrenVM *vm, int *level)
+{
+	struct st_wren_context *ctx = st_wren_context_from_vm(vm);
+	if (set_log_level(vm, level) && ctx->set_log_levels != NULL)
+		ctx->set_log_levels(ctx->session_log_context, ctx->protocol_log_level, ctx->cterm_log_level);
+}
+
+static void
+fn_host_protocol_log_level(WrenVM *vm)
+{
+	wrenSetSlotDouble(vm, 0, st_wren_context_from_vm(vm)->protocol_log_level);
+}
+
+static void
+fn_host_protocol_log_level_set(WrenVM *vm)
+{
+	set_session_log_level(vm, &st_wren_context_from_vm(vm)->protocol_log_level);
+}
+
+static void
+fn_host_cterm_log_level(WrenVM *vm)
+{
+	wrenSetSlotDouble(vm, 0, st_wren_context_from_vm(vm)->cterm_log_level);
+}
+
+static void
+fn_host_cterm_log_level_set(WrenVM *vm)
+{
+	set_session_log_level(vm, &st_wren_context_from_vm(vm)->cterm_log_level);
 }
 
 static void
@@ -5898,6 +5937,10 @@ static const struct binding bindings[] = {
     {"Host",             true,  "launchScript",                                  fn_host_launch_script                   },
     {"Host",             true,  "logLevel",                                      fn_host_log_level                       },
     {"Host",             true,  "logLevel=(_)",                                  fn_host_log_level_set                   },
+    {"Host",             true,  "protocolLogLevel",                              fn_host_protocol_log_level              },
+    {"Host",             true,  "protocolLogLevel=(_)",                          fn_host_protocol_log_level_set          },
+    {"Host",             true,  "ctermLogLevel",                                 fn_host_cterm_log_level                 },
+    {"Host",             true,  "ctermLogLevel=(_)",                             fn_host_cterm_log_level_set             },
     {"Host",             true,  "logLevelNames",                                 fn_host_log_level_names                 },
     {"Timer",            true,  "now",                                           fn_timer_now                            },
     {"WON",              true,  "deserialize(_)",                                st_wren_won_deserialize                 },

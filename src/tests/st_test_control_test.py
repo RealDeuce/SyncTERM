@@ -464,6 +464,7 @@ import "sftp_app" for SftpFmt
 var original = Session.current.profile
 Hook.onWire(35) {|byte|
   var current = Session.current.profile
+  if (current.ulDir.endsWith("downloads")) Conn.sendText("CHANGED")
   if (original.ulDir == "" && original.dlDir == "" && current.readOnly &&
       current.ulDir == Host.uploadPath && current.ulDir.endsWith("outgoing") &&
       current.dlDir.endsWith("downloads") && Host.downloadDir != null &&
@@ -526,6 +527,15 @@ Conn.sendText("READY")
                 client.wait_text("Pick a file")
                 client.key("escape")
                 receive(peer, b"\x18" * 8)
+                # The menu can replace a valid session path, starting from the current directory.
+                client.command_key(44)
+                click_text(client, client.wait_text("SyncTERM Online Menu"), "File Transfers")
+                click_text(client, client.wait_text("Upload Directory..."), "Upload Directory...")
+                client.wait_text("send.txt")
+                client.key("enter")  # Parent directory
+                click_text(client, client.wait_text("local.txt"), "Select")
+                peer.sendall(b"#")
+                receive(peer, b"CHANGED")
             client.wait_text("Directory:")
             assert str(root / "downloads") not in (root / "syncterm.lst").read_text()
             # Even the default picker location can be unavailable.

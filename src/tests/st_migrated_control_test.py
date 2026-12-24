@@ -1196,6 +1196,102 @@ if (rejected.error == null) Fiber.abort("write File accepted by pixel decoder")
         assert not (root / "downloads" / "café" / "cancelled.txt").exists()
 
 
+def online_menu(executable, reports):
+    settings = "CustomRows=25\nCustomColumns=40\nCustomFontHeight=16\nAudioModes=0\n"
+    options = ("ScreenMode=Custom\nProtocolLogLevel=Error\nCTermLogLevel=Error\n"
+               "TransferLogLevel=Warning\n")
+    modifier = "Cmd" if sys.platform == "darwin" else "Alt"
+    with connection(executable, reports, encoding="UTF-8", transport="Telnet",
+                    settings=settings, options=options) as (client, root, peer, send):
+        def check(frame, label, hint):
+            assert any(label in line and hint in line for line in frame.lines), frame.lines
+
+        def exit_colours(frame):
+            y = next(y for y, line in enumerate(frame.lines) if "Exit" in line)
+            cell = cell_at(frame, frame.lines[y].index("Exit"), y)
+            return cell.foreground, cell.background
+
+        def probe(option, char, marker):
+            send(bytes([255, 251, option]) + char.encode() + b"\r\n" + marker.encode())
+            client.wait_text(marker)
+
+        probe(200, "\U0010fffe", "BEFORE")
+        client.command_key(44)
+        menu = client.wait_text("SyncTERM Online Menu")
+        assert menu.metadata["columns"] == 40
+        for label, key in (("Scrollback", "B"), ("Insert Emoji", "P"), ("Connections", "J"),
+                           ("Edit Directory", "E"), ("Disconnect", "H"), ("Exit", "X")):
+            check(menu, label, modifier + "+" + key)
+        check(menu, "Paste", "Shift+Ins")
+        check(menu, "Wren Console", "Ctrl+`")
+        active = exit_colours(menu)
+        for group, items in (("Login", [("Send Login", "L"), ("Send Password", "K")]),
+                             ("File Transfers", [("Upload", "U"), ("Download", "D")]),
+                             ("Terminal", [("Font Setup", "F"), ("Toggle Remote Mouse", "O")]),
+                             ("Audio", [("ANSI Music Control", "M")])):
+            check(menu, group, ">")
+            click_text(client, menu, group)
+            sub = client.wait_text(items[0][0])
+            # The child starts at the screen origin. Its title, separator
+            # and frame leave the first label at column 3 of row 4.
+            assert sub.lines[3][2:].startswith(items[0][0]), sub.lines
+            assert exit_colours(sub) != active, sub.lines
+            for label, key in items:
+                check(sub, label, modifier + "+" + key)
+            if group == "Terminal":
+                click_text(client, sub, "Output Rate")
+                client.wait_text("115200")
+                client.key("end")
+                client.key("enter")
+                check(client.wait_for(lambda f: "115200" not in f.text and "Font Setup" in f.text),
+                      "Output Rate", "Unlimited")
+            if group == "Audio":
+                assert "Start Musicomm (any key stops)" in sub.text
+            client.key("escape")
+            menu = client.wait_for(lambda f: "SyncTERM Online Menu" in f.text and items[0][0] not in f.text)
+            assert exit_colours(menu) == active
+        client.key("enter")  # Esc left Audio highlighted.
+        client.wait_text("Audio Channels")
+        client.key("escape")
+        menu = client.wait_for(lambda f: "SyncTERM Online Menu" in f.text and "Audio Channels" not in f.text)
+        click_text(client, menu, "Logs & Capture")
+        logs = client.wait_text("View Session Log")
+        assert logs.lines[3][2:].startswith("View Session Log") and exit_colours(logs) != active
+        check(logs, "View Session Log", modifier + "+V")
+        check(logs, "Capture Control", modifier + "+C")
+        for label, old in (("Transfer Log Level", "Warning"), ("Protocol Log Level", "Error"),
+                           ("CTerm Log Level", "Error")):
+            check(logs, label, old)
+            click_text(client, logs, label)
+            client.wait_text("Emergency")
+            client.key("end")
+            client.key("enter")
+            logs = client.wait_text("View Session Log")
+            check(logs, label, "Debug")
+        client.key("enter")  # Reopen the current CTerm level and cancel a change.
+        client.wait_text("Emergency")
+        client.key("home")
+        client.key("escape")
+        check(client.wait_text("View Session Log"), "CTerm Log Level", "Debug")
+        client.key("escape")
+        client.wait_text("SyncTERM Online Menu")
+        client.key("escape")
+        client.wait_text("BEFORE")
+        probe(201, "\U0010ffff", "AFTER")
+        client.command_key(47)
+        frame = client.wait_text("U+10FFFF")
+        # At 40 columns the Telnet option wraps onto a continuation line.
+        assert "Telnet Info" in frame.text and "option 201" in frame.text, frame.lines
+        assert "option 200" not in frame.text and "U+10FFFE" not in frame.text
+        client.key("escape")
+        client.wait_text("AFTER")
+        peer.shutdown(socket.SHUT_RDWR)
+        client.wait_text("Directory: Name")
+        saved = (root / "syncterm.lst").read_text(encoding="utf-8")
+        for line in options.splitlines()[1:]:
+            assert line in saved, saved
+
+
 def menu_exit(executable, reports):
     with connection(executable, reports) as (client, root, peer, send):
         send(b"MENU-EXIT-SESSION")
@@ -1819,11 +1915,8 @@ if (!PasswordManager.exportAll_(Menu.entries, Store)) Fiber.abort("export failed
     rules = 'PasswordGenerator=[8,-1,-1,-1,8,"+!","!"]\n'
     with connection(executable, reports, options="Password=existing\n", settings=rules) as (client, root, peer, send):
         client.command_key(44)  # Z
-        client.wait_text("SyncTERM Online Menu")
-        client.key("end")
-        client.wait_text("Generate Password")
-        client.key("up")
-        client.key("enter")
+        click_text(client, client.wait_text("SyncTERM Online Menu"), "Login")
+        click_text(client, client.wait_text("Generate Password"), "Generate Password")
         client.wait_text("Length: 8")
         client.key("enter")
         client.wait_text("Generated Password")
@@ -2103,7 +2196,7 @@ CASES = {"passwords": passwords, "telnet_echo": telnet_echo,
          "scrollback_cp437": lambda e, r: scrollback(e, "CP437", r),
          "scrollback_utf8": lambda e, r: scrollback(e, "UTF-8", r),
          "profile": profile, "session_modes": session_modes, "petscii_banks": petscii_banks, "vic20": vic20, "picker": picker,
-         "menu_exit": menu_exit, "menu_position": menu_position, "menu_shortcuts": menu_shortcuts,
+         "online_menu": online_menu, "menu_exit": menu_exit, "menu_position": menu_position, "menu_shortcuts": menu_shortcuts,
          "autoload": autoload, "recovery": recovery,
          "recovery_close": lambda e, r: recovery(e, r, True),
          "menu_error": menu_error, "web_list": web_list, "bbs_setters": bbs_setters,

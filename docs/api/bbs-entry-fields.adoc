@@ -27,8 +27,8 @@ Six metadata/derived members below are not additional INI keys.
 | upload_directory | UploadPath | ulDir | Connected/SFTP upload picker
 | log_path | LogFile | logFile | Application-owned protocol/transfer log file
 | transfer_log_level | TransferLogLevel | xferLogLevel | Initial VM-local Host.logLevel transfer threshold
-| protocol_log_level | ProtocolLogLevel | protocolLogLevel | Connection diagnostic threshold
-| cterm_log_level | CTermLogLevel | ctermLogLevel | Terminal parser diagnostic threshold
+| protocol_log_level | ProtocolLogLevel | protocolLogLevel | Initial Host.protocolLogLevel connection diagnostic threshold
+| cterm_log_level | CTermLogLevel | ctermLogLevel | Initial Host.ctermLogLevel terminal parser diagnostic threshold
 | append_log | AppendLogFile | appendLogFile | Log file append/truncate mode
 | bps_rate | BPSRate | bpsRate | Serial speed or terminal receive pacing; full uint32 range
 | music | ANSIMusic | music | Initial CTerm mode before scripts/input; reset restores BANSI

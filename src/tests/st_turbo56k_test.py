@@ -161,6 +161,7 @@ Hook.onWire(88, Fn.new {|byte| "HI" })
         exchange(peer, b"AFTER" + bytes.fromhex("ff b4"), bytes([5,0]))
 
         client.command_key(44)
+        click_text(client, client.wait_text("SyncTERM Online Menu"), "File Transfers")
         menu = client.wait_text("Save last load as PRG")
         click_text(client, menu, "Save last load as PRG")
         click_text(client, client.wait_text("[ New ]"), "[ New ]")

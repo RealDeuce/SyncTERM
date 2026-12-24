@@ -161,6 +161,8 @@ struct st_term_config {
 	int                     cterm_log_level;
 	st_cterm_log_callback_t cterm_diagnostic;
 	void                   *cterm_diagnostic_context;
+	/* Optional owner-thread threshold borrowed for the session. Overrides cterm_log_level. */
+	const int              *live_cterm_log_level;
 };
 
 /* Begin before connecting. Finish before serving input, passing NULL for
