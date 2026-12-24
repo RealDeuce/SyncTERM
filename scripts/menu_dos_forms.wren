@@ -773,6 +773,7 @@ class DosForms {
       [Fn.new { s.voipMsPasswordRef_ }, Fn.new {|value| s.voipMsPasswordRef_ = value }],
       [Fn.new { s.voipMsValue }, Fn.new {|value| s.voipMsValue = value }],
       [Fn.new { s.dModemInit }, Fn.new {|value| s.dModemInit = value }],
+      [Fn.new { s.dModemSound }, Fn.new {|value| s.dModemSound = value }],
       [Fn.new { s.kdfShift }, Fn.new {|value| s.kdfShift = value }],
       [Fn.new { s.frameColor }, Fn.new {|value| s.frameColor = value }],
       [Fn.new { s.textColor }, Fn.new {|value| s.textColor = value }],

@@ -1249,7 +1249,9 @@ class SettingsMenu {
         "Changing the account drops the link without deleting the credential.\n\n" +
         "Local SIP port defaults to 5060. Use another port if it is busy. " +
         "D-Modem init is one AT command (default ATX3). Keep verbose results enabled. " +
-        "You can override this command in a directory entry."
+        "You can override this command in a directory entry.\n\n" +
+        "Modem sound plays dialing and negotiation at -15 dB until CONNECT. " +
+        "Turn it off to dial silently without changing the init command."
   }
 
   static voipMsHelp_() {
@@ -1331,7 +1333,8 @@ class SettingsMenu {
         [1, "SIP username    %(s.sipUser)"],
         [2, "SIP password    " + (s.sipPasswordRef_ == "" ? "Prompt" : "Linked")],
         [3, "Local SIP port  %(s.sipPort)"],
-        [4, "D-Modem init    %(s.dModemInit)"]
+        [4, "D-Modem init    %(s.dModemInit)"],
+        [8, "Modem sound     %(yesNo_(s.dModemSound))"]
       ]
       if (s.sipIsVoipMs) {
         rows.add([5, "API email       %(s.voipMsEmail)"])
@@ -1352,6 +1355,8 @@ class SettingsMenu {
               s.sipUser = next
             }
           }
+        } else if (value == 8) {
+          s.dModemSound = !s.dModemSound
         } else if (value == 5) {
           var email = MenuUi.promptBytes(app, "VoIP.ms API", "Account email", s.voipMsEmail, 254, false, voipMsHelp_())
           if (email != null && email != s.voipMsEmail) {

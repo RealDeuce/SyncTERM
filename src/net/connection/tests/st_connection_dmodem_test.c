@@ -102,6 +102,8 @@ main(int argc, char **argv)
 	enum st_connection_setup_phase phase = ST_CONNECTION_SETUP_DIALING;
 	struct st_connection_hooks hooks = {.setup = cancel, .setup_context = &phase};
 
+	bool silent = argc == 4 && !strcmp(argv[3], "silent");
+	st_settings.dmodem_sound = !silent;
 	st_settings.sip_port = 5060;
 	strcpy(st_settings.dmodem_init, "ATX3");
 	strcpy(profile.address, "1234");
@@ -154,7 +156,7 @@ main(int argc, char **argv)
 	hooks.setup_context = &monitor;
 	int status = st_connection_connect_dmodem(&conn, &profile, &hooks, &error);
 	CHECK(!has_audio(monitor.runtime));
-	if (argc == 4 && !clear) {
+	if (argc == 4 && !clear && !silent) {
 		st_audio_runtime_destroy(monitor.runtime);
 		fprintf(stderr, "D-Modem returned %d: %s\n", status, error.detail);
 		CHECK(!conn && status == IO_ERROR_PROTOCOL && error.phase == ST_CONNECTION_SETUP_DIALING);
@@ -175,7 +177,7 @@ main(int argc, char **argv)
 	if (clear)
 		CHECK(!strcmp(st_settings.dmodem_init, "AT+INVALID"));
 	else
-		CHECK(monitor.heard_audio);
+		CHECK(monitor.heard_audio == !silent);
 	CHECK(log.answered && log.connected && !log.errors && !log.invalid);
 	uint64_t cost;
 	CHECK(!st_connection_estimated_cost(conn, &cost));

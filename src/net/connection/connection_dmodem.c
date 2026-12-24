@@ -360,6 +360,7 @@ st_connection_connect_dmodem(st_connection_t **result, const struct st_profile *
 	atomic_init(&transport->lost_carrier, false);
 	atomic_init(&transport->sip_status, 0);
 	atomic_init(&transport->speaker.enabled, false);
+	bool play_sound = st_settings.dmodem_sound && hooks && hooks->modem_audio;
 
 	struct st_secret_result secret = {0};
 	const char *detail = "Cannot read the SIP password. Check the SIP account in Program Settings.";
@@ -393,7 +394,7 @@ st_connection_connect_dmodem(st_connection_t **result, const struct st_profile *
 		status = IO_ERROR_IO;
 		if (transport->modem) {
 			dmodem_embed_on_log(transport->modem, modem_log, transport);
-			if (hooks && hooks->modem_audio)
+			if (play_sound)
 				dmodem_embed_on_audio(transport->modem, st_dmodem_audio_push, &transport->speaker);
 			int fd = dmodem_embed_start(transport->modem, &cfg);
 			if (fd >= 0) {
@@ -417,7 +418,7 @@ st_connection_connect_dmodem(st_connection_t **result, const struct st_profile *
 		snprintf(dial, sizeof(dial), "ATD%s%s\r", bare_uri ? "sip:" : "", address);
 		phase = ST_CONNECTION_SETUP_DIALING;
 		detail = "D-Modem could not establish a connection.";
-		if (hooks && hooks->modem_audio) {
+		if (play_sound) {
 			if (hooks->owner_waiting)
 				hooks->owner_waiting(true);
 			st_dmodem_audio_start(&transport->speaker, hooks->modem_audio);
@@ -426,7 +427,8 @@ st_connection_connect_dmodem(st_connection_t **result, const struct st_profile *
 		}
 		st_connection_log_hooks(hooks, "D-Modem", ST_CONNECTION_LOG_INFO, "Dialing over SIP");
 		status = command(transport, hooks, phase, dial, &detail);
-		st_dmodem_audio_stop(&transport->speaker);
+		if (play_sound)
+			st_dmodem_audio_stop(&transport->speaker);
 		int sip = atomic_load(&transport->sip_status);
 		if (sip == SIP_ANSWERED || sip == SIP_REMOTE_HANGUP)
 			st_connection_log_hooks(hooks, "D-Modem", ST_CONNECTION_LOG_INFO, "SIP call answered");

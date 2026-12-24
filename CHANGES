@@ -21,8 +21,8 @@ Add a libretro core for running SyncTERM in RetroArch
 Add Telnet over WebSocket and Secure WebSocket
 Dial phone numbers and SIP addresses with D-Modem using a SIP account
     configured in Program Settings. Set the modem initialization command
-    and VoIP.ms route per BBS, hear the modem during connection setup
-    and optionally display estimated VoIP.ms call costs
+    and VoIP.ms route per BBS. Choose whether to hear the modem during
+    connection setup and whether to display estimated VoIP.ms call costs
 Switch SSH connections to DeuceSSH with per-channel send queues and OpenSSL or Botan
 Keep using existing SyncTERM RSA keys for SSH and generate Ed25519 keys
     for new installations

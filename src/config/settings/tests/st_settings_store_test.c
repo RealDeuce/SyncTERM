@@ -104,6 +104,8 @@ test_main_ui(const char *path)
 	strcpy(draft.sip_domain, "sip.example:5070");
 	strcpy(draft.sip_user, "test");
 	strcpy(draft.sip_password_ref, "account-reference");
+	CHECK(draft.dmodem_sound);
+	draft.dmodem_sound = false;
 	strcpy(draft.dmodem_init, "ATX3");
 	CHECK(st_sip_is_voipms("voip.ms") && st_sip_is_voipms("Toronto1.VOIP.MS:5060"));
 	CHECK(!st_sip_is_voipms("notvoip.ms") && !st_sip_is_voipms("voip.ms.example"));
@@ -121,6 +123,7 @@ test_main_ui(const char *path)
 	CHECK(st_settings_reload() == 0 && st_settings.main_ui == ST_MAIN_UI_DOS);
 	CHECK(st_settings.scrollback_lines == 987);
 	CHECK(st_settings.sip_port == 5100 && !strcmp(st_settings.sip_domain, "sip.example:5070"));
+	CHECK(!st_settings.dmodem_sound);
 	CHECK(!strcmp(st_settings.sip_user, "test") && !strcmp(st_settings.dmodem_init, "ATX3"));
 	CHECK(!strcmp(st_settings.sip_password_ref, "account-reference"));
 	CHECK(!strcmp(st_settings.voipms_email, "test@example.org") && st_settings.voipms_value);

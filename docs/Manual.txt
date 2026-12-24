@@ -1560,9 +1560,12 @@ account or choosing to prompt removes the link and keeps the credential.
 The local UDP port defaults to 5060. Change it if another SIP application
 uses that port. *D-Modem init* sets the command sent before dialing
 and defaults to `ATX3`. Keep verbose modem results enabled so SyncTERM
-can recognize the response. SyncTERM plays both sides of the call at -15 dB
-during dialing and negotiation and mutes the modem at `CONNECT`. To dial
-silently, use `ATX3M0` as the initialization command.
+can recognize the response.
++
+*Modem sound* defaults to *Yes*. SyncTERM plays both sides of the call
+at -15 dB during dialing and negotiation and mutes the modem at `CONNECT`.
+Select *No* to silence all D-Modem calls without changing the program
+or per-BBS initialization commands.
 +
 For a SIP domain of `voip.ms` or one of its servers, enter your VoIP.ms
 account email under *API email* to enable call cost estimates. Enable

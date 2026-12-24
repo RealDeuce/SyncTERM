@@ -340,6 +340,8 @@ foreign class Settings {
   foreign sipPort=(value)
   foreign dModemInit
   foreign dModemInit=(value)
+  foreign dModemSound
+  foreign dModemSound=(value)
   foreign sipSecretStart_(api, action, reference, password)
   foreign sipIsVoipMs
   foreign voipMsEmail

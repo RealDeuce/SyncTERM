@@ -201,7 +201,10 @@ class SettingsMenuTest {
         actions.add(row_(edit[0]))
         actions.add(answer_(edit[1]))
       }
+      actions.add(row_("Modem sound"))
       actions.add(Fn.new {|pane|
+        check_(list_(pane).items.any {|row| row.startsWith("Modem sound") && row.endsWith("No") },
+            "sound toggle stays in SIP settings")
         check_(!list_(pane).items.any {|row| row.startsWith("API ") }, "API hidden for other providers")
         select_(pane, "SIP domain")
       })
@@ -287,7 +290,7 @@ class SettingsMenuTest {
       check_(s.voipMsEmail == "test@example.org" && s.voipMsValue && s.voipMsPasswordRef_ == "",
           "VoIP.ms API settings stay separate")
       check_(s.sipDomain == "toronto1.voip.ms" && s.sipUser == "test" &&
-          s.sipPort == 5062 && s.dModemInit == "ATX3E0" && s.sipPasswordRef_ == "",
+          s.sipPort == 5062 && s.dModemInit == "ATX3E0" && !s.dModemSound && s.sipPasswordRef_ == "",
           "SIP settings independent of serial modem")
       var d = {"connType": ConnType.telnet, "port": 23}
       BbsEditor.changeConnection_(d, ConnType.dModem)
@@ -295,10 +298,11 @@ class SettingsMenuTest {
           !BbsEditor.serial_(d["connType"]) && !BbsEditor.network_(d["connType"]),
           "D-Modem uses neither serial nor TCP settings")
       testDModemEntry_(s)
-      var retro = SettingsTestApp.new([row_("SIP username"), answer_("draft"), cancel_])
+      var retro = SettingsTestApp.new([row_("SIP username"), answer_("draft"), row_("Modem sound"), cancel_])
       var fields = DosForms.programFields_(retro, s, false, 4)
       fields.where {|f| f[0] == "SIP / D-Modem" }.toList[0][6].call()
-      check_(retro.remaining == 0 && s.sipUser == "draft" && Menu.settings.sipUser == "test",
+      check_(retro.remaining == 0 && s.sipUser == "draft" && Menu.settings.sipUser == "test" &&
+          s.dModemSound && !Menu.settings.dModemSound,
           "Retro SIP changes stay in the draft until accepted")
     }
     check_(s.scalingMode == 1 && s.invertWheel && s.kdfShift == 8,

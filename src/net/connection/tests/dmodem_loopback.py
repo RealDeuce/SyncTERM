@@ -116,6 +116,7 @@ def main(client, responder):
     call(client, responder, local, remote, "remote hung up")
     call(client, responder, local, remote, "answered")
     call(client, responder, local, remote, "clear")
+    call(client, responder, local, remote, "silent")
     call(client, responder, local, remote)
 
 

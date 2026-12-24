@@ -4773,6 +4773,7 @@ SETTINGS_FIXED_PROPERTY(sip_user, sip_user)
 SETTINGS_FIXED_PROPERTY(sip_password_ref, sip_password_ref)
 SETTINGS_NUM_PROPERTY(sip_port, sip_port, uint16_t, 1, UINT16_MAX)
 SETTINGS_FIXED_PROPERTY(dmodem_init, dmodem_init)
+SETTINGS_BOOL_PROPERTY(dmodem_sound, dmodem_sound)
 SETTINGS_FIXED_PROPERTY(voipms_email, voipms_email)
 SETTINGS_FIXED_PROPERTY(voipms_password_ref, voipms_password_ref)
 SETTINGS_BOOL_PROPERTY(voipms_value, voipms_value)
@@ -6463,6 +6464,7 @@ static const struct binding bindings[] = {
     BIND_GETSET("Settings", "sipPasswordRef_", settings_sip_password_ref),
     BIND_GETSET("Settings", "sipPort", settings_sip_port),
     BIND_GETSET("Settings", "dModemInit", settings_dmodem_init),
+    BIND_GETSET("Settings", "dModemSound", settings_dmodem_sound),
     {"Settings", false, "sipSecretStart_(_,_,_,_)", fn_settings_sip_secret_start},
     {"Settings", false, "sipIsVoipMs", fn_settings_sip_is_voipms},
     BIND_GETSET("Settings", "voipMsEmail", settings_voipms_email),

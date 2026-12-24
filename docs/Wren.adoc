@@ -5592,6 +5592,10 @@ when `Menu.encryptionAvailable` is false.
   is prompted for at dial time or retrieved from the system store.
   It is separate from the profile's BBS login.
 
+| `dModemSound`
+| Enable local D-Modem audio during dialing and negotiation (Bool,
+  default true). Playback stops at `CONNECT`.
+
 | `sipIsVoipMs`, `voipMsEmail`, `voipMsValue`
 | `sipIsVoipMs` is a read-only Bool derived from the SIP domain.
   For VoIP.ms calls, a nonempty API email (up to 254 bytes) enables cost
