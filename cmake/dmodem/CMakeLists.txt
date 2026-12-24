@@ -68,6 +68,14 @@ set(DMODEM_DPBX OFF)
 # Do not pull host USB or ALSA line drivers into the SIP library.
 set(CMAKE_DISABLE_FIND_PACKAGE_PkgConfig ON)
 add_subdirectory("${dmodem_SOURCE_DIR}" "${dmodem_BINARY_DIR}" EXCLUDE_FROM_ALL)
+# D-Modem force-includes its POSIX shims in nested projects on MSVC.
+# libre already supplies ssize_t from SSIZE_T, which differs from the
+# shim's intptr_t on 32-bit Windows.
+get_target_property(libre_options re-objs COMPILE_OPTIONS)
+if(libre_options)
+	list(FILTER libre_options EXCLUDE REGEX "^/FI.*/dmodem_msvc[.]h$")
+	set_property(TARGET re-objs PROPERTY COMPILE_OPTIONS "${libre_options}")
+endif()
 if(MSVC AND TARGET dmodem_sip)
 	# The standalone modem defaults to /MT. Match the consuming DLL's CRT
 	# for every object that goes into the two archives and libre.
