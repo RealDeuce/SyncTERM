@@ -699,7 +699,8 @@ def recovery(args, encoding):
 
                 def select(action):
                     client.command_key(44)
-                    menu = client.wait_text("SyncTERM Online Menu")
+                    click_text(client, client.wait_text("SyncTERM Online Menu"), "Terminal")
+                    menu = client.wait_text("The PIT! Terminal")
                     other = "Stop" if action == "Start" else "Start"
                     assert f"{other} The PIT! Terminal" not in menu.text
                     click_text(client, menu, f"{action} The PIT! Terminal")
@@ -1004,7 +1005,8 @@ def run(args, encoding, manual=False, capture="bbs-handoff-village-exit", zero_t
                             peer.sendall(b"\x1b[8;13HBBS\x1b[6n")
                             receive(peer, b"\x1b[8;16R")
                             client.command_key(44)
-                            click_text(client, client.wait_text("SyncTERM Online Menu"), "Start The PIT! Terminal")
+                            click_text(client, client.wait_text("SyncTERM Online Menu"), "Terminal")
+                            click_text(client, client.wait_text("Start The PIT! Terminal"), "Start The PIT! Terminal")
                         else:
                             if manual and chunk.startswith(b"\x06\x06\x1b[0m"):
                                 peer.sendall(chunk[:2] + b"\x1b[6n")

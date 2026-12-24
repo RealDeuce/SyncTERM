@@ -122,8 +122,13 @@ def run(args, mode, encoding, igs=False):
             with listener.accept()[0] as peer:
                 peer.settimeout(4)
                 client.wait_for(lambda f: f.application.get("connected") == 1)
-                client.command_key(44)
-                menu = client.wait_text("SyncTERM Online Menu")
+
+                def terminal_menu():
+                    client.command_key(44)
+                    click_text(client, client.wait_text("SyncTERM Online Menu"), "Terminal")
+                    return client.wait_text("Font Setup")
+
+                menu = terminal_menu()
                 if mode == "80x25":
                     assert "Thieves' Guild" not in "\n".join(menu.lines)
                     return
@@ -182,15 +187,13 @@ def run(args, mode, encoding, igs=False):
                 receive(peer, b"\x120001\x12\x11")
                 peer.sendall(b"\x1bEBACK" + frame(402) + frame(301) + b"\x124")
                 client.wait_for(lambda f: scene(f, "7f599992a51edcdeadc652d8b4e423dd132cae9a34ca33103e417c5e18a26a7c"))
-                client.command_key(44)
-                click_text(client, client.wait_text("SyncTERM Online Menu"), "Disable Thieves' Guild")
+                click_text(client, terminal_menu(), "Disable Thieves' Guild")
                 restored = client.wait_text("BACK")
                 assert restored.application["cterm.emulation"] == 5
                 peer.sendall(b"\x1bEOrdinary text")
                 client.wait_text("Ordinary text")
                 if mode == "AtariST80x25" and not igs:
-                    client.command_key(44)
-                    click_text(client, client.wait_text("SyncTERM Online Menu"), "Enable Thieves' Guild")
+                    click_text(client, terminal_menu(), "Enable Thieves' Guild")
                     start, end = b"\x1b;SyncTERM:ScreenMode;", b"\x1b\\"
                     peer.sendall(start + b"20" + end + b"Reading the Scrolls...\r\n" + frame(402) + frame(301))
                     receive(peer, start + b"Result;0;1" + end + b"\x120001\x12")
@@ -198,8 +201,7 @@ def run(args, mode, encoding, igs=False):
                     receive(peer, start + b"Result;0;1" + end)
                     recovered = client.wait_text("ANSI")
                     assert recovered.application["cterm.emulation"] == 0
-                    client.command_key(44)
-                    assert "Thieves' Guild" not in client.wait_text("SyncTERM Online Menu").text
+                    assert "Thieves' Guild" not in terminal_menu().text
 
 
 

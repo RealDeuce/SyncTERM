@@ -164,7 +164,7 @@ class OnlineMenu {
         Fn.new {|index| CTerm.throttleSpeed = rates[index] })
   }
 
-  static terminal_(type) {
+  static terminal_(type, textTerminal) {
     var modes = ["Off", "OOTerm", "OOTerm1", "OOTerm2"]
     var rows = [
       command_("Font Setup", "F", Fn.new { FontApp.run() }),
@@ -178,6 +178,19 @@ class OnlineMenu {
     ]
     if (type != ConnType.serial && type != ConnType.serialNoRts) {
       rows.insert(1, ["Output Rate", "", outputRate_()])
+    }
+    if (!textTerminal && CTerm.emulation == Emulation.ansiBbs) {
+      if (CTerm.pitActive_) {
+        rows.add(["Stop The PIT! Terminal", "Ctrl+Esc", Fn.new { CTerm.stopPit_() }])
+      } else {
+        rows.add(["Start The PIT! Terminal", "", Fn.new { startPit_() }])
+      }
+    }
+    if (CTerm.emulation == Emulation.atariVt52) {
+      var action = CTerm.thievesGuild ? "Disable" : "Enable"
+      rows.add(["%(action) Thieves' Guild", "", Fn.new {
+        Screen.checked_(CTerm.setThievesGuild(!CTerm.thievesGuild))
+      }])
     }
     return rows
   }
@@ -203,7 +216,7 @@ class OnlineMenu {
     }
     var transfers = transfers_(type)
     if (!transfers.isEmpty) rows.add(["File Transfers", ">", transfers])
-    rows.add(["Terminal", ">", terminal_(type)])
+    rows.add(["Terminal", ">", terminal_(type, textTerminal)])
     rows.add(["Audio", ">", [
       command_("ANSI Music Control", "M", Fn.new { MusicMenu.run() }),
       ["Start Musicomm (any key stops)", "", Fn.new { Screen.checked_(CTerm.startMusicomm()) }],
@@ -216,19 +229,6 @@ class OnlineMenu {
       logLevel_("Protocol Log Level", Host.protocolLogLevel, Fn.new {|level| Host.protocolLogLevel = level }),
       logLevel_("CTerm Log Level", Host.ctermLogLevel, Fn.new {|level| Host.ctermLogLevel = level }),
     ]])
-    if (!textTerminal && CTerm.emulation == Emulation.ansiBbs) {
-      if (CTerm.pitActive_) {
-        rows.add(["Stop The PIT! Terminal", "Ctrl+Esc", Fn.new { CTerm.stopPit_() }])
-      } else {
-        rows.add(["Start The PIT! Terminal", "", Fn.new { startPit_() }])
-      }
-    }
-    if (CTerm.emulation == Emulation.atariVt52) {
-      var action = CTerm.thievesGuild ? "Disable" : "Enable"
-      rows.add(["%(action) Thieves' Guild", "", Fn.new {
-        Screen.checked_(CTerm.setThievesGuild(!CTerm.thievesGuild))
-      }])
-    }
     rows.add(["Wren Console", textTerminal ? "" : "Ctrl+`", Fn.new { WrenConsole.run() }])
     rows.add(command_("Edit Directory", "E", Fn.new { Host.editBBSList() }))
     rows.add(command_("Connections", "J", Fn.new { Host.showConnections() }))
@@ -287,7 +287,9 @@ class OnlineMenu {
   layout_(pane, list, main) {
     pane.fitContentToScreen()
     if (!main) {
-      pane.bounds = Rect.new(1, 1, pane.bounds.w, pane.bounds.h)
+      // UIFC's SCRN_LEFT and SCRN_TOP are one-based.
+      var left = Screen.checked_(Screen.size)[0] < 80 ? 1 : 5
+      pane.bounds = Rect.new(left, 3, pane.bounds.w, pane.bounds.h)
       list.bounds = pane.innerBounds
     }
   }

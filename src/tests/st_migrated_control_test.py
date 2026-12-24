@@ -1197,7 +1197,13 @@ if (rejected.error == null) Fiber.abort("write File accepted by pixel decoder")
 
 
 def online_menu(executable, reports):
-    settings = "CustomRows=25\nCustomColumns=40\nCustomFontHeight=16\nAudioModes=0\n"
+    # UIFC starts the frame at (1, 3) or (5, 3), in one-based coordinates.
+    online_menu_at_width(executable, reports, columns=40, left=1)
+    online_menu_at_width(executable, reports, columns=80, left=5)
+
+
+def online_menu_at_width(executable, reports, columns, left):
+    settings = f"CustomRows=25\nCustomColumns={columns}\nCustomFontHeight=16\nAudioModes=0\n"
     options = ("ScreenMode=Custom\nProtocolLogLevel=Error\nCTermLogLevel=Error\n"
                "TransferLogLevel=Warning\n")
     modifier = "Cmd" if sys.platform == "darwin" else "Alt"
@@ -1205,6 +1211,10 @@ def online_menu(executable, reports):
                     settings=settings, options=options) as (client, root, peer, send):
         def check(frame, label, hint):
             assert any(label in line and hint in line for line in frame.lines), frame.lines
+
+        def check_position(frame, first_label):
+            # The list text is two cells right and three rows below the frame origin.
+            assert frame.lines[5][left + 1:].startswith(first_label), frame.lines
 
         def exit_colours(frame):
             y = next(y for y, line in enumerate(frame.lines) if "Exit" in line)
@@ -1218,7 +1228,8 @@ def online_menu(executable, reports):
         probe(200, "\U0010fffe", "BEFORE")
         client.command_key(44)
         menu = client.wait_text("SyncTERM Online Menu")
-        assert menu.metadata["columns"] == 40
+        assert menu.metadata["columns"] == columns
+        assert "The PIT! Terminal" not in menu.text
         for label, key in (("Scrollback", "B"), ("Insert Emoji", "P"), ("Connections", "J"),
                            ("Edit Directory", "E"), ("Disconnect", "H"), ("Exit", "X")):
             check(menu, label, modifier + "+" + key)
@@ -1232,15 +1243,14 @@ def online_menu(executable, reports):
             check(menu, group, ">")
             click_text(client, menu, group)
             sub = client.wait_text(items[0][0])
-            # The child starts at the screen origin. Its title, separator
-            # and frame leave the first label at column 3 of row 4.
-            assert sub.lines[3][2:].startswith(items[0][0]), sub.lines
+            check_position(sub, items[0][0])
             assert exit_colours(sub) != active, sub.lines
             for label, key in items:
                 check(sub, label, modifier + "+" + key)
             if group == "Terminal":
+                assert "Start The PIT! Terminal" in sub.text, sub.lines
                 click_text(client, sub, "Output Rate")
-                client.wait_text("115200")
+                check_position(client.wait_text("115200"), "300")
                 client.key("end")
                 client.key("enter")
                 check(client.wait_for(lambda f: "115200" not in f.text and "Font Setup" in f.text),
@@ -1256,14 +1266,15 @@ def online_menu(executable, reports):
         menu = client.wait_for(lambda f: "SyncTERM Online Menu" in f.text and "Audio Channels" not in f.text)
         click_text(client, menu, "Logs & Capture")
         logs = client.wait_text("View Session Log")
-        assert logs.lines[3][2:].startswith("View Session Log") and exit_colours(logs) != active
+        check_position(logs, "View Session Log")
+        assert exit_colours(logs) != active
         check(logs, "View Session Log", modifier + "+V")
         check(logs, "Capture Control", modifier + "+C")
         for label, old in (("Transfer Log Level", "Warning"), ("Protocol Log Level", "Error"),
                            ("CTerm Log Level", "Error")):
             check(logs, label, old)
             click_text(client, logs, label)
-            client.wait_text("Emergency")
+            check_position(client.wait_text("Emergency"), "Emergency")
             client.key("end")
             client.key("enter")
             logs = client.wait_text("View Session Log")

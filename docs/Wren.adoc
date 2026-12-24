@@ -4214,10 +4214,10 @@ door.runDos("S:\\LOD\\GTERM.EXE", "COM 1 BAUD 9600")
 ----
 
 SyncTERM starts its built-in terminal for The PIT! automatically on bitmap
-ANSI-BBS connections. The *Start The PIT! Terminal* action in the Online Menu also
-starts it manually. While PIT Term is running, including during startup,
-*Stop The PIT! Terminal* or Ctrl-Esc returns to the text terminal on the
-same BBS connection. If upgrading from the DOS add-on, remove the installed
+ANSI-BBS connections. To start it manually, open *Terminal* in the Online
+Menu and choose *Start The PIT! Terminal*. To return to the text terminal
+on the same connection, choose *Stop The PIT! Terminal* or press Ctrl-Esc.
+Both work during startup. If upgrading from the DOS add-on, remove the installed
 `pit_terminal.wren` script and its `WrenScripts` entry to avoid launching
 PTERM after the native session ends.
 
@@ -4606,13 +4606,13 @@ assignment when selecting an existing font; loading only registers a new font.
   owns the wire. Other fibers can handle local UI shortcuts during play.
   The method returns null on success or a `CTermError` on failure. Bitmap
   ANSI-BBS sessions also recognize the invitation automatically.
-  The Online Menu provides the same manual action.
+  The Online Menu's Terminal submenu provides the same manual action.
 
 | `CTerm.setThievesGuild(enabled)`, `CTerm.thievesGuild`
 | Enable or disable the Thieves' Guild front end for the current Atari ST
   session. Pass a Bool. The method returns null on success or a `CTermError`.
   The getter reports whether detection is enabled, including while waiting for
-  the door's startup banner. The Online Menu uses this same setting.
+  the door's startup banner. The Terminal submenu uses this same setting.
 
 | `CTerm.audioChannels`, `CTerm.flushAudio(channel)`
 | Get a snapshot of active audio channel numbers. Flush immediately stops

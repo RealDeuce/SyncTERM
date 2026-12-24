@@ -1910,6 +1910,34 @@ Choose a font or an output rate. *Unlimited* removes the rate limit.
 Toggle remote mouse reporting or Doorway Mode to regain local control.
 *Operation Overkill ][* cycles through off, OOTerm, OOTerm1 and OOTerm2.
 
+Start The PIT! Terminal:::
+On bitmap displays in ANSI-BBS sessions, SyncTERM recognizes the graphics
+invitation from The PIT! and starts its built-in terminal automatically.
+Select this action while the door is waiting if the invitation has already
+scrolled past. To use the mouse, set Mouse to Yes in the village Options
+menu, then left-click the on-screen buttons. Use the numeric keypad to move
+in the arena. Exit from the village to return to the BBS on the same connection.
++
+SyncTERM negotiates the protocol before signup. When the status bar shows
+*PIT Term v4.21*, you can type accented Latin letters, Æ, æ and ß from CP437
+in text fields and chat, even on UTF-8 connections. Older doors use protocol
+4.15 with ASCII input and show *PIT Term v4.17*.
+
+Stop The PIT! Terminal:::
+Select this action or press kbd:[Ctrl+Esc] to return to the text terminal
+on the same BBS connection. Both work while PIT Term is waiting for the
+door to respond.
+
+Enable Thieves' Guild / Disable Thieves' Guild:::
+Available in the three Atari ST screen modes. Enable it before entering the
+Thieves' Guild door. When the door prints "Reading the Scrolls...", SyncTERM
+identifies itself, shows the animated Atari title and plays its two startup
+sounds while the door loads. The next output from the door restores the text
+screen automatically. During play, SyncTERM uses the built-in artwork,
+sounds and local menus. Press Return when the door asks. Leaving a graphical
+scene restores the previous text screen. The option starts disabled on each
+connection.
+
 Audio::
 Choose ANSI Music Control, start Musicomm (press any key to stop it),
 or manage Audio Channels.
@@ -1941,35 +1969,6 @@ Switch sessions or start another connection.
 Disconnect and Exit::
 Disconnect closes the current session. Exit quits SyncTERM. Selecting
 either command from this menu confirms the action.
-
-Start The PIT! Terminal::
-On bitmap displays in ANSI-BBS sessions, SyncTERM recognizes the graphics
-invitation from The PIT! and starts its built-in terminal automatically.
-Select this action while the door is waiting if the invitation has already
-scrolled past. To use the mouse, set Mouse to Yes in the village Options
-menu, then left-click the on-screen buttons. Use the numeric keypad to move
-in the arena. Exit from the village to return to the BBS on the same connection.
-+
-SyncTERM negotiates the protocol before signup. When the status bar shows
-*PIT Term v4.21*, you can type accented Latin letters, Æ, æ and ß from CP437
-in text fields and chat, even on UTF-8 connections. Older doors use protocol
-4.15 with ASCII input and show *PIT Term v4.17*.
-
-Stop The PIT! Terminal::
-Available in the Online Menu while PIT Term is running, including while it
-waits for the door to respond. Select it or press kbd:[Ctrl+Esc] to return to
-the text terminal on the same BBS connection.
-
-Enable Thieves' Guild / Disable Thieves' Guild::
-Available in the three Atari ST screen modes. Enable it before entering the
-Thieves' Guild door. When the door prints "Reading the Scrolls...", SyncTERM
-identifies itself, shows the animated Atari title and plays its two startup
-sounds while the door loads. The next output from the door restores the text
-screen automatically. During play, SyncTERM uses the built-in artwork,
-sounds and local menus. Press Return when the door asks. Leaving a graphical
-scene restores the previous text screen. The option starts disabled on each
-connection.
-
 
 == Techical Details
 
