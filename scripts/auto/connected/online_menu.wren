@@ -55,8 +55,19 @@ class OnlineSetting {
   }
 }
 
+class OnlineCycle is OnlineSetting {
+  construct new(names, selected, apply) {
+    super(names, selected, null, apply)
+  }
+
+  advance() { select((selected + 1) % names.count) }
+
+  // Reserve the longest value so cycling doesn't resize the pane.
+  width { names.reduce(0) {|w, name| w.max(name.count) } }
+}
+
 class OnlineMenu {
-  static startPit_() {
+  startPit_() {
     var result = CTerm.startPit()
     if (result is Error && Conn.connected) {
       Screen.checked_(Screen.modalRun(Fn.new {
@@ -109,7 +120,7 @@ class OnlineMenu {
     }))
   }
 
-  static directory_(upload) {
+  directory_(upload) {
     Screen.checked_(Screen.modalRun(Fn.new {
       while (Host.pickTransferDirectory_(upload) == false) {
         var reason = "Choose an existing directory."
@@ -119,7 +130,7 @@ class OnlineMenu {
     }))
   }
 
-  static saveTurbo_(load) {
+  saveTurbo_(load) {
     var file = Host.pickSavePath(null, "*.prg", FilePickerOptions.none)
     if (file == null) return
     var result = file.open()
@@ -136,9 +147,9 @@ class OnlineMenu {
     }
   }
 
-  static command_(label, key, action) { [label, "%(Host.altKeyShort)+%(key)", action] }
+  command_(label, key, action) { [label, "%(Host.altKeyShort)+%(key)", action] }
 
-  static transfers_(type) {
+  transfers_(type) {
     var rows = []
     if (!Host.safeMode && type != ConnType.mqtt) {
       rows.add(command_("Upload", "U", Fn.new { TransferFlow.upload() }))
@@ -159,12 +170,12 @@ class OnlineMenu {
     return rows
   }
 
-  static logLevel_(title, level, apply) {
+  logLevel_(title, level, apply) {
     var help = "Select the most detailed messages to log for this connection."
     return [title, "", OnlineSetting.new(Host.logLevelNames, level, help, apply)]
   }
 
-  static outputRate_() {
+  outputRate_() {
     var speed = CTerm.throttleSpeed
     var rates = Host.outputRates
     var names = Host.outputRateNames
@@ -178,17 +189,17 @@ class OnlineMenu {
         Fn.new {|index| CTerm.throttleSpeed = rates[index] })
   }
 
-  static terminal_(type, textTerminal) {
+  terminal_(type, textTerminal) {
+    var states = ["Off", "On"]
     var modes = ["Off", "OOTerm", "OOTerm1", "OOTerm2"]
     var rows = [
       command_("Font Setup", "F", Fn.new { FontApp.run() }),
-      ["Doorway Mode", CTerm.doorwayMode ? "On" : "Off", Fn.new {
-        CTerm.doorwayMode = !CTerm.doorwayMode
-      }],
-      ["Operation Overkill ][", modes[CTerm.ooiiMode], Fn.new {
-        CTerm.ooiiMode = (CTerm.ooiiMode + 1) % (Host.maxOOIIMode + 1)
-      }],
-      command_("Toggle Remote Mouse", "O", Fn.new { CTerm.mouseDisabled = !CTerm.mouseDisabled }),
+      ["Doorway Mode", "", OnlineCycle.new(states, CTerm.doorwayMode ? 1 : 0,
+          Fn.new {|mode| CTerm.doorwayMode = mode == 1 })],
+      ["Operation Overkill ][", "", OnlineCycle.new(modes, CTerm.ooiiMode,
+          Fn.new {|mode| CTerm.ooiiMode = mode })],
+      command_("Remote Mouse", "O", OnlineCycle.new(states, CTerm.mouseDisabled ? 0 : 1,
+          Fn.new {|mode| CTerm.mouseDisabled = mode == 0 })),
     ]
     if (type != ConnType.serial && type != ConnType.serialNoRts) {
       rows.insert(1, ["Output Rate", "", outputRate_()])
@@ -201,15 +212,13 @@ class OnlineMenu {
       }
     }
     if (CTerm.emulation == Emulation.atariVt52) {
-      var action = CTerm.thievesGuild ? "Disable" : "Enable"
-      rows.add(["%(action) Thieves' Guild", "", Fn.new {
-        Screen.checked_(CTerm.setThievesGuild(!CTerm.thievesGuild))
-      }])
+      rows.add(["Thieves' Guild", "", OnlineCycle.new(states, CTerm.thievesGuild ? 1 : 0,
+          Fn.new {|mode| _guildEnabled = mode == 1 })])
     }
     return rows
   }
 
-  static entries_() {
+  entries_() {
     var type = Session.current.profile.connType
     var textTerminal = Screen.checked_(Host.textTerminal)
     var rows = [command_("Scrollback", "B", Fn.new { ScrollbackView.run() })]
@@ -234,7 +243,7 @@ class OnlineMenu {
     rows.add(["Audio", ">", [
       command_("ANSI Music Control", "M", Fn.new { MusicMenu.run() }),
       ["Start Musicomm (any key stops)", "", Fn.new { Screen.checked_(CTerm.startMusicomm()) }],
-      ["Audio Channels", "", Fn.new { audioChannels_() }],
+      ["Audio Channels", "", Fn.new { OnlineMenu.audioChannels_() }],
     ]])
     rows.add(["Logs & Capture", ">", [
       command_("View Session Log", "V", Fn.new { SessionLogView.run() }),
@@ -258,9 +267,14 @@ class OnlineMenu {
     var width = 0
     var hints = []
     for (row in rows) {
-      var hint = row[2] is OnlineSetting ? row[2].toString : row[1]
+      var hint = row[1]
+      if (row[2] is OnlineSetting) {
+        hint = row[2].toString + (hint == "" ? "" : "  " + hint)
+      }
       hints.add(hint)
-      width = width.max(row[0].count + (hint == "" ? 0 : hint.count + 2))
+      var cells = hint.count
+      if (row[2] is OnlineCycle) cells = cells + row[2].width - row[2].toString.count
+      width = width.max(row[0].count + (cells == 0 ? 0 : cells + 2))
     }
     var labels = []
     for (i in 0...rows.count) {
@@ -294,6 +308,7 @@ class OnlineMenu {
         help = help + "\n\nLast load address: %(CTerm.turboLoad[0])"
       }
     }
+    if (title == "Terminal") help = help + "\n\nPress Enter repeatedly to cycle a mode. The row shows the current value."
     if (title == "Logs & Capture") help = help + "\n\nLog levels apply to this connection only."
     return help
   }
@@ -332,7 +347,11 @@ class OnlineMenu {
           _action = row[2]
           _app.quit()
         } else {
-          show_(row[0], row[2], false)
+          if (row[2] is OnlineCycle) {
+            row[2].advance()
+          } else {
+            show_(row[0], row[2], false)
+          }
           if (row[2] is OnlineSetting) {
             list.items = OnlineMenu.labels_(rows)
             layout_(pane, list, main)
@@ -351,17 +370,19 @@ class OnlineMenu {
     }
   }
 
-  choose_() {
-    show_("SyncTERM Online Menu", OnlineMenu.entries_(), true)
-    return _action
+  run_() {
+    Screen.checked_(Screen.modalRun(Fn.new {
+      show_("SyncTERM Online Menu", entries_(), true)
+    }))
+    // Disabling Thieves' Guild can restore the BBS text screen. Do this
+    // after the menu restores its snapshot of the door graphics.
+    if (_guildEnabled != null && _guildEnabled != CTerm.thievesGuild) {
+      Screen.checked_(CTerm.setThievesGuild(_guildEnabled))
+    }
+    if (_action != null) _action.call()
   }
 
-  static run() {
-    Fiber.new {
-      var action = Screen.checked_(Screen.modalRun(Fn.new { OnlineMenu.new().choose_() }))
-      if (action != null) action.call()
-    }.call()
-  }
+  static run() { Fiber.new { OnlineMenu.new().run_() }.call() }
 }
 
 Hook.onCommand_(122) {|key|

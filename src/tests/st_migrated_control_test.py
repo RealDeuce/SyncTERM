@@ -1216,6 +1216,15 @@ def online_menu_at_width(executable, reports, columns, left):
             # The list text is two cells right and three rows below the frame origin.
             assert frame.lines[5][left + 1:].startswith(first_label), frame.lines
 
+        def cycle(frame, label, values):
+            click_text(client, frame, label)
+            for i, value in enumerate(values):
+                if i:
+                    client.key("enter")
+                frame = client.wait_for(lambda f: any(
+                    label in line and value in line.split() for line in f.lines))
+            return frame
+
         def exit_colours(frame):
             y = next(y for y, line in enumerate(frame.lines) if "Exit" in line)
             cell = cell_at(frame, frame.lines[y].index("Exit"), y)
@@ -1239,7 +1248,7 @@ def online_menu_at_width(executable, reports, columns, left):
         client.key("right")  # Scrollback is a command and must stay closed.
         for group, items in (("Login", [("Send Login", "L"), ("Send Password", "K")]),
                              ("File Transfers", [("Upload", "U"), ("Download", "D")]),
-                             ("Terminal", [("Font Setup", "F"), ("Toggle Remote Mouse", "O")]),
+                             ("Terminal", [("Font Setup", "F"), ("Remote Mouse", "O")]),
                              ("Audio", [("ANSI Music Control", "M")])):
             check(menu, group, ">")
             click_text(client, menu, group)
@@ -1254,15 +1263,22 @@ def online_menu_at_width(executable, reports, columns, left):
                 check_position(client.wait_text("115200"), "300")
                 client.key("end")
                 client.key("enter")
-                check(client.wait_for(lambda f: "115200" not in f.text and "Font Setup" in f.text),
-                      "Output Rate", "Unlimited")
+                sub = client.wait_for(lambda f: "115200" not in f.text and "Font Setup" in f.text)
+                check(sub, "Output Rate", "Unlimited")
+                sub = cycle(sub, "Doorway Mode", ("On", "Off"))
+                sub = cycle(sub, "Remote Mouse", ("Off", "On"))
+                check(sub, "Remote Mouse", modifier + "+O")
+                cycle(sub, "Operation Overkill ][", ("OOTerm", "OOTerm1", "OOTerm2", "Off", "OOTerm", "OOTerm1"))
             if group == "Audio":
                 assert "Start Musicomm (any key stops)" in sub.text
             client.key("escape")
             menu = client.wait_for(lambda f: "SyncTERM Online Menu" in f.text and items[0][0] not in f.text)
             assert exit_colours(menu) == active
             client.key("right")  # Reopen the highlighted submenu.
-            check_position(client.wait_text(items[0][0]), items[0][0])
+            reopened = client.wait_text(items[0][0])
+            check_position(reopened, items[0][0])
+            if group == "Terminal":
+                check(reopened, "Operation Overkill ][", "OOTerm1")
             client.key("right")  # Do not activate the first command inside it.
             client.key("escape")
             menu = client.wait_for(lambda f: "SyncTERM Online Menu" in f.text and items[0][0] not in f.text)
@@ -1293,7 +1309,13 @@ def online_menu_at_width(executable, reports, columns, left):
         client.key("escape")
         client.wait_text("SyncTERM Online Menu")
         client.key("escape")
-        client.wait_text("BEFORE")
+        client.wait_for(lambda f: "BEFORE" in f.text and "SyncTERM Online Menu" not in f.text)
+        # A fresh menu reads the actual terminal mode again.
+        client.command_key(44)
+        click_text(client, client.wait_text("SyncTERM Online Menu"), "Terminal")
+        check(client.wait_text("Font Setup"), "Operation Overkill ][", "OOTerm1")
+        client.key("escape")
+        client.key("escape")
         probe(201, "\U0010ffff", "AFTER")
         client.command_key(47)
         frame = client.wait_text("U+10FFFF")

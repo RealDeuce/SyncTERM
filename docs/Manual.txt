@@ -1907,8 +1907,10 @@ load, use *Save last load as PRG* to save the program.
 
 Terminal::
 Choose a font or an output rate. *Unlimited* removes the rate limit.
-Toggle remote mouse reporting or Doorway Mode to regain local control.
-*Operation Overkill ][* cycles through off, OOTerm, OOTerm1 and OOTerm2.
+Press kbd:[Enter] or click to toggle *Remote Mouse* or *Doorway Mode*.
+For *Operation Overkill ][*, each press cycles through Off, OOTerm,
+OOTerm1 and OOTerm2. The row stays highlighted and shows the new value.
+Press kbd:[Esc] to go back with your changes.
 
 Start The PIT! Terminal:::
 On bitmap displays in ANSI-BBS sessions, SyncTERM recognizes the graphics
@@ -1928,8 +1930,9 @@ Select this action or press kbd:[Ctrl+Esc] to return to the text terminal
 on the same BBS connection. Both work while PIT Term is waiting for the
 door to respond.
 
-Enable Thieves' Guild / Disable Thieves' Guild:::
-Available in the three Atari ST screen modes. Enable it before entering the
+Thieves' Guild:::
+Available in the three Atari ST screen modes. The selected value takes
+effect when the Online Menu closes. Turn it on before entering the
 Thieves' Guild door. When the door prints "Reading the Scrolls...", SyncTERM
 identifies itself, shows the animated Atari title and plays its two startup
 sounds while the door loads. The next output from the door restores the text

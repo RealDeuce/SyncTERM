@@ -128,11 +128,19 @@ def run(args, mode, encoding, igs=False):
                     click_text(client, client.wait_text("SyncTERM Online Menu"), "Terminal")
                     return client.wait_text("Font Setup")
 
+                def toggle_guild(menu, state):
+                    click_text(client, menu, "Thieves' Guild")
+                    client.wait_for(lambda f: any("Thieves' Guild" in line and state in line.split()
+                                                  for line in f.lines))
+                    client.key("escape")
+                    client.key("escape")
+                    client.wait_for(lambda f: "SyncTERM Online Menu" not in f.text and "Font Setup" not in f.text)
+
                 menu = terminal_menu()
                 if mode == "80x25":
                     assert "Thieves' Guild" not in "\n".join(menu.lines)
                     return
-                click_text(client, menu, "Enable Thieves' Guild")
+                toggle_guild(menu, "On")
                 marker = b"\x1bY  \x1bb1\x1bc2X\x1bb0\x1bc3B\r\n"
                 peer.sendall(marker)
                 baseline = glyph_colors(client.wait_for(lambda f: glyph_colors(f) is not None))
@@ -187,13 +195,13 @@ def run(args, mode, encoding, igs=False):
                 receive(peer, b"\x120001\x12\x11")
                 peer.sendall(b"\x1bEBACK" + frame(402) + frame(301) + b"\x124")
                 client.wait_for(lambda f: scene(f, "7f599992a51edcdeadc652d8b4e423dd132cae9a34ca33103e417c5e18a26a7c"))
-                click_text(client, terminal_menu(), "Disable Thieves' Guild")
+                toggle_guild(terminal_menu(), "Off")
                 restored = client.wait_text("BACK")
                 assert restored.application["cterm.emulation"] == 5
                 peer.sendall(b"\x1bEOrdinary text")
                 client.wait_text("Ordinary text")
                 if mode == "AtariST80x25" and not igs:
-                    click_text(client, terminal_menu(), "Enable Thieves' Guild")
+                    toggle_guild(terminal_menu(), "On")
                     start, end = b"\x1b;SyncTERM:ScreenMode;", b"\x1b\\"
                     peer.sendall(start + b"20" + end + b"Reading the Scrolls...\r\n" + frame(402) + frame(301))
                     receive(peer, start + b"Result;0;1" + end + b"\x120001\x12")

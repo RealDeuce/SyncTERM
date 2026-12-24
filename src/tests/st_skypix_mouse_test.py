@@ -165,9 +165,12 @@ def run(executable, reports, kick, encoding, status):
                 client.command_key(44)  # Alt/Command-Z
                 menu = client.wait_text('SyncTERM Online Menu')
                 click_text(client, menu, 'Terminal')
-                menu = client.wait_text('Toggle Remote Mouse')
+                menu = client.wait_text('Remote Mouse')
                 # UI-handled clicks must not leak controller messages.
-                click_text(client, menu, 'Toggle Remote Mouse')
+                click_text(client, menu, 'Remote Mouse')
+                client.wait_for(lambda f: any('Remote Mouse' in line and 'Off' in line for line in f.lines))
+                client.key('escape')
+                client.key('escape')
                 # The modal input claim can still own queued keys while it
                 # unwinds. Fence its completion before sending the probe key.
                 exchange()

@@ -2704,7 +2704,7 @@ exercise_connected_session_log(st_wren_host_t *host, st_console_t *console, stru
 	    st_wren_connected_interpret(connected, "session_log_menu",
 		"import \"online_menu\" for OnlineMenu\n"
 		"import \"syncterm\" for CTerm\n"
-		"var menu = OnlineMenu.entries_()\n"
+		"var menu = OnlineMenu.new().entries_()\n"
 		"var audio = menu.where {|e| e[0] == \"Audio\" }.toList[0]\n"
 		"var labels = audio[2].map {|e| e[0] }.toList\n"
 		"if (!labels.contains(\"Audio Channels\")) Fiber.abort(\"audio menu\")\n"
