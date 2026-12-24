@@ -68,12 +68,49 @@ set(DMODEM_DPBX OFF)
 # Do not pull host USB or ALSA line drivers into the SIP library.
 set(CMAKE_DISABLE_FIND_PACKAGE_PkgConfig ON)
 add_subdirectory("${dmodem_SOURCE_DIR}" "${dmodem_BINARY_DIR}" EXCLUDE_FROM_ALL)
+# D-Modem selects its ptsname() fallback by OS. Test the interface
+# directly so systems without ptsname_r (including OpenBSD) use it too.
+if(SYNCTERM_PLATFORM_POSIX AND TARGET dmodem_front)
+	enable_language(CXX)
+	include(CheckCXXSourceCompiles)
+	check_cxx_source_compiles([=[
+#ifndef _GNU_SOURCE
+#define _GNU_SOURCE
+#endif
+#include <cstdlib>
+#include <unistd.h>
+int main() { char name[128]; return ptsname_r(0, name, sizeof(name)); }
+]=] ST_DMODEM_HAVE_PTSNAME_R)
+	if(NOT ST_DMODEM_HAVE_PTSNAME_R)
+		set(pty_dir "${dmodem_SOURCE_DIR}/frontend/dmodemd")
+		file(READ "${pty_dir}/pty.cpp" pty_src)
+		string(REPLACE "#if defined(__HAIKU__) || (defined(__APPLE__) &&"
+			"#if 1 || (defined(__APPLE__) &&" pty_src "${pty_src}")
+		file(CONFIGURE OUTPUT pty.cpp CONTENT "${pty_src}" @ONLY)
+		get_target_property(front_sources dmodem_front SOURCES)
+		list(REMOVE_ITEM front_sources "${pty_dir}/pty.cpp")
+		set_property(TARGET dmodem_front PROPERTY SOURCES "${front_sources}")
+		target_sources(dmodem_front PRIVATE "${CMAKE_CURRENT_BINARY_DIR}/pty.cpp")
+		target_include_directories(dmodem_front PRIVATE "${pty_dir}")
+	endif()
+endif()
 # Some targets provide SOCK_CLOEXEC and MSG_NOSIGNAL but lack POLLRDHUP.
 # Use the same peer-close check in all consumers of D-Modem's portable.h.
 if(SYNCTERM_PLATFORM_POSIX AND NOT SYNCTERM_SOCKET_HAVE_POLLRDHUP)
 	foreach(part dmodem_front dmodem_sip dmodem_embed)
 		target_compile_definitions(${part} PRIVATE DMODEM_PORTABLE_FALLBACKS)
 	endforeach()
+endif()
+# libre defines HAVE_ROUTE_LIST on Unix even when it did not select a
+# route backend (e.g. NetBSD). Let net/rt.c supply its fallback there.
+if(NOT WIN32)
+	get_target_property(route_sources re-objs SOURCES)
+	list(FILTER route_sources INCLUDE REGEX "src/net/(bsd/brt|linux/rt)[.]c$")
+	if(NOT route_sources)
+		get_target_property(libre_definitions re-objs COMPILE_DEFINITIONS)
+		list(REMOVE_ITEM libre_definitions HAVE_ROUTE_LIST)
+		set_property(TARGET re-objs PROPERTY COMPILE_DEFINITIONS "${libre_definitions}")
+	endif()
 endif()
 # D-Modem force-includes its POSIX shims in nested projects on MSVC.
 # libre already supplies ssize_t from SSIZE_T, which differs from the
