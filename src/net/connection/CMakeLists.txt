@@ -356,8 +356,8 @@ if(BUILD_TESTING)
 		if(Python3_Interpreter_FOUND AND EXISTS "${dmodem_src}/frontend/embed/test/embed_cat.c")
 			add_executable(st_dmodem_peer "${dmodem_src}/frontend/embed/test/embed_cat.c")
 			target_link_libraries(st_dmodem_peer PRIVATE st_dmodem_api)
-			set_target_properties(st_dmodem_peer PROPERTIES C_STANDARD ${SYNCTERM_C_STANDARD}
-				C_STANDARD_REQUIRED YES C_EXTENSIONS NO LINKER_LANGUAGE CXX)
+			# Match D-Modem's embed_cat target. Strict C can hide usleep().
+			set_target_properties(st_dmodem_peer PROPERTIES LINKER_LANGUAGE CXX)
 			add_test(NAME connection_dmodem_loopback COMMAND "${Python3_EXECUTABLE}"
 				"${CMAKE_CURRENT_SOURCE_DIR}/tests/dmodem_loopback.py"
 				$<TARGET_FILE:st_connection_dmodem_test> $<TARGET_FILE:st_dmodem_peer>)
