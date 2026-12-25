@@ -1,9 +1,8 @@
 # Copyright (c) 2026 Stephen Hurd; SPDX-License-Identifier: BSD-2-Clause
 cmake_minimum_required(VERSION 3.18)
 project(re C)
-add_library(re-objs OBJECT fixture.c)
-add_library(re STATIC $<TARGET_OBJECTS:re-objs>)
-target_compile_definitions(re-objs PRIVATE HAVE_ROUTE_LIST)
+# Expose only libre's public target. Its internal object targets are private.
+add_library(re STATIC fixture.c)
 if(PROVIDER STREQUAL "OpenSSL" AND DMODEM_CRYPTO STREQUAL "openssl")
 	find_package(OpenSSL 1.1.1 REQUIRED)
 	set(targets OpenSSL::SSL OpenSSL::Crypto)
@@ -19,3 +18,4 @@ foreach(target IN LISTS targets)
 		message(FATAL_ERROR "${target} did not reuse SyncTERM's crypto target")
 	endif()
 endforeach()
+target_link_libraries(re PRIVATE ${targets})

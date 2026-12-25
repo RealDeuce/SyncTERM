@@ -10,9 +10,9 @@
       "provenance": "GitHub commit archive verified against git archive for early access to AES-256-GCM and key exchange aliases."
     },
     "LIBRE": {
-      "version": "7e12070962efa29bcf60d366e91c250de393f9fe",
-      "url": "https://codeload.github.com/RealDeuce/re/tar.gz/7e12070962efa29bcf60d366e91c250de393f9fe",
-      "sha256": "531465d07354a1a22160ae6f1c076d3599540adcd9bbe03ac29040ec2d2dc415",
+      "version": "67457b832874e19eb35c648b2e159f4f5ca523a9",
+      "url": "https://codeload.github.com/RealDeuce/re/tar.gz/67457b832874e19eb35c648b2e159f4f5ca523a9",
+      "sha256": "fd5a5bf1c211b643e741b4470370466eaa9a5439d9abcc64e9d61a9a7dbb60a0",
       "license": "BSD-3-Clause",
       "provenance": "RealDeuce/re botan3-tls branch with Botan 3 support for libre."
     },

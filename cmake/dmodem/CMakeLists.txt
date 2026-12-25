@@ -79,36 +79,7 @@ foreach(part re dmodem_sip dmodem_embed)
 		message(FATAL_ERROR "SyncTERM requires a static ${part} library")
 	endif()
 endforeach()
-# The pinned libre tears down its poller before its asynchronous DNS queue.
-# Close the queue on D-Modem's SIP thread while fd_close still has a poller.
-target_compile_definitions(dmodem_sip PRIVATE libre_close=st_dmodem_libre_close)
-target_sources(re-objs PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/libre_close.c")
 
-# libre defines HAVE_ROUTE_LIST on Unix even when it did not select a
-# route backend (e.g. NetBSD). Let net/rt.c supply its fallback there.
-if(NOT WIN32)
-	get_target_property(route_sources re-objs SOURCES)
-	list(FILTER route_sources INCLUDE REGEX "src/net/(bsd/brt|linux/rt)[.]c$")
-	if(NOT route_sources)
-		get_target_property(libre_definitions re-objs COMPILE_DEFINITIONS)
-		list(REMOVE_ITEM libre_definitions HAVE_ROUTE_LIST)
-		set_property(TARGET re-objs PROPERTY COMPILE_DEFINITIONS "${libre_definitions}")
-	endif()
-endif()
-if(provider STREQUAL "Botan")
-	# libre includes botan/ffi.h directly from C. Its MSVC fallback assumes
-	# dllimport unless BOTAN_DLL is defined, even for static archives.
-	get_property(botan_linkage TARGET "${_st_crypto_dependency}" PROPERTY ST_DEP_LINKAGE)
-	if(botan_linkage STREQUAL "STATIC")
-		target_compile_definitions(re-objs PRIVATE BOTAN_DLL=)
-	endif()
-	# The package adapter cannot inspect a pending Botan build at configure time.
-	target_sources(re-objs PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/botan_modules.c")
-else()
-	# libre normally uses only OPENSSL_INCLUDE_DIR when compiling its objects.
-	# The selected provider also carries the build order for generated headers.
-	target_link_libraries(re-objs PRIVATE "${_st_crypto_dependency}")
-endif()
 # Only the embedding API is public to SyncTERM. In particular, the
 # dmodemd include directory contains a C++ pty.h that hides the system
 # header used by connection_shell_posix.c.
