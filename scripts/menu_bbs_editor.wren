@@ -470,8 +470,7 @@ class BbsEditor {
           var name = rows[i][3][0]
           var value = rows[i][3][5]
           if (value != "" && labels[i].count <= list.innerWidth) name = rows[i][0]
-          while (name.count < list.innerWidth - 1) name = name + " "
-          labels[i] = name + ">"
+          labels[i] = MenuUi.submenuLabel(name, list.innerWidth)
         }
       }
       // A new screen or graphics mode can insert or remove related fields.

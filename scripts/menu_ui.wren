@@ -476,7 +476,42 @@ class ChoiceViewState {
   list { _list }
 }
 
+// Keep the unpadded labels for type-ahead and align submenu markers to
+// the actual content width, including when the list needs a scrollbar.
+class CascadingMenuList is ListView {
+  construct new() {
+    super()
+    _submenus = []
+    _current = null
+  }
+
+  current { _current }
+  current=(value) { _current = value }
+  submenus { _submenus }
+  searchTextFor_(item) { item }
+
+  formatItem(item, width) {
+    if (!_submenus.contains(item)) return item
+    return MenuUi.submenuLabel(item, width)
+  }
+
+  handleKey_(key) {
+    if (key.shortcut_ == Key.right && _submenus.contains(selectedItem)) {
+      return super.handleKey_(KeyEvent.new(Key.enter))
+    }
+    if (key.shortcut_ == Key.left && parent.menuDepth_ > 0) {
+      parent.triggerClose_()
+      return true
+    }
+    return super.handleKey_(key)
+  }
+}
+
 class MenuUi {
+  static submenuLabel(name, width) {
+    return name + (" " * (width - name.count - 1).max(0)) + ">"
+  }
+
   static settingsLine(label, value) {
     var text = label
     while (text.count < 24) text = text + " "
@@ -788,6 +823,7 @@ class MenuUi {
     }
     var w = longest.max(24).max(minimumWidth).min(size[0] - 4)
     var h = (labels.count + 4).min(size[1] - 4)
+    if (viewState is CascadingMenuList) pane.menuDepth_ = 0
     if (app is App) pane.followMenu_(app.modalTop)
     pane.bounds = pane.menuBounds_(w, h)
     pane.onClose = cancel

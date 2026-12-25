@@ -154,10 +154,11 @@ class SettingsMenuTest {
     check_((before.apply() == null), "prepare TLS file fields")
     var actions = [
       row_("Confirm Program Exit"), row_("Prompt to Save"),
-      row_("Atari ST Key Clicks"),
+      row_("Display"),
       row_("Startup Screen Mode"), row_(Menu.screenModes[3]),
       row_("Video Output Mode"), row_(Menu.outputModes[0][1]),
-      row_("Default Cursor Style"), row_(Menu.cursorStyles[4])
+      row_("Default Cursor Style"), row_(Menu.cursorStyles[4]), cancel_,
+      row_("Audio"), row_("Atari ST Key Clicks")
     ]
     var audioBefore = Menu.settings.audioModes
     var audioBit = 0
@@ -177,23 +178,29 @@ class SettingsMenuTest {
       actions.add(row_(mark + Menu.midiModes[0][1]))
       actions.add(cancel_)
     }
-    for (edit in [
-      ["Scrollback Buffer Lines", 123],
-      ["Modem/Comm Device", "/dev/audit"],
-      ["Modem/Comm Rate", 9600],
-      ["Modem Init String", "ATZ"],
-      ["Modem Dial String", "ATDP"],
-      ["List Path", before.listPath],
-      ["TERM For Shell", "ansi"],
-      ["Key Derivation Shift", 8]
-    ]) {
-      actions.add(row_(edit[0]))
-      if (edit[0] == "Modem/Comm Rate") {
-        actions.add(row_(edit[1].toString))
-      } else {
-        actions.add(answer_(edit[1].toString))
-      }
-    }
+    actions.add(cancel_)
+    actions.add(row_("Terminal & Input"))
+    actions.add(row_("Scrollback Buffer Lines"))
+    actions.add(answer_("123"))
+    actions.add(row_("TERM For Shell"))
+    actions.add(answer_("ansi"))
+    actions.add(row_("Invert Mouse Wheel"))
+    actions.add(cancel_)
+    actions.add(row_("Directory & Passwords"))
+    actions.add(row_("List Path"))
+    actions.add(answer_(before.listPath))
+    actions.add(row_("Key Derivation Shift"))
+    actions.add(answer_("8"))
+    actions.add(cancel_)
+    actions.add(row_("Modem"))
+    actions.add(row_("Modem/Comm Device"))
+    actions.add(answer_("/dev/audit"))
+    actions.add(row_("Modem/Comm Rate"))
+    actions.add(row_("9600"))
+    actions.add(row_("Modem Init String"))
+    actions.add(answer_("ATZ"))
+    actions.add(row_("Modem Dial String"))
+    actions.add(answer_("ATDP"))
     if (Menu.connectionTypes.any {|row| row[0] == ConnType.dModem }) {
       actions.add(row_("SIP / D-Modem"))
       for (edit in [["SIP domain", "sip.example.org"], ["SIP username", "test"],
@@ -238,8 +245,12 @@ class SettingsMenuTest {
       list.selected = list.items.indexOf("Current")
       pane.handle(KeyEvent.new(Key.escape))
     })
-    actions.add(row_("Scaling"))
-    actions.add(row_("Invert Mouse Wheel"))
+    actions.add(cancel_)
+    actions.add(row_("Display"))
+    actions.add(Fn.new {|pane|
+      check_(list_(pane).selectedItem.startsWith("Default Cursor Style"), "remember the last display setting")
+      select_(pane, "Scaling")
+    })
     actions.add(row_("Colour Emoji"))
     actions.add(row_("Classic Theme Colours"))
     for (edit in [["Frame Colour", "Blue"], ["Text Colour", "Green"],
@@ -261,6 +272,8 @@ class SettingsMenuTest {
       actions.add(answer_(edit[1].toString))
     }
     actions.add(cancel_)
+    actions.add(cancel_)
+    actions.add(row_("TLS Security"))
     for (label in ["TLS Client Certificate", "TLS Client Key"]) {
       actions.add(Fn.new {|pane|
         var list = list_(pane)
@@ -270,6 +283,7 @@ class SettingsMenuTest {
         pane.handle(KeyEvent.new(Key.delete))
       })
     }
+    actions.add(cancel_)
     actions.add(cancel_)
     var app = SettingsTestApp.new(actions)
     check_(SettingsMenu.program_(app, false), "program editor reports changes")
@@ -534,12 +548,17 @@ class SettingsMenuTest {
       var list = list_(pane)
       check_(list.selected == 0 && list.items[0].startsWith("Main Interface"),
           "Program Settings must open on Main Interface")
-      for (label in list.items) {
+      check_(!pane.helpText.contains("Startup Screen Mode"), "show only top-level help")
+      select_(pane, "Display")
+    }, Fn.new {|pane|
+      check_(pane.helpText.contains("Startup Screen Mode") && !pane.helpText.contains("Custom Screen Mode"),
+          "display help matches the connected settings")
+      for (label in list_(pane).items) {
         check_(!label.startsWith("Custom Screen Mode"),
             "connected program settings must omit custom geometry")
       }
-    }])
-    check_(!SettingsMenu.program_(app, true), "cancel must not change settings")
+    }, cancel_])
+    check_(!SettingsMenu.program_(app, true) && app.remaining == 0, "cancel must not change settings")
   }
   static testTlsPairs_() {
     var b = Menu.defaults

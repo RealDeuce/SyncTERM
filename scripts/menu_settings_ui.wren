@@ -3,7 +3,7 @@ import "syncterm" for Screen
 import "syncterm" for FilePickerOptions, Host, Key, KeyEvent, Input
 import "menu_password" for PasswordManager
 import "syncterm_menu" for Menu, MenuError, MenuEncryption, MenuFontSlot
-import "menu_ui" for ChoiceViewState, MenuUi
+import "menu_ui" for CascadingMenuList, ChoiceViewState, MenuUi
 import "ui_style" for Theme
 import "menu_bbs_editor" for BbsEditor
 import "menu_theme_editor" for ThemeEditor
@@ -593,52 +593,10 @@ class SettingsMenu {
     return "%(term)\n:  %(description)\n"
   }
 
-  static programHelp_(connected) {
-    var text = "# Program Settings\n\n" +
-        "Accepted changes update the running configuration immediately. The configuration file is written when you leave this screen. " +
-        "Startup screen and video output choices take effect at the next startup.\n\n" +
-        helpItem_("Main Interface", "Select the built-in Classic or Retro directory and settings layout; the accepted choice is used without restarting") +
-        helpItem_("Confirm Program Exit", "Prompt before exiting SyncTERM") +
-        helpItem_("Prompt to Save", "Offer to save temporary URL entries") +
-        helpItem_("Require System Storage", "Block local passwords after migration to the system store") +
-        helpItem_("Default Password Store", "Select the preferred destination for new passwords") +
-        helpItem_("Startup Screen Mode", "The initial screen size and mode") +
-        helpItem_("Video Output Mode", "The video or terminal output implementation") +
-        helpItem_("Default Cursor Style", "The cursor's normal appearance") +
-        helpItem_("Audio Output Mode", "The audio backends SyncTERM may try") +
-        helpItem_("MIDI", "Enable or disable MIDI libraries independently of PCM output") +
-        helpItem_("Atari ST Key Clicks", "Play a click when typing in an Atari ST session; select to toggle") +
-        helpItem_("Scrollback Buffer Lines", "The number of retained scrollback rows") +
-        helpItem_("Modem/Comm Device", "The modem communications device") +
-        helpItem_("Modem/Comm Rate", "The default modem-port DTE rate") +
-        helpItem_("Modem Init String", "The command used to initialize a modem") +
-        helpItem_("Modem Dial String", "The command prefix used to dial a modem") +
-        (hasDModem ? helpItem_("SIP / D-Modem", "Configure the SIP account and software modem") : "") +
-        helpItem_("List Path", "The path or URI of the personal directory") +
-        helpItem_("TERM For Shell", "The TERM value supplied to local shells") +
-        helpItem_("TLS Client Certificate",
-            "Select the default TelnetS client certificate; Delete clears it") +
-        helpItem_("TLS Client Key",
-            "Select its unencrypted private key; Delete clears it") +
-        helpItem_("Scaling", "Cycle the display scaling algorithm") +
-        helpItem_("Scaler parameters", "Adjust the selected OpenGL Slang preset. Each preset keeps its own values.") +
-        helpItem_("Invert Mouse Wheel", "Reverse wheel-up and wheel-down") +
-        helpItem_("Controller Mapping", "Assign physical buttons, sticks, triggers and hats to the inputs a BBS receives") +
-        helpItem_("Colour Emoji", "Use intrinsic emoji colours in graphical output; disable for monochrome") +
-        helpItem_("Key Derivation Shift", "The scrypt cost used for list encryption") +
-        helpItem_("Classic Theme Colours",
-            "The colours used by the shipped menu and file picker")
-    if (!connected) {
-      text = text + helpItem_("Custom Screen Mode",
-          "The dimensions, font height, and aspect ratio of the custom mode")
-    }
-    return text
-  }
-
   static screenModeHelp_() {
     return "# Current Screen Mode\n\nChange the current screen size and " +
         "mode.\n\nTo change the initial screen mode, select Startup " +
-        "Screen Mode under Program Settings instead."
+        "Screen Mode under Program Settings → Display."
   }
 
   static passwordStores { ["Personal List", "System Store"] }
@@ -1413,56 +1371,129 @@ class SettingsMenu {
     }
   }
 
+  // A row with no inline value opens a submenu. Keep its description
+  // with the row so F1 follows connected mode and the active scaler.
+  static programRows_(s, connected, title) {
+    if (title == "Program Settings") {
+      return [
+        [24, "Main Interface", MenuUi.rowName(Menu.mainUiChoices, s.mainUi), "Choose the Classic or Retro layout"],
+        [1, "Confirm Program Exit", yesNo_(s.confirmClose), "Prompt before exiting SyncTERM"],
+        [2, "Prompt to Save", yesNo_(s.promptSave), "Offer to save temporary URL entries"],
+        [null, "Display", null, "Screen modes, video output, scaling, cursor and colours"],
+        [null, "Audio", null, "Audio output, MIDI and Atari ST key clicks"],
+        [null, "Terminal & Input", null, "Scrollback, local shell, mouse wheel and controller mapping"],
+        [null, "Modem", null, "Serial device, speed and modem commands" + (hasDModem ? ", SIP and D-Modem" : "")],
+        [null, "Directory & Passwords", null, "List location, encryption and password storage"],
+        [null, "TLS Security", null, "Default client certificate and private key for TelnetS"]
+      ]
+    }
+    if (title == "Display") {
+      var rows = [
+        [3, "Startup Screen Mode", Menu.screenModes[s.startupMode], "The screen size and mode at the next startup"],
+        [4, "Video Output Mode", MenuUi.rowName(Menu.outputModes, s.outputMode), "The output backend at the next startup"],
+        [5, "Default Cursor Style", Menu.cursorStyles[s.cursorStyle], "The cursor's normal appearance"],
+        [14, "Scaling", Menu.scalingModes[s.scalingMode], "Cycle the display scaling algorithm"]
+      ]
+      if (s.scalingMode == 3) {
+        rows.add([32, "OpenGL scaler", scalerLabel(s), "Choose a scaler or shader preset"])
+        if (hasSlangPreset(s)) rows.add([33, "Scaler parameters", null, "Adjust the selected preset. Each preset keeps its own values."])
+        rows.add([36, "Bezel", yesNo_(s.openGLBezel), bezelHelp])
+      }
+      rows.add([21, "Colour Emoji", yesNo_(s.colorEmoji), "Use intrinsic emoji colours in graphical output"])
+      rows.add([17, "Classic Theme Colours", null, "The colours used by the shipped menu and file picker"])
+      if (!connected) rows.add([18, "Custom Screen Mode", null, "Dimensions, font height and aspect ratio of the custom mode"])
+      return rows
+    }
+    if (title == "Audio") {
+      return [
+        [6, "Audio Output Mode", audioSummary_(s), "The audio backends SyncTERM may try"],
+        [22, "MIDI", midiSummary_(s), "Enable or disable MIDI libraries independently of PCM output"],
+        [23, "Atari ST Key Clicks", yesNo_(s.atariStKeyClicks), "Play a click when typing in an Atari ST session"]
+      ]
+    }
+    if (title == "Terminal & Input") {
+      return [
+        [7, "Scrollback Buffer Lines", s.scrollbackLines, "The number of retained scrollback rows"],
+        [13, "TERM For Shell", s.shellTerm, "The TERM value supplied to local shells"],
+        [15, "Invert Mouse Wheel", yesNo_(s.invertWheel), "Reverse wheel-up and wheel-down"],
+        [25, "Controller Mapping", null, "Assign buttons, sticks, triggers and hats to the inputs a BBS receives"]
+      ]
+    }
+    if (title == "Modem") {
+      var rate = s.modemRate == 0 ? "Current" : "%(s.modemRate)bps"
+      var rows = [
+        [8, "Modem/Comm Device", s.modemDevice, "The modem communications device"],
+        [9, "Modem/Comm Rate", rate, "The default modem-port DTE rate"],
+        [10, "Modem Init String", s.modemInit, "The command used to initialize a modem"],
+        [11, "Modem Dial String", s.modemDial, "The command prefix used to dial a modem"]
+      ]
+      if (hasDModem) rows.add([37, "SIP / D-Modem", null, "Configure the SIP account and software modem"])
+      return rows
+    }
+    if (title == "Directory & Passwords") {
+      return [
+        [12, "List Path", s.listPath, "The path or URI of the personal directory"],
+        [16, "Key Derivation Shift", s.kdfShift, "The scrypt cost used for list encryption"],
+        [34, "Require System Storage", yesNo_(s.requireSystemPasswords), "Block local passwords after migration to the system store"],
+        [35, "Default Password Store", passwordStores[s.preferSystemPasswords ? 1 : 0], "Select the preferred destination for new passwords"]
+      ]
+    }
+    if (title == "TLS Security") {
+      return [
+        [19, "TLS Client Certificate", s.tlsClientCert, "Select the default TelnetS client certificate. Delete clears it."],
+        [20, "TLS Client Key", s.tlsClientKey, "Select its unencrypted private key. Delete clears it."]
+      ]
+    }
+    Fiber.abort("Unknown Program Settings submenu %(title)")
+  }
+
   static program_(app, connected) {
     var s = Menu.settings
+    var views = {}
     var changed = false
-    var selected = null
-    var view = ChoiceViewState.new()
     while (true) {
-      var rows = []
-      rows.add([24, settingsLine_("Main Interface", MenuUi.rowName(Menu.mainUiChoices, s.mainUi))])
-      rows.add([1, settingsLine_("Confirm Program Exit", yesNo_(s.confirmClose))])
-      rows.add([2, settingsLine_("Prompt to Save", yesNo_(s.promptSave))])
-      rows.add([3, settingsLine_("Startup Screen Mode", Menu.screenModes[s.startupMode])])
-      rows.add([4, settingsLine_("Video Output Mode", MenuUi.rowName(Menu.outputModes, s.outputMode))])
-      rows.add([5, settingsLine_("Default Cursor Style", Menu.cursorStyles[s.cursorStyle])])
-      rows.add([6, settingsLine_("Audio Output Mode", audioSummary_(s))])
-      rows.add([22, settingsLine_("MIDI", midiSummary_(s))])
-      rows.add([23, settingsLine_("Atari ST Key Clicks", yesNo_(s.atariStKeyClicks))])
-      rows.add([7, settingsLine_("Scrollback Buffer Lines", s.scrollbackLines)])
-      rows.add([8, settingsLine_("Modem/Comm Device", s.modemDevice)])
-      var rate = s.modemRate == 0 ? "Current" : "%(s.modemRate)bps"
-      rows.add([9, settingsLine_("Modem/Comm Rate", rate)])
-      rows.add([10, settingsLine_("Modem Init String", s.modemInit)])
-      rows.add([11, settingsLine_("Modem Dial String", s.modemDial)])
-      if (hasDModem) rows.add([37, "SIP / D-Modem"])
-      rows.add([12, settingsLine_("List Path", s.listPath)])
-      rows.add([13, settingsLine_("TERM For Shell", s.shellTerm)])
-      rows.add([14, settingsLine_("Scaling", Menu.scalingModes[s.scalingMode])])
-      if (s.scalingMode == 3) {
-        rows.add([32, settingsLine_("OpenGL scaler", scalerLabel(s))])
-        if (hasSlangPreset(s)) rows.add([33, "Scaler parameters"])
-        rows.add([36, settingsLine_("Bezel", yesNo_(s.openGLBezel))])
-      }
-      rows.add([15, settingsLine_("Invert Mouse Wheel", yesNo_(s.invertWheel))])
-      rows.add([25, "Controller Mapping"])
-      rows.add([21, settingsLine_("Colour Emoji", yesNo_(s.colorEmoji))])
-      rows.add([16, settingsLine_("Key Derivation Shift", s.kdfShift)])
-      rows.add([17, "Classic Theme Colours"])
-      if (!connected) rows.add([18, "Custom Screen Mode"])
-      rows.add([19, settingsLine_("TLS Client Certificate", s.tlsClientCert)])
-      rows.add([20, settingsLine_("TLS Client Key", s.tlsClientKey)])
-      rows.add([34, settingsLine_("Require System Storage", yesNo_(s.requireSystemPasswords))])
-      rows.add([35, settingsLine_("Default Password Store", passwordStores[s.preferSystemPasswords ? 1 : 0])])
+      if (programMenu_(app, s, connected, "Program Settings", views)) changed = true
+      if (!changed || Host.safeMode) return changed
+      var error = s.save()
+      if (error == null) return true
+      Alert.show(app, "Program Settings", error.message)
+    }
+  }
 
-      var commands = {}
-      commands[Key.delete] = ["clear", false]
-      var picked = MenuUi.commandChoice(app, "Program Settings", rows,
-          selected, programHelp_(connected), commands, Fn.new {|result|
+  static programMenu_(app, s, connected, title, views) {
+    var changed = false
+    if (!views.containsKey(title)) views[title] = CascadingMenuList.new()
+    var view = views[title]
+    var commands = {}
+    if (title == "TLS Security") commands[Key.delete] = ["clear", false]
+    while (true) {
+      var help = "# %(title)\n\nEnter selects an item. Right Arrow opens a submenu marked >. "
+      if (title == "Program Settings") {
+        help = help + "Accepted changes update the running configuration immediately. Esc saves them when you leave Program Settings.\n\n"
+      } else {
+        help = help + "Esc or Left Arrow returns to Program Settings.\n\n"
+      }
+      var rows = []
+      view.submenus.clear()
+      var fields = programRows_(s, connected, title)
+      var column = fields.reduce(0) {|width, row| row[2] == null ? width : width.max(row[1].count + 2) }
+      for (row in fields) {
+        var label = row[1]
+        help = help + helpItem_(label, row[3])
+        if (row[2] == null) {
+          view.submenus.add(label)
+        } else {
+          label = label + (" " * (column - label.count)) + row[2].toString
+        }
+        rows.add([row[0] == null ? label : row[0], label])
+      }
+      var picked = MenuUi.commandChoice(app, title, rows, view.current, help, commands, Fn.new {|result|
         var command = result[0]
         var value = result[1]
-        selected = value
-        if (command == "clear") {
+        view.current = value
+        if (value is String) {
+          if (programMenu_(app, s, connected, value, views)) changed = true
+        } else if (command == "clear") {
           if (value == 19) s.tlsClientCert = ""
           if (value == 20) s.tlsClientKey = ""
         } else if (value == 34) {
@@ -1560,13 +1591,7 @@ class SettingsMenu {
         }
         if (s.dirty && applySettings_(app, s)) changed = true
       }, view)
-      if (picked == null) {
-        if (!changed) return false
-        if (Host.safeMode) return true
-        var error = s.save()
-        if (error == null) return true
-        Alert.show(app, "Program Settings", error.message)
-      }
+      if (picked == null) return changed
     }
   }
 

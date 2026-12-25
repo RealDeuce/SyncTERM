@@ -153,13 +153,8 @@ def mapper(executable, reports):
             choose(c, "Program Settings")
             choose(c, "Program Settings")
             c.wait_text("Main Interface")
-            # This row is below the fold on short screens.
-            for _ in range(19):
-                shot = c.capture()
-                if "Controller Mapping" in shot.text:
-                    choose(c, "Controller Mapping")
-                    break
-                c.key("down")
+            choose(c, "Terminal & Input")
+            choose(c, "Controller Mapping")
             c.wait_text("Press a control to assign")
 
         client.request(7, b"\x01\x00" + DESCRIPTOR)

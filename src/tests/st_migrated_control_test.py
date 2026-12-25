@@ -2188,10 +2188,28 @@ def settings_ui(executable, reports):
         frame = client.wait_text("Program Settings")
         click_text(client, frame, "Program Settings")
         click_text(client, client.capture(), "Program Settings")
+        frame = client.wait_text("Main Interface")
+        for group in ("Display", "Audio", "Terminal & Input", "Modem", "Directory & Passwords", "TLS Security"):
+            assert any(group in row and "> ║" in row for row in frame.lines), frame.text
+        assert "Atari ST Key Clicks" not in frame.text, frame.text
+        client.text("Display")
+        client.key("right")
+        frame = client.wait_text("Startup Screen Mode")
+        assert frame.lines[5][6:].startswith("Startup Screen Mode"), frame.text
+        assert any("Custom Screen Mode" in row and "> ║" in row for row in frame.lines), frame.text
+        click_text(client, frame, "Custom Screen Mode")
+        check_lower_menu(client.wait_text("Aspect Ratio Width"))
+        client.key("escape")
+        client.wait_for(lambda s: "Startup Screen Mode" in s.text and "Aspect Ratio Width" not in s.text)
+        client.key("left")
+        frame = client.wait_for(lambda s: "Main Interface" in s.text and "Startup Screen Mode" not in s.text)
+        click_text(client, frame, "Audio")
         frame = client.wait_text("Atari ST Key Clicks")
         assert any("Atari ST Key Clicks" in row and "Yes" in row for row in frame.lines)
         click_text(client, frame, "Atari ST Key Clicks")
         frame = client.wait_for(lambda s: any("Atari ST Key Clicks" in row and "No" in row for row in s.lines))
+        client.key("escape")
+        frame = client.wait_for(lambda s: "Prompt to Save" in s.text and "Atari ST Key Clicks" not in s.text)
         click_text(client, frame, "Prompt to Save")
         # The normal editor keeps the draft open after a persistence error.
         settings = root / "syncterm.ini"
@@ -2212,12 +2230,27 @@ def settings_ui(executable, reports):
         assert "AtariSTKeyClicks=false" in contents, contents
         # Verify persisted values through a fresh application instance.
         with application(executable, root, reports=reports) as restarted:
-            frame = restarted.wait_text("Program Settings")
+            restarted.wait_text("Program Settings")
+            restarted.grid_resize(40, 25)
+            frame = restarted.wait_for(lambda s: s.metadata["columns"] == 40)
             click_text(restarted, frame, "Program Settings")
             click_text(restarted, restarted.capture(), "Program Settings")
             frame = restarted.wait_text("Prompt to Save")
             assert any("Prompt to Save" in row and "No" in row for row in frame.lines)
+            assert any("Display" in row and "> ║" in row for row in frame.lines), frame.text
+            click_text(restarted, frame, "Display")
+            frame = restarted.wait_text("Startup Screen Mode")
+            assert frame.lines[5][2:].startswith("Startup Screen Mode"), frame.text
+            assert any("Video Output Mode" in row and "Automatic" in row for row in frame.lines), frame.text
+            click_text(restarted, frame, "Custom Screen Mode")
+            check_lower_menu(restarted.wait_text("Aspect Ratio Width"))
+            restarted.key("escape")
+            restarted.key("escape")
+            frame = restarted.wait_for(lambda s: "Prompt to Save" in s.text and "Startup Screen Mode" not in s.text)
+            click_text(restarted, frame, "Audio")
+            frame = restarted.wait_text("Atari ST Key Clicks")
             assert any("Atari ST Key Clicks" in row and "No" in row for row in frame.lines)
+            restarted.key("escape")
             restarted.key("escape")
 
 
