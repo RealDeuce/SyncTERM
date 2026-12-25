@@ -124,7 +124,8 @@ class TransferFlow {
       var filename = null
       if (row[0] == "punter" || row[0] == "xmodem-crc" || row[0] == "xmodem-chksum" || row[0] == "xmodem-g") {
         Screen.checked_(Screen.modalRun(Fn.new {
-          filename = LinePrompt.runStandalone(App.new(), "Download Filename", "")
+          filename = LinePrompt.runStandalone(App.new(), "Download Filename", "",
+              "# Download Filename\n\nThis protocol needs a local filename. Enter a name for the incoming file in the download directory, or press Escape to cancel.")
         }))
         if (filename == null || filename == "") return
       }

@@ -781,6 +781,8 @@ class ThemeColorPane is Pane {
     shadow = true
     keyHints = [["Enter", "Accept"], ["Esc", "Cancel"]]
     _onCancel = onCancel
+    helpText = "# Theme Colour\n\nUse Tab to choose a component. Adjust it with Left and Right or Page Up and Page Down. " +
+        "Enter RGB values from 0 to 255 or type six hexadecimal digits. Choose OK to apply the colour to the draft."
     add(content)
   }
 
@@ -817,6 +819,7 @@ class ThemeColorDialog {
 class ThemeClosePrompt is Popup {
   construct new(onSave) {
     super("Save changes before closing?")
+    helpText = "# Close Theme Editor\n\nSave writes the draft to a theme file. Discard closes without saving. Cancel returns to the editor."
     keyHints = [["Enter", "Choose"], ["Esc", "Cancel"]]
     title = "Theme Editor"
     atExit = true
@@ -1391,7 +1394,7 @@ class ThemeEditor {
       var selectedMode = currentMode == "default" ? 0 :
           (currentMode == "inherit" ? 1 : 2)
       var pickedMode = MenuUi.choice(app, styleFieldLabel_(field), modes,
-          selectedMode)
+          selectedMode, "# Style Value\n\nDefault removes the override. Inherit, when available, looks up the parent role. Explicit assigns a value to this role.")
       if (pickedMode == null) continue
       var value = row[3 + field]
       if (pickedMode == 2) {
@@ -1418,15 +1421,16 @@ class ThemeEditor {
     var colors = []
     for (i in 0...16) colors.add([i, Menu.colors[i]])
     foreground = MenuUi.choice(app, "Legacy Attribute", colors,
-        foreground)
+        foreground, "# Legacy Attribute\n\nChoose the foreground colour for this style. Background and blink are set next.")
     if (foreground == null) return null
     var backgrounds = []
     for (i in 0...8) backgrounds.add([i, Menu.backgroundColors[i]])
     background = MenuUi.choice(app, "Legacy Background", backgrounds,
-        background)
+        background, "# Legacy Background\n\nChoose one of eight background colours for this style. Pick a colour that contrasts with the foreground.")
     if (background == null) return null
     var pickedBlink = MenuUi.choice(app, "Legacy Blink",
-        [[0, "No Blink"], [1, "Blink"]], blink ? 1 : 0)
+        [[0, "No Blink"], [1, "Blink"]], blink ? 1 : 0,
+        "# Legacy Blink\n\nBlink sets the high bit of the legacy attribute. Choose No Blink for steady text.")
     if (pickedBlink == null) return null
     return foreground | (background << 4) | (pickedBlink == 1 ? 0x80 : 0)
   }
@@ -1453,7 +1457,8 @@ class ThemeEditor {
         var title = field == 2 ? "Codepoint" :
             field == 0 ? "CP437" : "ASCII"
         mode = MenuUi.choice(app, title,
-            [[0, "Default"], [2, "Explicit"]], present ? 2 : 0)
+            [[0, "Default"], [2, "Explicit"]], present ? 2 : 0,
+            "# Glyph Value\n\nDefault removes the override for this representation. Explicit lets you select a character.")
         if (mode == null) continue
       }
       var value = row[3 + field]
@@ -1468,13 +1473,15 @@ class ThemeEditor {
   }
 
   static addStyle_(app, document, operation) {
-    var name = MenuUi.prompt(app, "New Style", "Role", "", 80, false)
+    var name = MenuUi.prompt(app, "New Style", "Role", "", 80, false,
+        "# New Style\n\nEnter a unique role name. The new style starts with inherited fields.")
     if (name == null) return
     operation.call(document.addStyle(name))
   }
 
   static addGlyph_(app, document, operation) {
-    var name = MenuUi.prompt(app, "New Glyph", "Name", "", 80, false)
+    var name = MenuUi.prompt(app, "New Glyph", "Name", "", 80, false,
+        "# New Glyph\n\nEnter a unique name, then choose a printable ASCII fallback. You can add CP437 and Unicode versions later.")
     if (name == null) return
     var ascii = ThemeGlyphPicker.choose(app, "ascii", 32)
     if (ascii == null) return
@@ -1513,7 +1520,8 @@ class ThemeEditor {
       var current = document.metadata(field)
       if (current == null) current = ""
       var value = MenuUi.prompt(app, "Theme Metadata", names[field],
-          current, field == 2 ? 240 : 80, false)
+          current, field == 2 ? 240 : 80, false,
+          field == 0 ? "Enter the required name shown in the Themes list." : "Enter the theme's %(names[field]) or leave blank to remove this field.")
       if (value == null) continue
       operation.call(document.setMetadata(field, value))
     }
@@ -1543,7 +1551,8 @@ class ThemeEditor {
   static filename_(app, document) {
     var initial = document.filename
     var value = MenuUi.prompt(app, "Save Theme As", "Filename", initial,
-        Menu.maxPathLength, false)
+        Menu.maxPathLength, false,
+        "# Save Theme As\n\nEnter a filename in the themes directory. SyncTERM adds the .ini extension if you omit it.")
     if (value == null) return null
     if (!Text.caselessKey(value).endsWith(".ini")) {
       value = value + ".ini"

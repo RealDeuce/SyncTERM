@@ -455,7 +455,7 @@ Keyboard Controls::
 	Move to the next item in the list.
 
 	kbd:[F1]:::
-	Help
+	Show help for the current dialog or field when available.
 
 	kbd:[F2]:::
 	Edit

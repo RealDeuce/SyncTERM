@@ -740,7 +740,11 @@ class LinePrompt is Popup {
 
   static runStandalone(app, label) { runStandalone(app, label, null) }
   static runStandalone(app, label, initial) {
+    return runStandalone(app, label, initial, null)
+  }
+  static runStandalone(app, label, initial, helpText) {
     var p = LinePrompt.new(label, initial)
+    p.helpText = helpText
     p.sizeForInput(initial == null ? 0 : initial.count)
     return Popup.runStandalone_(app, p)
   }
@@ -784,6 +788,8 @@ class Find is Popup {
   construct new(label, initial) {
     super(null)
     keyHints = [["Enter", "Find"], ["Esc", "Cancel"]]
+    helpText = "# Find\n\nType part of the text and press Enter to select the next matching item. " +
+        "The search ignores case and wraps to the top. Press Ctrl-G in the list to repeat it."
     title       = label
     closeable   = false
     _input      = SelectOnFocusInput.new()

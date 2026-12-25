@@ -191,15 +191,17 @@ class TransferApp is App {
     if (kind == 1) {
       var choice = MenuUi.choice(this, "File Already Exists", [
         [0, "Overwrite"], [1, "Skip"], [2, "Rename"]
-      ], 1, "# Existing file\n\n%(filename)")
+      ], 1, "# File Already Exists\n\nOverwrite replaces the local file. Skip leaves it unchanged. Rename saves the incoming file under a different name.\n\n%(filename)")
       var name = ""
       if (choice == 2) {
-        name = MenuUi.promptBytes(this, "New Filename", "Filename", "", 1023, false, null)
+        name = MenuUi.promptBytes(this, "New Filename", "Filename", "", 1023, false,
+            "# New Filename\n\nChoose a different name in the download directory. Escape or an empty name skips this file.")
         if (name == null || name == "") choice = 1
       }
       Transfer.dialogRespond(choice == null ? 1 : choice, name)
     } else if (kind == 2) {
-      var name = MenuUi.promptBytes(this, filename, "Filename", "", 1023, false, null)
+      var name = MenuUi.promptBytes(this, filename, "Filename", "", 1023, false,
+          "# XMODEM Filename\n\nThe sender switched to XMODEM without supplying a filename. Enter a name for the incoming file or press Escape to cancel.")
       Transfer.dialogRespond(name == null || name == "" ? 1 : 0, name)
     } else {
       Transfer.dialogRespond(1, "")

@@ -98,13 +98,10 @@ class Pane is Container {
     if (!_closeable || bounds == null || bounds.w < 5) return null
     return Rect.new(1, 0, 3, 1)
   }
+  hasHelpButton_ { _helpable && (_onHelp != null || (helpText != null && helpText != "")) }
+
   helpButtonRect_ {
-    if (!_helpable || bounds == null) return null
-    // Only show [?] when help is actually wired — either a
-    // pane-specific onHelp callback, or this widget has helpText
-    // App.showHelp can find when it walks the focused chain.  A
-    // visible button that does nothing is worse than no button.
-    if (_onHelp == null && helpText == null) return null
+    if (!hasHelpButton_ || bounds == null) return null
     var x = _closeable ? 4 : 1
     if (bounds.w < x + 4) return null
     return Rect.new(x, 0, 3, 1)
@@ -169,7 +166,7 @@ class Pane is Container {
   cornerButtonsOuterWidth_ {
     var bw = 0
     if (_closeable) bw = bw + 3
-    if (_helpable && (_onHelp != null || helpText != null)) bw = bw + 3
+    if (hasHelpButton_) bw = bw + 3
     return bw == 0 ? 0 : bw + 2
   }
 

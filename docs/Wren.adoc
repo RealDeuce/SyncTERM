@@ -9647,7 +9647,7 @@ omit it when it would merely repeat the field label.  `MenuUi.prompt` uses
 this form for ordinary menu editing and application filename entry; host
 prompts retain `Prompt` because their explanatory message is separate from
 the dialog title.  `LinePrompt.runStandalone(app, label, initial)` is the
-standalone equivalent.
+standalone equivalent. A fourth argument supplies optional Markdown help.
 
 `Find` — compact single-row variant of Prompt.  Title sits in the
 top frame border, the input fills the entire `innerBounds` row (no
@@ -9754,7 +9754,10 @@ the frame's `[X]` corner button dismisses (inherited from `Pane`).
 parent chain looking for a widget with `helpText` set, then calls
 `Help.show` with the title `"Help"` and that text.  Set `helpText`
 on whichever widget is the most-specific scope you want help to
-fall back to.
+fall back to. A null value inherits help. An empty string stops the
+search and disables help for that control. Hidden controls are skipped.
+The search ends at the top modal, so F1 does nothing when that dialog
+has no help of its own.
 
 `App.helpText`, `App.helpAvailable`, and `App.keyHints` expose that same
 focused context without opening a dialog.  The main-menu footer queries
@@ -9765,7 +9768,7 @@ popups, and Help viewer already do so.
 
 Prompts and other modal widgets can also carry `helpText`.  Because the
 focused input or list is their child, the same parent walk finds the modal's
-field-specific help before any help attached to the underlying screen.
+field-specific help without consulting the underlying screen.
 
 Default placement: `Help.centeredBounds_()` uses the standard menu modal
 work area.  The frame remains below the title row, its bottom shadow remains

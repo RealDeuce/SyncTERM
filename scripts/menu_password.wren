@@ -13,8 +13,24 @@ class PasswordManager {
     return null
   }
 
-  static choose_(message, options) {
-    return MenuUi.choiceStandalone(title, message, options, 0)
+  static choose_(message, options, helpText) {
+    return MenuUi.choiceStandalone(title, message, options, 0, helpText)
+  }
+
+  static generatorHelp_ {
+    return "# Generate Password\n\nChoose a length from 1 to 128. The minimum counts must fit within that length. " +
+        "Set a minimum to zero to allow a character group without requiring it. Disable excludes the entire group.\n\n" +
+        "Symbol alphabet controls which punctuation marks can appear. Exclude removes individual characters from all groups.\n\n" +
+        "Choose Generate to review a password before saving."
+  }
+
+  static storageHelp_ {
+    return "# Password Storage\n\nPersonal List stores the password in the dialing directory. List encryption must be enabled to encrypt it there.\n\n" +
+        "System Store keeps the password in the operating system's credential store. The entry saves a link to that credential."
+  }
+
+  static sessionHelp_ {
+    return "# Session Password\n\nA session password lasts until you disconnect. Choose a personal entry to keep the password for future connections."
   }
 
   static rules_() {
@@ -58,19 +74,19 @@ class PasswordManager {
       rows.add("Cancel")
       selected = MenuUi.choiceStandalone("Generate Password",
           "Use visible ASCII characters. A minimum of zero allows a class without requiring it.",
-          rows, selected)
+          rows, selected, generatorHelp_)
       if (selected == null || selected == 8) return null
       if (selected > 0) {
         var i = selected - 1
         if (i > 4) {
-          var text = MenuUi.promptStandalone("Generate Password", labels[i], r[i], 94, false)
+          var text = MenuUi.promptStandalone("Generate Password", labels[i], r[i], 94, false, generatorHelp_)
           if (text != null && text.bytes.count <= 94) r[i] = text
           continue
         }
         var min = i == 0 ? 1 : 0
         while (!Host.exitRequested_) {
           if (i > 0) {
-            var mode = MenuUi.choiceStandalone(labels[i], ["Set minimum", "Disable"], 0)
+            var mode = MenuUi.choiceStandalone(labels[i], "", ["Set minimum", "Disable"], 0, generatorHelp_)
             if (mode == null) break
             if (mode == 1) {
               r[i] = -1
@@ -78,7 +94,7 @@ class PasswordManager {
             }
           }
           var input = MenuUi.promptStandalone(labels[i], "Enter %(min) to 128",
-              r[i].max(0).toString, 3, false)
+              r[i].max(0).toString, 3, false, generatorHelp_)
           if (input == null) {
             if (i == 0) break
             continue
@@ -110,7 +126,8 @@ class PasswordManager {
           if (requireStore) options.removeAt(0)
           options.insert(requireStore || settings.preferSystemPasswords ? 0 : 1, ["store", "Save to System Store"])
         }
-        action = MenuUi.choiceStandalone("Generated Password", preview, options, action)
+        action = MenuUi.choiceStandalone("Generated Password", preview, options, action,
+            "# Generated Password\n\nReveal shows the password on screen. Regenerate replaces this preview. Requirements returns to the generator settings. Only Save accepts the password.")
         if (action == "cancel") return null
         if (action == null || action == "rules") break
         if (action == "again") password = null
@@ -183,7 +200,8 @@ class PasswordManager {
     for (i in 1...matches.count) rows.add([matches[i][0], matches[i][1]])
     if (create) rows.add(["", "Create a new credential"])
     if (rows.count == 0) return note_("No matching system credentials.")
-    return MenuUi.choiceStandalone(title, context_(p, sys, name), rows, null)
+    return MenuUi.choiceStandalone(title, context_(p, sys, name), rows, null,
+        "# System Credentials\n\nChoose a matching credential. Other entries or applications may share it. Escape leaves the current link unchanged.")
   }
 
   static enter_(p, sys, name) {
@@ -193,12 +211,12 @@ class PasswordManager {
     if (!system) {
       var local = Menu.encryptionInfo.algorithm == 0 ? "Personal List (unencrypted)" : "Personal List"
       var choice = MenuUi.choiceStandalone(title, "Save password to", [local, "System Store"],
-          settings.preferSystemPasswords ? 1 : 0)
+          settings.preferSystemPasswords ? 1 : 0, storageHelp_)
       if (choice == null) return false
       system = choice == 1
     }
     var target = system ? "System Store" : "Personal List"
-    var password = MenuUi.promptStandalone("Enter Password - " + target, context_(p, sys, name), "", 128, true)
+    var password = MenuUi.promptStandalone("Enter Password - " + target, context_(p, sys, name), "", 128, true, storageHelp_)
     if (password == null || password == "") return false
     if (password.bytes.count > 128) return note_("Passwords can use at most 128 bytes.")
     if (system) return store_(p, sys, "save", name, password)
@@ -307,7 +325,8 @@ class PasswordManager {
     while (!Host.exitRequested_) {
       if (fields.count > 1) {
         which = MenuUi.choiceStandalone(title, byEntry_(p) ? name : p.addr,
-            ["Password", "System Password"], which)
+            ["Password", "System Password"], which,
+            "# Password Fields\n\nPassword is the login password. System Password is the extra response sent after it during auto-login.")
         if (which == null) return false
       }
       sys = fields[which]
@@ -322,7 +341,10 @@ class PasswordManager {
       rows.add(["enter", "Enter Password"])
       var action = null
       while (!Host.exitRequested_) {
-        action = MenuUi.choiceStandalone(title, context_(p, sys, name) + "\nSource: " + source, rows, action)
+        action = MenuUi.choiceStandalone(title, context_(p, sys, name) + "\nSource: " + source, rows, action,
+            "# Manage Entry\n\nEnter or generate a password, or show the current value on screen.\n\n" +
+            "Link uses a system credential. Unlink keeps the credential and returns to the local value. " +
+            "Import copies a value to the personal list. Export stores a copy in the system store and links it.")
         if (action == null) break
         if (action == "show") {
           show_(p, sys, name)
@@ -346,10 +368,11 @@ class PasswordManager {
           break
         }
         var choice = choose_(context_(p, sys, name) + "\n" + result.message,
-            ["Cancel", "Retry", "Enter for this session"])
+            ["Cancel", "Retry", "Enter for this session"],
+            "# Password Unavailable\n\nRetry reads the linked credential again. Enter for this session uses a temporary password and keeps the saved link.")
         if (choice == null || choice == 0) return null
         if (choice == 2) {
-          var text = MenuUi.promptStandalone(title, context_(p, sys, name), "", 128, true)
+          var text = MenuUi.promptStandalone(title, context_(p, sys, name), "", 128, true, sessionHelp_)
           if (text == null || text == "" || text.bytes.count > 128) return null
           assign_(p, sys, text, ref)
           break
@@ -477,7 +500,9 @@ class PasswordManager {
     if (!Menu.settings.requireSystemPasswords) operations.insert(1, [1, "Import from System Store"])
     var operation = 0
     while (!Host.exitRequested_) {
-      operation = MenuUi.choiceStandalone(title, "Personal dialing list", operations, operation)
+      operation = MenuUi.choiceStandalone(title, "Personal dialing list", operations, operation,
+          "# Password Manager\n\nManage Entry changes one entry at a time. Import and Export can copy passwords for one entry or the whole list.\n\n" +
+          "Export keeps local copies. Delete Verified Personal Passwords removes a local copy only when it matches its linked system credential.")
       if (operation == null) break
       if (operation == 3) {
         if (clear_(PasswordManager)) return true
@@ -492,7 +517,8 @@ class PasswordManager {
       if (operation != 0) choices.insert(0, ["all", "All Personal Entries"])
       var selected = null
       while (!Host.exitRequested_) {
-        selected = MenuUi.choiceStandalone(title, "Select entries", choices, selected)
+        selected = MenuUi.choiceStandalone(title, "Select entries", choices, selected,
+            "# Select Entries\n\nChoose a personal directory entry. For transfers, All Personal Entries applies the selected operation to every eligible entry.")
         if (selected == null) break
         if (operation == 0) {
           var p = selected.profile.copy()
@@ -553,7 +579,7 @@ class PasswordManager {
     var temporary = Host.safeMode
     if (!temporary && source == "copy") {
       var choice = choose_("This read-only listing has a personal copy.",
-          ["Save to personal copy", "Session only", "Cancel"])
+          ["Save to personal copy", "Session only", "Cancel"], sessionHelp_)
       if (choice == null || choice == 2) return null
       temporary = choice == 1
     }
@@ -568,11 +594,12 @@ class PasswordManager {
       }
     } else if (!temporary) {
       var choice = choose_("This connection has no editable personal entry.",
-          ["Save a personal entry", "Session only", "Cancel"])
+          ["Save a personal entry", "Session only", "Cancel"], sessionHelp_)
       if (choice == null || choice == 2) return null
       temporary = choice == 1
       if (!temporary) {
-        name = MenuUi.promptStandalone(title, "Personal entry name", name, 30, false)
+        name = MenuUi.promptStandalone(title, "Personal entry name", name, 30, false,
+            "# Personal Entry Name\n\nChoose a unique name for the new connection in your personal dialing directory.")
         if (name == null) return null
         if (!Menu.nameAvailable(name)) return note_("Choose a unique personal entry name.")
       }
@@ -581,7 +608,7 @@ class PasswordManager {
       var sys = system_(p)
       if (!generate && value_(p, sys) != "") {
         while (!Host.exitRequested_) {
-          var choice = choose_("This session only", ["Generate Password", "Show Current Password"])
+          var choice = choose_("This session only", ["Generate Password", "Show Current Password"], sessionHelp_)
           if (choice == null) return null
           if (choice == 0) break
           reveal_(value_(p, sys))

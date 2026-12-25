@@ -510,7 +510,8 @@ class App {
   helpText {
     var w = focusedLeaf_
     while (w is Widget) {
-      if (w.helpText != null) return w.helpText
+      var text = w.helpText
+      if (text != null) return text == "" ? null : text
       w = w.parent
     }
     return null
@@ -531,7 +532,12 @@ class App {
 
   focusedLeaf_ {
     var w = modalTop
-    while (w is Container && w.focusedChild != null) w = w.focusedChild
+    while (w is Container) {
+      var child = w.focusedChild
+      // A hidden or reparented control cannot supply this dialog's context.
+      if (child == null || !child.visible || child.parent != w) break
+      w = child
+    }
     return w
   }
 

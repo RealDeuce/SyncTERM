@@ -1447,6 +1447,13 @@ def menu_shortcuts(executable, reports):
             with fixture(executable, entries=entries, settings=f"MainUI={interface}\n",
                          reports=reports) as (client, root):
                 client.wait_text("Start here")
+                if interface == "Classic":
+                    client.key("tab")
+                    client.key("f1")
+                    client.wait_text("Entry Comment")
+                    client.key("escape")
+                    client.key("escape")
+                    client.wait_text("Start here")
                 client.key(6, 2)  # Ctrl-F
                 client.wait_text("Find")
                 client.text("FÉ")
@@ -1904,6 +1911,10 @@ if (!PasswordManager.exportAll_(Menu.entries, Store)) Fiber.abort("export failed
             send(b"Registration")
             client.wait_text("Registration")
             client.command_key(37)
+            client.wait_text("Symbols: Minimum 1")
+            client.key("f1")
+            client.wait_text("Symbol alphabet controls")
+            client.key("escape")
             client.wait_text("Symbols: Minimum 1")
             client.key("escape")
             client.wait_text("Registration")

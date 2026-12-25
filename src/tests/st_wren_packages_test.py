@@ -158,6 +158,10 @@ def menu_build(executable, root, reports):
         click_text(client, client.wait_text("Package Manager"), "Package Manager")
         click_text(client, client.capture(), "Package Manager")
         client.wait_text("Build ZIP")
+        client.key("f1")
+        client.wait_text("create a ZIP from")
+        client.key("escape")
+        client.wait_text("Check for Updates")
         for _ in range(4):
             client.key("down")
         client.key("enter")
@@ -166,6 +170,8 @@ def menu_build(executable, root, reports):
         client.wait_text("RIP/MENU.ICN")
         client.key("escape")
         client.wait_text("Continue with these changes?")
+        # This confirmation has no topic. F1 must leave it ready to accept Y.
+        client.key("f1")
         client.text("y")
         client.wait_text("menu-build-1.zip")
         client.key("enter")

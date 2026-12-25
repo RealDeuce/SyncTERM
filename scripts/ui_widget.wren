@@ -83,9 +83,12 @@ class Widget {
   // assign a string.  App.showHelp walks from the focused leaf
   // upward through the parent chain to find the nearest non-null
   // value, so you can scope help to the most-specific widget that
-  // has something to say.
+  // has something to say. An empty string stops inheritance.
   helpText { _helpText }
-  helpText=(s) { _helpText = s }
+  helpText=(s) {
+    _helpText = s
+    markDirty()
+  }
 
   // Context-sensitive key hints for ambient status/footer widgets.
   // Each entry is [keyLabel, actionLabel].  App.keyHints resolves the

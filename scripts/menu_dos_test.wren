@@ -1,5 +1,5 @@
 // Independent draft, metadata and formatting contracts for the DOS interface.
-import "syncterm" for Host, Key, KeyEvent, Mod, Mouse, MouseEvent, Screen
+import "syncterm" for ConnType, Host, Key, KeyEvent, Mod, Mouse, MouseEvent, Screen
 import "syncterm_menu" for Menu, MenuError
 import "menu_dos" for DosTable
 import "menu_dos_forms" for DosForms, DosFormTab
@@ -99,7 +99,7 @@ class DosTests {
     otherTab.focused = true
     check(otherTab.draw().cellAt(2, 0).bgRgb == 0xaaaaaa, "tab focus is independent of current tab and button focus")
     var app = App.new()
-    for (defaults in [false, true]) for (type in 1..13) {
+    for (defaults in [false, true]) for (type in 1..ConnType.dModem) {
       var d = BbsEditor.draft_(p)
       BbsEditor.changeConnection_(d, type)
       var rows = BbsEditor.rows_(app, p, d, defaults)
@@ -111,6 +111,9 @@ class DosTests {
       var labels = []
       for (page in 0...pages.count) for (f in DosForms.entryFields_(app, p, d, defaults, page)) {
         labels.add(f[0])
+        check(f[9] is String && f[9].count > 0 && !f[9].startsWith("# Edit Directory Entry") &&
+            !f[9].startsWith("# Edit Default Connection"),
+            "missing entry field help %(f[0]) type %(type)")
         if (f[1] == "enum") check(f[10] != null, "missing choice widths for %(f[0])")
         if (f[0] == "TCP Port") check(DosForms.controlWidth_(f) == 7, "TCP port fits five digits and brackets")
         if (f[0] == "Username") check(DosForms.controlWidth_(f) == 32, "username fits its byte limit and brackets")
@@ -155,7 +158,8 @@ class DosTests {
     for (page in 0...7) {
       for (f in DosForms.programFields_(app, settings, false, page)) {
         check(f[2].call() != null, "missing setting value %(f[0])")
-        check(f[9] is String, "missing setting help %(f[0])")
+        check(f[9] is String && f[9].count > 0 && !f[9].startsWith("# Program Settings"),
+            "missing setting help %(f[0])")
         if (f[1] == "enum") check(f[10] != null, "missing choice widths for %(f[0])")
         if (f[0] == "Main Interface") check(DosForms.controlWidth_(f) == 12, "interface fits its longest choice")
         if (f[0] == "Scrollback Buffer Lines") check(DosForms.controlWidth_(f) == 12, "scrollback fits its maximum and brackets")

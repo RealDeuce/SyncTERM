@@ -124,6 +124,7 @@ class UiPopupTest {
     testWrappingAscii_()
     testWrappingUnicode_()
     testBrowserAcceptAndCancel_()
+    testBrowserHelpTracksSelection_()
     testBrowserRejectedAccept_()
     testBrowserCommandRestoresPreview_()
 
@@ -171,6 +172,18 @@ class UiPopupTest {
         Fn.new { canceled = canceled + 1 })
     check_(result == null && canceled == 1 && app.modalStack.count == 0,
         "browser Escape invokes cancellation once and removes pane")
+  }
+
+  static testBrowserHelpTracksSelection_() {
+    var app = FakeApp.new()
+    MenuUi.browserChoice(app, "Browser", [[10, "One"], [20, "Two"]], 10,
+        Fn.new {|v| v == 10 ? "First" : null }, Fn.new {|v| null },
+        Fn.new {|v| false }, Fn.new {})
+    var pane = app.modalTop
+    var first = pane.helpText == "First" && pane.keyHints[0][0] == "F1"
+    pane.handle(KeyEvent.new(Key.down))
+    check_(first && pane.helpText == null && !pane.keyHints.any {|h| h[0] == "F1" },
+        "browser removes the F1 hint on a row without help")
   }
 
   static testBrowserRejectedAccept_() {

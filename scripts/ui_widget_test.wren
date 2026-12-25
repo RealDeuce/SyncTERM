@@ -12,7 +12,7 @@ import "ui_style"  for Style, Theme
 import "ui_widget" for Rect, Widget, Container
 import "ui_draw"   for Painter
 import "ui_app"    for App
-import "ui_popup"  for PopStatus
+import "ui_popup"  for PopStatus, Prompt
 import "syncterm"  for KeyEvent, MouseEvent, Key, Mouse, CustomCursor, Mod, Screen
 
 // A Widget subclass that records every event it sees, optionally
@@ -39,6 +39,12 @@ class Probe is Widget {
     _seen.add(ev)
     return _consume
   }
+}
+
+// Capture Help.show without running a nested event loop.
+class HelpProbeApp is App {
+  construct new() { super() }
+  modal(widget) { pushModal(widget) }
 }
 
 class ThemePaintProbe is Widget {
@@ -160,6 +166,7 @@ class UiWidgetTest {
     testAppPopEmptyReturnsNull_()
     testAppModalTopFallsBackToRoot_()
     testAppContextFollowsFocusedTree_()
+    testModalHelp_()
     testAppModalWidgetInheritsTheme_()
     testAppModalWidgetInheritsAtExit_()
     testAppCloseModals_()
@@ -844,6 +851,42 @@ class UiWidgetTest {
     check_(leafWins && parentFallback && modalWins &&
            app.keyHints == branchHints,
            "App context: nearest focused widget wins and modal scopes it")
+  }
+
+  static testModalHelp_() {
+    var app = HelpProbeApp.new()
+    var owner = Prompt.new("Owner", "")
+    owner.helpText = "Owner help"
+    app.pushModal(owner)
+    var child = Prompt.new("Child", "")
+    app.pushModal(child)
+    app.dispatchKey_(KeyEvent.new(Key.f1))
+    check_(app.modalTop == child && !app.helpAvailable,
+           "F1 on a prompt without help leaves its owner covered")
+    child.helpText = "Child help"
+    child.input.helpText = ""
+    app.dispatchKey_(KeyEvent.new(Key.f1))
+    check_(app.modalTop == child && !app.helpAvailable,
+           "An explicit empty topic suppresses inherited help")
+    child.helpText = null
+    child.input.helpText = "Hidden input"
+    child.input.visible = false
+    app.dispatchKey_(KeyEvent.new(Key.f1))
+    check_(app.modalTop == child && !app.helpAvailable,
+           "F1 ignores help from a hidden control")
+    child.input.visible = true
+    child.input.helpText = null
+    var other = Container.new()
+    other.helpText = "Other dialog"
+    other.add(child.input)
+    app.dispatchKey_(KeyEvent.new(Key.f1))
+    check_(app.modalTop == child && !app.helpAvailable,
+           "F1 cannot follow a reused control into another dialog")
+    app.popModal()
+    var restored = app.helpText == "Owner help"
+    app.dispatchKey_(KeyEvent.new(Key.f1))
+    check_(restored && app.modalTop.title == "Help" && !app.helpAvailable,
+           "F1 works again after the child prompt closes")
   }
 
   static testAppModalWidgetInheritsTheme_() {

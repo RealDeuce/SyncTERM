@@ -42,6 +42,7 @@ class SettingsMenu {
     }
     text = text +
         "Font Management\n:  Configure additional local font files\n" +
+        (connected ? "" : "Amiga Font Management\n:  Manage Amiga font families\n") +
         "Program Settings\n:  Configure hardware, display, and application behavior\n" +
         "Themes\n:  Preview and select the user-interface theme\n" +
         "File Locations\n:  Display configuration and data paths\n" +
@@ -596,11 +597,9 @@ class SettingsMenu {
     return "%(term)\n:  %(description)\n"
   }
 
-  static programHelp_(connected) { programHelp_(connected, false) }
-
-  static programHelp_(connected, draft) {
+  static programHelp_(connected) {
     var text = "# Program Settings\n\n" +
-        (draft ? "Changes remain in a private draft until Save/F10. Cancel/Escape discards unaccepted changes. " : "Accepted changes update the running configuration immediately. The configuration file is written when you leave this screen. ") +
+        "Accepted changes update the running configuration immediately. The configuration file is written when you leave this screen. " +
         "Startup screen and video output choices take effect at the next startup.\n\n" +
         helpItem_("Main Interface", "Select the built-in Classic or Retro directory and settings layout; the accepted choice is used without restarting") +
         helpItem_("Confirm Program Exit", "Prompt before exiting SyncTERM") +
@@ -649,6 +648,37 @@ class SettingsMenu {
   static passwordStores { ["Personal List", "System Store"] }
 
   static settingHelp_(title) {
+    if (title == "Confirm Program Exit") return "# Confirm Program Exit\n\nAsk for confirmation before quitting SyncTERM."
+    if (title == "Prompt to Save") return "# Prompt to Save\n\nOffer to add a temporary connection to the personal directory after disconnecting."
+    if (title == "Colour Emoji") return "# Colour Emoji\n\nDisplay emoji in their own colours on graphical backends. Turn this off for monochrome glyphs."
+    if (title == "Invert Mouse Wheel") return "# Invert Mouse Wheel\n\nReverse the scrolling direction of the mouse wheel."
+    if (title == "Atari ST Key Clicks") return "# Atari ST Key Clicks\n\nPlay a click when typing in an Atari ST session."
+    if (title == "Scrollback Buffer Lines") return scrollbackHelp_()
+    if (title == "Scaling") {
+      return "# Scaling\n\nChoose how the terminal image fits the window.\n\n" +
+          "- Blocky keeps rectangular pixels.\n" +
+          "- Pointy smooths diagonal edges.\n" +
+          "- External uses the window backend's scaler.\n" +
+          "- OpenGL lets you choose a scaler or a shader preset."
+    }
+    if (title == "Custom Columns") return customColumnsHelp_()
+    if (title == "Custom Rows") return customRowsHelp_()
+    if (title == "Custom Aspect Width") return customAspectHelp_(true)
+    if (title == "Custom Aspect Height") return customAspectHelp_(false)
+    if (title == "List Path") return listPathHelp_()
+    if (title == "TERM For Shell") return shellTermHelp_()
+    if (title == "TLS Client Certificate") return "# TLS Client Certificate\n\nEnter the path to the default PEM client certificate for TelnetS. Set the matching TLS Client Key or leave both paths blank."
+    if (title == "TLS Client Key") return "# TLS Client Key\n\nEnter the path to the unencrypted PEM private key matching the default TLS Client Certificate."
+    if (title == "Modem/Comm Device") return modemDeviceHelp_()
+    if (title == "Modem Init String") return modemInitHelp_()
+    if (title == "Modem Dial String") return modemDialHelp_()
+    if (title == "Key Derivation Shift") return kdfHelp_()
+    if (title == "Frame Colour") return "# Frame Colour\n\nChoose the Classic theme colour for borders, titles and hotkeys."
+    if (title == "Text Colour") return "# Text Colour\n\nChoose the normal text colour for the Classic theme."
+    if (title == "Background Colour") return "# Background Colour\n\nChoose the background behind normal text in the Classic theme."
+    if (title == "Inverse Colour") return "# Inverse Colour\n\nChoose the Classic theme background for inactive controls and the status bar."
+    if (title == "Lightbar Colour") return "# Lightbar Colour\n\nChoose the text colour of the selected item in the Classic theme."
+    if (title == "Lightbar Background") return "# Lightbar Background\n\nChoose the background behind the selected item in the Classic theme."
     if (title == "Require System Storage") return "# Require System Storage\n\nExport local passwords and delete verified copies in Password Manager before enabling. Clear password defaults and resolve skipped entries. When enabled, only the system store can save passwords. Session-only entry remains available."
     if (title == "Default Password Store") return "# Default Password Store\n\nChoose the first destination offered for new passwords. Require System Storage overrides this preference."
     if (title == "Main Interface") {
@@ -772,11 +802,6 @@ class SettingsMenu {
         "of the aspect ratio. The default value is `%(defaultValue)`."
   }
 
-  static colorHelp_() {
-    return "# Theme Colour\n\nSelect the colour used for this part of " +
-        "the shipped menu and file picker."
-  }
-
   static colorsHelp_() {
     return "# Classic Theme Colours\n\nSelect the interface element whose colour " +
         "you want to change."
@@ -794,7 +819,11 @@ class SettingsMenu {
         "directory available through HTTP or HTTPS. Each entry needs a " +
         "unique name, used as its cache filename, and the URI from which " +
         "the directory is downloaded. Insert adds before the highlighted " +
-        "row, Delete removes it, and Enter edits its URI.\n\n" +
+        "row, Delete removes it, and Enter edits its URI.\n\n" + webListUriHelp_()
+  }
+
+  static webListUriHelp_() {
+    return "# Web List URI\n\nEnter the HTTP or HTTPS address of the dialing directory. " +
         "The SyncTERM project provides these lists:\n\n" +
         "- `http://syncterm.bbsdev.net/syncterm.lst`\n" +
         "- `http://syncterm.bbsdev.net/telnetbbsguide.lst`"
@@ -1265,7 +1294,8 @@ class SettingsMenu {
 
   static sipPassword_(app, s, api) {
     var title = api ? "API password" : "SIP password"
-    var help = api ? voipMsHelp_() : sipHelp_()
+    var help = "# %(title)\n\n" + (api ? "Use the separate VoIP.ms API password. " : "Use your provider's SIP password. ") +
+        "Prompt asks when you dial. Link selects an existing system credential. Saving a password changes the system store immediately."
     var reference = api ? s.voipMsPasswordRef_ : s.sipPasswordRef_
     var rows = [[0, "Prompt when dialing"], [1, "Link existing credential"]]
     if (!Host.safeMode) rows.add([2, "Save to system store"])
@@ -1304,7 +1334,8 @@ class SettingsMenu {
     if (choice == 1) {
       var matches = []
       for (i in 1...result.count) matches.add(result[i])
-      ref = MenuUi.choice(app, title, matches, reference)
+      ref = MenuUi.choice(app, title, matches, reference,
+          "# Link System Credential\n\nChoose the stored password to use for this account. Escape keeps the existing setting.")
       if (ref == null) return
     }
     if (ref.bytes.count > 1023) {
@@ -1345,8 +1376,12 @@ class SettingsMenu {
         selected = value
         if (value == 0 || value == 1) {
           var old = value == 0 ? s.sipDomain : s.sipUser
+          var fieldHelp = "# SIP Username\n\nEnter the username from your SIP provider. Changing it clears the password link and keeps the stored credential."
+          if (value == 0) {
+            fieldHelp = "# SIP Domain\n\nEnter your provider's domain and optional port. Leave both account fields blank for anonymous calls to a SIP URI."
+          }
           var next = MenuUi.promptBytes(app, "SIP account", value == 0 ? "Domain" : "Username",
-              old, value == 0 ? 64 : 60, false, help)
+              old, value == 0 ? 64 : 60, false, fieldHelp)
           if (next != null && next != old) {
             s.sipPasswordRef_ = ""
             if (value == 0) {
@@ -1369,10 +1404,12 @@ class SettingsMenu {
         } else if (value == 2 || value == 6) {
           sipPassword_(app, s, value == 6)
         } else if (value == 3) {
-          var next = MenuUi.integer(app, "Local SIP port", "Port", s.sipPort, 1, 65535, help)
+          var next = MenuUi.integer(app, "Local SIP port", "Port", s.sipPort, 1, 65535,
+              "# Local SIP Port\n\nEnter the port SyncTERM uses for SIP. The default is 5060. Choose another port if it is busy.")
           if (next != null) s.sipPort = next
         } else {
-          var next = MenuUi.promptBytes(app, "D-Modem init", "AT command", s.dModemInit, 1023, false, help)
+          var next = MenuUi.promptBytes(app, "D-Modem init", "AT command", s.dModemInit, 1023, false,
+              "# D-Modem Init\n\nEnter one AT command, keeping verbose results enabled. The default is ATX3. Individual directory entries can override it.")
           if (next != null) s.dModemInit = next
         }
       }, view)
@@ -1557,30 +1594,32 @@ class SettingsMenu {
   static colors_(app, s) {
     var changed = false
     var selected = 21
+    var labels = ["Frame Colour", "Text Colour", "Background Colour",
+        "Inverse Colour", "Lightbar Colour", "Lightbar Background"]
     var view = ChoiceViewState.new()
     while (true) {
       var rows = [
-        [21, settingsLine_("Frame Colour", Menu.colors[s.frameColor])],
-        [22, settingsLine_("Text Colour", Menu.colors[s.textColor])],
-        [23, settingsLine_("Background Colour",
+        [21, settingsLine_(labels[0], Menu.colors[s.frameColor])],
+        [22, settingsLine_(labels[1], Menu.colors[s.textColor])],
+        [23, settingsLine_(labels[2],
             Menu.backgroundColors[s.backgroundColor])],
-        [24, settingsLine_("Inverse Colour",
+        [24, settingsLine_(labels[3],
             Menu.backgroundColors[s.inverseColor])],
-        [25, settingsLine_("Lightbar Colour", Menu.colors[s.lightbarColor])],
-        [26, settingsLine_("Lightbar Background",
+        [25, settingsLine_(labels[4], Menu.colors[s.lightbarColor])],
+        [26, settingsLine_(labels[5],
             Menu.backgroundColors[s.lightbarBackgroundColor])]
       ]
       var picked = MenuUi.choice(app, "Classic Theme Colours", rows, selected,
           colorsHelp_(), Fn.new {|value|
         selected = value
-        editColor_(app, s, value)
+        editColor_(app, s, value, labels[value - 21])
         if (s.dirty && applySettings_(app, s)) changed = true
       }, view)
       if (picked == null) return changed
     }
   }
 
-  static editColor_(app, s, which) {
+  static editColor_(app, s, which, label) {
     var background = which == 23 || which == 24 || which == 26
     var rows = background ? Menu.backgroundColors : Menu.colors
     var current = s.lightbarBackgroundColor
@@ -1589,7 +1628,7 @@ class SettingsMenu {
     if (which == 23) current = s.backgroundColor
     if (which == 24) current = s.inverseColor
     if (which == 25) current = s.lightbarColor
-    var value = MenuUi.choice(app, "Color", rows, current, colorHelp_())
+    var value = MenuUi.choice(app, "Color", rows, current, settingHelp_(label))
     if (value == null) return
     if (which == 21) s.frameColor = value
     if (which == 22) s.textColor = value
@@ -1778,7 +1817,7 @@ class SettingsMenu {
           var name = initialName
           while (true) {
             name = MenuUi.prompt(app, "Add Web List", "Name", name, 1024,
-                false, webListsHelp_())
+                false, "# Web List Name\n\nEnter a unique name for this directory. SyncTERM uses it as the cache filename. System List is reserved.")
             if (name == null || name.count == 0) break
             if (MenuUi.namesEqual(name, "System List")) {
               Alert.show(app, "Add Web List", "Invalid web-list name.")
@@ -1797,7 +1836,7 @@ class SettingsMenu {
             initialUri = "http://syncterm.bbsdev.net/syncterm.lst"
           }
           var uri = MenuUi.prompt(app, "Add Web List", "URI", initialUri,
-              1024, false, webListsHelp_())
+              1024, false, webListUriHelp_())
           if (uri == null || uri.count == 0) return
           app.popStatus("Fetching web list")
           var error = Menu.addWebList(name, uri, index)
@@ -1818,7 +1857,7 @@ class SettingsMenu {
           }
         } else if (command == "select") {
           var uri = MenuUi.prompt(app, "Web List URI", "URI", lists[index][1],
-              1024, false, webListsHelp_())
+              1024, false, webListUriHelp_())
           if (uri != null) {
             var error = Menu.updateWebList(index, uri)
             if (error == null) {

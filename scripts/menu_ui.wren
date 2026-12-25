@@ -273,7 +273,7 @@ class MenuPanel is Pane {
     if (bounds != rect) bounds = rect
     if (_selection == null) return
     var text = _informationOverride == null ? helpText : _informationOverride
-    var showInformation = size[0] >= 80 && text != null
+    var showInformation = size[0] >= 80 && text != null && text != ""
     if (_information == null || _informationText != text) {
       if (_information != null) remove(_information)
       _informationText = text
@@ -435,6 +435,11 @@ class CommandPane is ModalPane {
     super(onDismiss)
     _commands = commands
     _onCommand = onCommand
+  }
+
+  helpText=(text) {
+    super.helpText = text
+    keyHints = MenuUi.commandHints_(_commands, text != null && text != "")
   }
 
   handle(event) {
@@ -606,14 +611,24 @@ class MenuUi {
   }
 
   static choiceStandalone(title, message, rows, current) {
-    return choiceStandalone(title, message, rows, current, null, false)
+    return choiceStandalone(title, message, rows, current, null)
+  }
+
+  static choiceStandalone(title, message, rows, current, helpText) {
+    return choiceStandalone_(title, message, rows, current, null, false, helpText)
   }
 
   static choiceStandalone(title, message, rows, current, hotkeys, required) {
+    return choiceStandalone_(title, message, rows, current, hotkeys, required, null)
+  }
+
+  static choiceStandalone_(title, message, rows, current, hotkeys, required, helpText) {
     if (rows.count == 0) return null
     var app = App.new()
     var font = Popup.appMessageFont_(app)
-    var longest = Screen.checked_(Screen.textWidth(title, font)) + 12
+    // Keep the centered title clear of the close and optional help buttons.
+    var titleWidth = Screen.checked_(Screen.textWidth(title, font))
+    var longest = titleWidth + (helpText == null ? 12 : 18)
     var labels = []
     for (row in rows) {
       var label = row is List ? row[1] : row
@@ -627,6 +642,7 @@ class MenuUi {
     }
     var popup = StandaloneChoice.new(message, labels)
     popup.ripOptions = [hotkeys, required]
+    popup.helpText = helpText
     popup.title = title
     popup.bounds = Popup.centeredBounds_(message, labels.count + 1,
         longest.max(24), false, font)
@@ -635,6 +651,7 @@ class MenuUi {
       popup.bounds = Popup.centeredBounds_(message, labels.count + 1,
           (longest + 1).max(24), false, font)
     }
+    popup.helpable = popup.bounds.w >= titleWidth + 18
     if (current == null) {
       popup.selected = 0
     } else if (rows[0] is List) {
@@ -744,7 +761,6 @@ class MenuUi {
     pane.panelMode = app is App && app.menuPanels
     pane.title = title
     pane.helpText = helpText
-    pane.keyHints = commandHints_(commands, helpText != null)
     pane.focused = true
     var size = Screen.checked_(Screen.size)
     var longest = Screen.checked_(Screen.textWidth(title, 0)) + 6
@@ -796,7 +812,6 @@ class MenuUi {
     pane = CommandPane.new(cancel, {}, Fn.new {|spec| null })
     pane.panelMode = app is App && app.menuPanels
     pane.title = title
-    pane.keyHints = commandHints_({}, true)
     pane.focused = true
     pane.onClose = cancel
 
@@ -880,7 +895,6 @@ class MenuUi {
     pane = CommandPane.new(cancel, commands, onCommand)
     pane.panelMode = app is App && app.menuPanels
     pane.title = title
-    pane.keyHints = commandHints_(commands, true)
     pane.focused = true
     pane.onClose = cancel
 

@@ -114,6 +114,9 @@ class ClassicFooter is Container {
     _onCommit = onCommit
     _onCancel = onCancel
     _input = CommentInput.new(onFocus)
+    _input.helpText = "# Entry Comment\n\nEdit the note shown when this entry is selected. Enter saves the comment. " +
+        "Tab saves and moves to Settings. Shift-Tab saves and returns to the directory. Escape discards the edit."
+    _input.keyHints = [["Enter", "Save"], ["Tab", "Settings"], ["Esc", "Cancel"]]
     _input.maxLen = 1023
     _input.onSubmit = Fn.new {|value| _onCommit.call(value, 0) }
     add(_input)
@@ -427,8 +430,6 @@ class MainMenuApp {
         Fn.new { focusComment_(0) },
         Fn.new {|value, destination| finishComment_(value, destination) },
         Fn.new { cancelComment_() })
-    _footer.helpText = directoryHelp_()
-    _footer.keyHints = directoryHints_()
     _app.root.add(_footer)
     if (_dos) _footer.onActivate = Fn.new {|key| activateDosHint_(key) }
 
@@ -634,8 +635,6 @@ class MainMenuApp {
       return false
     }
     _commentReturn = fallback == 0 ? _app.root.focusedChild : _directory
-    _footer.keyHints = _commentReturn == _settings ?
-        settingsHints_() : directoryHints_()
     _footer.comment = _selected.profile.comment
     _footer.selectComment()
     _app.root.focusedIndex = 2

@@ -632,12 +632,10 @@ class BbsEditor {
     return "%(term)\n:  %(description)\n"
   }
 
-  static editorHelp_(d, defaults) { editorHelp_(d, defaults, false) }
-
-  static editorHelp_(d, defaults, draft) {
+  static editorHelp_(d, defaults) {
     var heading = "# Edit Default Connection\n\n"
     if (!defaults) heading = "# Edit Directory Entry\n\n"
-    var text = heading + (draft ? "Changes remain in the private draft across pages. F10 saves the complete draft; Escape cancels without accepting it.\n\n" : "Accepted field changes update the working entry immediately. The directory file is written when you leave the editor.\n\n")
+    var text = heading + "Accepted field changes update the working entry immediately. The directory file is written when you leave the editor.\n\n"
     if (!defaults) {
       text = text + helpItem_("Name", "The name shown in the directory")
       var address = "The network address to connect to"
@@ -776,16 +774,45 @@ class BbsEditor {
     if (!defaults) {
       text = text + helpItem_("Wren Scripts",
           "The ordered scripts loaded only for this connection")
-      if (!draft) {
-        text = text + helpItem_("Ctrl-S",
-            "Edit the explicit numeric directory sort order") +
-            helpItem_("[ / ]", "Edit the previous or next directory entry")
-      }
+      text = text + helpItem_("Ctrl-S",
+          "Edit the explicit numeric directory sort order") +
+          helpItem_("[ / ]", "Edit the previous or next directory entry")
     }
     return text
   }
 
   static fieldHelp_(key, d) {
+    if (key == "connType") return connectionTypeHelp_()
+    if (key == "port") return tcpPortHelp_()
+    if (key == "webSocketTarget") return "# WebSocket Path and Query\n\nEnter the path after the host and port, including any query string. For example, `/wss?mode=ansi`. Leave blank to request `/`."
+    if (key == "stopBits") return "# Stop Bits\n\nSelect one or two stop bits per character to match the serial device."
+    if (key == "dataBits") return "# Data Bits\n\nSelect seven or eight data bits per character to match the serial device."
+    if (key == "passwordManager") return "# Password Manager\n\nEnter or generate a password for this entry, link a system credential, or transfer a password between stores."
+    if (key == "sftpPublicKey") return "# SFTP Public Key\n\nUse SFTP to add your public key to `.ssh/authorized_keys` on the server."
+    if (key == "sshAllowAes128Cbc") return "# Allow AES128-CBC\n\nOffer this legacy cipher for compatibility with older SSH servers."
+    if (key == "sshAcceptEarlyData") return "# Accept Early Data\n\nAllow SSH output before the terminal and shell requests finish. Try this if the welcome banner is missing."
+    if (key == "telnetNoBinary") return "# Binmode Broken\n\nDisable Telnet binary mode for servers that mishandle binary negotiation."
+    if (key == "deferTelnetNegotiation") return "# Defer Negotiate\n\nWait for the server's first Telnet command before negotiating options. This helps with systems that start in a mailer."
+    if (key == "tlsTrustWebPki") return "# Trust Web PKI\n\nCheck the server name and certificate against public CA roots. Enabling this clears the connection-specific trusted certificate."
+    if (key == "screenMode") {
+      if (skyPix_(d["graphics"])) return "# SkyPix Canvas\n\nChoose the canvas resolution, aspect ratio and cell grid. The Amiga font supplies text metrics independently. Status uses the last row inside the mode."
+      return screenModeHelp_()
+    }
+    if (key == "encoding" && skyPix_(d["graphics"])) return "# SkyPix Encoding\n\nChoose the BBS text encoding. Amiga bitmap fonts have byte-indexed glyphs and no encoding tag. With UTF-8 input the Amiga glyph mapping defaults to Latin-1."
+    if (key == "graphics") return graphicsHelp_()
+    if (key == "customScreenMode") return "# Custom Screen Mode\n\nSet the dimensions, font height and aspect ratio for this profile, or choose Use Program Settings to follow the global values."
+    if (key == "amigaFont") return "# Amiga Font\n\nChoose the initial and reset font for this BBS. Install or remove families in Amiga Font Management. Select the encoding separately."
+    if (key == "disabledDoorDetection") return "# Door Detection\n\nChoose which door terminals start automatically when SyncTERM recognizes their startup banners."
+    if (key == "protermDestructiveBackspace") return "# Destructive Backspace\n\nErase the destination cell when the BBS sends a backspace."
+    if (key == "lfExpand") return "# LF Expand\n\nTreat each incoming line feed as a carriage return followed by a line feed."
+    if (key == "forceLcf") return "# Force LCF Mode\n\nKeep the VT last column flag enabled. Wrapping waits for the next printable character after the last column is filled."
+    if (key == "yellowIsYellow") return "# Yellow is Yellow\n\nShow low-intensity yellow as yellow instead of the traditional IBM brown."
+    if (key == "noStatus") return "# Hide Status Line\n\nUse the status row as an extra row of terminal output."
+    if (key == "autoDetectMultiPunter") return "# Detect Multi-Punter\n\nStart a Commodore batch download when the BBS sends 16 consecutive tabs."
+    if (key == "hidePopups") return "# Hide Popups\n\nHide connection and disconnection notices for this entry."
+    if (key == "appendLogFile") return "# Append Log File\n\nKeep previous log entries and add new messages at the end of the file."
+    if (key == "wrenScripts") return wrenScriptsHelp_()
+    if (key == "palette") return paletteHelp_()
     if (key == "localEcho") {
       if (telnet_(d["connType"])) return "Off (the default) asks the server to echo typed keys and starts with local echo disabled. On displays typed keys locally and skips the initial echo request."
       return "Off (the default) starts with local echo disabled. On displays typed keys locally as they are sent."
@@ -1269,8 +1296,11 @@ class BbsEditor {
       }
       var minimum = [40, 14, 8, 1, 1]
       var maximum = [255, 255, 64, 2147483647, 2147483647]
+      var units = ["columns", "rows", "pixels per character", "for the width", "for the height"]
+      var fieldHelp = "# %(labels[selected])\n\nEnter %(minimum[selected]) through %(maximum[selected]) %(units[selected]). "
+      if (selected >= 3) fieldHelp = fieldHelp + "The two values set the display aspect ratio, for example 4 by 3."
       var value = MenuUi.integer(app, labels[selected], labels[selected], g[selected],
-          minimum[selected], maximum[selected], help)
+          minimum[selected], maximum[selected], fieldHelp)
       if (value != null) g[selected] = value
     }
   }
@@ -1596,9 +1626,7 @@ class BbsEditor {
         }
       }
       var value = MenuUi.choice(app, "Amiga Font", choices, current,
-          "# Amiga Font\n\nChoose the initial and reset font for this BBS. " +
-          "Install or remove families in Program Settings, Amiga Font Management. " +
-          "The encoding is selected separately; bitmap font files do not identify a codepage.")
+          fieldHelp_("amigaFont", d))
       if (value != null) {
         d["amigaFont"] = strikes[value][0]
         d["amigaFontSize"] = strikes[value][1]
@@ -1909,7 +1937,7 @@ class BbsEditor {
     var screenName = MenuUi.rowName(screenChoices, d["screenMode"])
     rows.add(row_("Screen Mode", screenName, screenChoices,
         Fn.new {
-      var help = skyPix_(d["graphics"]) ? "# SkyPix Canvas\n\nChoose the screen mode, including its resolution, aspect ratio and system cell grid. The Amiga font supplies text metrics independently. Status uses the last row inside the mode." : screenModeHelp_()
+      var help = fieldHelp_("screenMode", d)
       editProfileChoice_(app, d, "screenMode", "Screen Mode", screenChoices, help,
           Fn.new {|draft, value| changeScreen_(draft, value) })
     }))
@@ -1921,7 +1949,7 @@ class BbsEditor {
     var encodingChoices = Menu.encodings
     rows.add(row_("Encoding", MenuUi.rowName(encodingChoices, d["encoding"]), encodingChoices,
         Fn.new {
-      var help = skyPix_(d["graphics"]) ? "# SkyPix Encoding\n\nChoose the BBS text encoding. Amiga bitmap fonts have byte-indexed glyphs and no encoding tag. With UTF-8 input the Amiga glyph mapping defaults to Latin-1." : encodingHelp_()
+      var help = fieldHelp_("encoding", d)
       editProfileChoice_(app, d, "encoding", "Encoding", encodingChoices, help,
           Fn.new {|draft, value| changeEncoding_(draft, value) })
     }))

@@ -366,7 +366,7 @@ class DosFormPane is Pane {
           rebuild_()
         }
       }
-      widget.helpText = f[9]
+      widget.helpText = f[9] || ""
       add(widget)
       if (f[1] == "text" || f[1] == "number") {
         widget.bounds = Rect.new(left + valueX + 1, row, (width - valueX - 2).max(1), 1)
@@ -569,7 +569,19 @@ class DosForms {
 
   static entryFields_(app, profile, draft, defaults, page) {
     var fields = []
-    var keys = {"Name": "name", "Connection Type": "connType", "VoIP.ms route": "voipMsRoute", "Address Family": "addressFamily", "Flow Control": "flowControl", "Comm Rate": "bpsRate", "Stop Bits": "stopBits", "Data Bits": "dataBits", "Parity": "parity", "TCP Port": "port", "Initial local echo": "localEcho", "Trust Web PKI": "tlsTrustWebPki", "TLS PSK Version": "tlsPskVersion", "Screen Mode": "screenMode", "Encoding": "encoding", "Font": "font", "Terminal Type": "termName", "Graphics": "graphics", "ANSI Music": "music", "Fake Comm Rate": "bpsRate", "File Transfer Log Level": "xferLogLevel", "Protocol Log Level": "protocolLogLevel", "CTerm Log Level": "ctermLogLevel"}
+    var keys = {"Name": "name", "Connection Type": "connType", "VoIP.ms route": "voipMsRoute",
+        "Address Family": "addressFamily", "Flow Control": "flowControl",
+        "Comm Rate": "bpsRate", "Stop Bits": "stopBits", "Data Bits": "dataBits",
+        "Parity": "parity", "TCP Port": "port", "Initial local echo": "localEcho",
+        "Trust Web PKI": "tlsTrustWebPki", "TLS PSK Version": "tlsPskVersion",
+        "Screen Mode": "screenMode", "Encoding": "encoding", "Font": "font",
+        "Terminal Type": "termName", "Graphics": "graphics", "ANSI Music": "music",
+        "Fake Comm Rate": "bpsRate", "File Transfer Log Level": "xferLogLevel",
+        "Protocol Log Level": "protocolLogLevel", "CTerm Log Level": "ctermLogLevel",
+        "Password": "password", "System Password": "syspass", "BBS Password": "syspass",
+        "Password Manager": "passwordManager", "Door Detection": "disabledDoorDetection",
+        "Custom Screen Mode": "customScreenMode", "Amiga Font": "amigaFont",
+        "Wren Scripts": "wrenScripts", "Palette": "palette"}
     var rows = BbsEditor.rows_(app, profile, draft, defaults)
     if (page == 2) {
       rows = rows.where {|row| row[3][0] != "Log Configuration" }.toList
@@ -605,7 +617,7 @@ class DosForms {
       if (key == "name") limit = 60
       if (key == "termName") limit = 31
       if (key == "port") limit = 5
-      var help = key == null ? BbsEditor.editorHelp_(draft, defaults, true) : BbsEditor.fieldHelp_(key, draft)
+      var help = BbsEditor.fieldHelp_(key, draft)
       fields.add(field_(label, kind, get, set, limit, meta[4], row[1], key == "port" ? 1 : null, key == "port" ? 65535 : null, help, meta.count > 6 ? meta[6] : null))
     }
     if (page == 0 && !defaults) fields.add(field_("Explicit Sort Order", "number", Fn.new { draft["sortOrder"] }, Fn.new {|v| draft["sortOrder"] = v }, 12, false, null, -2147483648, 2147483647, BbsEditor.explicitSortHelp_()))
@@ -851,10 +863,7 @@ class DosForms {
     return fields
   }
 
-  static settingHelp_(label) {
-    var help = SettingsMenu.settingHelp_(label)
-    return help == null ? SettingsMenu.programHelp_(false, true) : help
-  }
+  static settingHelp_(label) { SettingsMenu.settingHelp_(label) }
 
   static choiceName_(rows, value) {
     if (rows.count > 0 && rows[0] is String) return value >= 0 && value < rows.count ? rows[value] : "Unknown (%(value))"

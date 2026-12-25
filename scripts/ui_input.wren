@@ -420,8 +420,9 @@ class TextInput is Widget {
       truncate_()
       return true
     }
+    // Looking up help must leave the pending edit and selection intact.
+    if (c == Key.f1) return false
     if (c == Key.chord_(122, Mod.control)) {
-      clearSelection_()
       showHelp_()
       return true
     }

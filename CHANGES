@@ -8,7 +8,8 @@ Generate and view BBS passwords, send just the password with Alt+K,
     copies and choose or require the system password store
 Add Wren scripting with per-BBS scripts loaded in the configured order
 Add a package manager to browse, install and update add-ons
-Add a DOS-style Retro dialing directory and settings screen
+Add a DOS-style Retro dialing directory and settings screen with F1 help
+    for individual fields
 On macOS, copy settings, dialing lists and the SSH key from Preferences
     to Application Support when the corresponding file is missing
 Warn about duplicate personal BBS names and preserve hidden entries when

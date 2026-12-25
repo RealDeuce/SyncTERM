@@ -110,6 +110,7 @@ class ExistingFileChoice is Popup {
   construct new() {
     super("Choose how to write to the existing file.")
     title = "File exists"
+    helpText = "# File Exists\n\nOverwrite replaces the existing contents. Append writes new data after the existing contents. Cancel leaves the file unchanged."
     keyHints = [["O", "Overwrite"], ["A", "Append"], ["Esc", "Cancel"]]
     _overwrite = Button.new("Overwrite")
     _append = Button.new("Append")

@@ -173,6 +173,11 @@ def panels(executable, reports):
         shot.save_image(Path(reports) / "settings-book.ppm")
         # A draft survives tab switches and nested resource editors.
         click_text(client, shot, "2000")
+        client.key("f1")
+        help_page = client.wait_text("number of retained")
+        assert "Program Settings" not in help_page.text, help_page.text
+        client.key("escape")
+        wait_settings(client)
         client.text("4096")
         shot = client.capture()
         click_text(client, shot, "Connections")
@@ -370,11 +375,15 @@ def keyboard(executable, reports):
         shot = client.capture()
         click_text(client, shot, "Connections")
         shot = client.wait_text("TLS Client Certificate")
+        # Optional connection settings also affect the column break here.
+        row = next(line for line in shot.lines if "TLS Client Certificate" in line)
+        left_label = row[1:].split("[", 1)[0].strip()
+        assert left_label and left_label != "TLS Client Certificate", row
         click_field(client, shot, "TLS Client Certificate")
         client.wait_for(lambda s: s.metadata["cursor_visible"] == 1)
         client.key("home")
         client.key("left")  # At an editor's start, cross to its row mate.
-        client.wait_for(lambda s: focused(s, "Modem/Comm Rate"))
+        client.wait_for(lambda s: focused(s, left_label))
         client.key("escape")
         client.wait_text("Directory:")
         assert (root / "syncterm.ini").read_bytes() == original_ini
@@ -463,6 +472,9 @@ def directory(executable, reports):
             assert shot.lines[-3].strip() == "", shot.text
         # Search addresses independently of display clipping or name search keys.
         client.key(102, 2)
+        client.key("f1")
+        client.wait_text("next matching item")
+        client.key("escape")
         client.text("alpha.example")
         client.key("enter")
         client.key("f2")
