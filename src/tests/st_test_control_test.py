@@ -559,14 +559,16 @@ def door_detection(executable):
             client.wait_text("Door")
             client.key("f2")
             frame = client.wait_text("Edit Directory Entry")
-            if retro:
-                click_text(client, frame, "Terminal")
+            click_text(client, frame, "Terminal")
             click_text(client, client.wait_text("Door Detection"), "All On" if retro else "Door Detection")
             frame = client.wait_text("Operation Overkill  On")
             click_text(client, frame, "Operation Overkill")
             client.wait_text("Operation Overkill  Off")
             client.key("escape")
             client.wait_for(lambda s: "Door Detection" in s.text and "Operation Overkill" not in s.text)
+            if not retro:
+                client.key("escape")
+                client.wait_for(lambda s: "Edit Directory Entry" in s.text and "Door Detection" not in s.text)
             client.key("f10" if retro else "escape")
             client.wait_for(lambda s: "Directory:" in s.text and "Edit Directory Entry" not in s.text)
             saved = (root / "syncterm.lst").read_text()

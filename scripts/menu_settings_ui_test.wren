@@ -367,7 +367,9 @@ class SettingsMenuTest {
       var fields = DosForms.entryFields_(app, entry.profile, draft, false, 1)
       check_(rows.any {|r| r[3][0] == "Custom Screen Mode" } == visible, "entry custom geometry row")
       check_(fields.any {|f| f[0] == "Custom Screen Mode" } == visible, "DOS custom geometry field")
-      check_(BbsEditor.editorHelp_(draft, false).contains("Custom Screen Mode") == visible, "entry custom geometry help")
+      var display = BbsEditor.menuRows_(rows, "Display")
+      var help = BbsEditor.editorHelp_("Display", display, false, false)
+      check_(help.contains("Custom Screen Mode") == visible, "entry custom geometry help")
       check_(draft["graphics"] == 2, "compatible screen modes preserve RIPv3")
     }
     for (dos in [false, true]) {
@@ -489,8 +491,14 @@ class SettingsMenuTest {
     check_(b.profile.addressFamily == AddressFamily.unspec, "new entry uses DNS by default")
     for (choice in [AddressFamily.happyEyeballs, AddressFamily.unspec]) {
       var app = SettingsTestApp.new([Fn.new {|pane|
-        select_(pane, "Address Family")
+        select_(pane, "Connection Options")
+        check_(list_(pane).selectedItem.startsWith("Connection Options"), "keep the parent selection")
         pane.handle(KeyEvent.new(Key.escape))
+      }, Fn.new {|pane|
+        check_(pane.helpText.contains("Address Family") && !pane.helpText.contains("Screen Mode"),
+            "connection help only lists this group's fields")
+        select_(pane, "Address Family")
+        pane.handle(KeyEvent.new(Key.left))
       }, Fn.new {|pane|
         var items = list_(pane).items
         check_(items.count == 4, "four address-family choices")
@@ -537,15 +545,24 @@ class SettingsMenuTest {
     var b = Menu.defaults
     var app = null
     app = SettingsTestApp.new([Fn.new {|pane|
-      select_(pane, "TLS PSK Identity")
+      check_(!list_(pane).items.any {|label| label.startsWith("Name") || label.startsWith("Wren Scripts") },
+          "defaults omit entry-only fields")
+      select_(pane, "TLS Security")
       check_(b.tlsPskIdentity == "", "first PSK edit must reach working entry")
       check_(app.alerts == 0, "paired fields must be editable one at a time")
       pane.handle(KeyEvent.new(Key.escape))
       check_(app.modalStack.indexOf(pane) >= 0 && app.alerts == 1,
           "an incomplete PSK pair must keep the editor open")
+      pane.handle(KeyEvent.new(Key.right))
+      pane.handle(KeyEvent.new(Key.escape))
+    }, Fn.new {|pane|
+      select_(pane, "TLS PSK Identity")
+      pane.handle(KeyEvent.new(Key.escape))
+    }, answer_(""), Fn.new {|pane|
+      check_(list_(pane).selectedItem.startsWith("TLS PSK Identity"), "restore the last TLS field")
       select_(pane, "TLS PSK (Text)")
       pane.handle(KeyEvent.new(Key.escape))
-    }, answer_(""), answer_("")])
+    }, answer_("")])
     check_(BbsEditor.edit(app, b, true, false) &&
         b.tlsPskIdentity == "" && b.tlsPsk == "", "completed PSK clear must save")
     check_(app.remaining == 0, "TLS field actions consumed")

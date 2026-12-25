@@ -1196,6 +1196,11 @@ if (rejected.error == null) Fiber.abort("write File accepted by pixel decoder")
         assert not (root / "downloads" / "café" / "cancelled.txt").exists()
 
 
+def check_lower_menu(frame):
+    # Leave four columns on the right and the shadow and two footer rows below.
+    assert frame.lines[-4][-5] == "╝", frame.text
+
+
 def online_menu(executable, reports):
     # UIFC starts the frame at (1, 3) or (5, 3), in one-based coordinates.
     online_menu_at_width(executable, reports, columns=40, left=1)
@@ -1260,7 +1265,9 @@ def online_menu_at_width(executable, reports, columns, left):
             if group == "Terminal":
                 assert "Start The PIT! Terminal" in sub.text, sub.lines
                 click_text(client, sub, "Output Rate")
-                check_position(client.wait_text("115200"), "300")
+                rates = client.wait_text("115200")
+                check_lower_menu(rates)
+                assert "300" in rates.text, rates.text
                 client.key("end")
                 client.key("enter")
                 sub = client.wait_for(lambda f: "115200" not in f.text and "Font Setup" in f.text)
@@ -1296,7 +1303,7 @@ def online_menu_at_width(executable, reports, columns, left):
                            ("CTerm Log Level", "Error")):
             check(logs, label, old)
             click_text(client, logs, label)
-            check_position(client.wait_text("Emergency"), "Emergency")
+            check_lower_menu(client.wait_text("Emergency"))
             client.key("end")
             client.key("enter")
             logs = client.wait_text("View Session Log")
@@ -1547,17 +1554,27 @@ def bbs_setters(executable, reports):
         with fixture(executable, entries=entries, reports=reports) as (client, root):
             client.wait_text("Directory: Name")
             client.key("f2")
-            client.wait_text("Edit Directory Entry")
+            frame = client.wait_text("Edit Directory Entry")
+            assert "Palette" not in frame.text and "Login & Passwords" in frame.text, frame.text
+            for label in ("Display", "Terminal", "File Transfers", "Log Configuration", "Wren Scripts"):
+                assert any(label in line and "> ║" in line for line in frame.lines), frame.text
+            client.key("home")
+            client.text("Display")
+            client.key("right")
+            frame = client.wait_text("Screen Mode")
+            assert frame.lines[5][6:].startswith("Screen Mode"), frame.text
             client.key("end")
             client.wait_text("4 custom colors")
             if shortcut:
                 client.key("delete")
             else:
                 client.key("enter")
-                client.wait_text("Reset to Default")
+                check_lower_menu(client.wait_text("Reset to Default"))
                 client.key("home")
                 client.key("enter")
             client.wait_for(lambda s: any("Palette" in line and "Default" in line for line in s.lines))
+            client.key("left")
+            client.wait_for(lambda s: "Edit Directory Entry" in s.text and "Palette" not in s.text)
             client.key("escape")
             client.wait_text("Directory: Name")
             saved = (root / "syncterm.lst").read_text()
@@ -2144,6 +2161,29 @@ if (Menu.deleteWebList(0) != null || Menu.webLists.count != 0 || Menu.saveWebLis
 
 
 def settings_ui(executable, reports):
+    with fixture(executable, reports=reports) as (client, root):
+        frame = client.wait_text("Default Connection Settings")
+        click_text(client, frame, "Default Connection Settings")
+        click_text(client, client.capture(), "Default Connection Settings")
+        frame = client.wait_text("Login & Passwords")
+        assert any("Connection Options" in line and "> ║" in line for line in frame.lines), frame.text
+        assert "Wren Scripts" not in frame.text and "Address Family" not in frame.text, frame.text
+        click_text(client, frame, "Connection Options")
+        frame = client.wait_text("Address Family")
+        assert frame.lines[5][6:].startswith("Address Family"), frame.text
+        client.key("f1")
+        client.wait_text("Left Arrow returns")
+        client.key("escape")
+        frame = client.wait_text("Enter Edit")
+        click_text(client, frame, "Address Family")
+        check_lower_menu(client.wait_text("Happy Eyeballs"))
+        client.key("escape")
+        client.wait_for(lambda f: "Address Family" in f.text and "Happy Eyeballs" not in f.text)
+        client.key("escape")
+        client.wait_for(lambda f: "Login & Passwords" in f.text and "Address Family" not in f.text)
+        client.key("escape")
+        client.wait_for(lambda f: "Directory: Name" in f.text and "Login & Passwords" not in f.text)
+
     with fixture(executable, reports=reports) as (client, root):
         frame = client.wait_text("Program Settings")
         click_text(client, frame, "Program Settings")

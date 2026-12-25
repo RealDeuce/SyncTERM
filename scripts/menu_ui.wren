@@ -788,7 +788,8 @@ class MenuUi {
     }
     var w = longest.max(24).max(minimumWidth).min(size[0] - 4)
     var h = (labels.count + 4).min(size[1] - 4)
-    pane.bounds = Pane.modalBounds(w, h)
+    if (app is App) pane.followMenu_(app.modalTop)
+    pane.bounds = pane.menuBounds_(w, h)
     pane.onClose = cancel
 
     list = choiceList_(viewState)

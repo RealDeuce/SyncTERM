@@ -5,7 +5,6 @@ import "syncterm" for Conn, ConnType, Session, CTerm, Emulation, Error, FilePick
 import "ui_app" for App
 import "ui_list" for ListView
 import "ui_pane" for Pane
-import "ui_widget" for Rect
 import "ui_picker" for ListPicker
 import "ui_popup" for Alert
 import "connected" for Connected
@@ -313,18 +312,9 @@ class OnlineMenu {
     return help
   }
 
-  layout_(pane, list, main) {
-    pane.fitContentToScreen()
-    if (!main) {
-      // UIFC's SCRN_LEFT and SCRN_TOP are one-based.
-      var left = Screen.checked_(Screen.size)[0] < 80 ? 1 : 5
-      pane.bounds = Rect.new(left, 3, pane.bounds.w, pane.bounds.h)
-      list.bounds = pane.innerBounds
-    }
-  }
-
-  show_(title, rows, main) {
+  show_(title, rows, depth) {
     var pane = Pane.new()
+    pane.menuDepth_ = depth
     pane.title = title
     pane.helpText = help_(title, rows)
     pane.focused = true
@@ -350,17 +340,17 @@ class OnlineMenu {
           if (row[2] is OnlineCycle) {
             row[2].advance()
           } else {
-            show_(row[0], row[2], false)
+            show_(row[0], row[2], depth + 1)
           }
           if (row[2] is OnlineSetting) {
             list.items = OnlineMenu.labels_(rows)
-            layout_(pane, list, main)
+            pane.fitContentToScreen()
           }
         }
       }
     }
-    layout_(pane, list, main)
-    if (main) {
+    pane.fitContentToScreen()
+    if (depth == 0) {
       _app.root.add(pane)
       _app.run()
     } else {
@@ -372,7 +362,7 @@ class OnlineMenu {
 
   run_() {
     Screen.checked_(Screen.modalRun(Fn.new {
-      show_("SyncTERM Online Menu", entries_(), true)
+      show_("SyncTERM Online Menu", entries_(), 0)
     }))
     // Disabling Thieves' Guild can restore the BBS text screen. Do this
     // after the menu restores its snapshot of the door graphics.

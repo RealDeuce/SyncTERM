@@ -13,12 +13,18 @@ class EditorPane is Pane {
   construct new() {
     super()
     shadow = true
+    _onOpen = null
+    menuDepth_ = 0
     _onClear = null
     _onSort = null
     _onNavigate = null
     updateHints_()
   }
 
+  onOpen=(fn) {
+    _onOpen = fn
+    updateHints_()
+  }
   onClear=(fn) {
     _onClear = fn
     updateHints_()
@@ -33,20 +39,24 @@ class EditorPane is Pane {
   }
 
   updateHints_() {
-    var hints = [["F1", "Help"], ["Enter", "Edit"]]
+    var hints = [["F1", "Help"], ["Enter", _onOpen == null ? "Edit" : "Open"]]
     if (_onClear != null) hints.add(["DEL", "Clear"])
     if (_onSort != null) hints.add(["Ctrl-S", "Sort Order"])
     if (_onNavigate != null) {
       hints.add(["[", "Previous"])
       hints.add(["]", "Next"])
     }
-    hints.add(["Esc", "Save"])
+    hints.add(["Esc", menuDepth_ > 0 ? "Back" : "Save"])
     keyHints = hints
   }
 
   handle(event) {
     if (event is KeyEvent) {
-      if (event.shortcut_ == Key.escape) {
+      if (event.shortcut_ == Key.right && _onOpen != null) {
+        _onOpen.call()
+        return true
+      }
+      if (event.shortcut_ == Key.escape || (menuDepth_ > 0 && event.shortcut_ == Key.left)) {
         triggerClose_()
         return true
       }
@@ -92,6 +102,7 @@ class ScriptListPane is MenuPanel {
     super()
     shadow = true
     panelMode = app is App && app.menuPanels
+    if (app is App) followMenu_(app.modalTop)
     title = "Wren Scripts"
     helpText = BbsEditor.wrenScriptsHelp_()
     focused = true
@@ -361,7 +372,6 @@ class BbsEditor {
     var pane = EditorPane.new()
     pane.title = "Edit Directory Entry"
     if (isDefaults) pane.title = "Default Connection Settings"
-    pane.helpText = editorHelp_(draft, isDefaults)
     pane.focused = true
     var dismiss = Fn.new {
       app.popModal()
@@ -381,45 +391,7 @@ class BbsEditor {
       }
     }
 
-    var list = ListView.new()
-    var currentRows = []
-    var rebuild = null
-    var updateClear = Fn.new {
-      var index = state["selected"]
-      if (index >= 0 && index < currentRows.count &&
-          currentRows[index].count > 2 && currentRows[index][2] != null) {
-        pane.onClear = Fn.new {
-          currentRows[state["selected"]][2].call()
-          update_(app, bbs, draft, isDefaults)
-          rebuild.call()
-        }
-      } else {
-        pane.onClear = null
-      }
-    }
-    list.onChange = Fn.new {|index, item|
-      if (index != null) {
-        state["selected"] = index
-        updateClear.call()
-      }
-    }
-    pane.add(list)
-
-    rebuild = Fn.new {
-      var selected = state["selected"]
-      var rows = rows_(app, bbs, draft, isDefaults)
-      currentRows = rows
-      pane.helpText = editorHelp_(draft, isDefaults)
-      list.items = rows.map {|row| row[0] }.toList
-      pane.fitContentToScreen()
-      list.selected = selected.min(rows.count - 1).max(0)
-      updateClear.call()
-      list.onSelect = Fn.new {|i, item|
-        rows[i][1].call()
-        update_(app, bbs, draft, isDefaults)
-        rebuild.call()
-      }
-    }
+    var rebuild = populate_(app, pane, bbs, draft, isDefaults, state, null)
     if (!isDefaults) {
       pane.onSort = Fn.new {
         var value = MenuUi.integer(app, "Explicit Sort Order",
@@ -437,6 +409,97 @@ class BbsEditor {
     }
     rebuild.call()
     return [pane, state]
+  }
+
+  // Keep the parent on the modal stack. Only its close action validates
+  // and saves the entry, including changes made across several submenus.
+  static populate_(app, pane, bbs, draft, defaults, state, group) {
+    var list = ListView.new()
+    pane.add(list)
+    var rows = []
+    var positions = {}
+    var rebuild = null
+    var edit = Fn.new {|action|
+      action.call()
+      update_(app, bbs, draft, defaults)
+      rebuild.call()
+    }
+    var open = Fn.new {|title|
+      var child = EditorPane.new()
+      child.title = title
+      child.followMenu_(pane)
+      child.focused = true
+      child.onClose = Fn.new { app.popModal() }
+      if (!positions.containsKey(title)) positions[title] = {"selected": 0}
+      populate_(app, child, bbs, draft, defaults, positions[title], title).call()
+      app.modal(child)
+      rebuild.call()
+    }
+    var activate = Fn.new {|row|
+      if (row[1] == null) {
+        open.call(row[3][0])
+      } else {
+        edit.call(row[1])
+      }
+    }
+    var select = Fn.new {|index|
+      state["selected"] = index
+      var row = rows[index]
+      pane.onOpen = group == null && opensMenu_(row) ? Fn.new { activate.call(row) } : null
+      pane.onClear = row[2] == null ? null : Fn.new { edit.call(row[2]) }
+    }
+    list.onChange = Fn.new {|index, item|
+      if (index != null) select.call(index)
+    }
+    list.onSelect = Fn.new {|index, item| activate.call(rows[index]) }
+    rebuild = Fn.new {
+      var selected = state["selected"]
+      var label = rows.isEmpty ? null : rows[selected][3][0]
+      rows = menuRows_(rows_(app, bbs, draft, defaults), group)
+      pane.helpText = editorHelp_(pane.title, rows, group == null, defaults)
+      var labels = rows.map {|row|
+        if (group == null && opensMenu_(row) && row[3][5] != "") return row[0] + "  >"
+        return row[0]
+      }.toList
+      list.items = labels
+      pane.fitContentToScreen()
+      if (group == null) {
+        // The title, current values and viewport all affect the final width.
+        for (i in 0...rows.count) {
+          if (!opensMenu_(rows[i])) continue
+          var name = rows[i][3][0]
+          var value = rows[i][3][5]
+          if (value != "" && labels[i].count <= list.innerWidth) name = rows[i][0]
+          while (name.count < list.innerWidth - 1) name = name + " "
+          labels[i] = name + ">"
+        }
+      }
+      // A new screen or graphics mode can insert or remove related fields.
+      var index = rows.map {|row| row[3][0] }.toList.indexOf(label)
+      list.selected = index < 0 ? selected.min(rows.count - 1).max(0) : index
+      select.call(list.selected)
+    }
+    return rebuild
+  }
+
+  static opensMenu_(row) {
+    return row[1] == null || row[3][0] == "Log Configuration" || row[3][0] == "Wren Scripts"
+  }
+
+  static menuRows_(fields, group) {
+    if (group != null) return fields.where {|row| row[4] == group }.toList
+    var rows = []
+    var seen = []
+    for (row in fields) {
+      var title = row[4]
+      if (title == null) {
+        rows.add(row)
+      } else if (!seen.contains(title)) {
+        seen.add(title)
+        rows.add(row_(title, "", null))
+      }
+    }
+    return rows
   }
 
   static draft_(b) {
@@ -632,150 +695,88 @@ class BbsEditor {
     return "%(term)\n:  %(description)\n"
   }
 
-  static editorHelp_(d, defaults) {
-    var heading = "# Edit Default Connection\n\n"
-    if (!defaults) heading = "# Edit Directory Entry\n\n"
-    var text = heading + "Accepted field changes update the working entry immediately. The directory file is written when you leave the editor.\n\n"
-    if (!defaults) {
-      text = text + helpItem_("Name", "The name shown in the directory")
-      var address = "The network address to connect to"
-      if (d["connType"] == ConnType.dModem) address = "The phone number or SIP URI to dial"
-      if (d["connType"] == 7) address = "The phone number to dial"
-      if (d["connType"] == 8 || d["connType"] == 9) {
-        address = "The communications-port device to open"
-      }
-      if (d["connType"] == 10) address = "The local command to run"
-      text = text + helpItem_("Address", address)
-    }
-    text = text + helpItem_("Connection Type", "The connection protocol")
-    if (!defaults && d["connType"] == ConnType.dModem) {
-      text = text + helpItem_("D-Modem init", "Leave blank to use the command in Program Settings.")
-      if (Menu.settings.sipIsVoipMs) {
-        text = text + helpItem_("VoIP.ms route", "Override the phone route and its estimated rate for this BBS.")
-      }
-    }
-    if (websocket_(d["connType"])) {
-      text = text + helpItem_("WebSocket Path and Query",
-          "The HTTP path, optionally followed by a query, for example /wss?mode=ansi. Blank requests /.")
-    }
-    if (network_(d["connType"])) {
-      text = text + helpItem_("Address Family",
-          "Use DNS, IPv4, IPv6, or Happy Eyeballs")
-    }
-    if (serial_(d["connType"])) {
-      text = text + helpItem_("Flow Control", "The flow control to use") +
-          helpItem_("Comm Rate", "The serial-port speed") +
-          helpItem_("Stop Bits", "The number of stop bits per byte") +
-          helpItem_("Data Bits", "The number of data bits per byte") +
-          helpItem_("Parity", "The parity applied to each byte")
-    } else if (network_(d["connType"])) {
-      text = text + helpItem_("TCP Port", "The remote TCP port")
-    }
-    if (d["connType"] == 6) {
-      text = text +
-          helpItem_("SSH Username", "The username used by SSH") +
-          helpItem_("BBS Username", "The username sent by auto-login") +
-          helpItem_("BBS Password",
-          "The password sent by auto-login; manage local or linked values in Password Manager")
-    } else if (d["connType"] == 11) {
-      text = text +
-          helpItem_("Username", "The username sent by GHost") +
-          helpItem_("GHost Program", "The requested GHost program") +
-          helpItem_("System Password",
-          "The password sent by auto-login; manage local or linked values in Password Manager")
+  static editorHelp_(title, rows, main, defaults) {
+    var text = "# %(title)\n\n"
+    if (main) {
+      text = text + "Enter edits a field or opens a submenu marked >. Right Arrow also opens a submenu. Esc saves when you leave this editor.\n\n"
     } else {
-      text = text +
-          helpItem_("Username", "The username sent by auto-login") +
-          helpItem_("Password",
-          "The password sent by auto-login; manage local or linked values in Password Manager") +
-          helpItem_("System Password",
-          "The third auto-login response; manage local or linked values in Password Manager")
+      text = text + "Enter edits the selected field. Esc or Left Arrow returns to the main editor. Changes are saved when you leave the main editor.\n\n"
     }
-    if (ssh_(d["connType"])) {
-      text = text + helpItem_("SFTP Public Key",
-          "Open SFTP and transfer the public key to `.ssh/authorized_keys`") +
-          helpItem_("Allow AES128-CBC",
-          "Offer legacy `aes128-cbc` for old servers after AES-256-GCM and `aes256-ctr`") +
-          helpItem_("Accept Early Data",
-          "Accept data before PTY and shell requests finish; a workaround for " +
-          "servers that otherwise drop their welcome banner")
+    var descriptions = {
+      "Name": "The name shown in the directory",
+      "Address": "The network address to connect to",
+      "Phone Number": "The phone number to dial",
+      "Phone or SIP URI": "The phone number or SIP URI to dial",
+      "Device Name": "The communications-port device to open",
+      "Command": "The local command to run",
+      "Connection Type": "The connection protocol. Changing it updates the available options.",
+      "Connection Options": "Network, serial or modem settings and initial local echo",
+      "Login & Passwords": "Usernames, passwords and automatic login",
+      "TLS Security": "Server trust, client certificates and pre-shared keys",
+      "Display": "Screen mode, graphics, encoding, fonts, colours and status line",
+      "Terminal": "Terminal behaviour, door detection, ANSI music and simulated speed",
+      "File Transfers": "Upload and download directories and transfer detection",
+      "Log Configuration": "Session and protocol logging options",
+      "Wren Scripts": "The ordered scripts loaded only for this connection",
+      "D-Modem init": "Leave blank to use the command in Program Settings. Delete clears the override.",
+      "VoIP.ms route": "Override the phone route and its estimated rate for this BBS. Delete restores the default.",
+      "WebSocket Path and Query": "The HTTP path and optional query, for example /wss?mode=ansi. Blank requests /.",
+      "Address Family": "Use DNS, IPv4, IPv6, or Happy Eyeballs",
+      "Flow Control": "The flow control to use",
+      "Comm Rate": "The serial-port speed",
+      "Stop Bits": "The number of stop bits per byte",
+      "Data Bits": "The number of data bits per byte",
+      "Parity": "The parity applied to each byte",
+      "TCP Port": "The remote TCP port",
+      "SSH Username": "The username used by SSH",
+      "BBS Username": "The username sent by auto-login",
+      "BBS Password": "The password sent by auto-login",
+      "Username": "The username sent to the remote system",
+      "Password": "The password sent by auto-login",
+      "GHost Program": "The requested GHost program",
+      "System Password": "An additional password sent by auto-login",
+      "Password Manager": "Manage local passwords and linked system credentials",
+      "SFTP Public Key": "Open SFTP and transfer the public key to `.ssh/authorized_keys`",
+      "Allow AES128-CBC": "Offer legacy `aes128-cbc` for old servers after AES-256-GCM and `aes256-ctr`",
+      "Accept Early Data": "Accept data before PTY and shell requests finish for servers that otherwise drop their welcome banner",
+      "Initial local echo": "Display typed keys locally when the connection starts",
+      "Binmode Broken": "Do not enable Telnet binary mode",
+      "Defer Negotiate": "Wait for a remote Telnet command before negotiating with systems whose mailer rejects Telnet commands",
+      "Trust Web PKI": "Verify the server name and certificate using public CA roots",
+      "Trusted Certificate": "Select a PEM certificate for this connection. Delete clears it.",
+      "TLS Client Cert.": "Select an override client certificate. Delete clears it.",
+      "TLS Client Key": "Select its private key. Delete clears it.",
+      "TLS PSK Identity": "Identity sent by a PSK-only connection",
+      "TLS PSK (Text)": "Literal text bytes used as the shared secret",
+      "TLS PSK Version": "Exact TLS version used for PSK authentication",
+      "Screen Mode": "The display mode to use",
+      "Custom Screen Mode": "Edit this profile's geometry or use Program Settings",
+      "Background Colour": "Choose the PETSCII screen background",
+      "Use Square Pixels": "Display this BBS with square pixels",
+      "Encoding": "The remote wire character set",
+      "Font": "The font used for this entry",
+      "Graphics": "Select a graphics protocol and its compatible screen settings",
+      "Yellow is Yellow": "Use yellow instead of IBM CGA brown",
+      "Hide Status Line": "Use the status row as an additional display row",
+      "Hide Popups": "Hide connection and disconnection popups",
+      "Palette": "Edit the colour palette. Delete restores the default colours.",
+      "Terminal Type": "The terminal type advertised to the remote",
+      "Destructive Backspace": "Erase the destination cell on a received backspace",
+      "LF Expand": "Treat each LF as though CR and LF were received",
+      "Door Detection": "Choose which door terminals start automatically",
+      "ANSI Music": "The ANSI music dialect",
+      "Force LCF Mode": "Force VT-style last-column-flag behaviour",
+      "Fake Comm Rate": "Throttle displayed characters to the selected rate",
+      "Detect Multi-Punter": "Start a Commodore batch download after 16 incoming TABs",
+      "Download Path": "The default destination for downloads",
+      "Upload Path": "The default directory for uploads"
     }
-    if (telnet_(d["connType"])) {
-      text = text + helpItem_("Binmode Broken",
-          "Do not enable Telnet binary mode") +
-          helpItem_("Defer Negotiate",
-          "Wait for a remote Telnet command before negotiating, for systems " +
-          "whose initial mailer ignores or rejects Telnet commands")
+    for (row in rows) {
+      var label = row[3][0]
+      text = text + helpItem_(label, descriptions[label])
     }
-    if (tlsTelnet_(d["connType"])) {
-      text = text + helpItem_("Trust Web PKI",
-          "Verify the server name and certificate using public CA roots") +
-          helpItem_("Trusted Certificate",
-          "Select a PEM certificate for this connection; Delete clears it") +
-          helpItem_("TLS Client Certificate",
-          "Select an override client certificate; Delete clears it") +
-          helpItem_("TLS Client Key",
-          "Select its private key; Delete clears it") +
-          helpItem_("TLS PSK Identity",
-          "Identity sent by a PSK-only connection") +
-          helpItem_("TLS PSK (Text)",
-          "Literal text bytes used as the shared secret") +
-          helpItem_("TLS PSK Version",
-          "Exact TLS version used for PSK authentication")
-    }
-    text = text + helpItem_("Screen Mode", "The display mode to use")
-    if (family_(d["screenMode"]) == 1 && d["graphics"] != GraphicsMode.turbo56k) {
-      text = text + helpItem_("Background Colour", "Choose the PETSCII screen background")
-    }
-    text = text + helpItem_("Use Square Pixels", "Display this BBS with square pixels")
-    if (d["screenMode"] == ScreenMode.custom) {
-      text = text + helpItem_("Custom Screen Mode", "Edit this profile's geometry or use Program Settings")
-    }
-    if (ssh_(d["connType"]) || telnet_(d["connType"]) ||
-        d["connType"] == 1 || d["connType"] == 2 ||
-        d["connType"] == 10) {
-      text = text + helpItem_("Terminal Type",
-          "The terminal type advertised to the remote")
-    }
-    if (proterm_(d["screenMode"])) {
-      text = text + helpItem_("Destructive Backspace", "Erase the destination cell on a received backspace")
-    } else {
-      text = text + helpItem_("LF Expand", "Treat each LF as though CR and LF were received")
-    }
-    text = text + helpItem_("Encoding", "The remote wire character set") +
-        helpItem_("Font", "The font used for this entry") +
-        helpItem_("Door Detection", "Choose which door terminals start automatically")
-    if (ansi_(d["screenMode"])) {
-      text = text + helpItem_("ANSI Music", "The ANSI music dialect") +
-          helpItem_("RIP", "Enable or disable a RIP mode") +
-          helpItem_("Force LCF Mode",
-          "Force VT-style last-column-flag behavior") +
-          helpItem_("Yellow is Yellow",
-          "Use yellow instead of IBM CGA brown")
-    } else if (d["screenMode"] == 19) {
-      text = text + helpItem_("Yellow is Yellow",
-          "Use yellow instead of IBM CGA brown")
-    }
-    if (defaults || family_(d["screenMode"]) == 1) {
-      text = text + helpItem_("Detect Multi-Punter", "Start a Commodore batch download after 16 incoming TABs")
-    }
-    text = text + helpItem_("Hide Status Line",
-        "Use the status row as an additional display row") +
-        helpItem_("Download Path", "The default destination for downloads") +
-        helpItem_("Upload Path", "The default directory for uploads") +
-        helpItem_("Log Configuration", "Session and protocol logging options")
-    if (!serial_(d["connType"])) {
-      text = text + helpItem_("Fake Comm Rate",
-          "Throttle displayed characters to the selected rate")
-    }
-    text = text + helpItem_("Hide Popups",
-        "Hide connection and disconnection popups") +
-        helpItem_("Palette", "The color palette for this entry")
-    if (!defaults) {
-      text = text + helpItem_("Wren Scripts",
-          "The ordered scripts loaded only for this connection")
-      text = text + helpItem_("Ctrl-S",
-          "Edit the explicit numeric directory sort order") +
+    if (main && !defaults) {
+      text = text + helpItem_("Ctrl-S", "Edit the explicit numeric directory sort order") +
           helpItem_("[ / ]", "Edit the previous or next directory entry")
     }
     return text
@@ -1791,8 +1792,14 @@ class BbsEditor {
   }
 
   static rows_(app, b, d, defaults) {
+    // Preserve field order for the Retro tabs. Classic uses the last slot
+    // to group the visible fields, omitting empty submenus.
     var rows = []
-    if (!defaults) rows.add(nameRow_(app, b, d))
+    var add = Fn.new {|group, row|
+      row.add(group)
+      rows.add(row)
+    }
+    if (!defaults) add.call(null, nameRow_(app, b, d))
     var addrLabel = "Address"
     if (d["connType"] == 7) {
       addrLabel = "Phone Number"
@@ -1803,7 +1810,7 @@ class BbsEditor {
     } else if (d["connType"] == 10) {
       addrLabel = "Command"
     }
-    if (!defaults) rows.add(textRow_(app, d, "addr", addrLabel, 64, false))
+    if (!defaults) add.call(null, textRow_(app, d, "addr", addrLabel, 64, false))
 
     var settings = Menu.settings
     var types = Menu.connectionTypes
@@ -1811,7 +1818,7 @@ class BbsEditor {
     if (d["connType"] == ConnType.dModem && !types.any {|row| row[0] == ConnType.dModem }) {
       name = "D-Modem (unavailable)"
     }
-    rows.add(row_("Connection Type", name, types, Fn.new {
+    add.call(null, row_("Connection Type", name, types, Fn.new {
       var value = chooseConnectionType(app, d["connType"])
       if (value != null) changeConnection_(d, value)
     }))
@@ -1819,23 +1826,23 @@ class BbsEditor {
       var init = textRow_(app, d, "dModemInit", "D-Modem init", 63, false)
       if (d["dModemInit"] == "") init[0] = line_("D-Modem init", "<Program Settings>")
       init[2] = Fn.new { d["dModemInit"] = "" }
-      rows.add(init)
+      add.call("Connection Options", init)
       if (settings.sipIsVoipMs) {
         var route = choiceRow_(app, d, "voipMsRoute", "VoIP.ms route",
             [[0, "Default"], [1, "Premium"], [2, "Value"]])
         route[2] = Fn.new { d["voipMsRoute"] = 0 }
-        rows.add(route)
+        add.call("Connection Options", route)
       }
     }
     if (websocket_(d["connType"])) {
-      rows.add(textRow_(app, d, "webSocketTarget", "WebSocket Path and Query", 2048, false))
+      add.call("Connection Options", textRow_(app, d, "webSocketTarget", "WebSocket Path and Query", 2048, false))
     }
     if (network_(d["connType"])) {
-      rows.add(choiceRow_(app, d, "addressFamily", "Address Family",
+      add.call("Connection Options", choiceRow_(app, d, "addressFamily", "Address Family",
           Menu.addressFamilies))
     }
     if (serial_(d["connType"])) {
-      rows.add(row_("Flow Control",
+      add.call("Connection Options", row_("Flow Control",
           MenuUi.rowName(Menu.flowControls, d["flowControl"]),
           d["connType"] == 9 ? Menu.flowControlsNoRts : Menu.flowControls, Fn.new {
         var choices = Menu.flowControls
@@ -1850,7 +1857,7 @@ class BbsEditor {
             fieldHelp_("flowControl", d))
         if (value != null) d["flowControl"] = value
       }))
-      rows.add(row_("Comm Rate", rateName_(d["bpsRate"], "Current"),
+      add.call("Connection Options", row_("Comm Rate", rateName_(d["bpsRate"], "Current"),
           d["connType"] == 7 ? Menu.rates : Menu.serialRates(d["addr"]), Fn.new {
         var rates = Menu.rates
         if (d["connType"] != 7) rates = Menu.serialRates(d["addr"])
@@ -1859,15 +1866,15 @@ class BbsEditor {
             commRateHelp_(d["connType"]))
         if (value != null) d["bpsRate"] = value
       }))
-      rows.add(row_("Stop Bits", d["stopBits"], Fn.new {
+      add.call("Connection Options", row_("Stop Bits", d["stopBits"], Fn.new {
         d["stopBits"] = d["stopBits"] == 1 ? 2 : 1
       }))
-      rows.add(row_("Data Bits", d["dataBits"], Fn.new {
+      add.call("Connection Options", row_("Data Bits", d["dataBits"], Fn.new {
         d["dataBits"] = d["dataBits"] == 8 ? 7 : 8
       }))
-      rows.add(choiceRow_(app, d, "parity", "Parity", Menu.parities))
+      add.call("Connection Options", choiceRow_(app, d, "parity", "Parity", Menu.parities))
     } else if (network_(d["connType"])) {
-      rows.add(row_("TCP Port", d["port"], Fn.new {
+      add.call("Connection Options", row_("TCP Port", d["port"], Fn.new {
         var value = MenuUi.integer(app, "TCP Port", "TCP port",
             d["port"], 1, 65535, tcpPortHelp_())
         if (value != null) d["port"] = value
@@ -1882,83 +1889,83 @@ class BbsEditor {
       passLabel = "BBS Username"
     }
     var sysLabel = d["connType"] == 6 ? "BBS Password" : "System Password"
-    rows.add(textRow_(app, d, "user", userLabel, 30, false))
+    add.call("Login & Passwords", textRow_(app, d, "user", userLabel, 30, false))
     var canStore = !defaults && d["connType"] != ConnType.mqtt && !Host.safeMode
     for (field in [["password", passLabel, "passwordRef"], ["syspass", sysLabel, "systemPasswordRef"]]) {
       var key = field[0]
       var label = field[1]
       var linked = d[field[2]] != ""
       if (key == "password" && [ConnType.sshNoAuth, ConnType.mbbsGhost].contains(d["connType"])) {
-        rows.add(textRow_(app, d, key, label, 128, false))
+        add.call("Login & Passwords", textRow_(app, d, key, label, 128, false))
       } else if (canStore && (settings.requireSystemPasswords ||
           (settings.preferSystemPasswords && d[key] == ""))) {
-        rows.add(row_(label, linked ? "System store" : "<none>", Fn.new { passwordDraft_(app, b, d, key) }))
+        add.call("Login & Passwords", row_(label, linked ? "System store" : "<none>", Fn.new { passwordDraft_(app, b, d, key) }))
       } else if (!settings.requireSystemPasswords || Host.safeMode) {
-        rows.add(textRow_(app, d, key, label, 128, true, false))
+        add.call("Login & Passwords", textRow_(app, d, key, label, 128, true, false))
       }
     }
     if (canStore) {
       var linked = d["passwordRef"] != "" || d["systemPasswordRef"] != ""
-      rows.add(row_("Password Manager", linked ? "System store" : "Manage",
+      add.call("Login & Passwords", row_("Password Manager", linked ? "System store" : "Manage",
           Fn.new { passwordDraft_(app, b, d, null) }))
     }
     if (ssh_(d["connType"])) {
-      rows.add(boolRow_(d, "sftpPublicKey", "SFTP Public Key"))
-      rows.add(boolRow_(d, "sshAllowAes128Cbc", "Allow AES128-CBC"))
-      rows.add(boolRow_(d, "sshAcceptEarlyData", "Accept Early Data"))
+      add.call("Connection Options", boolRow_(d, "sftpPublicKey", "SFTP Public Key"))
+      add.call("Connection Options", boolRow_(d, "sshAllowAes128Cbc", "Allow AES128-CBC"))
+      add.call("Connection Options", boolRow_(d, "sshAcceptEarlyData", "Accept Early Data"))
     }
     if (telnet_(d["connType"]) || serial_(d["connType"]) ||
         d["connType"] == ConnType.raw || d["connType"] == ConnType.dModem) {
-      rows.add(choiceRow_(app, d, "localEcho", "Initial local echo", [[2, "Off"], [1, "On"]]))
+      add.call("Connection Options", choiceRow_(app, d, "localEcho", "Initial local echo", [[2, "Off"], [1, "On"]]))
     }
     if (telnet_(d["connType"])) {
-      rows.add(boolRow_(d, "telnetNoBinary", "Binmode Broken"))
-      rows.add(boolRow_(d, "deferTelnetNegotiation", "Defer Negotiate"))
+      add.call("Connection Options", boolRow_(d, "telnetNoBinary", "Binmode Broken"))
+      add.call("Connection Options", boolRow_(d, "deferTelnetNegotiation", "Defer Negotiate"))
     }
     if (tlsTelnet_(d["connType"])) {
-      rows.add(row_("Trust Web PKI", yesNo_(d["tlsTrustWebPki"]), Fn.new {
+      add.call("TLS Security", row_("Trust Web PKI", yesNo_(d["tlsTrustWebPki"]), Fn.new {
         d["tlsTrustWebPki"] = !d["tlsTrustWebPki"]
         if (d["tlsTrustWebPki"]) d["tlsTrustedCert"] = ""
       }))
-      rows.add(fileRow_(app, d, "tlsTrustedCert", "Trusted Certificate",
+      add.call("TLS Security", fileRow_(app, d, "tlsTrustedCert", "Trusted Certificate",
           Fn.new {|value|
         if (value.count > 0) d["tlsTrustWebPki"] = false
       }))
-      rows.add(fileRow_(app, d, "tlsClientCert", "TLS Client Cert."))
-      rows.add(fileRow_(app, d, "tlsClientKey", "TLS Client Key"))
-      rows.add(textRow_(app, d, "tlsPskIdentity", "TLS PSK Identity",
+      add.call("TLS Security", fileRow_(app, d, "tlsClientCert", "TLS Client Cert."))
+      add.call("TLS Security", fileRow_(app, d, "tlsClientKey", "TLS Client Key"))
+      add.call("TLS Security", textRow_(app, d, "tlsPskIdentity", "TLS PSK Identity",
           128, false))
-      rows.add(textRow_(app, d, "tlsPsk", "TLS PSK (Text)", 256, true,
+      add.call("TLS Security", textRow_(app, d, "tlsPsk", "TLS PSK (Text)", 256, true,
           false))
-      rows.add(choiceRow_(app, d, "tlsPskVersion", "TLS PSK Version",
+      add.call("TLS Security", choiceRow_(app, d, "tlsPskVersion", "TLS PSK Version",
           [[TLSVersion.tls13, "TLS 1.3"],
            [TLSVersion.tls12, "TLS 1.2 (compatibility)"]]))
     }
 
     var screenChoices = skyPix_(d["graphics"]) ? Menu.canvasModes : Menu.screenModeChoices
     var screenName = MenuUi.rowName(screenChoices, d["screenMode"])
-    rows.add(row_("Screen Mode", screenName, screenChoices,
+    add.call("Display", row_("Screen Mode", screenName, screenChoices,
         Fn.new {
       var help = fieldHelp_("screenMode", d)
       editProfileChoice_(app, d, "screenMode", "Screen Mode", screenChoices, help,
           Fn.new {|draft, value| changeScreen_(draft, value) })
     }))
-    if (d["screenMode"] == ScreenMode.custom) rows.add(customModeRow_(app, d))
+    if (d["screenMode"] == ScreenMode.custom) add.call("Display", customModeRow_(app, d))
     if (family_(d["screenMode"]) == 1 && d["graphics"] != GraphicsMode.turbo56k) {
-      rows.add(backgroundRow_(app, d))
+      add.call("Display", backgroundRow_(app, d))
     }
-    rows.add(boolRow_(d, "noAspectCorrection", "Use Square Pixels"))
+    add.call("Display", boolRow_(d, "noAspectCorrection", "Use Square Pixels"))
     var encodingChoices = Menu.encodings
-    rows.add(row_("Encoding", MenuUi.rowName(encodingChoices, d["encoding"]), encodingChoices,
+    add.call("Display", row_("Encoding", MenuUi.rowName(encodingChoices, d["encoding"]), encodingChoices,
         Fn.new {
       var help = fieldHelp_("encoding", d)
       editProfileChoice_(app, d, "encoding", "Encoding", encodingChoices, help,
           Fn.new {|draft, value| changeEncoding_(draft, value) })
     }))
     if (skyPix_(d["graphics"])) {
-      rows.add(amigaFontRow_(app, d))
+      add.call("Display", amigaFontRow_(app, d))
     } else if (d["screenMode"] == ScreenMode.vic20) {
-      rows.add(row_("Font", d["font"], Fn.new {
+      add.call("Display", row_("Font", d["font"], Fn.new {
         var banks = [[Codepage.petsciiUpper, "VIC-20 (UPPER)"], [Codepage.petsciiLower, "VIC-20 (Lower)"]]
         var bank = MenuUi.choice(app, "Font", banks, d["encoding"], fontHelp_())
         if (bank != null) changeEncoding_(d, bank)
@@ -1967,7 +1974,7 @@ class BbsEditor {
       var fontChoices = Menu.fontsCatalog.map {|row|
         return [row[1], row[1]]
       }.toList
-      rows.add(row_("Font", d["font"], fontChoices, Fn.new {
+      add.call("Display", row_("Font", d["font"], fontChoices, Fn.new {
         editProfileChoice_(app, d, "font", "Font", fontChoices, fontHelp_(),
             Fn.new {|draft, value| changeFont_(draft, value) })
       }))
@@ -1975,7 +1982,7 @@ class BbsEditor {
     if (ssh_(d["connType"]) || telnet_(d["connType"]) ||
         d["connType"] == 1 || d["connType"] == 2 ||
         d["connType"] == 10) {
-      rows.add(row_("Terminal Type",
+      add.call("Terminal", row_("Terminal Type",
           d["termName"].count == 0 ? "<Automatic>" : d["termName"],
           Fn.new {
         var value = MenuUi.promptBytes(app, "Terminal Type", "Terminal Type",
@@ -1984,33 +1991,37 @@ class BbsEditor {
       }))
     }
     if (proterm_(d["screenMode"])) {
-      rows.add(boolRow_(d, "protermDestructiveBackspace", "Destructive Backspace"))
+      add.call("Terminal", boolRow_(d, "protermDestructiveBackspace", "Destructive Backspace"))
     } else {
-      rows.add(boolRow_(d, "lfExpand", "LF Expand"))
+      add.call("Terminal", boolRow_(d, "lfExpand", "LF Expand"))
     }
     var graphicsChoices = Menu.graphicsModes
-    rows.add(row_("Graphics", MenuUi.rowName(graphicsChoices, d["graphics"]), graphicsChoices,
+    add.call("Display", row_("Graphics", MenuUi.rowName(graphicsChoices, d["graphics"]), graphicsChoices,
         Fn.new {
       var choices = graphicsChoices_(d, graphicsChoices)
       var value = MenuUi.choice(app, "Graphics", choices[0], d["graphics"],
           graphicsHelp_(choices[2]), null, null, choices[1])
       if (value != null) changeGraphics_(d, value)
     }))
-    rows.add(doorDetectionRow_(app, d))
+    add.call("Terminal", doorDetectionRow_(app, d))
     if (ansi_(d["screenMode"]) || skyPix_(d["graphics"])) {
-      if (d["graphics"] < 3 || d["graphics"] == GraphicsMode.ddofx20) rows.add(choiceRow_(app, d, "music", "ANSI Music", Menu.musicModes))
-      if (d["graphics"] < 3 || d["graphics"] == GraphicsMode.ddofx20) rows.add(boolRow_(d, "forceLcf", "Force LCF Mode"))
-      if (d["graphics"] < 3 || d["graphics"] == GraphicsMode.ddofx20) rows.add(boolRow_(d, "yellowIsYellow", "Yellow is Yellow"))
+      if (d["graphics"] < 3 || d["graphics"] == GraphicsMode.ddofx20) {
+        add.call("Terminal", choiceRow_(app, d, "music", "ANSI Music", Menu.musicModes))
+        add.call("Terminal", boolRow_(d, "forceLcf", "Force LCF Mode"))
+        add.call("Display", boolRow_(d, "yellowIsYellow", "Yellow is Yellow"))
+      }
     } else if (d["screenMode"] == 19) {
-      rows.add(boolRow_(d, "yellowIsYellow", "Yellow is Yellow"))
+      add.call("Display", boolRow_(d, "yellowIsYellow", "Yellow is Yellow"))
     }
-    rows.add(boolRow_(d, "noStatus", "Hide Status Line"))
-    if (defaults || family_(d["screenMode"]) == 1) rows.add(boolRow_(d, "autoDetectMultiPunter", "Detect Multi-Punter"))
-    rows.add(textRow_(app, d, "dlDir", "Download Path",
+    add.call("Display", boolRow_(d, "noStatus", "Hide Status Line"))
+    if (defaults || family_(d["screenMode"]) == 1) {
+      add.call("File Transfers", boolRow_(d, "autoDetectMultiPunter", "Detect Multi-Punter"))
+    }
+    add.call("File Transfers", textRow_(app, d, "dlDir", "Download Path",
         Menu.maxPathLength, false))
-    rows.add(textRow_(app, d, "ulDir", "Upload Path",
+    add.call("File Transfers", textRow_(app, d, "ulDir", "Upload Path",
         Menu.maxPathLength, false))
-    rows.add(row_("Log Configuration", "", Fn.new {
+    add.call(null, row_("Log Configuration", "", Fn.new {
       editLog_(app, d, Fn.new { update_(app, b, d, defaults) })
     }))
     if (!serial_(d["connType"])) {
@@ -2020,18 +2031,18 @@ class BbsEditor {
       if (nextPreset != savedRate) {
         rates.insert(MenuUi.rowIndex(rates, nextPreset), [savedRate, savedRate.toString])
       }
-      rows.add(row_("Fake Comm Rate", rateName_(savedRate, "Unlimited"), rates, Fn.new {
+      add.call("Terminal", row_("Fake Comm Rate", rateName_(savedRate, "Unlimited"), rates, Fn.new {
         var value = MenuUi.choice(app, "Fake Comm Rate", rates, savedRate,
             commRateHelp_(d["connType"]))
         if (value != null) d["bpsRate"] = value
       }))
     }
-    rows.add(boolRow_(d, "hidePopups", "Hide Popups"))
+    add.call("Display", boolRow_(d, "hidePopups", "Hide Popups"))
     if (!defaults) {
       var scriptCount = d["wrenScripts"].count
       var scriptLabel = scriptCount == 0 ? "None" :
           (scriptCount == 1 ? "1 script" : "%(scriptCount) scripts")
-      rows.add(row_("Wren Scripts", scriptLabel, Fn.new {
+      add.call(null, row_("Wren Scripts", scriptLabel, Fn.new {
         var pane = ScriptListPane.new(app, d["wrenScripts"], Fn.new {
           update_(app, b, d, defaults)
         })
@@ -2045,7 +2056,7 @@ class BbsEditor {
       editPalette_(app, d, Fn.new { update_(app, b, d, defaults) })
     })
     if (paletteCount != 0) paletteRow[2] = Fn.new { d["palette"] = [] }
-    rows.add(paletteRow)
+    add.call("Display", paletteRow)
     return rows
   }
 

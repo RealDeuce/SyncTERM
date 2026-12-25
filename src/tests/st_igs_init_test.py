@@ -97,15 +97,27 @@ def run(executable, reports, resolution, encoding, status):
             assert b'[wren' not in client.stderr, bytes(client.stderr)
 
 
+def open_display(client, columns):
+    client.key('f2')
+    frame = client.wait_text('Edit Directory Entry')
+    assert any('Display' in line and '> ║' in line for line in frame.lines), frame.text
+    click_text(client, frame, 'Display')
+    frame = client.wait_text('Screen Mode')
+    start = 2 if columns == 40 else 6
+    assert frame.lines[5][start:].startswith('Screen Mode'), frame.text
+    return frame
+
+
 def editor(executable, reports):
     with fixture(executable, entries='[IGS editor]\nConnectionType=Raw\nAddress=example.invalid\n',
                  reports=reports) as (client, root):
         client.wait_text('IGS editor')
-        client.key('f2')
-        screen = client.wait_text('Graphics')
+        screen = open_display(client, 80)
         click_text(client, screen, 'Graphics')
         click_text(client, client.wait_text('IGS (2.21)'), 'IGS (2.21)')
         client.wait_for(lambda s: 'Atari ST 80x25' in s.text and 'IGS (2.21)' in s.text)
+        client.key('escape')
+        client.wait_for(lambda s: 'Edit Directory Entry' in s.text and 'Screen Mode' not in s.text)
         client.key('escape')
         client.wait_text('Directory: Name')
         saved = (root / 'syncterm.lst').read_text().splitlines()
@@ -113,10 +125,7 @@ def editor(executable, reports):
         assert 'Encoding=ATARI-ST' in saved and 'Font=Atari ST' in saved, saved
         assert 'NoStatus=true' in saved, saved
 
-        client.key('f2')
-        client.wait_text('Edit Directory Entry')
-        client.key('end')
-        click_text(client, client.wait_text('Hide Status Line'), 'Hide Status Line')
+        click_text(client, open_display(client, 80), 'Hide Status Line')
         client.wait_for(lambda s: any('Hide Status Line' in line and 'No' in line for line in s.lines))
         client.key('home')
         click_text(client, client.wait_text('Screen Mode'), 'Screen Mode')
@@ -142,6 +151,8 @@ def editor(executable, reports):
         client.key('enter')
         client.wait_for(lambda s: 'UTF-8' in s.text and 'Atari ST 80x25 Mono' in s.text)
         client.key('escape')
+        client.wait_for(lambda s: 'Edit Directory Entry' in s.text and 'Screen Mode' not in s.text)
+        client.key('escape')
         client.wait_text('Directory: Name')
         saved = (root / 'syncterm.lst').read_text()
         assert 'Graphics=IGS (2.21)' in saved and 'ScreenMode=AtariST80x25Mono' in saved, saved
@@ -149,15 +160,17 @@ def editor(executable, reports):
         assert 'NoStatus=false' in saved, saved
         client.grid_resize(40, 25)
         client.wait_for(lambda s: s.metadata['columns'] == 40)
-        client.key('f2')
-        click_text(client, client.wait_text('Screen Mode'), 'Screen Mode')
-        client.wait_text('Enter Select')
+        click_text(client, open_display(client, 40), 'Screen Mode')
+        screen = client.wait_text('Enter Select')
+        assert screen.lines[-4][-5] == '╝', screen.text
         client.key('home')
         for _ in range(4):
             client.key('down')
         client.wait_text('80x25 (turns off IGS)')
         client.key('enter')
-        client.wait_text('Edit Directory Entry')
+        client.wait_text('Graphics')
+        client.key('escape')
+        client.wait_for(lambda s: 'Edit Directory Entry' in s.text and 'Screen Mode' not in s.text)
         client.key('escape')
         client.wait_text('Directory: Name')
         saved = (root / 'syncterm.lst').read_text()

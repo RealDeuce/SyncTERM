@@ -1732,6 +1732,7 @@ def run(executable, reports, resolution, encoding, status, screen=None):
 def editor(executable, reports):
     with fixture(executable, entries="[BIG editor]\nConnectionType=Raw\nAddress=example.invalid\nFont=Atari ST\n", reports=reports) as (client, root):
         client.wait_text("BIG editor"); client.key("f2")
+        click_text(client, client.wait_text("Display"), "Display")
         click_text(client, client.wait_text("Graphics"), "Graphics")
         click_text(client, client.wait_text("BIG (1.03)"), "BIG (1.03)")
         frame = client.wait_for(lambda f: "BIG (1.03)" in f.text and "EGA 80x25" in f.text)
@@ -1744,7 +1745,10 @@ def editor(executable, reports):
         click_text(client, frame, "Encoding")
         client.wait_text("Enter Select"); client.key("home"); client.key("down"); client.key("enter")
         client.wait_for(lambda f: "UTF-8" in f.text and "CGA 80x25" in f.text and "BIG (1.03)" in f.text)
-        client.key("escape"); client.wait_text("Directory: Name")
+        client.key("escape")
+        client.wait_for(lambda s: "Edit Directory Entry" in s.text and "Screen Mode" not in s.text)
+        client.key("escape")
+        client.wait_text("Directory: Name")
         saved = (root / "syncterm.lst").read_text()
         assert "Graphics=BIG (1.03)" in saved and "ScreenMode=CGA80x25" in saved, saved
         assert "Encoding=UTF-8" in saved, saved

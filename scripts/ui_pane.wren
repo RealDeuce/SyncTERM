@@ -39,6 +39,7 @@ class Pane is Container {
   // override what doesn't fit their look.
   construct new() {
     super()
+    _menuDepth   = null
     _title       = null
     _frameKind   = "control"
     _titleAsBar  = true
@@ -210,8 +211,29 @@ class Pane is Container {
     var limits = screenFitLimits_
     fitContent_(limits[0], limits[1])
     if (bounds == null) return
-    bounds = Pane.modalBounds(bounds.w, bounds.h)
+    bounds = menuBounds_(bounds.w, bounds.h)
     if (children.count > 0) children[0].bounds = innerBounds
+  }
+
+  // Classic cascading menus opt in at depth zero. Coordinate values
+  // are one-based. Leave room below the frame for its shadow and footer.
+  menuDepth_ { _menuDepth }
+  menuDepth_=(depth) { _menuDepth = depth }
+
+  followMenu_(owner) {
+    if (owner is Pane && owner.menuDepth_ != null) _menuDepth = owner.menuDepth_ + 1
+  }
+
+  menuBounds_(width, height) {
+    if (_menuDepth == null || _menuDepth == 0) return Pane.modalBounds(width, height)
+    var size = Screen.checked_(Screen.size)
+    var left = size[0] < 80 ? 1 : 5
+    var right = size[0] - 4
+    var bottom = size[1] - 3
+    var w = width.min(right - left + 1).max(1)
+    var h = height.min(bottom - 2).max(1)
+    if (_menuDepth % 2 == 1) return Rect.new(left, 3, w, h)
+    return Rect.new((right - w + 1).max(1), (bottom - h + 1).max(1), w, h)
   }
 
   // Apply a requested fixed size within the same modal limits.  This
