@@ -78,15 +78,24 @@ static int
 load_pipewire(dynamic_library_t **result, struct pipewire_api *api)
 {
 	dynamic_library_t *library = NULL;
-#if !ST_DEP_PIPEWIRE_LINKED
+#if ST_DEP_PIPEWIRE_LINKED
+	api->init   = pw_init;
+	api->deinit = pw_deinit;
+#else
 	static const char *const names[] = {"pipewire-0.3"};
 	int                      status  = dynamic_library_open(&library, names, 1, 0, DYNAMIC_LIBRARY_LOCAL);
 
 	if (status != 0)
 		return status;
+	/* FreeBSD's port renames both exports to avoid libutil's pw_init.
+	 * The runtime library and build headers may use different names. */
+	api->init   = (pw_init_fn)dynamic_library_symbol(library, "pipewire_init");
+	api->deinit = (pw_deinit_fn)dynamic_library_symbol(library, "pipewire_deinit");
+	if (api->init == NULL || api->deinit == NULL) {
+		LOAD_PW(api, library, init, pw_init);
+		LOAD_PW(api, library, deinit, pw_deinit);
+	}
 #endif
-	LOAD_PW(api, library, init, pw_init);
-	LOAD_PW(api, library, deinit, pw_deinit);
 	LOAD_PW(api, library, thread_loop_new, pw_thread_loop_new);
 	LOAD_PW(api, library, thread_loop_destroy, pw_thread_loop_destroy);
 	LOAD_PW(api, library, thread_loop_get_loop, pw_thread_loop_get_loop);
