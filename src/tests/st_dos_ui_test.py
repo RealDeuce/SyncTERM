@@ -193,6 +193,36 @@ def panels(executable, reports):
         y = shot.lines.index(line)
         assert cell_at(shot, left + 10, y).background == cell_at(shot, 0, y).background, line
         assert cell_at(shot, left + 1, y).background != cell_at(shot, left + 10, y).background, line
+        click_field(client, shot, "Password Manager")
+        shot = client.wait_text("Manage Entry")
+        panel(shot, "Password Manager")
+        assert "Information" in shot.lines[2] and "F1 Help" in shot.text, shot.text
+        client.key("enter")
+        shot = client.wait_text("Select entries")
+        panel(shot, "Select entries")
+        assert "Alpha" in shot.text and "Beta" in shot.text, shot.text
+        client.key("enter")
+        panel(client.wait_text("System Password"), "Alpha")
+        client.key("enter")
+        panel(client.wait_text("Link System Credential"), "Password")
+        client.key("enter")
+        shot = client.wait_text(f"{'Length':24}16")
+        panel(shot, "Generate Password")
+        assert f"{'Symbols':24}Minimum 1" in shot.text, shot.text
+        client.key("down")
+        client.key("enter")
+        shot = client.wait_text("Enter 1 to 128")
+        assert "Generate Password" in shot.lines[0] and "[ Back ]" in shot.lines[-2], shot.text
+        client.key("escape")
+        shot = client.wait_for(lambda s: "Enter 1 to 128" not in s.text and "Generate Password" in s.lines[0])
+        click_text(client, shot, "[ Back ]")
+        client.wait_text("Link System Credential")
+        for label in ("System Password", "Select entries", "Manage Entry"):
+            client.key("escape")
+            client.wait_text(label)
+        click_text(client, client.capture(), "[ Back ]")
+        shot = wait_settings(client)
+        assert "[Connections]" in shot.lines[1], shot.text
         click_text(client, shot, "Files")
         shot = client.wait_text("Web Lists")
         assert "Personal Directory" in shot.text and "Configuration File" in shot.text, shot.text

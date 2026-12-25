@@ -1774,12 +1774,14 @@ class BbsEditor {
     return p
   }
 
-  static passwordDraft_(b, d, field) {
+  static passwordDraft_(app, b, d, field) {
     var p = passwordProfile_(b, d)
-    var changed = PasswordManager.overMenu(Fn.new {
-      if (field == null) return PasswordManager.manage_(p, false, d["name"])
-      return PasswordManager.enter_(p, field == "syspass", d["name"])
-    })
+    var changed
+    if (field == null) {
+      changed = PasswordManager.manage_(app, p, false, d["name"])
+    } else {
+      changed = PasswordManager.enter_(app, p, field == "syspass", d["name"])
+    }
     if (changed) {
       d["password"] = p.password
       d["syspass"] = p.syspass
@@ -1890,7 +1892,7 @@ class BbsEditor {
         rows.add(textRow_(app, d, key, label, 128, false))
       } else if (canStore && (settings.requireSystemPasswords ||
           (settings.preferSystemPasswords && d[key] == ""))) {
-        rows.add(row_(label, linked ? "System store" : "<none>", Fn.new { passwordDraft_(b, d, key) }))
+        rows.add(row_(label, linked ? "System store" : "<none>", Fn.new { passwordDraft_(app, b, d, key) }))
       } else if (!settings.requireSystemPasswords || Host.safeMode) {
         rows.add(textRow_(app, d, key, label, 128, true, false))
       }
@@ -1898,7 +1900,7 @@ class BbsEditor {
     if (canStore) {
       var linked = d["passwordRef"] != "" || d["systemPasswordRef"] != ""
       rows.add(row_("Password Manager", linked ? "System store" : "Manage",
-          Fn.new { passwordDraft_(b, d, null) }))
+          Fn.new { passwordDraft_(app, b, d, null) }))
     }
     if (ssh_(d["connType"])) {
       rows.add(boolRow_(d, "sftpPublicKey", "SFTP Public Key"))

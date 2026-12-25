@@ -477,6 +477,12 @@ class ChoiceViewState {
 }
 
 class MenuUi {
+  static settingsLine(label, value) {
+    var text = label
+    while (text.count < 24) text = text + " "
+    return text + value.toString
+  }
+
   static commandLabel_(name) {
     if (name == "new") return "New"
     if (name == "edit") return "Edit"
@@ -615,16 +621,22 @@ class MenuUi {
   }
 
   static choiceStandalone(title, message, rows, current, helpText) {
-    return choiceStandalone_(title, message, rows, current, null, false, helpText)
+    return messageChoice_(null, title, message, rows, current, null, false, helpText)
   }
 
   static choiceStandalone(title, message, rows, current, hotkeys, required) {
-    return choiceStandalone_(title, message, rows, current, hotkeys, required, null)
+    return messageChoice_(null, title, message, rows, current, hotkeys, required, null)
   }
 
-  static choiceStandalone_(title, message, rows, current, hotkeys, required, helpText) {
+  // For choices that must display a literal message alongside their actions.
+  static messageChoice(app, title, message, rows, current, helpText) {
+    return messageChoice_(app, title, message, rows, current, null, false, helpText)
+  }
+
+  static messageChoice_(app, title, message, rows, current, hotkeys, required, helpText) {
     if (rows.count == 0) return null
-    var app = App.new()
+    var standalone = app == null
+    if (standalone) app = App.new()
     var font = Popup.appMessageFont_(app)
     // Keep the centered title clear of the close and optional help buttons.
     var titleWidth = Screen.checked_(Screen.textWidth(title, font))
@@ -658,9 +670,13 @@ class MenuUi {
     } else {
       popup.selected = current
     }
-    popup.onDismiss = Fn.new {|value| app.quit() }
-    app.pushModal(popup)
-    app.runSync()
+    if (standalone) {
+      popup.onDismiss = Fn.new {|value| app.quit() }
+      app.pushModal(popup)
+      app.runSync()
+    } else {
+      app.modal(popup)
+    }
     if (popup.result == null) return null
     var row = rows[popup.result]
     return row is List ? row[0] : popup.result

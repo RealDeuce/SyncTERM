@@ -986,9 +986,9 @@ class App {
     ])
   }
 
-  run() { run_("async") }
+  run() { run_("async", null) }
 
-  run_(mode) {
+  run_(mode, body) {
     if (_running || _runMode != null) Fiber.abort("App is already running")
     var savedMouse = Input.mouseEvents
     return Cleanup_.run(Fn.new {
@@ -1008,6 +1008,7 @@ class App {
           return true
         })
       }
+      if (body != null) return body.call()
       while (_running) {
         if (mode == "sync") { drainOnceSync_() } else { drainOnce_() }
       }
@@ -1040,7 +1041,11 @@ class App {
   // async run() for long-lived UI sessions where doterm needs to
   // keep flowing.  App's internal held-mouse repeat uses the input
   // wait deadline directly and therefore remains available here.
-  runSync() { run_("sync") }
+  runSync() { run_("sync", null) }
+
+  // A terminal shortcut can open a sequence of ordinary modal dialogs
+  // without a root menu. The dialogs drive the event loop until body returns.
+  runModalSync_(body) { run_("sync", body) }
 
   // Default tick is a no-op.  Subclasses or App users override to
   // refresh dynamic content (transfer progress, blinking cursor, …).

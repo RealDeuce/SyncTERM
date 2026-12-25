@@ -1622,6 +1622,39 @@ def passwords(executable, reports):
         assert all(re.search(pattern, password) for pattern in (b"[A-Z]", b"[a-z]", b"[0-9]"))
         assert not password.isalnum()
 
+    # Classic uses the regular Settings list and keeps the directory underneath.
+    with fixture(executable, reports=reports, settings="MainUI=Classic\n", entries="[Alpha]\nAddress=alpha.example\n") as (client, root):
+        click_text(client, client.wait_text("Password Manager"), "Password Manager")
+        click_text(client, client.capture(), "Password Manager")
+        frame = client.wait_text("Manage Entry")
+        y = next(i for i, line in enumerate(frame.lines) if "Manage Entry" in line)
+        assert "[■][?]" in frame.lines[y - 3] and "Password Manager" in frame.lines[y - 2], frame.text
+        assert "Personal dialing list" not in frame.text and "SyncTERM Settings" in frame.text, frame.text
+        client.key("f1")
+        client.wait_text("Manage Entry changes")
+        client.key("escape")
+        client.wait_text("Manage Entry")
+        client.key("escape")
+        client.wait_for(lambda s: "Manage Entry" not in s.text and "Password Manager" in s.text)
+
+        # Save a fixture password locally through the real Settings menu.
+        for label in ("Manage Entry", "Select entries", "System Password", "Link System Credential"):
+            client.key("enter")
+            client.wait_text(label)
+        client.key("end")
+        client.key("enter")
+        client.wait_text("Save password to")
+        client.key("enter")
+        client.wait_text("Enter Password - Personal List")
+        client.text("sample123")
+        frame = client.wait_text("*********")
+        y = next(y for y, row in enumerate(frame.lines) if "Enter Password - Personal List" in row)
+        assert "Password: *********" in frame.lines[y + 1] and "╚" in frame.lines[y + 2], frame.text
+        assert "sample123" not in frame.text
+        client.key("enter")
+        client.wait_for(lambda s: "Enter Password" not in s.text and "Manage Entry" not in s.text and "SyncTERM Settings" in s.text)
+        assert "Password=sample123" in (root / "syncterm.lst").read_text()
+
     # Force a pending poll for each linked field without accessing a real store.
     # The next connection popup must not inherit a password dialog underneath it.
     def pending_lookup(root):
@@ -1667,7 +1700,9 @@ if (Menu.load(null) != null) Fiber.abort("load")
 var s = Menu.settings
 s.requireSystemPasswords = true
 if (s.apply() == null || Menu.settings.requireSystemPasswords) Fiber.abort("migration bypassed")
-if (!PasswordManager.clear_(Store)) Fiber.abort("verification")
+import "ui_app" for App
+var app = App.new()
+if (!app.runModalSync_(Fn.new { PasswordManager.clear_(app, Store) })) Fiber.abort("verification")
 var entry = Menu.entries[0]
 if (entry.profile.password != "" || entry.profile.syspass != "keep" ||
     entry.profile.passwordRef != "login" || Menu.defaults.password != "default") Fiber.abort("unsafe removal")
@@ -1678,7 +1713,7 @@ if (s.save() == null || Menu.settings.requireSystemPasswords) Fiber.abort("parti
                "SystemPassword=keep\nSystemPasswordRef=extra\n[Beta]\nPassword=unlinked\n")
     with fixture(executable, reports=reports, entries=entries,
                  prepare=lambda root: install_suite(root, policy)) as (client, root):
-        client.wait_text("Delete Verified Personal Passwords")
+        client.wait_text("Delete only local copies")
         client.text("y")
         client.wait_text("Deleted 1 verified")
         client.key("enter")
@@ -1700,7 +1735,9 @@ p.password = "blocked"
 if (entry.saveDraft(p, entry.name, entry.sortOrder) == null) Fiber.abort("update")
 if (!(Menu.createFromProfile("Copy", p, entry.sortOrder) is MenuError)) Fiber.abort("create")
 if (Menu.saveDefaults(p) == null) Fiber.abort("defaults")
-if (PasswordManager.settings()) Fiber.abort("cancel")
+import "ui_app" for App
+var app = App.new()
+if (app.runModalSync_(Fn.new { PasswordManager.settings(app) })) Fiber.abort("cancel")
 """
     with fixture(executable, reports=reports, entries="[Alpha]\nAddress=bbs.invalid\nUserName=test\n",
                  settings='PasswordGenerator=[16,1,1,1,-1,"!@",""]\n',
@@ -1719,10 +1756,10 @@ if (PasswordManager.settings()) Fiber.abort("cancel")
         client.wait_text("Link System Credential")
         client.key("home")
         client.key("enter")
-        assert "Symbols: Off" in client.wait_text("Length: 16").text
+        assert f"{'Symbols':24}Off" in client.wait_text(f"{'Length':24}16").text
         client.key("enter")
         assert "Save to Personal List" not in client.wait_text("Save to System Store").text
-        for label in ("Length: 16", "Link System Credential", "System Password", "Select entries",
+        for label in (f"{'Length':24}16", "Link System Credential", "System Password", "Select entries",
                       "Manage Entry", "TEST-COMPLETE DONE"):
             client.key("escape")
             client.wait_text(label)
@@ -1739,9 +1776,11 @@ var app = App.new()
 var entry = Menu.entries[0]
 var draft = BbsEditor.draft_(entry)
 var rows = BbsEditor.rows_(app, entry, draft, false)
-rows.where {|r| r[3][0] == "Password" }.toList[0][1].call()
-var fields = DosForms.entryFields_(app, entry.profile.copy(), draft, false, 0)
-fields.where {|f| f[0] == "System Password" }.toList[0][6].call()
+app.runModalSync_(Fn.new {
+  rows.where {|r| r[3][0] == "Password" }.toList[0][1].call()
+  var fields = DosForms.entryFields_(app, entry.profile.copy(), draft, false, 0)
+  fields.where {|f| f[0] == "System Password" }.toList[0][6].call()
+})
 if (!BbsEditor.sameDraft_(draft, BbsEditor.draft_(entry))) Fiber.abort("cancel modified the draft")
 """
     with fixture(executable, reports=reports, settings="PreferSystemPasswords=true\n",
@@ -1829,11 +1868,13 @@ class Store {
   }
 }
 if (Menu.load(null) != null) Fiber.abort("load failed")
-if (PasswordManager.settings()) Fiber.abort("back navigation saved a change")
+import "ui_app" for App
+var app = App.new()
+if (app.runModalSync_(Fn.new { PasswordManager.settings(app) })) Fiber.abort("back navigation saved a change")
 MenuUi.choiceStandalone("Password Manager", "System password for test@sbbs:10023",
     ["telnet 10023  test@sbbs (telnet:10023 system)", "Create a new credential"], null)
-if (PasswordManager.exportAll_(Menu.entries, Store)) Fiber.abort("cancel exported")
-if (!PasswordManager.exportAll_(Menu.entries, Store)) Fiber.abort("export failed")
+if (app.runModalSync_(Fn.new { PasswordManager.exportAll_(app, Menu.entries, Store) })) Fiber.abort("cancel exported")
+if (!app.runModalSync_(Fn.new { PasswordManager.exportAll_(app, Menu.entries, Store) })) Fiber.abort("export failed")
 """
     entries = ("[First]\nUserName=test\nAddress=one.invalid\nPassword=first\nSystemPassword=second-fixture\n"
                "[Second]\nUserName=test\nAddress=two.invalid\nPassword=third\n"
@@ -1854,18 +1895,18 @@ if (!PasswordManager.exportAll_(Menu.entries, Store)) Fiber.abort("export failed
         navigate("escape", "Select entries")
         navigate("enter", "four.invalid")
         navigate("enter", "Unlink System Credential")
-        navigate("enter", "Length: 16")
+        navigate("enter", f"{'Length':24}16")
         client.key("down")
         client.key("down")
         navigate("enter", "Set minimum")
         navigate("enter", "Enter 0 to 128")
         navigate("escape", "Set minimum")
-        navigate("escape", "Length: 16")
+        navigate("escape", f"{'Length':24}16")
         client.key("home")
         navigate("enter", "Generated Password")
         navigate("enter", "Replace the existing password?")
         navigate("escape", "Generated Password")
-        navigate("escape", "Length: 16")
+        navigate("escape", f"{'Length':24}16")
         navigate("escape", "Unlink System Credential")
         navigate("escape", "System Password")
         navigate("escape", "Select entries")
@@ -1911,11 +1952,11 @@ if (!PasswordManager.exportAll_(Menu.entries, Store)) Fiber.abort("export failed
             send(b"Registration")
             client.wait_text("Registration")
             client.command_key(37)
-            client.wait_text("Symbols: Minimum 1")
+            client.wait_text(f"{'Symbols':24}Minimum 1")
             client.key("f1")
             client.wait_text("Symbol alphabet controls")
             client.key("escape")
-            client.wait_text("Symbols: Minimum 1")
+            client.wait_text(f"{'Symbols':24}Minimum 1")
             client.key("escape")
             client.wait_text("Registration")
             client.command_key(37)
@@ -1967,7 +2008,7 @@ if (!PasswordManager.exportAll_(Menu.entries, Store)) Fiber.abort("export failed
         client.command_key(44)  # Z
         click_text(client, client.wait_text("SyncTERM Online Menu"), "Login")
         click_text(client, client.wait_text("Generate Password"), "Generate Password")
-        client.wait_text("Length: 8")
+        client.wait_text(f"{'Length':24}8")
         client.key("enter")
         client.wait_text("Generated Password")
         client.key("enter")

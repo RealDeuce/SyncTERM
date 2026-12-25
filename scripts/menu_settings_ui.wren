@@ -108,7 +108,7 @@ class SettingsMenu {
   }
 
   static runAction(app, picked, connected, onComment) {
-    if (picked == 13 && !connected) return PasswordManager.overMenu(Fn.new { PasswordManager.settings() }) == true
+    if (picked == 13 && !connected) return PasswordManager.settings(app) == true
     if (picked == 0) return webLists_(app)
     if (picked == 12 && !connected) {
       PackageMenu.run(app)
@@ -569,11 +569,7 @@ class SettingsMenu {
     }
   }
 
-  static settingsLine_(label, value) {
-    var text = label
-    while (text.count < 24) text = text + " "
-    return text + value.toString
-  }
+  static settingsLine_(label, value) { MenuUi.settingsLine(label, value) }
 
   static yesNo_(value) { value ? "Yes" : "No" }
 
