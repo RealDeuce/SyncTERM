@@ -158,16 +158,16 @@ class Painter {
   // Title truncates at rect.w - 6 cells (corners + brackets + spaces).
   static frameTitle(surface, rect, glyphs, frameStyle, title, titleStyle) {
     frameTitlePrefixed_(surface, rect, glyphs, frameStyle, title, titleStyle,
-        "frame.display")
+        "frame.display", 0)
   }
   static frameTitle(surface, rect, glyphs, frameStyle, title, titleStyle, prefix) {
-    frameTitlePrefixed_(surface, rect, glyphs, frameStyle, title, titleStyle, prefix)
+    frameTitlePrefixed_(surface, rect, glyphs, frameStyle, title, titleStyle, prefix, 0)
   }
-  static frameTitlePrefixed_(surface, rect, glyphs, frameStyle, title, titleStyle, prefix) {
+  static frameTitlePrefixed_(surface, rect, glyphs, frameStyle, title, titleStyle, prefix, buttonWidth) {
     framePrefixed_(surface, rect, glyphs, frameStyle, prefix)
     if (title == null || title.count == 0) return
     if (rect.w < 8) return
-    var maxW    = rect.w - 6                 // corners(2) brackets(2) spaces(2)
+    var maxW    = rect.w - 6 - buttonWidth   // corners(2) brackets(2) spaces(2)
     var visible = 0
     var trimmed = ""
     var font = titleStyle.font == null ? 0 : titleStyle.font
@@ -181,7 +181,8 @@ class Painter {
     // Pre-truncate so the cap on text(...) doesn't bleed extra
     // characters past the trailing-space pad — visible+2 cells must
     // contain " <trimmed> ", not the first n chars of " <full> ".
-    var startX  = rect.x + ((rect.w - visible - 4) / 2).floor
+    // Keep the title centered unless it would overlap the corner buttons.
+    var startX  = rect.x + ((rect.w - visible - 4) / 2).floor.max(1 + buttonWidth)
     var cell = Cell.new()
     putGlyph_(surface, startX, rect.y,
               glyphs[prefix + ".title.left"], frameStyle, cell)

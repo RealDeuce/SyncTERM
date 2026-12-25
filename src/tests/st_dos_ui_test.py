@@ -200,6 +200,19 @@ def panels(executable, reports):
         shot = client.wait_for(lambda s: "Web Lists" in s.lines[0])
         panel(shot, "Web Lists")
         assert "INS" in shot.text and "DEL" in shot.text, shot.text
+        client.key("insert")
+        client.wait_text("SyncTERM BBS List")
+        client.key("enter")
+        shot = client.wait_text("URI: http://syncterm.bbsdev.net/syncterm.lst")
+        y = next(y for y, line in enumerate(shot.lines) if "Add Web List" in line)
+        assert "[■][?]" in shot.lines[y], shot.text
+        click_cell(client, shot, shot.lines[y].index("[?]") + 1, y)
+        help_page = client.wait_text("┤ Help ├")
+        assert "Web List URI" in help_page.text and "HTTP or HTTPS address" in help_page.text
+        client.key("escape")
+        client.wait_text("URI: http://syncterm.bbsdev.net/syncterm.lst")
+        client.key("escape")
+        shot = client.wait_for(lambda s: "Web Lists" in s.lines[0] and "Add Web List" not in s.text)
         click_text(client, shot, "[ Back ]")
         shot = wait_settings(client)
         assert "[Files]" in shot.lines[1], shot.text

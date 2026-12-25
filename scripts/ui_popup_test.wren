@@ -99,6 +99,7 @@ class UiPopupTest {
     testPromptForwardsTypingToInput_()
     testPromptMovementPreservesInitial_()
     testLinePromptLayout_()
+    testPromptHelpButton_()
     testLinePromptEnterReturnsValue_()
     testLinePromptEscReturnsNull_()
     testFindReplacesPreviousQuery_()
@@ -486,6 +487,23 @@ class UiPopupTest {
            p.input.bounds.y == p.bounds.y + 1 &&
            p.input.bounds.x == p.bounds.x + 8,
            "LinePrompt: label and input share the only interior row")
+  }
+
+  static testPromptHelpButton_() {
+    for (p in [LinePrompt.new("URI", ""), Prompt.new("URI", "")]) {
+      p.title = "Web List URI"
+      p.sizeForInput(10, 24)
+      check_(p.helpButtonRect_ == null, "Prompt without help omits the button")
+      p.helpText = "# Web List URI"
+      var frame = p.draw()
+      var row = ""
+      for (x in 0...p.bounds.w) row = row + frame.cellAt(x, 0).ch
+      check_(row.contains("[■][?]") && row.contains("╡ Web List URI ╞"),
+             "Prompt help button leaves room for the title")
+      p.helpText = ""
+      check_(p.helpButtonRect_ == null && p.draw().cellAt(5, 0).ch != "?",
+             "Clearing help removes the button and its mouse target")
+    }
   }
 
   static testLinePromptEnterReturnsValue_() {

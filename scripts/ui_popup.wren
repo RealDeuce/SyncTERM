@@ -117,7 +117,6 @@ class Popup is Pane {
     // override this choice.
     frameKind   = "control"
     titleAsBar  = false
-    helpable    = false            // few popups have context help
     // [X] click dismisses with null — same as Esc in every Popup subclass.
     onClose = Fn.new { dismissWith_(null) }
   }
@@ -724,7 +723,7 @@ class LinePrompt is Popup {
   sizeForInput(inputWidth) { sizeForInput(inputWidth, 30) }
   sizeForInput(inputWidth, minimumWidth) {
     var requested = (_label.count + inputWidth + 6).max(minimumWidth)
-    if (title != null) requested = requested.max(title.count + 6)
+    requested = requested.max(titleOuterWidth_)
     var size = Screen.checked_(Screen.size)
     var width = requested.min((size[0] - 4).max(1))
     bounds = Pane.modalBounds(width, 3)

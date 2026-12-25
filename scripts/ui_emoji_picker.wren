@@ -10,7 +10,6 @@ class EmojiPicker is Pane {
     super()
     title = "Insert Emoji"
     titleAsBar = false
-    helpable = false
     helpText = "# Insert Emoji\n\nType to search by name or keyword. Backspace removes a character and Ctrl-U clears the search.\n\n" +
         "Use the arrows to move. F2 shows available variants. Enter inserts the selection. Escape returns from variants or closes the picker."
     focused = true

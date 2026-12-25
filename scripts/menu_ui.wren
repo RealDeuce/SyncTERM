@@ -651,7 +651,6 @@ class MenuUi {
       popup.bounds = Popup.centeredBounds_(message, labels.count + 1,
           (longest + 1).max(24), false, font)
     }
-    popup.helpable = popup.bounds.w >= titleWidth + 18
     if (current == null) {
       popup.selected = 0
     } else if (rows[0] is List) {

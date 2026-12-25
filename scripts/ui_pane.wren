@@ -145,30 +145,15 @@ class Pane is Container {
   //     never butts up against the side frame.  Width = title + 4
   //     (frame(2) + padding(2)).
   //   * frameTitle  — title sits in the top frame border between
-  //     `─ ` and ` ─` brackets; rendered cap is `bounds.w - 6`
-  //     (corners(2) + brackets(2) + spaces(2)), so width = title + 6.
+  //     brackets, sharing the row with the corner buttons.
   // Returns 0 when there's no title to fit.
   titleOuterWidth_ {
     if (_title == null) return 0
     var t = Screen.checked_(Screen.textWidth(_title, 0))
-    return t + (titleBarActive_ ? 4 : 6)
+    return t + (titleBarActive_ ? 4 : 6 + cornerButtonsWidth_)
   }
 
-  // Outer width needed to display the corner buttons without
-  // overrunning either side corner.  Close (3 cells) and help
-  // (3 cells) sit on the top frame border starting at col 1, so
-  // the bar needs at least button_total + 2 (corners).  In
-  // titleAsBar mode the buttons share row 0 with no title text,
-  // so this is independent of titleOuterWidth_.  In frameTitle
-  // mode the buttons share row 0 *with* the centered title; the
-  // pane is only guaranteed to be wide enough for both when the
-  // larger of the two outer-width requests wins.
-  cornerButtonsOuterWidth_ {
-    var bw = 0
-    if (_closeable) bw = bw + 3
-    if (hasHelpButton_) bw = bw + 3
-    return bw == 0 ? 0 : bw + 2
-  }
+  cornerButtonsWidth_ { (_closeable ? 3 : 0) + (hasHelpButton_ ? 3 : 0) }
 
   // Auto-size the pane around a single child's preferredWidth /
   // preferredHeight, plus whatever the title bar and corner buttons
@@ -207,12 +192,7 @@ class Pane is Container {
       if (innerW < 1) innerW = 1
       if (innerH < 1) innerH = 1
       var outerW = innerW + frameOverheadW_
-      // Title and corner-button widths are independent outer-width
-      // demands; pick whichever is largest so neither gets clipped.
-      var titleW = titleOuterWidth_
-      var buttonsW = cornerButtonsOuterWidth_
-      if (titleW > outerW) outerW = titleW
-      if (buttonsW > outerW) outerW = buttonsW
+      outerW = outerW.max(titleOuterWidth_).max(cornerButtonsWidth_ + 2)
       var outerH = innerH + frameOverheadH_
       if (maximumWidth != null) outerW = outerW.min(maximumWidth)
       if (maximumHeight != null) outerH = outerH.min(maximumHeight)
@@ -301,7 +281,7 @@ class Pane is Container {
       Painter.frame(s, rect, theme.glyphs, fStyle, pre)
       paintTitleBar_(s, fStyle, tStyle, pre)
     } else if (_title != null) {
-      Painter.frameTitle(s, rect, theme.glyphs, fStyle, _title, tStyle, pre)
+      Painter.frameTitlePrefixed_(s, rect, theme.glyphs, fStyle, _title, tStyle, pre, cornerButtonsWidth_)
     } else {
       Painter.frame(s, rect, theme.glyphs, fStyle, pre)
     }

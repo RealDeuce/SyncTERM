@@ -8923,8 +8923,10 @@ Configuration knobs:
   title is embedded in the top border (`-| Title |-`).  Classic list
   views use the bar form; `Popup` subclasses use the embedded form.
 * `helpable=` / `closeable=` — show or hide the `[?]` and `[X]`
-  corner buttons.  Help button calls `onHelp` if set, else
-  `App.showHelp()`.  Close button calls `onClose` if set.
+  corner buttons. Panes and popups show `[?]` by default when they
+  have nonempty `helpText` or an `onHelp` callback. Clicking it calls
+  `onHelp` if set, otherwise `App.showHelp()`. The close button calls
+  `onClose` if set.
 * `onHelp=`, `onClose=` — function callbacks for the corner buttons.
 
 `pane.innerBounds` returns the drawable interior `Rect` after the
@@ -8964,7 +8966,9 @@ The two title modes have different geometry:
   each side so the title never butts up against the side frame).
 * `frameTitle` (`titleAsBar = false`) — title sits in the top
   frame border between `─ ` and ` ─` brackets; outer width =
-  `title + 6` (corners(2) + brackets(2) + spaces(2)).
+  `title + 6` (two corners, two brackets and two spaces) plus
+  three cells per visible corner button. The title stays centered
+  when possible and moves right to clear the buttons on narrow panes.
 
 Multi-child panes are not auto-sized -- `fitContent` only inspects
 the first child.  Lay them out manually via `bounds` / `add`.
@@ -9651,9 +9655,9 @@ standalone equivalent. A fourth argument supplies optional Markdown help.
 
 `Find` — compact single-row variant of Prompt.  Title sits in the
 top frame border, the input fills the entire `innerBounds` row (no
-padding, no buttons, no `[X]`).  Total height is 3 cells.  Its previous query
-starts selected under the same replacement rules as Prompt.  Used by
-`ListView`'s Ctrl-F.
+padding or button row). The frame has `[?]` and no `[X]`. Total height
+is 3 cells. Its previous query starts selected under the same replacement
+rules as Prompt. Used by `ListView`'s Ctrl-F.
 
 [source,wren]
 ----
