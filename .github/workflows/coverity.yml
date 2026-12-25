@@ -1,0 +1,122 @@
+# Copyright (c) 2026 Stephen Hurd
+# SPDX-License-Identifier: BSD-2-Clause
+name: Coverity Scan
+
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: '23 7 * * *'
+
+concurrency:
+  group: coverity-scan
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    if: >-
+      github.repository == 'RealDeuce/SyncTERM' &&
+      github.ref == 'refs/heads/master'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      actions: read
+    outputs:
+      submitted: ${{ steps.history.outputs.submitted }}
+    steps:
+      - name: Check for a previous successful submission
+        id: history
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if [[ $GITHUB_EVENT_NAME == workflow_dispatch ]]; then
+            echo "submitted=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          submitted=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/coverity.yml/runs" \
+            --method GET -f branch=master -f head_sha="$GITHUB_SHA" -f status=success \
+            -f per_page=1 --jq '.total_count > 0')
+          echo "submitted=$submitted" >> "$GITHUB_OUTPUT"
+
+  scan:
+    needs: check
+    if: needs.check.outputs.submitted != 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    env:
+      CMAKE_BUILD_PARALLEL_LEVEL: '4'
+      CC: gcc
+      CXX: g++
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Download Coverity C/C++ tools
+        env:
+          COVERITY_SCAN_TOKEN: ${{ secrets.COVERITY_SCAN_TOKEN }}
+          COVERITY_SCAN_EMAIL: ${{ secrets.COVERITY_SCAN_EMAIL }}
+        run: |
+          : "${COVERITY_SCAN_TOKEN:?Set the COVERITY_SCAN_TOKEN repository secret}"
+          : "${COVERITY_SCAN_EMAIL:?Set the COVERITY_SCAN_EMAIL repository secret}"
+          printf '%s' "$COVERITY_SCAN_TOKEN" | curl --fail --silent --show-error \
+            --form 'token=<-' --form project=SyncTERM \
+            --output "$RUNNER_TEMP/coverity.tgz" https://scan.coverity.com/download/cxx/linux64
+      - name: Install Linux development dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            build-essential autoconf automake pkg-config libssl-dev libsecret-1-dev \
+            libsdl2-dev libncurses-dev libx11-dev libxrender-dev libxrandr-dev \
+            libxinerama-dev libgl-dev libegl-dev libwayland-dev libwayland-bin \
+            wayland-protocols libxkbcommon-dev libzip-dev libjpeg-dev libbrotli-dev liblcms2-dev \
+            libasound2-dev portaudio19-dev libpulse-dev libpipewire-0.3-dev libspa-0.2-dev \
+            libsndfile1-dev libfluidsynth-dev \
+            libhidapi-dev libusb-1.0-0-dev libudev-dev libevdev-dev
+      - name: Stage pinned headers for runtime-loaded libraries
+        run: |
+          # These SDKs are missing or too old in Ubuntu 24.04. Their public
+          # headers suffice for SyncTERM's runtime loaders and CMake probes.
+          for name in OPENMPT ADLMIDI LIBRASHADER; do
+            pin=$(jq -ce --arg name "$name" '.dependencies[$name]' cmake/dependencies/lock.json)
+            cmake -DSOURCE_URL="$(jq -er .url <<< "$pin")" -DSHA256="$(jq -er .sha256 <<< "$pin")" \
+              -DDOWNLOADS=ON -DCACHE_FILE="$PWD/build-scan/downloads/$name.tar" \
+              -DDESTINATION="$PWD/build-scan/sdk/$name" -P cmake/dependencies/Fetch.cmake
+          done
+      - name: Configure SyncTERM and build dependencies outside capture
+        run: |
+          cmake -S ci/libdosbox -B build-dosbox
+          cmake --build build-dosbox --config MinSizeRel
+          sdk="$PWD/build-scan/sdk"
+          cmake -S . -B build-scan -DCMAKE_BUILD_TYPE=Release \
+            -DBUILD_TESTING=OFF -DST_CONSOLE_TEST=OFF -DST_LIBZIP=ON \
+            -DST_LIBDOSBOX=ON -Dlibdosbox_DIR="$(cat build-dosbox/prefix.txt)/lib/cmake/libdosbox" \
+            -DST_AUDIO_SDL=ON -DST_TRACKER_OPENMPT=ON -DST_DEP_OPENMPT_INCLUDE_DIR="$sdk/OPENMPT" \
+            -DST_MIDI_ADLMIDI=ON -DST_DEP_ADLMIDI_INCLUDE_DIR="$sdk/ADLMIDI/include" \
+            -DST_CONSOLE_SLANG=ON -DST_DEP_LIBRASHADER_INCLUDE_DIR="$sdk/LIBRASHADER/include" \
+            -DST_DEP_JXL_SOURCE=BUNDLED -DST_DEP_JXL_LINKAGE=STATIC \
+            -DST_DEP_HIGHWAY_SOURCE=BUNDLED \
+            -DST_DMODEM=ON -DST_DEP_DEUCESSH_SOURCE=BUNDLED -DST_DEP_DEUCESSH_LINKAGE=STATIC
+          cmake --build build-scan --target st_dmodem deucessh_static st_build_jxl
+      - name: Capture the SyncTERM build
+        run: |
+          mkdir "$RUNNER_TEMP/coverity"
+          tar -xzf "$RUNNER_TEMP/coverity.tgz" --strip-components=1 -C "$RUNNER_TEMP/coverity"
+          export PATH="$RUNNER_TEMP/coverity/bin:$PATH"
+          cov-configure --gcc
+          cov-build --dir cov-int cmake --build build-scan
+          tar -czf "$RUNNER_TEMP/cov-int.tgz" cov-int
+      - name: Submit to Coverity Scan
+        env:
+          COVERITY_SCAN_TOKEN: ${{ secrets.COVERITY_SCAN_TOKEN }}
+          COVERITY_SCAN_EMAIL: ${{ secrets.COVERITY_SCAN_EMAIL }}
+        run: |
+          status=$(printf '%s' "$COVERITY_SCAN_TOKEN" | curl --fail --silent --show-error \
+            --form 'token=<-' --form-string "email=$COVERITY_SCAN_EMAIL" \
+            --form-string "version=$GITHUB_SHA" --form "file=@$RUNNER_TEMP/cov-int.tgz" \
+            --output /dev/null --write-out '%{http_code}' 'https://scan.coverity.com/builds?project=SyncTERM')
+          if [[ $status != 2?? ]]; then
+            echo "::error::Coverity Scan returned HTTP $status"
+            exit 1
+          fi

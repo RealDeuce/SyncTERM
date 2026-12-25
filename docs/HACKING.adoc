@@ -375,6 +375,33 @@ preserve them. Branch filters must be updated if the default branch is renamed.
 The release lifecycle has offline API-fixture tests, included in the CI-driver
 CTest suite when Node.js is available.
 
+=== Coverity Scan on the GitHub mirror
+
+link:../.github/workflows/coverity.yml[Coverity Scan] runs independently of
+the download builds on `RealDeuce/SyncTERM`. At 07:23 UTC each day it checks
+whether this workflow has already succeeded for the current `master` commit.
+It skips that commit after success and retries failed submissions the next
+night. To submit the same commit again, choose *Actions > Coverity Scan >
+Run workflow* on `master`. Manual submissions also count toward the
+https://scan.coverity.com/faq[project's submission limits].
+
+Set two repository secrets under *Settings > Secrets and variables > Actions*.
+Use the `SyncTERM` project token from Coverity Scan's Project Settings for
+`COVERITY_SCAN_TOKEN` and the notification address for `COVERITY_SCAN_EMAIL`.
+Keep the separate review API key local.
+
+The Ubuntu runner installs optional development packages and enables SDL
+audio. It uses pinned headers for libopenmpt, libADLMIDI and librashader
+so it can compile the runtime loaders without building those libraries.
+It builds JPEG XL, libdosbox, D-Modem, libre and DeuceSSH before starting
+capture. Check the CMake configuration summary for the enabled backends.
+Only code compiled for this Linux configuration is covered.
+
+The workflow submits the capture to the existing `SyncTERM` project with
+the commit SHA as the version. A successful upload starts asynchronous
+analysis. Check Coverity Scan for completion and review findings there.
+The workflow publishes no capture or analysis artifacts on GitHub.
+
 == Component model
 
 Each component owns one responsibility, its allocation boundary, and its
