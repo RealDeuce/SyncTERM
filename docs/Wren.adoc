@@ -5542,11 +5542,16 @@ If the write fails, the screen remains open so saving can be retried.
 application exits. The offer is suppressed in safe mode, when that entry has
 `hidePopups` set, and for entries already saved in the directory.
 
-The Classic editor keeps Classic Theme Colours and Custom Screen Mode as nested groups instead
-of flattening their fields into Program Settings.  A connected invocation
-omits Custom Screen Mode.  The connected settings list also omits Current
-Screen Mode and List Encryption; List Encryption is omitted in every mode
-when `Menu.encryptionAvailable` is false.
+Classic groups Themes, Classic Theme Colours, font management and Colour
+Emoji under Appearance. File Locations, Build Options and Licenses are in
+Information. Program Settings keeps Custom Screen Mode under Display and
+groups Web Lists and List Encryption under Directory & Passwords. These
+two directory editors save their own changes. The program editor takes a
+fresh settings snapshot after either changes the directory configuration.
+
+Connected sessions omit Current Screen Mode, Custom Screen Mode, Amiga
+Font Management and List Encryption. List Encryption also requires
+`Menu.encryptionAvailable`. Safe mode hides Font Management.
 
 [options="header",cols="2m,4"]
 |===

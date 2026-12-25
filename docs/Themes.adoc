@@ -9,8 +9,10 @@ start with the same program-wide theme.
 
 Theme files use the `.ini` extension and live in the per-user `themes`
 directory beside the per-user `scripts` directory.  The exact path is shown
-by *SyncTERM Settings* -> *File Locations*.  Typical locations are:
+by *SyncTERM Settings* -> *Information* -> *File Locations*.  Select a theme
+under *SyncTERM Settings* -> *Appearance* -> *Themes*.
 
+.Typical theme directories by platform
 [cols="1,3"]
 |===
 | Platform | Directory

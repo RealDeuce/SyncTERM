@@ -23,7 +23,7 @@ from syncterm_fixture import (application, environment, fixture, click_cell, cli
 
 def basic(executable):
     with fixture(executable, settings="[Unrelated]\nPreserve=yes\n") as (client, root):
-        first = client.wait_text("Build Options")
+        first = client.wait_text("Information")
         assert client.hello[1] & (1 << 12)
         assert first.application["session_active"] == 0
         if os.name == "posix":
@@ -55,8 +55,9 @@ def basic(executable):
         client.key("right", ALT)
         client.wait_for(lambda s: s.metadata["scaling_millionths"] == 2000000)
         assert bytes(first.primary) == original  # client capture owns storage too
-        click_text(client, client.capture(), "Build Options")
-        click_text(client, client.capture(), "Build Options")
+        click_text(client, client.capture(), "Information")
+        click_text(client, client.capture(), "Information")
+        click_text(client, client.wait_text("Build Options"), "Build Options")
         client.wait_text("SyncTERM Build Options")
         for columns, rows in ((80, 25), (72, 24)):
             client.grid_resize(columns, rows)
@@ -73,6 +74,8 @@ def basic(executable):
             client.key("page_up")
             options = client.wait_for(lambda s: s.lines[1:-1] != previous)
         assert any("Testing bitmap backend" in line and "√" in line for line in options.lines)
+        client.key("escape")
+        client.wait_text("File Locations")
         client.key("escape")
         client.wait_text("Directory: Name")
         client.close()

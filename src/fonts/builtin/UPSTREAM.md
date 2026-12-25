@@ -5,7 +5,7 @@ commit `257b4dfeb50651510fe8b9cf4f151a148a4490e4`.  The project describes
 UNSCII as public domain or CC0.  Only `fontfiles/unscii-8.hex` and
 `fontfiles/unscii-16.hex` are used; `unscii-16-full` is deliberately excluded.
 SyncTERM uses the public-domain option; the upstream notice is retained in
-`LICENSE.UNSCII` and the in-program SyncTERM Settings > Licenses viewer.
+`LICENSE.UNSCII` and the in-program SyncTERM Settings > Information > Licenses viewer.
 
 Exact source URLs and SHA-256 digests are recorded in `update_fonts.py`.
 
@@ -45,7 +45,7 @@ bitmap control backend without opening a window or enabling physical audio.
 monochrome Noto Emoji 3.002 variable font at weight 700 and the colour
 Noto Color Emoji 2.051 bitmap font, under SIL OFL 1.1.
 The copyright notice and full license are in `LICENSE.NOTO-EMOJI` and are
-always included in **SyncTERM Settings > Licenses**, including builds with
+always included in **SyncTERM Settings > Information > Licenses**, including builds with
 Unifont disabled. Original SyncTERM code retains its existing BSD license.
 
 The source is pinned to google/fonts commit

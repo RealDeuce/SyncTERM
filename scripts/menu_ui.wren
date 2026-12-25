@@ -482,12 +482,15 @@ class CascadingMenuList is ListView {
   construct new() {
     super()
     _submenus = []
+    _menuDepth = null
     _current = null
   }
 
   current { _current }
   current=(value) { _current = value }
   submenus { _submenus }
+  menuDepth { _menuDepth }
+  menuDepth=(depth) { _menuDepth = depth }
   searchTextFor_(item) { item }
 
   formatItem(item, width) {
@@ -847,7 +850,10 @@ class MenuUi {
     }
     var w = longest.max(24).max(minimumWidth).min(size[0] - 4)
     var h = (labels.count + 4).min(size[1] - 4)
-    if (navigation && app is App && !pane.panelMode) pane.followMenu_(app.modalTop)
+    if (navigation && app is App && !pane.panelMode) {
+      pane.followMenu_(app.modalTop)
+      if (viewState is CascadingMenuList && viewState.menuDepth != null) pane.menuDepth_ = viewState.menuDepth
+    }
     pane.bounds = pane.menuBounds_(w, h)
     pane.onClose = cancel
 

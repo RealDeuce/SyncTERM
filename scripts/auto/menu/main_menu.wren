@@ -297,6 +297,27 @@ class MainList is ListView {
   }
 }
 
+class SettingsList is MainList {
+  construct new(onFocus, onComment, onSwitchPane) {
+    super(onFocus, null, onComment, Key.chord_(Key.tab, Mod.shift),
+        onSwitchPane, null, null)
+  }
+
+  searchTextFor_(item) { item }
+
+  formatItem(item, width) {
+    if (SettingsMenu.groups.contains(item)) return MenuUi.submenuLabel(item, width)
+    return item
+  }
+
+  handle(event) {
+    if (event is KeyEvent && event.shortcut_ == Key.right && SettingsMenu.groups.contains(selectedItem)) {
+      return super.handle(KeyEvent.new(Key.enter))
+    }
+    return super.handle(event)
+  }
+}
+
 class DosMainList is MainList {
   construct new(onFocus, onCycle, onComment, commentKey, onSwitchPane, onInsert, onDelete) {
     super(onFocus, onCycle, onComment, commentKey, onSwitchPane, onInsert, onDelete)
@@ -441,9 +462,8 @@ class MainMenuApp {
     _settings.onClose = Fn.new { exit_(false) }
     _app.root.add(_settings)
 
-    _settingsList = MainList.new(Fn.new { focusSettings_() }, null,
-        Fn.new { focusComment_(-1) }, Key.chord_(Key.tab, Mod.shift),
-        Fn.new { focusDirectory_() }, null, null)
+    _settingsList = SettingsList.new(Fn.new { focusSettings_() },
+        Fn.new { focusComment_(-1) }, Fn.new { focusDirectory_() })
     var settingLabels = []
     for (row in _settingRows) settingLabels.add(row[1])
     _settingsList.items = settingLabels

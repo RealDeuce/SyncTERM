@@ -24,7 +24,7 @@ C/CMake code has its own license notices.
 Builds with D-Modem include D-Modem (copyright 2026 D-Modem Authors)
 and libre (BSD 3-Clause). SyncTERM distributes the combined program under
 the GNU Affero General Public License version 3. Both license texts are
-available under SyncTERM Settings > Licenses. Individual source files
+available under SyncTERM Settings > Information > Licenses. Individual source files
 retain their own license notices.
 
 All builds include SyncTERM Emoji, rasterized from Noto Emoji under the SIL
@@ -35,7 +35,7 @@ When `SYNCTERM_ENABLE_UNIFONT` is enabled, the executable includes the
 SyncTERM Unicode font, derived from GNU Unifont and UNSCII, under the SIL
 Open Font License 1.1. See `src/fonts/unifont/UPSTREAM.md` and
 `src/fonts/unifont/LICENSE.OFL-1.1` for its copyright notices and full license.
-Bundled notices are available in the program under SyncTERM Settings > Licenses.
+Bundled notices are available in the program under SyncTERM Settings > Information > Licenses.
 
 The built-in MOS 6581 sound chip uses floooh/chips under the zlib/libpng license.
 See src/audio/sid/UPSTREAM.md and src/audio/sid/LICENSE.m6581.

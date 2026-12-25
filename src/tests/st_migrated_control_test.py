@@ -1647,13 +1647,16 @@ def passwords(executable, reports):
         frame = client.wait_text("Manage Entry")
         y = next(i for i, line in enumerate(frame.lines) if "Manage Entry" in line)
         assert "[■][?]" in frame.lines[y - 3] and "Password Manager" in frame.lines[y - 2], frame.text
-        assert "Personal dialing list" not in frame.text and "SyncTERM Settings" in frame.text, frame.text
+        # The centred manager covers part of the shorter Settings pane's title.
+        assert "Personal dialing list" not in frame.text, frame.text
+        assert "Directory: Name" in frame.text and "Information" in frame.text, frame.text
         client.key("f1")
         client.wait_text("Manage Entry changes")
         client.key("escape")
         client.wait_text("Manage Entry")
         client.key("escape")
-        client.wait_for(lambda s: "Manage Entry" not in s.text and "Password Manager" in s.text)
+        client.wait_for(lambda s: "Manage Entry" not in s.text and "Password Manager" in s.text
+                        and "SyncTERM Settings" in s.text)
 
         # Save a fixture password locally through the real Settings menu.
         client.key("enter")
@@ -2161,9 +2164,24 @@ if (Menu.webLists.count != 1 || Menu.webLists[0][0] != "Fetched" || Menu.webList
 if (Menu.load(null) != null || !Menu.entries.any {{|entry| entry.name == "Downloaded" }}) Fiber.abort("downloaded list was not loaded")
 if (Menu.updateWebList(0, "https://example.invalid/changed") != null || !Menu.webListsDirty) Fiber.abort("web URI edit")
 if (Menu.addWebList("Bad", "invalid", 0) == null || !Menu.webListsDirty || Menu.webLists.count != 1) Fiber.abort("fetch failure lost earlier edits")
+import "menu_settings_ui" for SettingsMenu
+import "menu_settings_ui_test" for SettingsTestApp, SettingsMenuTest
+var app = SettingsTestApp.new([
+  SettingsMenuTest.row_("Directory & Passwords"), SettingsMenuTest.row_("Web Lists"),
+  SettingsMenuTest.row_("Fetched"), SettingsMenuTest.answer_("https://example.invalid/edited"),
+  SettingsMenuTest.cancel_, SettingsMenuTest.cancel_,
+  SettingsMenuTest.row_("Prompt to Save"), SettingsMenuTest.cancel_
+])
+if (!SettingsMenu.program_(app, false) || app.remaining != 0 || app.alerts != 0 ||
+    Menu.webLists[0][1] != "https://example.invalid/edited" || Menu.webListsDirty) Fiber.abort("program save reverted web edit")
 if (Menu.deleteWebList(0) != null || Menu.webLists.count != 0 || Menu.saveWebLists() != null) Fiber.abort("web delete/save")
 '''
-            with fixture(executable, prepare=lambda root: install_suite(root, source, "web-list"), reports=reports) as (client, root):
+            def prepare(root):
+                write_script(root, "menu_settings_ui_test",
+                             (SOURCE / "scripts/menu_settings_ui_test.wren").read_text(encoding="utf-8"))
+                install_suite(root, source, "web-list")
+
+            with fixture(executable, prepare=prepare, reports=reports) as (client, root):
                 client.wait_text("TEST-COMPLETE web-list")
         finally:
             worker.join(timeout=16)
@@ -2173,6 +2191,48 @@ if (Menu.deleteWebList(0) != null || Menu.webLists.count != 0 || Menu.saveWebLis
 
 
 def settings_ui(executable, reports):
+    with fixture(executable, settings="ColorEmoji=false\n", reports=reports) as (client, root):
+        frame = client.wait_text("Appearance")
+        for label in ("Appearance", "Information"):
+            assert any(label in row and "> ║" in row for row in frame.lines), frame.text
+        for label in ("Web Lists", "List Encryption", "Font Management", "Themes", "Licenses"):
+            assert label not in frame.text, frame.text
+        client.key("tab", SHIFT)
+        client.text("Appearance")
+        client.key("right")
+        frame = client.wait_text("Colour Emoji")
+        assert frame.lines[5][6:].startswith("Themes"), frame.text
+        for label in ("Classic Theme Colours", "Font Management", "Amiga Font Management"):
+            assert label in frame.text, frame.text
+        click_text(client, frame, "Colour Emoji")
+        frame = client.wait_for(lambda s: any("Colour Emoji" in row and "Yes" in row for row in s.lines))
+        click_text(client, frame, "Classic Theme Colours")
+        check_lower_menu(client.wait_text("Frame Colour"))
+        client.key("escape")
+        client.wait_for(lambda s: "Colour Emoji" in s.text and "Frame Colour" not in s.text)
+        client.key("left")
+        frame = client.wait_for(lambda s: "Appearance" in s.text and "Colour Emoji" not in s.text)
+        assert "ColorEmoji=true" in (root / "syncterm.ini").read_text(encoding="utf-8")
+        click_text(client, frame, "Information")
+        frame = client.wait_text("File Locations")
+        assert frame.lines[5][6:].startswith("File Locations"), frame.text
+        assert "Licenses" in frame.text and "Build Options" in frame.text, frame.text
+        client.key("escape")
+        client.wait_for(lambda s: "Information" in s.text and "File Locations" not in s.text)
+
+    with fixture(executable, extra=("-S",), reports=reports) as (client, root):
+        client.wait_text("Appearance")
+        client.grid_resize(40, 25)
+        frame = client.wait_for(lambda s: s.metadata["columns"] == 40)
+        assert any("Appearance" in row and "> ║" in row for row in frame.lines), frame.text
+        client.key("tab", SHIFT)
+        client.text("Appearance")
+        client.key("enter")
+        frame = client.wait_text("Colour Emoji")
+        assert frame.lines[5][2:].startswith("Themes"), frame.text
+        assert not any(row[2:].startswith("Font Management") for row in frame.lines), frame.text
+        client.key("escape")
+
     with fixture(executable, reports=reports) as (client, root):
         frame = client.wait_text("Default Connection Settings")
         click_text(client, frame, "Default Connection Settings")
@@ -2208,6 +2268,7 @@ def settings_ui(executable, reports):
         client.key("right")
         frame = client.wait_text("Startup Screen Mode")
         assert frame.lines[5][6:].startswith("Startup Screen Mode"), frame.text
+        assert "Classic Theme Colours" not in frame.text and "Colour Emoji" not in frame.text, frame.text
         assert any("Custom Screen Mode" in row and "> ║" in row for row in frame.lines), frame.text
         click_text(client, frame, "Custom Screen Mode")
         check_lower_menu(client.wait_text("Aspect Ratio Width"))

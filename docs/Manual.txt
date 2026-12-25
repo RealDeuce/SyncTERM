@@ -144,14 +144,14 @@ a modified GNU Unifont-derived font with an UNSCII overlay, distributed under
 the SIL Open Font License 1.1. Configure with
 `-DSYNCTERM_ENABLE_UNIFONT=OFF` to omit that data. Original SyncTERM material
 remains under the two-clause BSD license. The font copyright notices and full
-license are available under SyncTERM Settings > Licenses and in
+license are available under SyncTERM Settings > Information > Licenses and in
 `src/fonts/unifont/LICENSE.OFL-1.1`; see `LICENSE` and `src/fonts/unifont/UPSTREAM.md`.
 
 All builds also include SyncTERM Emoji, rasterized from monochrome Noto Emoji
 for 8x8, 8x14, and 8x16 cells under SIL OFL 1.1. This covers skin-tone and
 joined sequences supported by the source font, as well as individual emoji,
 flags, keycaps, and presentation selectors. The attribution and full license
-are available in SyncTERM Settings > Licenses and `src/fonts/builtin/LICENSE.NOTO-EMOJI`.
+are available in SyncTERM Settings > Information > Licenses and `src/fonts/builtin/LICENSE.NOTO-EMOJI`.
 
 == Running SyncTERM
 
@@ -1263,22 +1263,17 @@ Exit scrollback mode
 
 === SyncTERM Settings
 
-The SyncTERM Settings menu has the following options:
-
-Web Lists::
-Add web lists which SyncTERM will synchronize with an http:// or https://
-URI at each program startup. Web lists are added as system lists, which
-means credentials and paths will come from the Default Connection
-Settings, and they will be copied into your personal list if you use or
-modify them. Note that the web client will only do GET requests, and only
-supports status codes of 200 (OK) and 304 (Not Modified). Specifically,
-it does not support any redirection. Web-list names use printable US-ASCII,
-cannot begin or end with whitespace, cannot contain `=` or `:`, and cannot
-begin with `;` or `[`.
+In Classic, press Enter to open a setting. Right Arrow also opens a
+submenu marked `>`. Press Escape or Left Arrow to return from a submenu.
 
 Default Connection Settings::
 Set the default values for a new directory
 entry.  See Edit Directory Entry for details on these options.
+
+Program Settings::
+Configure SyncTERM's behaviour, display, audio, input and connections.
+Open <<_program_settings,Program Settings>> → Directory & Passwords to
+manage Web Lists and List Encryption.
 
 Current Screen Mode::
 Changes the current screen mode.  For directory
@@ -1289,12 +1284,23 @@ To change the startup screen mode, see
 <<_program_settings>> →
 Display → Startup Screen Mode.
 
-Font Management::
-Allows setting up custom font files.
+Appearance::
+Choose a theme, edit Classic colours, manage fonts or toggle colour emoji.
 
-Program Settings::
-Allows changing settings that are preserved across
-reboots.  Refer to the <<_program_settings>> section for details.
+Password Manager::
+Manage individual accounts, import or export credentials, or clear all local
+passwords. The Retro interface lists this under Connections.
+
+Package Manager::
+Browse registries and install, update or build packages.
+
+DOS Shell::
+Run DOS programs when DOS support is available. Type `EXIT` to return.
+
+Information::
+View file locations, build options and licenses.
+
+==== Appearance
 
 Themes::
 Lists the built-in Classic Theme and `.ini` theme files from the user theme
@@ -1302,6 +1308,22 @@ directory. Moving the highlight previews a valid theme. Enter selects and
 saves it; Escape restores the previously selected theme. Invalid files may be
 highlighted to display their error but cannot be selected. See `Themes.adoc`
 for the file format.
+
+Classic Theme Colours::
+Allows changing the six colours used by the built-in Classic Theme. These
+settings apply to the menu, file picker, and connected Wren interfaces while
+Classic Theme is selected. File themes do not inherit these colour settings.
+
+Font Management::
+Add or remove custom fonts. See <<_font_management>> for supported sizes.
+
+Amiga Font Management::
+Install or remove font families for Amiga display modes while disconnected.
+
+Colour Emoji::
+Display emoji in their own colours in graphical output.
+
+==== Information
 
 File Locations::
 Shows the paths to the various files and directories
@@ -1337,14 +1359,6 @@ Select a component, then use the arrows, Page Up/Down, Home, or End to read
 its notice. Escape returns to the component list. The notices are embedded
 in the executable and are available offline, including in safe mode and
 from the connected settings menu.
-
-List Encryption::
-Allows you to encrypt or decrypt the BBS list. Choose the encryption type
-you want or change the password, etc.
-
-Password Manager::
-Manage individual accounts, import or export credentials, or clear all local
-passwords. The Retro interface lists this under Connections.
 
 [[password-manager]]
 ==== Password Manager
@@ -1461,11 +1475,11 @@ the exit and save prompts. Press Enter or Right Arrow on a row marked
 `>` to open a submenu. Esc or Left Arrow returns to Program Settings.
 Esc on the first screen saves your changes.
 
-* *Display* covers screen modes, video output, the cursor, scaling and colours.
+* *Display* covers screen modes, video output, the cursor and scaling.
 * *Audio* covers audio output, MIDI and Atari ST key clicks.
 * *Terminal & Input* covers scrollback, the local shell, the mouse wheel and controller mapping.
 * *Modem* covers serial devices, modem commands and, when available, SIP and D-Modem.
-* *Directory & Passwords* covers the list path, key derivation and password storage.
+* *Directory & Passwords* covers the list path, web lists, list encryption, key derivation and password storage.
 * *TLS Security* sets the default TelnetS client certificate and private key.
 
 Controller Mapping::
@@ -1601,6 +1615,21 @@ SIP URIs and calls without a usable rate keep the normal time display.
 List Path::
 The path to load the personal dialing directory from.
 
+Web Lists::
+Add web lists which SyncTERM will synchronize with an http:// or https://
+URI at each program startup. Web lists are added as system lists, which
+means credentials and paths will come from the Default Connection
+Settings, and they will be copied into your personal list if you use or
+modify them. Note that the web client will only do GET requests, and only
+supports status codes of 200 (OK) and 304 (Not Modified). Specifically,
+it does not support any redirection. Web-list names use printable US-ASCII,
+cannot begin or end with whitespace, cannot contain `=` or `:`, and cannot
+begin with `;` or `[`.
+
+List Encryption::
+When disconnected, choose an encryption method for the personal directory,
+change its password or decrypt the list. This option requires encryption support.
+
 TERM For Shell::
 The value that the TERM variable is set to for shell
 type connections.
@@ -1682,11 +1711,6 @@ Key Derivation Iterations::
 This specifies the number of iterations to derive a key from a password.
 The higher this value, the more difficult brute forcing is, but the longer
 it takes to read the BBS list.
-
-Classic Theme Colours::
-Allows changing the six colours used by the built-in Classic Theme. These
-settings apply to the menu, file picker, and connected Wren interfaces while
-Classic Theme is selected. File themes do not inherit these colour settings.
 
 [[custom_screen_mode]]
 Custom Screen Mode::

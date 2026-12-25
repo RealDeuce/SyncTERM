@@ -116,7 +116,7 @@ The ordinary constructor retains native Unicode mappings. Destroy it with
 | Static SyncTERM Unicode composite console font, derived from GNU Unifont
 and UNSCII and built only when `SYNCTERM_ENABLE_UNIFONT` is enabled.
 Distributed under SIL OFL 1.1; see `src/fonts/unifont/LICENSE.OFL-1.1` and the
-in-program SyncTERM Settings > Licenses viewer.
+in-program SyncTERM Settings > Information > Licenses viewer.
 |===
 
 Tests: `fonts`, `emoji`, and, when enabled, `unifont`.

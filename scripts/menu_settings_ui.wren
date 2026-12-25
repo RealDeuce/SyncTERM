@@ -24,7 +24,9 @@ class SettingsMenu {
     if (value == 12) return "Browse registries, install and update packages, or build a release ZIP."
     if (value == 11) return "Run DOS programs. Type EXIT to return to Settings."
     if (value == 10) return "Configure the Amiga font families used by Amiga display modes."
-    if (value == 4) return "Configure application behavior, display, sound, hardware, and colours. Changes remain a draft until you save."
+    if (value == 4) return "Configure application behaviour, display, sound, hardware, web lists and directory settings."
+    if (value == 17) return "Edit the six colours used by the built-in Classic Theme."
+    if (value == 21) return "Use intrinsic emoji colours in graphical output."
     if (value == 5) return "Preview and select the user-interface theme. You can also create, edit, or browse themes online. Escape cancels the preview."
     if (value == 6) return "View the locations of SyncTERM's configuration files, dialing directories, fonts, and other data."
     if (value == 7) return "View the features and libraries selected when this copy of SyncTERM was built."
@@ -33,53 +35,82 @@ class SettingsMenu {
     return "Choose a settings category and press Enter to open it."
   }
 
+  static groupRows_(title, connected) {
+    if (title == "Appearance") {
+      var rows = [[5, "Themes"], [17, "Classic Theme Colours"]]
+      if (!Host.safeMode) rows.add([3, "Font Management"])
+      if (!connected) rows.add([10, "Amiga Font Management"])
+      rows.add([21, "Colour Emoji"])
+      return rows
+    }
+    if (title == "Information") return [[6, "File Locations"], [7, "Build Options"], [9, "Licenses"]]
+    return []
+  }
+
+  static groups { ["Appearance", "Information"] }
+
+  static rows(connected) {
+    var rows = [[1, "Default Connection Settings"], [4, "Program Settings"]]
+    if (!connected) rows.add([2, "Current Screen Mode"])
+    if (!groupRows_("Appearance", connected).isEmpty) rows.add(["Appearance", "Appearance"])
+    if (!connected) {
+      rows.add([13, "Password Manager"])
+      rows.add([12, "Package Manager"])
+      if (Menu.dosShellAvailable) rows.add([11, "DOS Shell"])
+    }
+    if (!groupRows_("Information", connected).isEmpty) rows.add(["Information", "Information"])
+    return rows
+  }
+
   static helpText(connected) {
-    var text = "# SyncTERM Settings\n\n" +
-        "Web Lists\n:  Configure dialing directories downloaded from the web\n" +
-        "Default Connection Settings\n:  Set initial values for new entries\n"
-    if (!connected) {
-      text = text + "Current Screen Mode\n:  Change the current display size and mode\n"
+    var text = "# SyncTERM Settings\n\nEnter opens an item. Right Arrow opens a submenu marked >.\n\n"
+    for (row in rows(connected)) {
+      var description = itemHelp(row[0])
+      if (row[0] is String) {
+        description = groupRows_(row[0], connected).map {|item| item[1] }.join(", ")
+      }
+      text = text + helpItem_(row[1], description)
     }
-    text = text +
-        "Font Management\n:  Configure additional local font files\n" +
-        (connected ? "" : "Amiga Font Management\n:  Manage Amiga font families\n") +
-        "Program Settings\n:  Configure hardware, display, and application behavior\n" +
-        "Themes\n:  Preview and select the user-interface theme\n" +
-        "File Locations\n:  Display configuration and data paths\n" +
-        "Build Options\n:  Display features selected at build time\n" +
-        "Licenses\n:  Read bundled software and font license notices"
-    if (!connected) {
-      text = text + "\nPassword Manager\n:  Generate, import, export or delete saved passwords" +
-          "\nPackage Manager\n:  Browse registries and manage packages\nAlt-B\n:  View scrollback of the last session"
-    }
-    if (!connected && Menu.dosShellAvailable) text = text + "\nDOS Shell\n:  Run DOS programs. Type EXIT to return."
-    if (!connected && Menu.encryptionAvailable) {
-      text = text +
-          "\nList Encryption\n:  Protect the personal directory with a password"
-    }
+    if (!connected) text = text + helpItem_("Alt-B", "View scrollback of the last session")
     return text
   }
 
-  static rows(connected) {
-    var rows = [
-      [0, "Web Lists"],
-      [1, "Default Connection Settings"]
-    ]
-    if (!connected) rows.add([2, "Current Screen Mode"])
-    rows.add([3, "Font Management"])
-    if (!connected) rows.add([10, "Amiga Font Management"])
-    rows.add([4, "Program Settings"])
-    rows.add([5, "Themes"])
-    rows.add([6, "File Locations"])
-    rows.add([7, "Build Options"])
-    rows.add([9, "Licenses"])
-    if (!connected && Menu.encryptionAvailable) {
-      rows.add([8, "List Encryption"])
+  static group_(app, title, connected, onComment) {
+    var rows = groupRows_(title, connected)
+    var help = "# %(title)\n\nEsc or Left Arrow returns to SyncTERM Settings.\n\n"
+    var view = CascadingMenuList.new()
+    // The main screen's Settings pane is docked outside the modal stack.
+    if (app.modalStack.isEmpty) view.menuDepth = 1
+    for (row in rows) {
+      help = help + helpItem_(row[1], itemHelp(row[0]))
+      if ([3, 5, 9, 10, 17].contains(row[0])) view.submenus.add(row[1])
     }
-    if (!connected && Menu.dosShellAvailable) rows.add([11, "DOS Shell"])
-    if (!connected) rows.add([12, "Package Manager"])
-    if (!connected) rows.add([13, "Password Manager"])
-    return rows
+    var changed = false
+    var selected = null
+    while (true) {
+      var choices = rows.map {|row|
+        if (row[0] != 21) return row
+        return [21, settingsLine_(row[1], yesNo_(Menu.settings.colorEmoji))]
+      }.toList
+      selected = MenuUi.menu(app, title, choices, selected, help, Fn.new {|value|
+        if (value == 21) {
+          var s = Menu.settings
+          s.colorEmoji = !s.colorEmoji
+          if (applySettings_(app, s)) changed = true
+        } else if (value == 17) {
+          if (colors_(app, Menu.settings)) changed = true
+        } else {
+          runAction(app, value, connected, onComment)
+          if (value == 5 && onComment != null) onComment.call(null)
+        }
+      }, view)
+      if (selected != null) continue
+      if (!changed || Host.safeMode) return
+      // Theme selection can invalidate a snapshot held across menus.
+      var error = Menu.settings.save()
+      if (error == null) return
+      Alert.show(app, title, error.message)
+    }
   }
 
   static begin() {
@@ -90,7 +121,8 @@ class SettingsMenu {
     begin()
     var changed = false
     var selected = 0
-    var view = ChoiceViewState.new()
+    var view = CascadingMenuList.new()
+    view.submenus.addAll(groups)
     while (true) {
       var picked = MenuUi.menu(app, "SyncTERM Settings",
           rows(connected), selected, helpText(connected), Fn.new {|value|
@@ -108,8 +140,13 @@ class SettingsMenu {
   }
 
   static runAction(app, picked, connected, onComment) {
+    if (groups.contains(picked)) {
+      group_(app, picked, connected, onComment)
+      return false
+    }
     if (picked == 13 && !connected) return PasswordManager.settings(app) == true
     if (picked == 0) return webLists_(app)
+    if (picked == 8 && !connected && Menu.encryptionAvailable) return encryption_(app)
     if (picked == 12 && !connected) {
       PackageMenu.run(app)
       return false
@@ -149,9 +186,6 @@ class SettingsMenu {
     if (picked == 7) {
       buildOptions_(app)
       return false
-    }
-    if (picked == 8 && !connected && Menu.encryptionAvailable) {
-      return encryption_(app)
     }
     if (picked == 9) {
       licenses_(app)
@@ -1379,11 +1413,11 @@ class SettingsMenu {
         [24, "Main Interface", MenuUi.rowName(Menu.mainUiChoices, s.mainUi), "Choose the Classic or Retro layout"],
         [1, "Confirm Program Exit", yesNo_(s.confirmClose), "Prompt before exiting SyncTERM"],
         [2, "Prompt to Save", yesNo_(s.promptSave), "Offer to save temporary URL entries"],
-        [null, "Display", null, "Screen modes, video output, scaling, cursor and colours"],
+        [null, "Display", null, "Screen modes, video output, scaling and cursor style"],
         [null, "Audio", null, "Audio output, MIDI and Atari ST key clicks"],
         [null, "Terminal & Input", null, "Scrollback, local shell, mouse wheel and controller mapping"],
         [null, "Modem", null, "Serial device, speed and modem commands" + (hasDModem ? ", SIP and D-Modem" : "")],
-        [null, "Directory & Passwords", null, "List location, encryption and password storage"],
+        [null, "Directory & Passwords", null, "List location, web lists, encryption and password storage"],
         [null, "TLS Security", null, "Default client certificate and private key for TelnetS"]
       ]
     }
@@ -1399,8 +1433,6 @@ class SettingsMenu {
         if (hasSlangPreset(s)) rows.add([33, "Scaler parameters", null, "Adjust the selected preset. Each preset keeps its own values."])
         rows.add([36, "Bezel", yesNo_(s.openGLBezel), bezelHelp])
       }
-      rows.add([21, "Colour Emoji", yesNo_(s.colorEmoji), "Use intrinsic emoji colours in graphical output"])
-      rows.add([17, "Classic Theme Colours", null, "The colours used by the shipped menu and file picker"])
       if (!connected) rows.add([18, "Custom Screen Mode", null, "Dimensions, font height and aspect ratio of the custom mode"])
       return rows
     }
@@ -1431,12 +1463,15 @@ class SettingsMenu {
       return rows
     }
     if (title == "Directory & Passwords") {
-      return [
+      var rows = [
         [12, "List Path", s.listPath, "The path or URI of the personal directory"],
-        [16, "Key Derivation Shift", s.kdfShift, "The scrypt cost used for list encryption"],
-        [34, "Require System Storage", yesNo_(s.requireSystemPasswords), "Block local passwords after migration to the system store"],
-        [35, "Default Password Store", passwordStores[s.preferSystemPasswords ? 1 : 0], "Select the preferred destination for new passwords"]
+        [null, "Web Lists", null, itemHelp(0)]
       ]
+      if (!connected && Menu.encryptionAvailable) rows.add([null, "List Encryption", null, itemHelp(8)])
+      rows.add([16, "Key Derivation Shift", s.kdfShift, "The scrypt cost used for list encryption"])
+      rows.add([34, "Require System Storage", yesNo_(s.requireSystemPasswords), "Block local passwords after migration to the system store"])
+      rows.add([35, "Default Password Store", passwordStores[s.preferSystemPasswords ? 1 : 0], "Select the preferred destination for new passwords"])
+      return rows
     }
     if (title == "TLS Security") {
       return [
@@ -1448,19 +1483,19 @@ class SettingsMenu {
   }
 
   static program_(app, connected) {
-    var s = Menu.settings
+    var state = {"settings": Menu.settings, "refresh": false}
     var views = {}
     var changed = false
     while (true) {
-      if (programMenu_(app, s, connected, "Program Settings", views)) changed = true
-      if (!changed || Host.safeMode) return changed
-      var error = s.save()
+      if (programMenu_(app, state, connected, "Program Settings", views)) changed = true
+      if (!changed || Host.safeMode) return changed || state["refresh"]
+      var error = state["settings"].save()
       if (error == null) return true
       Alert.show(app, "Program Settings", error.message)
     }
   }
 
-  static programMenu_(app, s, connected, title, views) {
+  static programMenu_(app, state, connected, title, views) {
     var changed = false
     if (!views.containsKey(title)) views[title] = CascadingMenuList.new()
     var view = views[title]
@@ -1475,6 +1510,7 @@ class SettingsMenu {
       }
       var rows = []
       view.submenus.clear()
+      var s = state["settings"]
       var fields = programRows_(s, connected, title)
       var column = fields.reduce(0) {|width, row| row[2] == null ? width : width.max(row[1].count + 2) }
       for (row in fields) {
@@ -1491,8 +1527,17 @@ class SettingsMenu {
         var command = result[0]
         var value = result[1]
         view.current = value
-        if (value is String) {
-          if (programMenu_(app, s, connected, value, views)) changed = true
+        if (value == "Web Lists" || value == "List Encryption") {
+          if (runAction(app, value == "Web Lists" ? 0 : 8, connected)) {
+            // Web Lists edits the running settings directly. Keep those
+            // edits when another field is applied or the editor saves.
+            state["settings"] = Menu.settings
+            state["refresh"] = true
+          }
+          return
+        } else if (value is String) {
+          if (programMenu_(app, state, connected, value, views)) changed = true
+          return
         } else if (command == "clear") {
           if (value == 19) s.tlsClientCert = ""
           if (value == 20) s.tlsClientKey = ""
@@ -1571,14 +1616,10 @@ class SettingsMenu {
           s.scalingMode = (s.scalingMode + 1) % Menu.scalingModes.count
         } else if (value == 15) {
           s.invertWheel = !s.invertWheel
-        } else if (value == 21) {
-          s.colorEmoji = !s.colorEmoji
         } else if (value == 16) {
           var next = MenuUi.integer(app, "Key Derivation Work Factor",
               "Cost exponent (8–20)", s.kdfShift, 8, 20, kdfHelp_())
           if (next != null) s.kdfShift = next
-        } else if (value == 17) {
-          if (colors_(app, s)) changed = true
         } else if (value == 18 && !connected) {
           if (customMode_(app, s)) changed = true
         } else if (value == 19) {

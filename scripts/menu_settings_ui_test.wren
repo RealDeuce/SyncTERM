@@ -285,15 +285,6 @@ class SettingsMenuTest {
       check_(list_(pane).selectedItem.startsWith("Default Cursor Style"), "remember the last display setting")
       select_(pane, "Scaling")
     })
-    actions.add(row_("Colour Emoji"))
-    actions.add(row_("Classic Theme Colours"))
-    for (edit in [["Frame Colour", "Blue"], ["Text Colour", "Green"],
-        ["Background Colour", "Cyan"], ["Inverse Colour", "Red"],
-        ["Lightbar Colour", "Yellow"], ["Lightbar Background", "Magenta"]]) {
-      actions.add(row_(edit[0]))
-      actions.add(row_(edit[1]))
-    }
-    actions.add(cancel_)
     actions.add(row_("Custom Screen Mode"))
     for (edit in [["Rows", 30], ["Columns", 100]]) {
       actions.add(row_(edit[0]))
@@ -322,6 +313,26 @@ class SettingsMenuTest {
     var app = SettingsTestApp.new(actions)
     check_(SettingsMenu.program_(app, false), "program editor reports changes")
     check_(app.remaining == 0 && app.alerts == 0, "all program controls accepted")
+    actions = [row_("Appearance")]
+    actions.add(row_("Colour Emoji"))
+    actions.add(row_("Classic Theme Colours"))
+    for (edit in [["Frame Colour", "Blue"], ["Text Colour", "Green"],
+        ["Background Colour", "Cyan"], ["Inverse Colour", "Red"],
+        ["Lightbar Colour", "Yellow"], ["Lightbar Background", "Magenta"]]) {
+      actions.add(row_(edit[0]))
+      actions.add(row_(edit[1]))
+    }
+    actions.add(cancel_)
+    actions.add(row_("Themes"))
+    actions.add(row_("Classic Theme"))
+    actions.add(Fn.new {|pane|
+      check_(pane.title == "Appearance" && pane.helpText.contains("Colour Emoji"), "return from theme selection")
+      pane.handle(KeyEvent.new(Key.escape))
+    })
+    actions.add(cancel_)
+    app = SettingsTestApp.new(actions)
+    SettingsMenu.run(app, false)
+    check_(app.remaining == 0 && app.alerts == 0, "appearance settings accepted")
     var s = Menu.settings
     check_(s.atariStKeyClicks == !atariStKeyClicks, "Atari ST key clicks toggle applied")
     check_(s.colorEmoji == !colorEmoji, "colour emoji setting applied")
@@ -575,9 +586,15 @@ class SettingsMenuTest {
         "CTerm log submenu value must persist")
   }
   static testConnectedMenu_() {
-    for (row in SettingsMenu.rows(true)) {
-      check_(row[0] != 2 && row[0] != 8, "connected settings restrictions")
-    }
+    var names = SettingsMenu.rows(true).map {|row| row[1] }.toList
+    check_(names.join(",") == "Default Connection Settings,Program Settings,Appearance,Information",
+        "connected settings groups")
+    var connected = SettingsTestApp.new([row_("Appearance"), Fn.new {|pane|
+      check_(!pane.helpText.contains("Amiga Font Management") && pane.helpText.contains("Themes"),
+          "connected appearance help")
+      check_(!list_(pane).items.contains("Amiga Font Management"), "connected appearance restrictions")
+    }, cancel_])
+    check_(!SettingsMenu.run(connected, true) && connected.remaining == 0, "close connected appearance")
     var app = SettingsTestApp.new([Fn.new {|pane|
       var list = list_(pane)
       check_(list.selected == 0 && list.items[0].startsWith("Main Interface"),
@@ -591,6 +608,10 @@ class SettingsMenuTest {
         check_(!label.startsWith("Custom Screen Mode"),
             "connected program settings must omit custom geometry")
       }
+    }, row_("Directory & Passwords"), Fn.new {|pane|
+      check_(list_(pane).items.contains("Web Lists") && !list_(pane).items.contains("List Encryption"),
+          "connected directory settings")
+      check_(!pane.helpText.contains("List Encryption"), "connected directory help")
     }, cancel_])
     check_(!SettingsMenu.program_(app, true) && app.remaining == 0, "cancel must not change settings")
   }
@@ -692,7 +713,7 @@ class SettingsMenuTest {
     for (connected in [false, true]) {
       var app = null
       app = SettingsTestApp.new([
-        row_("Licenses"),
+        row_("Information"), row_("Licenses"),
         row_(hasFont ? fontName : "Wren (MIT)"),
         Fn.new {|pane|
           check_(app.modalStack[-2].title == "Licenses",
@@ -704,7 +725,7 @@ class SettingsMenuTest {
           pane.handle(KeyEvent.new(Key.home))
           check_(pane.scrollTop == 0, "license viewer returns to copyright")
           pane.handle(KeyEvent.new(Key.escape))
-        }, cancel_, cancel_
+        }, cancel_, cancel_, cancel_
       ])
       check_(!SettingsMenu.run(app, connected) && app.remaining == 0 &&
           app.alerts == 0, "licenses work in offline and connected settings")
@@ -740,9 +761,12 @@ class SettingsMenuTest {
         "cancel password change")
     var app = SettingsTestApp.new([row_("Change Password"), answer_("new password")])
     check_(SettingsMenu.encryption_(app) && app.alerts == 0, "change list password")
-    app = SettingsTestApp.new([row_("Decrypt")])
-    check_(SettingsMenu.encryption_(app) && Menu.encryptionInfo.algorithm == 0,
-        "decrypt list")
+    SettingsMenu.begin()
+    app = SettingsTestApp.new([row_("Directory & Passwords"), row_("List Encryption"),
+        row_("Decrypt"), cancel_, cancel_])
+    check_(SettingsMenu.program_(app, false) && Menu.encryptionInfo.algorithm == 0 &&
+        SettingsMenu.passwordChanged && SettingsMenu.directoryPassword == null &&
+        app.remaining == 0, "decrypt list through Program Settings")
   }
   static testInvalidNames_() {
     var app = SettingsTestApp.new([answer_("\u00a0Font")])

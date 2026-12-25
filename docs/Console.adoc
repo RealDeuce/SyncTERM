@@ -426,7 +426,7 @@ For 8x8 modes, font zero is UNSCII 8x8.  For 8x16 modes, the default build
 uses SyncTERM Unicode, derived from GNU Unifont with UNSCII overlaid on
 matching glyphs; disabling `SYNCTERM_ENABLE_UNIFONT` uses UNSCII 8x16 alone.
 SyncTERM Unicode is distributed under SIL OFL 1.1. Its copyright notices and
-full license are available under SyncTERM Settings > Licenses; see also
+full license are available under SyncTERM Settings > Information > Licenses; see also
 `src/fonts/unifont/LICENSE.OFL-1.1` and `src/fonts/unifont/UPSTREAM.md`.
 
 The 8x8, 8x14, and 8x16 Unicode fallback fonts also include SyncTERM Emoji,
@@ -437,7 +437,7 @@ bitmap. The Unicode font of last resort prefers these emoji, while selected
 BBS fonts keep their native glyphs. Each console shares one fallback font per
 pixel size, reused across catalog reloads. Size-matched emoji remain available after
 mode changes and when Unifont is disabled. Read the copyright notice and
-full license under SyncTERM Settings > Licenses or in
+full license under SyncTERM Settings > Information > Licenses or in
 `src/fonts/builtin/LICENSE.NOTO-EMOJI`; see `src/fonts/builtin/UPSTREAM.md` for regeneration details.
 
 == Stateful Text Operations
