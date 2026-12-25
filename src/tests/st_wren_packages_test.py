@@ -15,7 +15,8 @@ import threading
 import zipfile
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "tools" / "testing"))
-from syncterm_fixture import application, click_text, environment, listener, receive, write_script
+from syncterm_fixture import (application, check_centered_choice, click_text, environment,
+                              listener, receive, write_script)
 
 
 COMMON = '''
@@ -185,13 +186,19 @@ def browse_categories(client):
     click_text(client, client.wait_text("Package Manager"), "Package Manager")
     click_text(client, client.capture(), "Package Manager")
     click_text(client, client.wait_text("Registries"), "Registries")
-    click_text(client, client.wait_text("Test Registry"), "Test Registry")
-    click_text(client, client.wait_text("Browse Packages"), "Browse Packages")
+    registries = client.wait_text("Test Registry")
+    assert registries.lines[2][4] == "╔", registries.text
+    click_text(client, registries, "Test Registry")
+    actions = client.wait_text("Browse Packages")
+    assert actions.lines[-4][-5] == "╝", actions.text
+    click_text(client, actions, "Browse Packages")
 
     categories = client.wait_text("Uncategorized")
+    assert categories.lines[2][-5] == "╗", categories.text
     assert "Scripts" in categories.text and "Themes" in categories.text, categories.text
     click_text(client, categories, "Scripts")
     scripts = client.wait_text("Script Tools")
+    assert scripts.lines[-4][4] == "╚", scripts.text
     assert "Terminal" in scripts.text and "Color Scheme" not in scripts.text, scripts.text
     assert "Legacy Package" not in scripts.text, scripts.text
     assert scripts.text.index("Terminal") < scripts.text.index("Script Tools"), scripts.text
@@ -200,7 +207,7 @@ def browse_categories(client):
     legacy = client.wait_text("Legacy Package")
     assert "Terminal" not in legacy.text and "Color Scheme" not in legacy.text, legacy.text
     click_text(client, legacy, "Legacy Package")
-    client.wait_text("Install Legacy Package")
+    check_centered_choice(client.wait_text("Install Legacy Package"), "Install Legacy Package")
 
 
 def installs(executable, root, reports):

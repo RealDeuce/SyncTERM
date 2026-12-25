@@ -92,7 +92,7 @@ class SettingsMenu {
     var selected = 0
     var view = ChoiceViewState.new()
     while (true) {
-      var picked = MenuUi.choice(app, "SyncTERM Settings",
+      var picked = MenuUi.menu(app, "SyncTERM Settings",
           rows(connected), selected, helpText(connected), Fn.new {|value|
         selected = value
         if (runAction(app, value, connected)) changed = true
@@ -1069,7 +1069,7 @@ class SettingsMenu {
         rows.add([target[0], settingsLine_(target[1].split(" (")[0], source)])
       }
       var assigned = null
-      selected = MenuUi.choice(app, "BBS inputs - %(name)", rows, selected, controllerHelp(), Fn.new {|target|
+      selected = MenuUi.menu(app, "BBS inputs - %(name)", rows, selected, controllerHelp(), Fn.new {|target|
         assigned = editControllerInput_(app, device, fields, targets, bindings, target)
       }, view)
       if (selected == null) return
@@ -1127,7 +1127,7 @@ class SettingsMenu {
         if ([1, 2].contains(targets[target][2])) {
           actions.add([3, fields[field][2] ? "Restore axis direction" : "Invert axis direction"])
         }
-        var action = MenuUi.choice(app, "%(label) uses %(fields[field][0])", actions, 0,
+        var action = MenuUi.menu(app, "%(label) uses %(fields[field][0])", actions, 0,
             "Preview shows the value this control sends. Clear stops sending this input. Invert reverses the direction of an axis.")
         if (action == null) return null
         if (action == 1) {
@@ -1254,7 +1254,7 @@ class SettingsMenu {
     var rows = [[0, "Prompt when dialing"], [1, "Link existing credential"]]
     if (!Host.safeMode) rows.add([2, "Save to system store"])
     var linked = reference != ""
-    var choice = MenuUi.choice(app, title, rows, linked ? 1 : 0, help)
+    var choice = MenuUi.menu(app, title, rows, linked ? 1 : 0, help)
     if (choice == null) return
     if (choice == 0) {
       setSipReference_(s, api, "")
@@ -1326,7 +1326,7 @@ class SettingsMenu {
         rows.add([6, "API password    " + (s.voipMsPasswordRef_ == "" ? "Prompt" : "Linked")])
         rows.add([7, "Rate route      " + (s.voipMsValue ? "Value" : "Premium")])
       }
-      var picked = MenuUi.choice(app, "SIP / D-Modem", rows, selected, help, Fn.new {|value|
+      var picked = MenuUi.menu(app, "SIP / D-Modem", rows, selected, help, Fn.new {|value|
         selected = value
         if (value == 0 || value == 1) {
           var old = value == 0 ? s.sipDomain : s.sipUser
@@ -1630,7 +1630,7 @@ class SettingsMenu {
         [26, settingsLine_(labels[5],
             Menu.backgroundColors[s.lightbarBackgroundColor])]
       ]
-      var picked = MenuUi.choice(app, "Classic Theme Colours", rows, selected,
+      var picked = MenuUi.menu(app, "Classic Theme Colours", rows, selected,
           colorsHelp_(), Fn.new {|value|
         selected = value
         editColor_(app, s, value, labels[value - 21])
@@ -1671,7 +1671,7 @@ class SettingsMenu {
         [3, settingsLine_("Aspect Ratio Width", s.customAspectWidth)],
         [4, settingsLine_("Aspect Ratio Height", s.customAspectHeight)]
       ]
-      var picked = MenuUi.choice(app, "Custom Screen Mode", rows, selected,
+      var picked = MenuUi.menu(app, "Custom Screen Mode", rows, selected,
           customModeHelp_(), Fn.new {|value|
         selected = value
         if (value == 0) {
@@ -1714,7 +1714,7 @@ class SettingsMenu {
         var enabled = (s.audioModes & row[0]) != 0
         rows.add([row[0], "[%(enabled ? "X" : " ")] %(row[1])"])
       }
-      var bit = MenuUi.choice(app, "Audio Output Mode", rows, selected,
+      var bit = MenuUi.menu(app, "Audio Output Mode", rows, selected,
           audioHelp_(), Fn.new {|value|
         selected = value
         if ((s.audioModes & value) != 0) {
@@ -1738,7 +1738,7 @@ class SettingsMenu {
         var enabled = (s.midiModes & row[0]) != 0
         rows.add([row[0], "[%(enabled ? "X" : " ")] %(row[1])"])
       }
-      var bit = MenuUi.choice(app, "MIDI", rows, selected,
+      var bit = MenuUi.menu(app, "MIDI", rows, selected,
           "# MIDI\n\nEnable or disable each MIDI library. ANSI music uses the first usable enabled method, with classic tones as its fallback.", Fn.new {|value|
         selected = value
         if ((s.midiModes & value) != 0) {
@@ -1778,7 +1778,7 @@ class SettingsMenu {
     var selected = 0
     var view = ChoiceViewState.new()
     while (true) {
-      var picked = MenuUi.choice(app, "Licenses", rows, selected,
+      var picked = MenuUi.menu(app, "Licenses", rows, selected,
           "Read the copyright notices and license terms embedded in this executable.",
           Fn.new {|index|
         selected = index
@@ -2134,7 +2134,7 @@ class SettingsMenu {
       title = "Currently %(title)"
     }
     var changed = false
-    MenuUi.choice(app, title, choices, null, encryptionHelp_(), Fn.new {|picked|
+    MenuUi.menu(app, title, choices, null, encryptionHelp_(), Fn.new {|picked|
       info = Menu.encryptionInfo
       if (info == null) {
         Alert.show(app, "List Encryption", "No personal directory is loaded.")

@@ -12,7 +12,7 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / 'tools' / 'testing'))
-from syncterm_fixture import fixture, cell_at, click_text
+from syncterm_fixture import fixture, cell_at, check_centered_choice, click_text
 
 IGS = (0x777, 0x700, 0x070, 0, 0x007, 0x770, 0x077, 0x546,
        0x532, 0x743, 0x043, 0x030, 0x333, 0x210, 0x134, 0)
@@ -162,7 +162,7 @@ def editor(executable, reports):
         client.wait_for(lambda s: s.metadata['columns'] == 40)
         click_text(client, open_display(client, 40), 'Screen Mode')
         screen = client.wait_text('Enter Select')
-        assert screen.lines[-4][-5] == '╝', screen.text
+        check_centered_choice(screen, 'Screen Mode')
         client.key('home')
         for _ in range(4):
             client.key('down')

@@ -15,9 +15,16 @@ class EditorPane is Pane {
     shadow = true
     _onOpen = null
     menuDepth_ = 0
+    _group = false
     _onClear = null
     _onSort = null
     _onNavigate = null
+    updateHints_()
+  }
+
+  groupOf_(owner) {
+    _group = true
+    followMenu_(owner)
     updateHints_()
   }
 
@@ -46,7 +53,7 @@ class EditorPane is Pane {
       hints.add(["[", "Previous"])
       hints.add(["]", "Next"])
     }
-    hints.add(["Esc", menuDepth_ > 0 ? "Back" : "Save"])
+    hints.add(["Esc", _group ? "Back" : "Save"])
     keyHints = hints
   }
 
@@ -56,7 +63,7 @@ class EditorPane is Pane {
         _onOpen.call()
         return true
       }
-      if (event.shortcut_ == Key.escape || (menuDepth_ > 0 && event.shortcut_ == Key.left)) {
+      if (event.shortcut_ == Key.escape || (_group && event.shortcut_ == Key.left)) {
         triggerClose_()
         return true
       }
@@ -102,7 +109,7 @@ class ScriptListPane is MenuPanel {
     super()
     shadow = true
     panelMode = app is App && app.menuPanels
-    if (app is App) followMenu_(app.modalTop)
+    if (app is App && !panelMode) followMenu_(app.modalTop)
     title = "Wren Scripts"
     helpText = BbsEditor.wrenScriptsHelp_()
     focused = true
@@ -370,6 +377,7 @@ class BbsEditor {
     var state = {"saved": false, "navigate": 0,
         "selected": initialSelected}
     var pane = EditorPane.new()
+    if (app is App && !app.menuPanels) pane.followMenu_(app.modalTop)
     pane.title = "Edit Directory Entry"
     if (isDefaults) pane.title = "Default Connection Settings"
     pane.focused = true
@@ -427,7 +435,7 @@ class BbsEditor {
     var open = Fn.new {|title|
       var child = EditorPane.new()
       child.title = title
-      child.followMenu_(pane)
+      child.groupOf_(pane)
       child.focused = true
       child.onClose = Fn.new { app.popModal() }
       if (!positions.containsKey(title)) positions[title] = {"selected": 0}
@@ -1282,7 +1290,7 @@ class BbsEditor {
       var rows = (0...5).map {|i| [i, line_(labels[i], g[i])] }.toList
       rows.add([5, "Save Mode"])
       rows.add([6, "Use Program Settings"])
-      selected = MenuUi.choice(app, "Custom Screen Mode", rows, selected, help)
+      selected = MenuUi.menu(app, "Custom Screen Mode", rows, selected, help)
       if (selected == null) return
       if (selected >= 5) {
         if (selected == 5 && (g[0] > 255 || g[1] > 255 || g[2] > 64)) {
@@ -1555,7 +1563,7 @@ class BbsEditor {
           var enabled = (d["disabledDoorDetection"] & door[0]) == 0
           return [door[0], line_(door[1], enabled ? "On" : "Off")]
         }.toList
-        selected = MenuUi.choice(app, "Door Detection", rows, selected, help)
+        selected = MenuUi.menu(app, "Door Detection", rows, selected, help)
         if (selected == null) return
         d["disabledDoorDetection"] = d["disabledDoorDetection"] ^ selected
       }
@@ -1730,7 +1738,7 @@ class BbsEditor {
             MenuUi.rowName(Menu.logLevels, d["ctermLogLevel"]))],
         [4, logLine_("Append Log File", yesNo_(d["appendLogFile"]))]
       ]
-      var picked = MenuUi.choice(app, "Log Configuration", rows, selected,
+      var picked = MenuUi.menu(app, "Log Configuration", rows, selected,
           logHelp_(), Fn.new {|value|
         selected = value
         if (value == 0) {

@@ -16,7 +16,8 @@ import sys
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "tools" / "testing"))
 from syncterm_control import ProtocolError, COMMAND, SHIFT
-from syncterm_fixture import (SOURCE, application, cell_at, check_pixel_planes, click_text, fixture,
+from syncterm_fixture import (SOURCE, application, cell_at, check_centered_choice, check_pixel_planes,
+                              click_text, fixture,
                               environment, install_suite, listener, receive, write_script)
 
 SUITES = {
@@ -1266,7 +1267,7 @@ def online_menu_at_width(executable, reports, columns, left):
                 assert "Start The PIT! Terminal" in sub.text, sub.lines
                 click_text(client, sub, "Output Rate")
                 rates = client.wait_text("115200")
-                check_lower_menu(rates)
+                check_centered_choice(rates, "Output Rate")
                 assert "300" in rates.text, rates.text
                 client.key("end")
                 client.key("enter")
@@ -1303,7 +1304,7 @@ def online_menu_at_width(executable, reports, columns, left):
                            ("CTerm Log Level", "Error")):
             check(logs, label, old)
             click_text(client, logs, label)
-            check_lower_menu(client.wait_text("Emergency"))
+            check_centered_choice(client.wait_text("Emergency"), label)
             client.key("end")
             client.key("enter")
             logs = client.wait_text("View Session Log")
@@ -1655,12 +1656,23 @@ def passwords(executable, reports):
         client.wait_for(lambda s: "Manage Entry" not in s.text and "Password Manager" in s.text)
 
         # Save a fixture password locally through the real Settings menu.
-        for label in ("Manage Entry", "Select entries", "System Password", "Link System Credential"):
-            client.key("enter")
-            client.wait_text(label)
+        client.key("enter")
+        check_centered_choice(client.wait_text("Manage Entry"), "Password Manager")
+        client.key("enter")
+        assert client.wait_text("Select entries").lines[2][4] == "╔"
+        client.key("enter")
+        check_lower_menu(client.wait_text("System Password"))
+        client.key("enter")
+        entry = client.wait_text("Link System Credential")
+        assert entry.lines[2][-5] == "╗", entry.text
+        client.key("enter")
+        generator = client.wait_text("Symbol alphabet")
+        assert generator.lines[-4][4] == "╚", generator.text
+        client.key("escape")
+        client.wait_for(lambda f: "Symbol alphabet" not in f.text and "Link System Credential" in f.text)
         client.key("end")
         client.key("enter")
-        client.wait_text("Save password to")
+        check_centered_choice(client.wait_text("Save password to"), "Save password to")
         client.key("enter")
         client.wait_text("Enter Password - Personal List")
         client.text("sample123")
@@ -2176,7 +2188,7 @@ def settings_ui(executable, reports):
         client.key("escape")
         frame = client.wait_text("Enter Edit")
         click_text(client, frame, "Address Family")
-        check_lower_menu(client.wait_text("Happy Eyeballs"))
+        check_centered_choice(client.wait_text("Happy Eyeballs"), "Address Family")
         client.key("escape")
         client.wait_for(lambda f: "Address Family" in f.text and "Happy Eyeballs" not in f.text)
         client.key("escape")

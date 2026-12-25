@@ -203,8 +203,8 @@ class Pane is Container {
     }
   }
 
-  // Size content within the standard modal work area and center the
-  // result.  Row 1 and the final two rows are reserved for the menu's
+  // Size and position content within the standard modal work area.
+  // Row 1 and the final two rows are reserved for the menu's
   // title and footer; the frame stops one row earlier so its bottom
   // shadow cannot overwrite the footer.
   fitContentToScreen() {
@@ -221,19 +221,22 @@ class Pane is Container {
   menuDepth_=(depth) { _menuDepth = depth }
 
   followMenu_(owner) {
-    if (owner is Pane && owner.menuDepth_ != null) _menuDepth = owner.menuDepth_ + 1
+    _menuDepth = owner is Pane && owner.menuDepth_ != null ? owner.menuDepth_ + 1 : 0
   }
 
   menuBounds_(width, height) {
-    if (_menuDepth == null || _menuDepth == 0) return Pane.modalBounds(width, height)
+    // Only navigation menus take part in the five-position cycle.
+    var position = _menuDepth == null ? 0 : _menuDepth % 5
+    if (position == 0) return Pane.modalBounds(width, height)
     var size = Screen.checked_(Screen.size)
     var left = size[0] < 80 ? 1 : 5
     var right = size[0] - 4
     var bottom = size[1] - 3
     var w = width.min(right - left + 1).max(1)
     var h = height.min(bottom - 2).max(1)
-    if (_menuDepth % 2 == 1) return Rect.new(left, 3, w, h)
-    return Rect.new((right - w + 1).max(1), (bottom - h + 1).max(1), w, h)
+    var x = position == 1 || position == 4 ? left : right - w + 1
+    var y = position == 1 || position == 3 ? 3 : bottom - h + 1
+    return Rect.new(x.max(1), y.max(1), w, h)
   }
 
   // Apply a requested fixed size within the same modal limits.  This

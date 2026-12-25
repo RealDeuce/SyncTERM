@@ -314,7 +314,7 @@ class OnlineMenu {
 
   show_(title, rows, depth) {
     var pane = Pane.new()
-    pane.menuDepth_ = depth
+    if (!(rows is OnlineSetting)) pane.menuDepth_ = depth
     pane.title = title
     pane.helpText = help_(title, rows)
     pane.focused = true

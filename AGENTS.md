@@ -165,6 +165,22 @@ cross from the DLL into those launchers, plus the libretro ABI declared with
 `RETRO_API`, receive import/export decoration. Internal component APIs are not
 DLL exports.
 
+## Classic menu placement
+
+- Centre the root of each Classic navigation menu. Place successive levels
+  at the top left, bottom right, top right and bottom left. Repeat the
+  five positions starting with the centre. Count navigation levels only.
+- Use the shared placement in `Pane.menuBounds_`. Corner frames start on
+  row 3 or end three rows above the screen bottom to leave room for the
+  shadow and footer. In one-based coordinates, use column 5 on the left
+  (column 1 below 80 columns) and leave four columns on the right.
+- Use `MenuUi.menu` for navigation and `MenuUi.commandChoice` for lists
+  with editing commands. Open child menus in the selection callback so the
+  parent stays visible. Right-align submenu markers in the available width.
+- Use `MenuUi.choice` for individual values. Centre value pickers, text
+  prompts, confirmations and help at every depth. Preserve Retro's panels
+  and attached drop-downs.
+
 ## Verification
 
 For ordinary changes, use one native CMake build configuration with `$CC`

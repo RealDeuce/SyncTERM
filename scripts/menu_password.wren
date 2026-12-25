@@ -59,7 +59,7 @@ class PasswordManager {
         rows.add(MenuUi.settingsLine(labels[i], value))
       }
       var saved = null
-      selected = MenuUi.choice(app, "Generate Password", rows, selected, generatorHelp_, Fn.new {|index|
+      selected = MenuUi.menu(app, "Generate Password", rows, selected, generatorHelp_, Fn.new {|index|
         if (index == 0) {
           saved = preview_(app, p, sys, name, temporary, r)
         } else {
@@ -320,43 +320,47 @@ class PasswordManager {
     var sys = system_(p)
     if (generate) return transfer_(app, p, sys, "generate", name)
     var fields = roles_(p)
+    if (fields.count == 1) return manageField_(app, p, fields[0], name)
     var which = 0
     while (!Host.exitRequested_) {
-      if (fields.count > 1) {
-        which = MenuUi.choice(app, byEntry_(p) ? name : p.addr,
-            ["Password", "System Password"], which,
-            "# Password Fields\n\nPassword is the login password. System Password is the extra response sent after it during auto-login.")
-        if (which == null) return false
-      }
-      sys = fields[which]
-      var ref = ref_(p, sys)
-      var local = value_(p, sys) != ""
-      var source = ref != "" ? "System store" : local ? "Personal list" : "None"
-      var rows = [["generate", "Generate Password"], ["show", "Show Current Password"],
-          ["link", "Link System Credential"]]
-      if (!Menu.settings.requireSystemPasswords) rows.add(["import", "Import to Personal List"])
-      if (local) rows.add(["export", "Export to System Store"])
-      if (ref != "") rows.add(["unlink", "Unlink System Credential"])
-      rows.add(["enter", "Enter Password"])
-      var action = null
-      var view = ChoiceViewState.new()
-      var heading = context_(p, sys, name) + " (Source: %(source))"
-      while (!Host.exitRequested_) {
-        var changed = false
-        action = MenuUi.choice(app, heading, rows, action,
-            "# Manage Entry\n\n%(heading)\n\nEnter or generate a password, or show the current value on screen.\n\n" +
-            "Link uses a system credential. Unlink keeps the credential and returns to the local value. " +
-            "Import copies a value to the personal list. Export stores a copy in the system store and links it.", Fn.new {|picked|
-          if (picked == "show") {
-            show_(app, p, sys, name)
-          } else {
-            changed = transfer_(app, p, sys, picked, name)
-          }
-        }, view)
-        if (changed) return true
-        if (action == null) break
-      }
-      if (fields.count == 1) break
+      var saved = false
+      which = MenuUi.menu(app, byEntry_(p) ? name : p.addr,
+          ["Password", "System Password"], which,
+          "# Password Fields\n\nPassword is the login password. System Password is the extra response sent after it during auto-login.", Fn.new {|index|
+        saved = manageField_(app, p, fields[index], name)
+      })
+      if (saved || which == null) return saved
+    }
+    return false
+  }
+
+  static manageField_(app, p, sys, name) {
+    var ref = ref_(p, sys)
+    var local = value_(p, sys) != ""
+    var source = ref != "" ? "System store" : local ? "Personal list" : "None"
+    var rows = [["generate", "Generate Password"], ["show", "Show Current Password"],
+        ["link", "Link System Credential"]]
+    if (!Menu.settings.requireSystemPasswords) rows.add(["import", "Import to Personal List"])
+    if (local) rows.add(["export", "Export to System Store"])
+    if (ref != "") rows.add(["unlink", "Unlink System Credential"])
+    rows.add(["enter", "Enter Password"])
+    var action = null
+    var view = ChoiceViewState.new()
+    var heading = context_(p, sys, name) + " (Source: %(source))"
+    while (!Host.exitRequested_) {
+      var changed = false
+      action = MenuUi.menu(app, heading, rows, action,
+          "# Manage Entry\n\n%(heading)\n\nEnter or generate a password, or show the current value on screen.\n\n" +
+          "Link uses a system credential. Unlink keeps the credential and returns to the local value. " +
+          "Import copies a value to the personal list. Export stores a copy in the system store and links it.", Fn.new {|picked|
+        if (picked == "show") {
+          show_(app, p, sys, name)
+        } else {
+          changed = transfer_(app, p, sys, picked, name)
+        }
+      }, view)
+      if (changed) return true
+      if (action == null) break
     }
     return false
   }
@@ -496,7 +500,7 @@ class PasswordManager {
     var view = ChoiceViewState.new()
     while (!Host.exitRequested_) {
       var result = null
-      operation = MenuUi.choice(app, title, operations, operation,
+      operation = MenuUi.menu(app, title, operations, operation,
           "# Password Manager\n\nManage Entry changes one entry at a time. Import and Export can copy passwords for one entry or the whole list.\n\n" +
           "Export keeps local copies. Delete Verified Personal Passwords removes a local copy only when it matches its linked system credential.", Fn.new {|picked|
         if (picked == 3) {
@@ -520,7 +524,7 @@ class PasswordManager {
     var view = ChoiceViewState.new()
     while (!Host.exitRequested_) {
       var result = null
-      selected = MenuUi.choice(app, "Select entries", choices, selected,
+      selected = MenuUi.menu(app, "Select entries", choices, selected,
           "# Select Entries\n\nChoose a personal directory entry. For transfers, All Personal Entries applies the selected operation to every eligible entry.", Fn.new {|entry|
         if (operation == 0) {
           var p = entry.profile.copy()
@@ -614,7 +618,7 @@ class PasswordManager {
       var sys = system_(p)
       if (!generate && value_(p, sys) != "") {
         while (!Host.exitRequested_) {
-          var choice = MenuUi.choice(app, "This session only", ["Generate Password", "Show Current Password"], 0, sessionHelp_)
+          var choice = MenuUi.menu(app, "This session only", ["Generate Password", "Show Current Password"], 0, sessionHelp_)
           if (choice == null) return null
           if (choice == 0) break
           reveal_(app, value_(p, sys))

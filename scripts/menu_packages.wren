@@ -73,7 +73,7 @@ class PackageMenu {
     var view = ChoiceViewState.new()
     var selected = 0
     while (selected != null) {
-      selected = MenuUi.choice(app, entry[0], categories, selected,
+      selected = MenuUi.menu(app, entry[0], categories, selected,
           "Select a category to see the releases in this registry. Packages without a category appear under Uncategorized.", Fn.new {|i|
         var category = categories[i]
         browseCategory_(app, category, groups[category], entry[1])
@@ -82,7 +82,7 @@ class PackageMenu {
   }
 
   static browseCategory_(app, category, rows, registry) {
-    MenuUi.choice(app, category, rows.map {|row| row[0] }.toList, 0,
+    MenuUi.menu(app, category, rows.map {|row| row[0] }.toList, 0,
         "Select a package to choose its activation mode and review the release and any dependencies before installation.", Fn.new {|i|
       var mode = MenuUi.choice(app, "Install " + rows[i][0], ["Manual", "Auto"], 0, modeHelp_)
       if (mode != null) install_(app, [rows[i][1]], mode == 1, registry)
@@ -97,29 +97,34 @@ class PackageMenu {
       var choices = rows.map {|row| row[0] }.toList
       choices.add("Add Registry")
       choices.add("Refresh Registries")
-      var index = MenuUi.choice(app, "Registries", choices, 0,
-          "# Registries\n\nChoose a package source to browse, edit or remove. Add Registry saves another source. Refresh Registries updates the cached lists.")
-      if (index == null) return
-      if (index == rows.count) {
-        registryEdit_(app, null)
-      } else if (index == rows.count + 1) {
-        var failures = []
-        for (entry in rows) {
-          var result = call_("registry", entry[1], true, null)
-          if (result is String || result[1] != null) failures.add(entry[0])
+      var selected = MenuUi.menu(app, "Registries", choices, 0,
+          "# Registries\n\nChoose a package source to browse, edit or remove. Add Registry saves another source. Refresh Registries updates the cached lists.", Fn.new {|index|
+        if (index == rows.count) {
+          registryEdit_(app, null)
+        } else if (index == rows.count + 1) {
+          var failures = []
+          for (entry in rows) {
+            var result = call_("registry", entry[1], true, null)
+            if (result is String || result[1] != null) failures.add(entry[0])
+          }
+          if (failures.count > 0) Alert.show(app, "Refresh Registries", "Could not refresh " + failures.join(", "))
+        } else {
+          registryMenu_(app, rows[index])
         }
-        if (failures.count > 0) Alert.show(app, "Refresh Registries", "Could not refresh " + failures.join(", "))
-      } else {
-        var entry = rows[index]
-        var action = MenuUi.choice(app, entry[0], ["Browse Packages", "Edit Registry", "Remove Registry"], 0,
-            "# Registry\n\n%(entry[1])\n\nBrowse the cached list or edit the name and URL. Removing the source leaves installed packages and their updates available.")
-        if (action == 0) browse_(app, entry)
-        if (action == 1) registryEdit_(app, entry)
-        if (action == 2 && Confirm.show(app, "Remove %(entry[0])?")) {
-          report_(app, call_("setRegistry", entry[1], null, null))
-        }
-      }
+      })
+      if (selected == null) return
     }
+  }
+
+  static registryMenu_(app, entry) {
+    MenuUi.menu(app, entry[0], ["Browse Packages", "Edit Registry", "Remove Registry"], 0,
+        "# Registry\n\n%(entry[1])\n\nBrowse the cached list or edit the name and URL. Removing the source leaves installed packages and their updates available.", Fn.new {|action|
+      if (action == 0) browse_(app, entry)
+      if (action == 1) registryEdit_(app, entry)
+      if (action == 2 && Confirm.show(app, "Remove %(entry[0])?")) {
+        report_(app, call_("setRegistry", entry[1], null, null))
+      }
+    })
   }
 
   static installed_(app) {
@@ -129,12 +134,15 @@ class PackageMenu {
       Alert.show(app, "Installed Packages", "No packages are installed.")
       return
     }
-    var index = MenuUi.choice(app, "Installed Packages", rows.map {|row| row[0] }.toList, 0,
-        "# Installed Packages\n\nChoose a package to switch activation mode or uninstall it. Uninstall keeps saved package data.")
-    if (index == null) return
-    var entry = rows[index]
+    MenuUi.menu(app, "Installed Packages", rows.map {|row| row[0] }.toList, 0,
+        "# Installed Packages\n\nChoose a package to switch activation mode or uninstall it. Uninstall keeps saved package data.", Fn.new {|index|
+      installedMenu_(app, rows[index])
+    })
+  }
+
+  static installedMenu_(app, entry) {
     var mode = entry[2] == "Manual" ? "Auto" : "Manual"
-    var action = MenuUi.choice(app, entry[0], ["Switch to " + mode, "Uninstall"], 0,
+    var action = MenuUi.menu(app, entry[0], ["Switch to " + mode, "Uninstall"], 0,
         modeHelp_ + "\n\nUninstall keeps saved data. Remove any packages that depend on this one first.\n\n%(entry[1])")
     if (action == 0) {
       var events = call_("activation", entry[1], null, null)
@@ -160,7 +168,7 @@ class PackageMenu {
     }
     var choices = rows.map {|row| row[0] }.toList
     choices.add("Review all updates")
-    var index = MenuUi.choice(app, "Package Updates", choices, 0,
+    var index = MenuUi.menu(app, "Package Updates", choices, 0,
         "# Package Updates\n\nSelect one update or review all newer versions together. You can cancel after reviewing the proposed changes.")
     if (index == null) return
     var urls = index == rows.count ? rows.map {|row| row[1] }.toList : [rows[index][1]]
@@ -184,17 +192,18 @@ class PackageMenu {
       var data = call_("registries")
       if (!report_(app, data)) return
       var setting = data[1] ? "On" : "Off"
-      var choice = MenuUi.choice(app, "Package Manager", [
+      var selected = MenuUi.menu(app, "Package Manager", [
         "Registries", "Installed Packages", "Check for Updates", "Check at Startup (" + setting + ")", "Build ZIP"
       ], 0, "# Package Manager\n\nBrowse registries to install add-ons. Open Installed Packages to change how scripts start or to uninstall a package.\n\n" +
           "Check for Updates looks for newer versions now. Check at Startup repeats this check when SyncTERM starts.\n\n" +
-          "Choose Build ZIP to create a ZIP from a local package.won manifest.")
-      if (choice == null) return
-      if (choice == 0) registries_(app)
-      if (choice == 1) installed_(app)
-      if (choice == 2) updates_(app)
-      if (choice == 3) report_(app, call_("startup", !data[1], null, null))
-      if (choice == 4) build_(app)
+          "Choose Build ZIP to create a ZIP from a local package.won manifest.", Fn.new {|choice|
+        if (choice == 0) registries_(app)
+        if (choice == 1) installed_(app)
+        if (choice == 2) updates_(app)
+        if (choice == 3) report_(app, call_("startup", !data[1], null, null))
+        if (choice == 4) build_(app)
+      })
+      if (selected == null) return
     }
   }
 }

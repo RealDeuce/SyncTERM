@@ -750,6 +750,24 @@ class MenuUi {
   }
 
   static choice(app, title, rows, current, helpText, onSelect, viewState, minimumWidth) {
+    return choice_(app, title, rows, current, helpText, onSelect, viewState, minimumWidth, false)
+  }
+
+  // A menu opens actions or further menus. A choice picks one value.
+  // Both can use callbacks and retain the parent's list and selection.
+  static menu(app, title, rows, current, helpText) {
+    return menu(app, title, rows, current, helpText, null)
+  }
+
+  static menu(app, title, rows, current, helpText, onSelect) {
+    return menu(app, title, rows, current, helpText, onSelect, null)
+  }
+
+  static menu(app, title, rows, current, helpText, onSelect, viewState) {
+    return choice_(app, title, rows, current, helpText, onSelect, viewState, 0, true)
+  }
+
+  static choice_(app, title, rows, current, helpText, onSelect, viewState, minimumWidth, navigation) {
     if (app is App && onSelect == null && (viewState == null || viewState is ListView) && app.modalTop.choiceAnchor_ != null) {
       if (rows.count == 0) return null
       var labels = rows.map {|row| row is List ? row[1] : row }.toList
@@ -762,8 +780,8 @@ class MenuUi {
     if (onSelect != null) {
       onResult = Fn.new {|picked| onSelect.call(picked[1]) }
     }
-    var picked = commandChoice(app, title, rows, current, helpText, {},
-        onResult, viewState, minimumWidth)
+    var picked = commandChoice_(app, title, rows, current, helpText, {},
+        onResult, viewState, minimumWidth, navigation)
     if (picked == null) return null
     return picked[1]
   }
@@ -791,6 +809,12 @@ class MenuUi {
 
   static commandChoice(app, title, rows, current, helpText, commands,
       onResult, viewState, minimumWidth) {
+    return commandChoice_(app, title, rows, current, helpText, commands,
+        onResult, viewState, minimumWidth, true)
+  }
+
+  static commandChoice_(app, title, rows, current, helpText, commands,
+      onResult, viewState, minimumWidth, navigation) {
     if (rows.count == 0) return null
     var state = {"result": null}
     var cancel = Fn.new { app.popModal() }
@@ -823,8 +847,7 @@ class MenuUi {
     }
     var w = longest.max(24).max(minimumWidth).min(size[0] - 4)
     var h = (labels.count + 4).min(size[1] - 4)
-    if (viewState is CascadingMenuList) pane.menuDepth_ = 0
-    if (app is App) pane.followMenu_(app.modalTop)
+    if (navigation && app is App && !pane.panelMode) pane.followMenu_(app.modalTop)
     pane.bounds = pane.menuBounds_(w, h)
     pane.onClose = cancel
 

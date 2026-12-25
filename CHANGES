@@ -58,7 +58,8 @@ Keep standard error messages off the curses and ANSI display on POSIX systems
 Add PipeWire support
 Preserve graphics and different screen widths in scrollback
 Group Online Menu (Alt+Z) commands into submenus with shortcut hints
-Group Classic program, directory entry and default connection settings into submenus
+Group Classic program, directory entry and default connection settings into
+    cascading submenus and centre individual value pickers
 Add a session log viewer (Alt+V) and let users adjust transfer, protocol
     and CTerm log levels independently during a connection
 Add a searchable emoji picker (Alt+P)

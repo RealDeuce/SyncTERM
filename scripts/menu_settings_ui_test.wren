@@ -1,5 +1,5 @@
 // Drive shipped settings actions without a physical display or keyboard.
-import "syncterm" for Key, KeyEvent, AddressFamily, ScreenMode, IOErr, ConnType
+import "syncterm" for Key, KeyEvent, AddressFamily, ScreenMode, IOErr, ConnType, Screen
 import "syncterm_menu" for Menu, MenuError
 import "menu_settings_ui" for SettingsMenu
 import "menu_theme_editor" for ThemeEditor
@@ -55,6 +55,7 @@ class SettingsMenuTest {
   static answer_(value) { Fn.new {|pane| pane.dismissWith_(value) } }
   static cancel_ { Fn.new {|pane| null } }
   static run() {
+    testMenuPositions_()
     testProgram_()
     testCustomProfile_()
     testConnectedMenu_()
@@ -71,6 +72,39 @@ class SettingsMenuTest {
     testEncryption_()
     testThemeFilenames_()
   }
+  static testMenuPositions_() {
+    var size = Screen.checked_(Screen.size)
+    var left = size[0] < 80 ? 1 : 5
+    var right = size[0] - 4
+    var bottom = size[1] - 3
+    // These single-item menus are 24 by 5. Continue past the first cycle
+    // and open a value picker without advancing the navigation depth.
+    var center = [((size[0] - 24) / 2).floor + 1, ((size[1] - 5) / 2).floor]
+    var steps = [center, [left, 3], [right - 23, bottom - 4],
+        [right - 23, 3], [left, bottom - 4], center, [left, 3]]
+    var actions = []
+    for (point in steps) {
+      actions.add(Fn.new {|pane|
+        check_(pane.bounds.x == point[0] && pane.bounds.y == point[1], "menu position %(point)")
+        select_(pane, "Open")
+      })
+      actions.add(Fn.new {|pane|
+        check_(pane.bounds.x == center[0] && pane.bounds.y == center[1], "center the value picker")
+        pane.handle(KeyEvent.new(Key.escape))
+      })
+    }
+    var app = SettingsTestApp.new(actions)
+    var open = null
+    open = Fn.new {
+      MenuUi.commandChoice(app, "Menu", ["Open"], 0, null, {}, Fn.new {|result|
+        MenuUi.choice(app, "Pick", ["Value"], 0)
+        if (app.remaining > 0) open.call()
+      })
+    }
+    open.call()
+    check_(app.remaining == 0 && app.modalStack.isEmpty, "close all nested menus")
+  }
+
   static testScalerParameters_() {
     var s = Menu.settings
     s.scalingMode = 3

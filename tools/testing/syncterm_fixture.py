@@ -5,6 +5,7 @@ import contextlib
 import json
 import os
 from pathlib import Path
+import re
 import socket
 import tempfile
 
@@ -83,6 +84,22 @@ def fixture(executable, *, entries="", extra=(), script=None,
             prepare(root)
         with application(executable, root, extra=extra, reports=reports, quiet=quiet) as client:
             yield client, root
+
+
+def check_centered_choice(frame, title):
+    """Find the picker by its title bar, even when the parent also shows the label."""
+    for top, line in enumerate(frame.lines[:-1]):
+        for border in re.finditer(r"╔\[■\]\[\?\]═*╗", line):
+            left, end = border.span()
+            if frame.lines[top + 1][left + 1:end - 1].strip() != title:
+                continue
+            width = end - left
+            for bottom in range(top + 3, len(frame.lines)):
+                if frame.lines[bottom][left:end] == "╚" + "═" * (width - 2) + "╝":
+                    assert left == (len(line) - width) // 2, frame.text
+                    assert top == max(1, (len(frame.lines) - (bottom - top + 1)) // 2 - 1), frame.text
+                    return
+    raise AssertionError(f"Missing picker frame for {title}\n{frame.text}")
 
 
 def cell_at(snapshot, x, y):

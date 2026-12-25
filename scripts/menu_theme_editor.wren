@@ -1231,6 +1231,7 @@ class ThemeEditor {
 
     content = ThemeEditorContent.new(model, actions)
     pane = ThemeEditorPane.new(content, actions)
+    pane.menuDepth_ = 0
     pane.title = title_(document, model)
     pane.helpText = helpText
     pane.keyHints = [["F1", "Help"], ["Enter", "Edit"],
@@ -1382,7 +1383,7 @@ class ThemeEditor {
         rows.add([field, "%(styleFieldLabel_(field)): " +
             styleValue_(model, row, field)])
       }
-      var field = MenuUi.choice(app, row[0], rows, fields[0],
+      var field = MenuUi.menu(app, row[0], rows, fields[0],
           "# Style\n\nChoose a direct field to edit. **Default** removes " +
           "the file override, while **Inherit** explicitly continues the " +
           "role cascade.")
@@ -1446,7 +1447,7 @@ class ThemeEditor {
         [0, "CP437: %(hex_(row[3], 2))"],
         [1, "ASCII: %(row[4]) '%(String.fromCodePoint(row[4]))'"]
       ]
-      var field = MenuUi.choice(app, row[0], rows, 0,
+      var field = MenuUi.menu(app, row[0], rows, 0,
           "# Glyph\n\nCodepoint is preferred when present, then CP437, " +
           "then the required printable ASCII fallback. Optional values " +
           "can be restored to fallback behavior.")
@@ -1513,7 +1514,7 @@ class ThemeEditor {
         var shown = value == null ? "" : value
         rows.add([i, "%(names[i]): %(shown)"])
       }
-      var field = MenuUi.choice(app, "Theme Metadata", rows, 0,
+      var field = MenuUi.menu(app, "Theme Metadata", rows, 0,
           "# Theme Metadata\n\nName is required. Empty optional values are " +
           "removed from the theme file.")
       if (field == null) return

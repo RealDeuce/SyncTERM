@@ -8978,8 +8978,9 @@ layout while constraining the complete pane to the supplied maximum
 dimensions.  `Pane.fitContentToScreen()` applies the standard menu
 modal limits.  It preserves the title row and two-row footer, leaves
 room for the two-column right shadow and one-row bottom shadow, and
-centers the result in the remaining work area.  For a pane with a
-requested fixed size rather than a child-defined size,
+centers the result in the remaining work area by default.  The built-in
+Classic menus use the same limits for their cascading submenus.
+For a pane with a requested fixed size,
 `Pane.fitToScreen(width, height)` applies those same limits and
 centering.  `Pane.modalBounds(width, height)` returns that constrained
 and centered rectangle for manually laid-out shadowed panes.
