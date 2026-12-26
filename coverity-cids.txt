@@ -22,19 +22,19 @@
 514871
 514872
 514873
-514874
+514874 IGNORE: intentional; PortAudio symbols resolved. The process retains the native loader reference even on a probe or Pa_Initialize failure.
 514875
 514876
 514877
-514878
+514878 IGNORE: intentional; The reported curses setup exits follow required symbol resolution. Only failed symbol resolution releases the library.
 514879
 514880
 514881
 514882
-514883
+514883 IGNORE: intentional; The PulseAudio loader retains resolved functions for the process lifetime even when the stream cannot open.
 514884
 514885
-514886
+514886 IGNORE: intentional; The shader API retains resolved pointers after load_runtime returns, so the module must remain loaded.
 514887
 514888
 514889
@@ -58,13 +58,13 @@
 514907
 514908 IGNORE: intentional; A wide off_t can exceed SIZE_MAX on a 32-bit host. Reject it before converting the map length.
 514909
-514910
+514910 IGNORE: intentional; The JPEG dispatch table retains module functions once resolved, including if the decoder probe fails.
 514911
 514912 IGNORE: intentional; The signed 64-bit audio read count must be capped before passing a 32-bit size to fread or memcpy.
 514913
 514914
 514915
-514916
+514916 IGNORE: intentional; SDL audio probes and subsystem failures retain the resolved native library per dynamic_library.h.
 514917
 514918
 514919
@@ -94,7 +94,7 @@
 514943
 514944
 514945
-514946
+514946 IGNORE: intentional; PortAudio symbols resolved. The process retains the native loader reference even on a probe or Pa_Initialize failure.
 514947
 514948
 514949
@@ -102,7 +102,7 @@
 514951
 514952
 514953 IGNORE: false positive; A positive pen thickness of 256 becomes zero in the protocol byte and must produce a one-pixel pen.
-514954
+514954 IGNORE: intentional; SDL subsystem startup follows successful symbol resolution. The manager may drop the handle without unloading SDL.
 514955
 514956
 514957
@@ -142,7 +142,7 @@
 514991
 514992
 514993
-514994
+514994 IGNORE: intentional; The terminfo probe deliberately retains the successfully bound native library per dynamic_library.h.
 514995
 514996
 514997
@@ -160,9 +160,9 @@
 515009
 515010 IGNORE: intentional; A positive int64_t Amiga font length above 4 GiB must fail before conversion to a 32-bit allocation size.
 515011
-515012
+515012 IGNORE: intentional; The PulseAudio loader retains resolved functions for the process lifetime even when the stream cannot open.
 515013
-515014
+515014 IGNORE: intentional; Xlib remains resident after load_xlib succeeds, independently of later display initialization.
 515015
 515016
 515017
@@ -180,7 +180,7 @@
 515029
 515030
 515031
-515032
+515032 IGNORE: intentional; Both FluidSynth library choices retain function pointers after load returns and require a resident module.
 515033 IGNORE: intentional; libzip requests a 64-bit byte count. Limit the read to SIZE_MAX where fread accepts a 32-bit count.
 515034
 515035
@@ -201,7 +201,7 @@
 515050
 515051
 515052
-515053
+515053 IGNORE: intentional; bind_imports publishes native functions for process lifetime. Only failed import sets release the tentative reference.
 515054
 515055
 515056
@@ -286,7 +286,7 @@
 515135
 515136 IGNORE: intentional; RIP JPEG files have signed 64-bit physical lengths that must fit 32-bit size_t before allocation.
 515137
-515138
+515138 IGNORE: intentional; SDL audio probes and subsystem failures retain the resolved native library per dynamic_library.h.
 515139
 515140
 515141
