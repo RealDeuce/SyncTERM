@@ -235,8 +235,9 @@ getstring(sftp_rx_pkt_t pkt)
 	assert(pkt);
 	uint32_t saved_cur = pkt->cur;
 	uint32_t sz        = get32(pkt);
-	/* Does `sz` bytes fit in the remaining allocation past cur? */
-	if ((size_t)pkt->cur + sz > pkt_sz(pkt) - 1 || pkt->malformed) {
+	/* get32 advances only within the payload. Compare the remaining
+	 * length without adding an unchecked wire length to a 32-bit cursor. */
+	if (pkt->malformed || sz > pkt_sz(pkt) - 1 - pkt->cur) {
 		pkt->malformed = true;
 		pkt->cur       = saved_cur;
 		return NULL;

@@ -77,6 +77,14 @@ main(void)
 	CHECK(a.calls == 1 && a.error == SFTP_ERR_PARSE_FAILED);
 	sftpc_pending_free(&first->base);
 	a.calls = 0;
+	/* A STATUS string length is independent of the outer packet size. */
+	first = sftpc_stat(client, "/status", reply, &a);
+	CHECK(first != NULL);
+	uint8_t status[] = {0, 0, 0, 13, 101, 0, 0, 0, 4, 0, 0, 0, 2, 255, 255, 255, 255};
+	CHECK(sftpc_recv(client, status, sizeof(status)));
+	CHECK(a.calls == 1 && a.error == SFTP_ERR_PARSE_FAILED);
+	sftpc_pending_free(&first->base);
+	a.calls = 0;
 	first   = sftpc_stat(client, "/pending", reply, &a);
 	CHECK(first != NULL);
 	uint8_t oversized[] = {255, 255, 255, 255};
