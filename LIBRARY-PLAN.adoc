@@ -226,3 +226,21 @@ For further context see link:docs/Console.adoc[the console contract],
 link:docs/HACKING.adoc[the developer guide],
 link:docs/api/terminal.adoc[the terminal pipeline] and
 link:src/terminal/cterm/README.md[text placement and stream handling].
+
+== Verification log
+
+=== Public callers
+
+Verified on FreeBSD with Ninja, C17 and Release builds. Used the baseline
+configurations above with downloads disabled and the local DeuceSSH override.
+The console-only link contains no CTerm, session, terminal font archive or
+application. The example registers its own two-glyph font. Both callers use
+only their respective namespaced target and compile each header separately.
+
+[source,sh]
+----
+cmake --build build-console --target console_example st_console_bitmap_test
+ctest --test-dir build-console --output-on-failure -R '^(console_example|st_console_bitmap)$'
+cmake --build build --target console_example cterm_example st_console_bitmap_test st_terminal_tests
+ctest --test-dir build --output-on-failure -R '^(console_example|cterm_example|st_console_bitmap|cterm_text|cterm_sixel|cterm_keyboard)$'
+----

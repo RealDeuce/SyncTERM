@@ -88,7 +88,10 @@ else()
 	target_compile_options(st_cterm PRIVATE -Wall -Wextra -Wpedantic $<$<CONFIG:Debug>:-Werror>)
 endif()
 
+add_library(STCTerm::CTerm ALIAS st_cterm)
 if(BUILD_TESTING)
+	add_subdirectory("${CMAKE_CURRENT_LIST_DIR}/../../../examples/cterm"
+		"${CMAKE_CURRENT_BINARY_DIR}/example")
 	find_package(Python3 QUIET COMPONENTS Interpreter)
 	if(Python3_Interpreter_FOUND)
 		syncterm_add_test_case(st_terminal_tests st_cterm_proterm_test ARGS tests/proterm/replay.c)

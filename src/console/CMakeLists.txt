@@ -672,7 +672,10 @@ if(ST_CONSOLE_HAVE_SDL OR ST_CONSOLE_HAVE_QUARTZ)
 	st_console_warnings(st_console_main)
 endif()
 
+add_library(STConsole::Console ALIAS st_console)
 if(BUILD_TESTING)
+	add_subdirectory("${CMAKE_CURRENT_LIST_DIR}/../../examples/console"
+		"${CMAKE_CURRENT_BINARY_DIR}/example")
 	if(ST_CONSOLE_TEST)
 		add_executable(st_console_test_backend_test tests/st_console_test_backend_test.c)
 		target_link_libraries(st_console_test_backend_test PRIVATE st_console syncterm_array_list st_time)
