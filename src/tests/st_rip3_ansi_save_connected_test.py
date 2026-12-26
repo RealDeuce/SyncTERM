@@ -41,6 +41,13 @@ def run(args,width,height):
         before=capture();frame=capture(b'\x1b8');same(before,frame);cursor(frame,4,2)
         assert frame.metadata['pixel_cursor_width']==width//80
         values(b'$CUR(TW,0)$');capture(b'\x01|*\r\n')
+        if (width,height)==(640,480):
+            t.case('rip3-ansi-save-across-full-text-buffer')
+            # Place ESC at the last byte of a 4096-byte batch.
+            word=b'\x82' if args.encoding=='CP437' else 'é'.encode()
+            frame=capture(b'\x1b[H'*1365+b'\x1b7\x1b[2;4H\x1b8'+word)
+            cursor(frame,2,1)
+            capture(b'\x1b[2J\x1b[H')
         t.case('rip3-ansi-save-ordinary-font-two-and-requested-cursor')
         capture(b'\x01|w0000270O12\r\n\x1b[H\x1b[s\x1b[2;4H\x1b[?25l\x1b7')
         values(b'$CUR(TW,5)$');before=capture();frame=capture(b'\x1b8');same(before,frame)
