@@ -3,12 +3,12 @@
 503211 IGNORE: false positive; Each saved colour sequence rejoins fields from a 256-byte seq_params array. Both sequences and the fixed DECRQSS fields fit tmp[3072].
 503347 IGNORE: intentional; RIP 1.54 passes 75, 200 or 425 ms. All produce nonzero frames at 44100 Hz on both widths. Keep the zero-frame guard.
 503479
-503484
+503484 IGNORE: false positive; sftpc_recv verifies 1..262144 bytes before have_full_pkt and extract_packet. The header and payload fit both 32-bit and 64-bit allocation sizes.
 503490
-503494
-503495
-503498
-503501
+503494 IGNORE: false positive; The disassembler reads compiler-emitted indices into the corresponding function constants, module slots and VM methods.
+503495 IGNORE: false positive; Closure and super operands index the emitting compiler's constant pool. Invalid compilation is discarded before method binding.
+503498 IGNORE: intentional; readNumber consumes an optional minus only after a plus failed to match. Exponent digits are checked separately.
+503501 IGNORE: false positive; Closure and super operands index the emitting compiler's constant pool. Invalid compilation is discarded before method binding.
 503521
 503524
 503525
