@@ -50,6 +50,7 @@ struct turbo_sound {
 		double z1, z2;
 	} pcm_filter[TURBO_PCM_FILTER_SECTIONS];
 	uint64_t        frames, next_ack, start_ms;
+	bool            start_valid;
 	bool            cancelled;
 };
 

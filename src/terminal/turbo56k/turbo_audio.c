@@ -57,7 +57,7 @@ turbo_audio_start(struct st_turbo56k *t, bool sid)
 		if (s->stream)
 			s->sid = st_sid_create();
 		s->next_ack = 50;
-		st_time_monotonic_ms(&s->start_ms);
+		s->start_valid = !s->stream && !st_time_monotonic_ms(&s->start_ms);
 	}
 	t->phase = sid ? TURBO_SID_SIZE : TURBO_PCM;
 }
@@ -82,7 +82,14 @@ st_turbo56k_poll(struct st_turbo56k *t)
 	}
 	else {
 		uint64_t now;
-		if (st_time_monotonic_ms(&now) || now < s->start_ms)
+		if (st_time_monotonic_ms(&now))
+			return;
+		if (!s->start_valid) {
+			s->start_ms = now;
+			s->start_valid = true;
+			return;
+		}
+		if (now < s->start_ms)
 			return;
 		uint64_t elapsed = (now - s->start_ms) / 20;
 		if (played > elapsed)

@@ -209,6 +209,16 @@ pcm_playback(struct st_turbo56k *t)
 static void
 sound(struct st_turbo56k *t, struct fixture *f)
 {
+	/* Without audio, recover a missing clock sample before counting playback. */
+	f->used = 0;
+	turbo_audio_start(t, true);
+	t->sound.start_valid = false;
+	t->sound.frames = 50;
+	st_turbo56k_poll(t);
+	CHECK(t->sound.start_valid && f->used == 0);
+	turbo_audio_close(t);
+	st_turbo56k_finish(t);
+
 	int16_t pcm[882 * 2];
 	CHECK(!st_audio_runtime_create_pull(&t->config.audio));
 	pcm_playback(t);
