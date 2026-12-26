@@ -45,6 +45,9 @@ rendering problems, including the affected text and a screenshot when possible.
 
 == Build
 
+For the standalone C17 console and terminal packages, see
+link:examples/README.adoc[Embedding the SyncTERM console and CTerm].
+
 To build and run the tests, use an out-of-source CMake build from the
 repository root:
 

@@ -18,5 +18,7 @@ foreach(header st_cterm st_font_catalog st_amiga_font st_codepage st_hyperlink s
 	target_sources(cterm_example PRIVATE "${unit}")
 endforeach()
 
-enable_testing()
-add_test(NAME cterm_example COMMAND cterm_example)
+if(NOT CMAKE_CROSSCOMPILING OR CMAKE_CROSSCOMPILING_EMULATOR)
+	enable_testing()
+	add_test(NAME cterm_example COMMAND cterm_example)
+endif()

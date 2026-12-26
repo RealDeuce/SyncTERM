@@ -20,6 +20,7 @@ option(SYNCTERM_ENABLE_UNIFONT
 	"Build and use SyncTERM Unicode (SIL OFL 1.1)" ON)
 
 include(CTest)
+include(cmake/SynctermPackages.cmake)
 include("${CMAKE_CURRENT_LIST_DIR}/cmake/SynctermCheckC17Source.cmake")
 
 if(WIN32)
@@ -170,6 +171,7 @@ add_subdirectory(src/fonts/builtin)
 add_subdirectory(src/fonts/amiga)
 add_subdirectory(src/fonts/catalog)
 add_subdirectory(src/terminal/cterm)
+st_package_tests()
 if(NOT SYNCTERM_BUILD_APPLICATION)
 	return()
 endif()

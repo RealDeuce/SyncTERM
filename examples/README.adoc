@@ -1,0 +1,151 @@
+= Embedding the SyncTERM console and CTerm
+
+Use the console for a cell grid and pixel buffer. Add CTerm to interpret a
+stream of terminal bytes and receive replies. Both examples own their entry
+point, run headless and exit with a nonzero status on failure.
+
+== Build the packages
+
+From the repository root, configure either the console alone or both
+libraries. These commands use locally available dependencies. Keep install
+directories relative to the prefix so it can move.
+
+[source,sh]
+----
+cmake -S src/console -B build-console -DSYNCTERM_INSTALL_LIBRARIES=ON \
+    -DSYNCTERM_DEPENDENCY_DOWNLOADS=OFF -DCMAKE_BUILD_TYPE=Release
+cmake --build build-console
+ctest --test-dir build-console -R '^package_' --output-on-failure
+cmake --install build-console --component Development --prefix "$PWD/build-console/sdk"
+
+cmake -S . -B build-libs -DSYNCTERM_BUILD_APPLICATION=OFF \
+    -DSYNCTERM_INSTALL_LIBRARIES=ON -DSYNCTERM_DEPENDENCY_DOWNLOADS=OFF \
+    -DCMAKE_BUILD_TYPE=Release
+cmake --build build-libs
+ctest --test-dir build-libs -R '^package_' --output-on-failure
+cmake --install build-libs --component Development --prefix "$PWD/build-libs/sdk"
+----
+
+The usual SyncTERM build includes the application and leaves development
+installation off. To install both packages from that build, enable
+`SYNCTERM_INSTALL_LIBRARIES` and install the `Development` component.
+For a multi-configuration generator select the same configuration with
+`--config Release` for build and install, and `-C Release` for CTest.
+
+== Consume an installation
+
+Use CMake 3.22 or newer. The examples are installed under
+`share/syncterm/examples` by default. For the combined prefix above, run
+the following from the repository root. Substitute `console` for `cterm`
+to build the drawing example in its own build directory.
+
+[source,sh]
+----
+sdk="$PWD/build-libs/sdk"
+cmake -S "$sdk/share/syncterm/examples/cterm" -B build-example-cterm \
+    -DCMAKE_PREFIX_PATH="$sdk"
+cmake --build build-example-cterm
+ctest --test-dir build-example-cterm --output-on-failure
+----
+
+Each executable needs one public target. For example, a terminal host uses
+
+[source,cmake]
+----
+find_package(STCTerm CONFIG REQUIRED)
+add_executable(host main.c)
+set_target_properties(host PROPERTIES C_STANDARD 17 C_STANDARD_REQUIRED YES C_EXTENSIONS NO)
+target_link_libraries(host PRIVATE STCTerm::CTerm)
+----
+
+For drawing alone use `find_package(STConsole CONFIG REQUIRED)` and
+`STConsole::Console`. CTerm finds STConsole transitively. Keep both packages
+from the same build together. Development version 0.1.0 requires an exact
+version match. Internal support targets can change between releases.
+Runtime-loaded libraries are optional at the point of use. For explicitly
+linked SDKs, provide the matching library files on the consumer's CMake
+search paths. The packages do not redistribute those SDKs.
+
+== Display and readback
+
+The console example in `console/main.c` creates an explicit headless
+display and a logical console with 8 by 8 pixel cells. The display must
+outlive all consoles attached to it. The example registers a copied font
+containing a blank and an A. Cell glyphs are indexes in a registered font.
+For Unicode text resolve the glyph and fallback font first with
+`st_console_font_lookup_cluster()`. Cell and pixel rectangles use zero-based
+coordinates in their respective units.
+
+`st_console_read_cells()` copies retained cells. A pixel blit marks the
+affected cells as graphics. Replacing their text can redraw those pixels.
+With both cell dimensions configured, `st_console_get_pixels(..., false)`
+brings pending text up to date and copies the logical raster into a buffer
+you release with `st_pixel_buffer_destroy()`. Forced text rendering can
+replace graphics. Primary and alternate planes represent the blink states.
+Use `st_pixel_bit(pixels->fast_blink, index)` for the per-pixel rate.
+For samples tagged by `ST_PIXEL_COLOR_IS_RGB()`, use the low 24 bits.
+For indexed samples use
+`st_console_get_palette()`. Serialize writes and palette updates while
+reading related state. A history row's captured graphics are already
+resolved to RGB.
+
+A host painting its own window chooses the blink phase and draws its own
+cursor. The retained raster excludes presentation effects such as the
+cursor overlay, display origin, display-only status row and window scaling.
+`st_console_present()` forces backend presentation. It does not turn a
+readback into a window screenshot.
+
+On the libretro backend, `st_console_display_libretro_frame_copy()` copies
+a presented display frame with resolved colours, blink and cursor effects.
+Its stride is measured in pixels. Recheck the frame size after a display
+switch. This call is specific to libretro. A headless host uses the logical
+console readback described above.
+
+For desktop startup, check `if(TARGET STConsole::Main)` after discovery.
+Link that target in place of `STConsole::Console` when using the optional
+SDL or Quartz main-thread wrapper. Provide `int main(int argc, char **argv)`
+in the executable. The wrapper renames it at compile time and supplies the
+process entry point. Hosts with their own event loop can use the headless
+backend without the wrapper.
+
+`st_console_build_features()` reports compiled support. Check the result
+of creating the console on the requested display, then use
+`st_console_get_backend()` and `st_console_capabilities()` for the selection
+and active facilities. A compiled adapter may lack a loadable library or
+an available display.
+
+== Terminal ownership and input
+
+The terminal example in `cterm/main.c` requires the combined installation.
+It creates a catalog on the intended console. The catalog registers
+compatible built-in fonts and maps selector zero to the default CP437
+face. CTerm rejects a catalog belonging to another console. It borrows
+both handles. Keep callback contexts and borrowed configuration strings
+alive through terminal destruction.
+
+Use one serialized owner for creation, writes, polling, resize, reset and
+shutdown. Copy callback bytes before returning and avoid reentering CTerm.
+Use the output origin to distinguish terminal replies from user input.
+The example selects ANSI-BBS, sets quiet mode, supplies no audio runtime or
+APC directory and opens no connection. A graphics mode alone does not start
+a connected-session protocol such as RIP.
+
+Advance by the reported count of original input bytes. Check status on
+each call and stop on errors or zero progress. A host installing an escape
+extension must handle its deferred byte before resuming. Preserve the same
+terminal across chunks, including inside UTF-8 and escape sequences.
+The example verifies that CP437 byte 0x82 and split UTF-8 bytes 0xC3 0xA9
+both draw é, then checks the one-based cursor reply. Service
+`st_cterm_poll()` on the owner even while input is idle when
+`st_cterm_needs_poll()` indicates pending work.
+
+For scrollback and live rows include `st_history.h` and release each
+successful `st_cterm_history_row()` result with `st_history_row_clear()`.
+For audio-enabled hosts, compare `audio_compiled_backends()` with
+`audio_available_backends()` and check device acquisition separately.
+Quiet mode preserves the audio, music, image and cache code in the link.
+
+Finish the input stream with `st_cterm_finish()`, check its status, then
+destroy the terminal, catalog, logical consoles and display in that order.
+Keep cleanup valid after partial initialization. The examples initialize
+owned handles to NULL and report the first failed check on standard error.

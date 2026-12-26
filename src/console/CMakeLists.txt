@@ -1157,3 +1157,6 @@ if(SYNCTERM_INSTALL_LIBRARIES)
 			../input/controller/st_controller_event.h ../base/io_error/io_error.h
 		NOTICES ../../LICENSE ../text/unicode_text/LICENSE.UNICODE)
 endif()
+if(CMAKE_CURRENT_SOURCE_DIR STREQUAL CMAKE_SOURCE_DIR)
+	st_package_tests()
+endif()

@@ -306,3 +306,29 @@ cmake --build build-libs
 ctest --test-dir build-libs --output-on-failure -R '^(console_example|cterm_example|st_console_bitmap|cterm_text|cterm_sixel|cterm_keyboard|cterm_stream_consistency|font_catalog|fonts|hyperlink|st_console_sdl|st_console_ansi)$'
 cmake --install build-libs --prefix "$PWD/build-libs/paired" --component Development
 ----
+
+=== Installed consumers and application
+
+link:examples/README.adoc[Embedding the SyncTERM console and CTerm] is
+installed with the tested examples. The package fixture stages development
+files under each build directory, moves the prefix, checks the exports,
+then builds clients in fresh directories with package registries disabled.
+It checks CMake's selected configuration paths. Native clients run through
+CTest. Cross builds without an emulator stop after linking. The normal
+POSIX application fixture stages its default install separately.
+
+On FreeBSD all six console-only checks, seven combined-package checks and
+four application checks below passed. Windows, macOS and cross builds
+remain for CI.
+
+[source,sh]
+----
+ctest --test-dir build-console --output-on-failure -R '^(package_.*|console_example|st_console_sdl|st_console_ansi|st_console_bitmap)$'
+ctest --test-dir build-libs --output-on-failure -R '^package_'
+ctest --test-dir build --output-on-failure -R '^(package_application|console_example|cterm_example|build_configuration_summary)$'
+----
+
+The package names and version policy above apply to these development
+builds. A stable compatibility policy, separate graphics protocol packages,
+renderer replacement and shared-library ABI remain future decisions.
+Integration into `master` and distribution are separate from this work.
