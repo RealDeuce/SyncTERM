@@ -26,6 +26,9 @@ if(BUILD_TESTING)
 		-P "${CMAKE_CURRENT_SOURCE_DIR}/driver.cmake")
 	set_tests_properties(ci_driver PROPERTIES TIMEOUT 1800)
 	if(CMAKE_HOST_SYSTEM_NAME MATCHES "^(Linux|FreeBSD)$")
+		add_test(NAME ci_package_contract COMMAND "${CMAKE_COMMAND}"
+			"-DTEST_ROOT=${CMAKE_CURRENT_BINARY_DIR}/package contract"
+			-P "${CMAKE_CURRENT_SOURCE_DIR}/package_contract.cmake")
 		add_test(NAME ci_libraries COMMAND "${CMAKE_COMMAND}"
 			"-DTEST_ROOT=${CMAKE_CURRENT_BINARY_DIR}/libraries"
 			-P "${CMAKE_CURRENT_SOURCE_DIR}/libraries.cmake")

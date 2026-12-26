@@ -69,6 +69,20 @@ Version checking cannot establish those properties. Use only the three
 named targets (`STConsole::Console`, optional `STConsole::Main` and
 `STCTerm::CTerm`). Their support targets and archive names are internal.
 
+An imported target keeps the version of the package that created it.
+If a previous lookup loaded an incompatible version or an older export
+without version metadata, select matching installations and configure
+again in a fresh build directory.
+
+Independent builds may differ in optional backends. When STCTerm relies
+on a directly linked dependency supplied by STConsole, the console must
+provide it with the same linkage. For example, if both SDL audio and
+SDL display were enabled with `ST_DEP_SDL2_LINKAGE=SHARED` when building
+STCTerm, use a console built with `ST_CONSOLE_SDL=ON` and
+`ST_DEP_SDL2_LINKAGE=SHARED`. A runtime-loaded, disabled or statically
+linked SDL backend cannot satisfy that requirement. CMake checks these
+shared dependencies when loading STCTerm.
+
 === External dependencies
 
 Runtime-loaded adapters require no SDK on the consuming build machine.

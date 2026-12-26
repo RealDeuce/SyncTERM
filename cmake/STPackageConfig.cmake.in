@@ -1,7 +1,46 @@
 @PACKAGE_INIT@
 
 include(CMakeFindDependencyMacro)
-@prerequisite@
+if(NOT "@pkg_REQUIRES@" STREQUAL "" AND NOT TARGET "@pkg_REQUIRES@")
+	find_dependency(@prerequisite@ @ST_PACKAGE_VERSION@ EXACT CONFIG)
+endif()
+
+# CMake can select a new ConfigVersion file while Targets.cmake keeps the
+# first imported target. Validate that target before accepting either package.
+foreach(_st_entry IN ITEMS @package@::@entry_name@ @pkg_REQUIRES@)
+	if(TARGET ${_st_entry})
+		get_property(_st_version TARGET ${_st_entry} PROPERTY ST_PACKAGE_VERSION)
+		if(NOT _st_version)
+			set(_st_version unknown)
+		endif()
+		if(NOT _st_version STREQUAL "@ST_PACKAGE_VERSION@")
+			set(@package@_FOUND FALSE)
+			set(@package@_NOT_FOUND_MESSAGE
+				"Existing ${_st_entry} has version ${_st_version}. @package@ requires exactly @ST_PACKAGE_VERSION@.")
+			return()
+		endif()
+	endif()
+endforeach()
+
+# Check the linkage before loading Targets.cmake, which would otherwise
+# either fail on a missing internal target or silently use another mode.
+set(_st_required_links "@required_links@")
+while(_st_required_links)
+	list(POP_FRONT _st_required_links _st_provider _st_expected)
+	set(_st_actual "unavailable")
+	if(TARGET ${_st_provider})
+		get_property(_st_actual TARGET ${_st_provider} PROPERTY ST_DEP_LINKAGE)
+	endif()
+	if(NOT _st_actual STREQUAL _st_expected)
+		string(REGEX REPLACE "^.*::" "" _st_option "${_st_provider}")
+		string(TOUPPER "${_st_option}" _st_option)
+		set(@package@_FOUND FALSE)
+		set(@package@_NOT_FOUND_MESSAGE
+			"@package@ needs ${_st_provider} with ${_st_expected} linkage (found: ${_st_actual}). Use the matching @prerequisite@ build or enable the backend with ${_st_option}_LINKAGE=${_st_expected}.")
+		return()
+	endif()
+endwhile()
+
 foreach(_st_dependency IN ITEMS @dependencies@)
 	if(_st_dependency STREQUAL "SDL2")
 		find_dependency(SDL2 CONFIG)

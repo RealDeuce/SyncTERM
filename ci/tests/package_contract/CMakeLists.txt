@@ -1,0 +1,48 @@
+# SPDX-License-Identifier: BSD-2-Clause
+cmake_minimum_required(VERSION 3.22)
+project(PackageContract C)
+
+if(CONSUME)
+	if(PRELOAD)
+		find_package(STConsole 0.1.0 EXACT CONFIG REQUIRED PATHS "${PRELOAD}" NO_DEFAULT_PATH)
+		if(UNVERSIONED)
+			# Old exports predate target version metadata.
+			set_property(TARGET STConsole::Console PROPERTY ST_PACKAGE_VERSION)
+		endif()
+		# A second lookup can select the new config while retaining old targets.
+		unset(STConsole_DIR CACHE)
+	endif()
+	if(DIRECT)
+		find_package(STConsole 0.2.0 EXACT CONFIG REQUIRED)
+	else()
+		find_package(STCTerm CONFIG REQUIRED)
+	endif()
+	return()
+endif()
+
+include(../../../cmake/SynctermPackages.cmake)
+if(APPLICATION)
+	set(SYNCTERM_BUILD_APPLICATION ON)
+	set(BUILD_TESTING ON)
+	install(FILES CMakeLists.txt DESTINATION "${CMAKE_INSTALL_BINDIR}" RENAME syncterm)
+	install(FILES CMakeLists.txt DESTINATION "${CMAKE_INSTALL_LIBDIR}/libretro" RENAME syncterm_libretro.so)
+	install(FILES ../../../LICENSE DESTINATION "${CMAKE_INSTALL_DOCDIR}")
+	st_package_tests()
+	return()
+endif()
+
+# Model the shared SDL dependency of the console and audio backends without
+# requiring an SDL development kit on the CI runner.
+if(LEGACY)
+	set(ST_PACKAGE_VERSION 0.1.0)
+endif()
+add_library(st_dep_sdl2 INTERFACE)
+set_property(TARGET st_dep_sdl2 PROPERTY ST_DEP_LINKAGE "${LINKAGE}")
+foreach(name Console CTerm)
+	add_library(${name} STATIC ../fixture/core.c)
+	set_target_properties(${name} PROPERTIES C_STANDARD 17 C_STANDARD_REQUIRED YES C_EXTENSIONS NO)
+	target_link_libraries(${name} PRIVATE st_dep_sdl2)
+endforeach()
+target_link_libraries(CTerm PUBLIC Console)
+st_install_package(STConsole Console)
+st_install_package(STCTerm CTerm REQUIRES STConsole::Console)

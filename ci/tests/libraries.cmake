@@ -1,6 +1,10 @@
 # Copyright (c) 2026 Stephen Hurd
 # SPDX-License-Identifier: BSD-2-Clause
 cmake_minimum_required(VERSION 3.22)
+if(NOT IS_ABSOLUTE "${TEST_ROOT}")
+	message(FATAL_ERROR "An absolute TEST_ROOT is required")
+endif()
+unset(ENV{DESTDIR})
 get_filename_component(source "${CMAKE_CURRENT_LIST_DIR}/../.." ABSOLUTE)
 set(options -DCMAKE_BUILD_TYPE=Release -DSYNCTERM_INSTALL_LIBRARIES=ON
 	-DSYNCTERM_DEPENDENCY_DOWNLOADS=OFF)

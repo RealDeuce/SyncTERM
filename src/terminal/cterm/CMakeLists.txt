@@ -259,7 +259,7 @@ endif()
 include("${CMAKE_CURRENT_LIST_DIR}/../../../cmake/SynctermPackages.cmake")
 if(SYNCTERM_INSTALL_LIBRARIES)
 	set_target_properties(st_cterm PROPERTIES EXPORT_NAME CTerm)
-	st_install_package(STCTerm st_cterm REQUIRES STConsole EXAMPLE cterm
+	st_install_package(STCTerm st_cterm REQUIRES STConsole::Console EXAMPLE cterm
 		HEADERS st_cterm.h ../history/st_history.h ../hyperlink/st_hyperlink.h
 			../../fonts/catalog/st_font_catalog.h ../../fonts/amiga/st_amiga_font.h
 			../../text/codepage/st_codepage.h ../../text/utf8/st_utf8.h

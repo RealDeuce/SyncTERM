@@ -16,19 +16,34 @@ set(prefix "${root}/moved sdk")
 set(packages "${prefix}/@CMAKE_INSTALL_LIBDIR@/cmake")
 set(examples "${prefix}/@CMAKE_INSTALL_DATADIR@/syncterm/examples")
 
+# The test owns the installation root even under a packaging environment.
+unset(ENV{DESTDIR})
+foreach(dir "@CMAKE_INSTALL_BINDIR@" "@CMAKE_INSTALL_LIBDIR@" "@CMAKE_INSTALL_INCLUDEDIR@"
+		"@CMAKE_INSTALL_DATADIR@" "@CMAKE_INSTALL_DOCDIR@" "@CMAKE_INSTALL_MANDIR@")
+	if(dir MATCHES "(^|/)[.][.](/|$)")
+		message(FATAL_ERROR "Unsafe parent traversal in test install destination: ${dir}")
+	endif()
+endforeach()
+
 if(case STREQUAL "stage" OR case STREQUAL "application")
 	file(REMOVE_RECURSE "${root}")
 	if(case STREQUAL "stage")
-		set(component --component Development)
+		set(destination --prefix "${stage}" --component Development)
+	else()
+		# POSIX application installs can have absolute GNUInstallDirs paths.
+		# --prefix alone only relocates relative destinations.
+		set(ENV{DESTDIR} "${stage}")
+		set(destination --prefix /usr)
 	endif()
 	execute_process(COMMAND "@CMAKE_COMMAND@" --install "@CMAKE_BINARY_DIR@"
-		--prefix "${stage}" ${component} ${configuration} COMMAND_ERROR_IS_FATAL ANY)
+		${destination} ${configuration} COMMAND_ERROR_IS_FATAL ANY)
 	file(RENAME "${stage}" "${prefix}")
 	if(case STREQUAL "application")
 		file(GLOB_RECURSE executables "${prefix}/syncterm" "${prefix}/SyncTERM")
 		file(GLOB_RECURSE development "${prefix}/st_console.h" "${prefix}/st_cterm.h"
 			"${prefix}/*st_console.a" "${prefix}/*st_cterm.a" "${prefix}/ST*Config.cmake")
-		file(GLOB modules "${prefix}/@CMAKE_INSTALL_LIBDIR@/libretro/syncterm_libretro.*")
+		file(GLOB_RECURSE modules "${prefix}/syncterm_libretro.*")
+		list(FILTER modules INCLUDE REGEX "/libretro/syncterm_libretro[.]")
 		if(NOT executables OR NOT modules OR development)
 			message(FATAL_ERROR "Unexpected application install: ${executables} ${modules} ${development}")
 		endif()
