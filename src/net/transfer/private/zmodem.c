@@ -1732,7 +1732,6 @@ zmodem_recv_header_raw(zmodem_t *zm)
 	int      c;
 	int      type = INVALIDSUBPKT;
 	int      frame_type;
-	uint64_t freespace;
 
 	//	lprintf(zm,LOG_DEBUG, __func__);
 
@@ -1838,9 +1837,7 @@ zmodem_recv_header_raw(zmodem_t *zm)
 			}
 			break;
 		case ZFREECNT:
-			freespace = UINT32_MAX;
-			zmodem_send_pos_header(zm, ZACK,
-			    (uint32_t)(freespace > UINT32_MAX ? UINT32_MAX : freespace), /* Hex? */ true);
+			zmodem_send_pos_header(zm, ZACK, UINT32_MAX, /* Hex? */ true);
 			break;
 	}
 
