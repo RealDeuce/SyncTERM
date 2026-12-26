@@ -216,6 +216,13 @@ else()
 	list(APPEND _options -DST_CONSOLE_TEST=OFF -DBUILD_TESTING=OFF)
 endif()
 
+# Installed consumers are independent projects and do not inherit sanitizer flags.
+set(_packages OFF)
+if(_test_build AND NOT CI_PROFILE STREQUAL sanitizers)
+	set(_packages ON)
+endif()
+list(APPEND _options "-DSYNCTERM_INSTALL_LIBRARIES=${_packages}")
+
 ci_command(configure "${CMAKE_COMMAND}" -S "${CI_SOURCE_DIR}"
 	-B "${CI_BUILD_DIR}" ${_options})
 file(STRINGS "${CI_BUILD_DIR}/CMakeCache.txt" _testing REGEX "^BUILD_TESTING:[^=]+=")
@@ -247,6 +254,11 @@ if(NOT _test_build)
 	file(WRITE "${_reports}/execution.txt"
 		"Build and artifacts only: test targets disabled; no tests executed.\n")
 elseif(_cross)
+	# These tests run host CMake, compile and link target consumers, then stop.
+	get_filename_component(_cmake_bin "${CMAKE_COMMAND}" DIRECTORY)
+	find_program(_ctest NAMES ctest HINTS "${_cmake_bin}" REQUIRED)
+	ci_command(test "${_ctest}" --test-dir "${CI_BUILD_DIR}" -C "${CI_BUILD_TYPE}"
+		-R "^package_" --no-tests=error --output-on-failure --output-junit "${_reports}/junit.xml")
 	file(WRITE "${_reports}/execution.txt"
 		"Cross-compilation only: application and test targets built; no target tests executed.\n")
 	message(STATUS "Cross-build complete; target tests were NOT executed")
@@ -277,9 +289,9 @@ endif()
 # without test targets or instrumentation before collecting downloadable files.
 if(_test_build)
 	ci_command(artifact-configure "${CMAKE_COMMAND}" -S "${CI_SOURCE_DIR}"
-		-B "${CI_BUILD_DIR}" -DST_CONSOLE_TEST=OFF -DBUILD_TESTING=OFF)
+		-B "${CI_BUILD_DIR}" -DST_CONSOLE_TEST=OFF -DBUILD_TESTING=OFF -DSYNCTERM_INSTALL_LIBRARIES=OFF)
 endif()
-foreach(_option IN ITEMS ST_CONSOLE_TEST BUILD_TESTING)
+foreach(_option IN ITEMS ST_CONSOLE_TEST BUILD_TESTING SYNCTERM_INSTALL_LIBRARIES)
 	file(STRINGS "${CI_BUILD_DIR}/CMakeCache.txt" _value REGEX "^${_option}:[^=]+=")
 	string(REGEX REPLACE "^[^=]*=" "" _value "${_value}")
 	if(_value)

@@ -25,6 +25,12 @@ if(BUILD_TESTING)
 		"-DTEST_ROOT=${CMAKE_CURRENT_BINARY_DIR}/driver tests"
 		-P "${CMAKE_CURRENT_SOURCE_DIR}/driver.cmake")
 	set_tests_properties(ci_driver PROPERTIES TIMEOUT 1800)
+	if(CMAKE_HOST_SYSTEM_NAME MATCHES "^(Linux|FreeBSD)$")
+		add_test(NAME ci_libraries COMMAND "${CMAKE_COMMAND}"
+			"-DTEST_ROOT=${CMAKE_CURRENT_BINARY_DIR}/libraries"
+			-P "${CMAKE_CURRENT_SOURCE_DIR}/libraries.cmake")
+		set_tests_properties(ci_libraries PROPERTIES TIMEOUT 3600)
+	endif()
 	if(NOT WIN32)
 		add_test(NAME ci_mingw_toolchain COMMAND "${CMAKE_COMMAND}"
 			"-DTEST_ROOT=${CMAKE_CURRENT_BINARY_DIR}/toolchain tests"
