@@ -143,6 +143,9 @@ test_kdf(void)
 	    0x0c, 0x60, 0xc8, 0x0f, 0x96, 0x1f, 0x0e, 0x71, 0xf3, 0xa9,
 	    0xb5, 0x24, 0xaf, 0x60, 0x12, 0x06, 0x2f, 0xe0, 0x37, 0xa6,
 	};
+	CHECK(st_kdf_pbkdf2(ST_DIGEST_SHA256, "password", 8, "salt", 4, 1, NULL, 0) == ST_CRYPTO_OK);
+	CHECK(st_kdf_pbkdf2(ST_DIGEST_SHA256, "password", 8, "salt", 4, 1, NULL, 1) == ST_CRYPTO_ERR_INVALID);
+	CHECK(st_kdf_pbkdf2(ST_DIGEST_SHA256, "password", 8, "salt", 4, 0, NULL, 0) == ST_CRYPTO_ERR_INVALID);
 	CHECK(st_kdf_pbkdf2(ST_DIGEST_SHA1, "password", 8, "salt", 4, 1, output, sizeof(legacy)) == ST_CRYPTO_OK);
 	CHECK(memcmp(output, legacy, sizeof(legacy)) == 0);
 	CHECK(st_kdf_pbkdf2(ST_DIGEST_SHA256, "password", 8, "salt", 4, 1, output, 32) == ST_CRYPTO_OK);

@@ -217,6 +217,8 @@ st_kdf_pbkdf2(enum st_digest_algorithm digest, const void *password, size_t pass
 	    || (result == nullptr && result_size != 0) || digest_value == nullptr || iterations == 0
 	    || iterations > std::numeric_limits<size_t>::max())
 		return ST_CRYPTO_ERR_INVALID;
+	if (result_size == 0)
+		return ST_CRYPTO_OK;
 	try {
 		auto family =
 		    Botan::PasswordHashFamily::create_or_throw(std::string("PBKDF2(HMAC(") + digest_value + "))");

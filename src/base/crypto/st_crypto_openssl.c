@@ -238,6 +238,8 @@ st_kdf_pbkdf2(enum st_digest_algorithm digest, const void *password, size_t pass
 	    || (result == NULL && result_size != 0) || md == NULL || iterations == 0 || iterations > INT_MAX
 	    || password_size > INT_MAX || salt_size > INT_MAX || result_size > INT_MAX)
 		return ST_CRYPTO_ERR_INVALID;
+	if (result_size == 0)
+		return ST_CRYPTO_OK;
 	return PKCS5_PBKDF2_HMAC(password, (int)password_size, salt, (int)salt_size, (int)iterations, md,
 		   (int)result_size, result)
 	               == 1
