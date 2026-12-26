@@ -2371,20 +2371,9 @@ cterm_igs_feed(struct cterm_igs *igs, const void *bytes, size_t size, size_t *us
 		else if (!reset)
 			break;
 	} while (status == 0 && *used < size);
-	if (status == IO_ERROR_IN_PROGRESS)
-		status = 0;
-	if (status != 0) {
-		cterm_render_record_error(igs->terminal, cterm_igs_music_cancel(igs));
-		cterm_igs_input_cancel_reader(igs);
-		igs->collect.configuring = false;
-		igs->query.configuring   = false;
-		igs->flow_configuring    = 0;
-		igs->pattern_loading     = false;
-		igs->pattern_slot        = 0;
-		igs->math_printing       = false;
-		cterm_igs_bitmap_cancel(igs);
-	}
-	if (status == 0 && !igs->feeding && !igs->script.active && !st_graphics_parser_in_command(igs->parser)) {
+	/* Rejected commands were cancelled above. Incomplete input is normal. */
+	status = 0;
+	if (!igs->feeding && !igs->script.active && !st_graphics_parser_in_command(igs->parser)) {
 		igs->feeding = true;
 		status       = cterm_igs_collect_send(igs);
 		igs->feeding = false;
