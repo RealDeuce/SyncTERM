@@ -98,7 +98,7 @@ class UiHelpTest {
     help.literal = true
     help.bounds = Rect.new(1, 1, 24, 8)
     help.ensureLayout_()
-    var lines = Markdown.layout(help.literalDocument_(), help.viewportCols_)
+    var lines = help.wrappedLines_(help.viewportCols_)
     var text = lines.map {|line| line.runs.map {|run| run.text }.join() }.join("\n")
     check_(text.startsWith("# **Copyright**") && text.contains("`Ælla`"),
         "Help: literal text preserves markup and UTF-8")
@@ -112,6 +112,13 @@ class UiHelpTest {
     check_(help.scrollTop > 0, "Help: literal text scrolls to its end")
     help.handle(KeyEvent.new(Key.home))
     check_(help.scrollTop == 0, "Help: literal text returns to its start")
+
+    var url = "https://example.org/long/path"
+    help = Help.new("License", url)
+    help.literal = true
+    lines = help.wrappedLines_(12)
+    check_(lines.count == 3 && lines.map {|line| line.runs[0].text }.join() == url,
+        "Help: long literal URLs wrap without losing characters")
   }
 
   static testCodeSpanKeepsLiteralMarkup_() {
@@ -192,6 +199,10 @@ class UiHelpTest {
     help.handle(KeyEvent.new(Key.end))
     check_(wideTop == 1 && help.scrollTop == 0,
         "Help: changing the effective font invalidates wrapped layout")
+    help.literal = true
+    help.theme = wide
+    help.handle(KeyEvent.new(Key.end))
+    check_(help.scrollTop == 1, "Help: literal wrapping uses the theme font")
   }
 
   static testSeparatorReflows_() {

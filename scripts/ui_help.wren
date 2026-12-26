@@ -1,8 +1,8 @@
 // SyncTERM Wren UI library — Help.
 //
-// A modal scrollable text viewer.  Body is a markdown string
-// (subset — see ui_markdown.wren); parsed once at construction and
-// laid out lazily on each viewport-width change.  Rendered lines
+// A modal scrollable text viewer.  Markdown bodies are parsed once
+// on first layout (see ui_markdown.wren). Text is laid out again on
+// each viewport-width change.  Rendered lines
 // scroll independently of source lines, so a long paragraph that
 // wraps to ten cells on disk shows as ten rows here.
 //
@@ -28,7 +28,7 @@ import "ui_widget"   for Rect
 import "ui_pane"     for Pane
 import "ui_popup"    for Popup
 import "ui_draw"     for Painter
-import "ui_markdown" for Markdown, MdBlock, MdBlockKind, MdLine, MdRun, MdRole
+import "ui_markdown" for Markdown, MdLine, MdRun, MdRole
 import "syncterm"    for KeyEvent, MouseEvent, Mouse, Key, Screen
 
 class Help is Popup {
@@ -43,7 +43,7 @@ class Help is Popup {
     frameKind  = "display"
     focused    = true
     _body      = body == null ? "" : body
-    _doc       = Markdown.parse(_body)
+    _doc       = null           // parse only for wrapped Markdown
     _lines     = []             // populated by ensureLayout_()
     _layoutW   = -1             // width the cached _lines were laid out at
     _layoutTheme = null         // theme whose role fonts were measured
@@ -60,22 +60,8 @@ class Help is Popup {
   literal=(value) {
     if (_literal == value) return
     _literal = value
-    _doc = value ? literalDocument_() : Markdown.parse(_body)
     _layoutW = -1
     markDirty()
-  }
-
-  literalDocument_() {
-    var blocks = []
-    for (line in Markdown.splitLines_(_body)) {
-      if (line.count == 0) {
-        blocks.add(MdBlock.new(MdBlockKind.blank, []))
-      } else {
-        blocks.add(MdBlock.new(MdBlockKind.paragraph,
-            [MdRun.new(line, MdRole.text)]))
-      }
-    }
-    return blocks
   }
 
   preformatted { _plain }
@@ -131,6 +117,28 @@ class Help is Popup {
     var noSb   = (bounds.w - 4).max(1)             // both sides padded
     var sbOH   = _sbSep ? 2 : 1
     var withSb = (bounds.w - 3 - sbOH).max(1)      // one side padded + scrollbar
+    var lines = _plain ? preformattedLines_() : wrappedLines_(noSb)
+    if (lines.count > rows) {
+      if (!_plain) lines = wrappedLines_(withSb)
+      _layoutW = withSb
+    } else {
+      _layoutW = noSb
+    }
+    _lines = lines
+    var maxTop = (_lines.count - rows).max(0)
+    if (_scrollTop > maxTop) _scrollTop = maxTop
+  }
+
+  wrappedLines_(width) {
+    var currentTheme = effectiveTheme
+    if (_literal) {
+      // A URL or checksum can exceed the entire column. Popup also
+      // breaks those words at cell boundaries instead of clipping them.
+      var font = currentTheme == null ? null : currentTheme.style(MdRole.text).font
+      var rows = Popup.wrap_(_body, width, font == null ? 0 : font)
+      return rows.map {|row| MdLine.new([MdRun.new(row, MdRole.text)]) }.toList
+    }
+    if (_doc == null) _doc = Markdown.parse(_body)
     var measure
     if (currentTheme == null) {
       measure = Fn.new {|text, role| Screen.checked_(Screen.textWidth(text, 0)) }
@@ -140,17 +148,7 @@ class Help is Popup {
         return Screen.checked_(Screen.textWidth(text, font == null ? 0 : font))
       }
     }
-    var lines = _plain ? preformattedLines_() :
-        Markdown.layoutWith_(_doc, noSb, measure)
-    if (lines.count > rows) {
-      if (!_plain) lines = Markdown.layoutWith_(_doc, withSb, measure)
-      _layoutW = withSb
-    } else {
-      _layoutW = noSb
-    }
-    _lines = lines
-    var maxTop = (_lines.count - rows).max(0)
-    if (_scrollTop > maxTop) _scrollTop = maxTop
+    return Markdown.layoutWith_(_doc, width, measure)
   }
 
   preformattedLines_() {

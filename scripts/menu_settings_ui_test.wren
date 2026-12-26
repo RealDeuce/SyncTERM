@@ -9,7 +9,8 @@ import "menu_sort_profiles" for SortProfiles
 import "menu_ui" for MenuUi
 import "ui_app" for App
 import "ui_list" for ListView
-import "ui_popup" for Alert
+import "ui_popup" for Alert, Popup
+import "ui_help" for Help
 
 class SettingsTestApp is App {
   construct new(actions) {
@@ -687,6 +688,21 @@ class SettingsMenuTest {
           "license entries contain a name and full notice")
       check_(!seen.containsKey(notice[0]), "unique license names")
       seen[notice[0]] = notice[1]
+
+      var pane = Help.new(notice[0], SettingsMenu.licenseBody_(notice[1]))
+      pane.literal = true
+      var original = Popup.splitHardLines_(notice[1]).map {|line|
+        return line.replace(" ", "").replace("\t", "").replace("\f", "")
+      }.join()
+      for (width in [35, 73]) {
+        var rows = pane.wrappedLines_(width)
+        var displayed = rows.map {|row|
+          var text = row.runs[0].text
+          check_(Screen.textWidth(text, 0) <= width, "%(notice[0]) fits %(width) cells")
+          return text.replace(" ", "")
+        }.join()
+        check_(displayed == original, "%(notice[0]) retains all text at %(width) cells")
+      }
     }
     check_(seen["Wren (MIT)"].contains("Robert Nystrom") &&
         seen["Wren (MIT)"].endsWith("OTHER DEALINGS IN THE\nSOFTWARE.\n"),
@@ -725,12 +741,21 @@ class SettingsMenuTest {
       var app = null
       app = SettingsTestApp.new([
         row_("Information"), row_("Licenses"),
-        row_(hasFont ? fontName : "Wren (MIT)"),
+        row_(connected && hasFont ? fontName : "Wren (MIT)"),
         Fn.new {|pane|
           check_(app.modalStack[-2].title == "Licenses",
               "license picker stays mounted beneath the notice")
           check_(pane.literal && !pane.preformatted,
               "license viewer uses literal wrapped text")
+          if (pane.title == "Wren (MIT)") {
+            var lines = pane.wrappedLines_(73)
+            check_(lines[5].runs[0].text.startsWith("copy of this software") &&
+                lines[-2].runs[0].text.endsWith("IN THE SOFTWARE."),
+                "MIT prose flows across source breaks at the viewer width")
+            lines = pane.wrappedLines_(35)
+            check_(lines[7].runs[0].text == "a copy of this software and",
+                "MIT prose reflows in a narrow viewer")
+          }
           pane.handle(KeyEvent.new(Key.end))
           check_(pane.scrollTop > 0, "license viewer reaches final terms")
           pane.handle(KeyEvent.new(Key.home))
@@ -741,6 +766,17 @@ class SettingsMenuTest {
       check_(!SettingsMenu.run(app, connected) && app.remaining == 0 &&
           app.alerts == 0, "licenses work in offline and connected settings")
     }
+    var bsd = SettingsMenu.licenseBody_(seen["ZMODEM (BSD 2-Clause)"])
+    check_(bsd.contains("Rob Swindell\nCopyright") &&
+        bsd.contains("Stephen Hurd\nAll rights reserved.\n\n") &&
+        bsd.contains("copyright notice, this list") &&
+        bsd.contains("disclaimer.\n2. Redistributions"),
+        "BSD clauses reflow within each item and retain attribution lines")
+    var ofl = SettingsMenu.licenseBody_(emoji)
+    check_(ofl.contains("PREAMBLE\nThe goals") &&
+        ofl.contains("Copyright 2013 Google LLC\nCopyright 2022 Google Inc.") &&
+        ofl.contains("components, in Original or Modified Versions"),
+        "font notice keeps headings and copyright lines separate from prose")
   }
 
   static inspectEncryption_(title, canChange) {

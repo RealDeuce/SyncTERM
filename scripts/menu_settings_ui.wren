@@ -1812,6 +1812,44 @@ class SettingsMenu {
     app.modal(viewer)
   }
 
+  // Most notices wrap prose at 65–80 columns. Treat lines up to half
+  // that width as standalone headings or credits, and wide gaps as table
+  // columns. Always inspect the previous source line, not the paragraph.
+  static licenseContinuation_(previous, line) {
+    if (previous.count <= 40 || line == "") return false
+    if (previous.contains("    ") || line.contains("    ")) return false
+    if (previous.startsWith("---") || line.startsWith("---") ||
+        line.startsWith("===") || line.startsWith("Copyright (") ||
+        line == "All rights reserved.") return false
+    if (previous.contains(": http") || previous.startsWith("https://") ||
+        (previous.startsWith("Copyright (") && previous.endsWith(">")) ||
+        (previous.endsWith(":") && line.startsWith("http"))) return false
+
+    // Adjacent list items aren't necessarily separated by a blank line.
+    if (line.startsWith("* ") || line.startsWith("- ")) return false
+    var end = line.indexOf(" ")
+    if (end != 2 && end != 3) return true
+    var marker = line[0...end]
+    if (marker.endsWith(")")) return end == 3 && !marker.startsWith("(")
+    if (marker.endsWith(".")) return Num.fromString(marker.trimEnd(".")) == null
+    return true
+  }
+
+  static licenseBody_(notice) {
+    var lines = []
+    var previous = ""
+    for (source in Popup.splitHardLines_(notice)) {
+      var line = source.trim(" \t\f")
+      if (licenseContinuation_(previous, line)) {
+        lines[-1] = lines[-1] + " " + line
+      } else {
+        lines.add(source.trimEnd(" \t\f").trimStart("\t"))
+      }
+      previous = line
+    }
+    return lines.join("\n")
+  }
+
   static licenses_(app) {
     var notices = Menu.licenses
     var rows = []
@@ -1823,7 +1861,7 @@ class SettingsMenu {
           "Read the copyright notices and license terms embedded in this executable.",
           Fn.new {|index|
         selected = index
-        var viewer = Help.new(notices[index][0], notices[index][1])
+        var viewer = Help.new(notices[index][0], licenseBody_(notices[index][1]))
         viewer.literal = true
         viewer.fitToScreen(78, 21)
         app.modal(viewer)

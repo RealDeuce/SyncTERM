@@ -9744,10 +9744,13 @@ once as a markdown subset (see "Markdown subset" below) and laid out
 lazily — text wraps to the dialog width and reflows on resize.
 
 Set `literal = true` on a `Help` instance to display plain text with wrapping
-and scrolling, preserving punctuation such as Markdown markers. This mode is
-used for the embedded license notices. `preformatted = true` instead keeps
-source lines unwrapped; combining it with `literal` also disables inline
-Markdown parsing.
+and scrolling, preserving punctuation such as Markdown markers. Words wider
+than the viewport wrap across rows. The Licenses menu joins wrapped prose
+before displaying it in this mode. `Menu.licenses` retains the original
+line breaks.
+
+Set `preformatted = true` to keep source lines unwrapped. Combining it with
+`literal` also disables inline Markdown parsing.
 
 [source,wren]
 ----
