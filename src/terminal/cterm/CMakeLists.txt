@@ -90,8 +90,10 @@ endif()
 
 add_library(STCTerm::CTerm ALIAS st_cterm)
 if(BUILD_TESTING)
-	add_subdirectory("${CMAKE_CURRENT_LIST_DIR}/../../../examples/cterm"
-		"${CMAKE_CURRENT_BINARY_DIR}/example")
+	if(SYNCTERM_C_STANDARD GREATER_EQUAL 17)
+		add_subdirectory("${CMAKE_CURRENT_LIST_DIR}/../../../examples/cterm"
+			"${CMAKE_CURRENT_BINARY_DIR}/example")
+	endif()
 	find_package(Python3 QUIET COMPONENTS Interpreter)
 	if(Python3_Interpreter_FOUND)
 		syncterm_add_test_case(st_terminal_tests st_cterm_proterm_test ARGS tests/proterm/replay.c)
@@ -257,7 +259,7 @@ endif()
 include("${CMAKE_CURRENT_LIST_DIR}/../../../cmake/SynctermPackages.cmake")
 if(SYNCTERM_INSTALL_LIBRARIES)
 	set_target_properties(st_cterm PROPERTIES EXPORT_NAME CTerm)
-	st_install_package(STCTerm st_cterm REQUIRES STConsole
+	st_install_package(STCTerm st_cterm REQUIRES STConsole EXAMPLE cterm
 		HEADERS st_cterm.h ../history/st_history.h ../hyperlink/st_hyperlink.h
 			../../fonts/catalog/st_font_catalog.h ../../fonts/amiga/st_amiga_font.h
 			../../text/codepage/st_codepage.h ../../text/utf8/st_utf8.h
@@ -265,6 +267,9 @@ if(SYNCTERM_INSTALL_LIBRARIES)
 		NOTICES LICENSE ../../fonts/builtin/LICENSE.NOTO-EMOJI ../../fonts/builtin/LICENSE.UNSCII
 			../../fonts/builtin/UPSTREAM.md ../../audio/tracker/LICENSE.OPENMPT
 			../../graphics/image/LICENSE.JPEG)
+	install(FILES ../../fonts/amiga/data/NOTICE.txt ../../fonts/amiga/data/manifest.json
+		../../fonts/amiga/data/provenance.json
+		DESTINATION "${CMAKE_INSTALL_DATADIR}/licenses/STCTerm/amiga" COMPONENT Development)
 	install(FILES ../../base/md5/LICENSE DESTINATION "${CMAKE_INSTALL_DATADIR}/licenses/STCTerm"
 		RENAME LICENSE.MD5 COMPONENT Development)
 endif()

@@ -16,7 +16,7 @@
 } while (false)
 
 int
-main(void)
+main(int argc, char **argv)
 {
 	const struct st_console_display_config backend = {.backend = ST_CONSOLE_BACKEND_HEADLESS};
 	const struct st_console_config grid = {.columns = 20, .rows = 10, .cell_width = 8, .cell_height = 8};
@@ -35,6 +35,8 @@ main(void)
 	struct st_console_cell readback;
 	int result = EXIT_FAILURE;
 
+	(void)argc;
+	(void)argv;
 	CHECK(st_console_display_create(&display, &backend) == 0);
 	CHECK(st_console_create_on_display(&console, display, &grid) == 0);
 	CHECK(st_console_register_font_copy(console, &font, &cell.font) == 0);

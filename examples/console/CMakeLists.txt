@@ -21,3 +21,11 @@ if(NOT CMAKE_CROSSCOMPILING OR CMAKE_CROSSCOMPILING_EMULATOR)
 	enable_testing()
 	add_test(NAME console_example COMMAND console_example)
 endif()
+
+# Link the optional desktop entry point without opening a window in CTest.
+if(TARGET STConsole::Main)
+	add_executable(console_desktop main.c)
+	target_link_libraries(console_desktop PRIVATE STConsole::Main)
+	set_target_properties(console_desktop PROPERTIES
+		C_STANDARD 17 C_STANDARD_REQUIRED YES C_EXTENSIONS NO)
+endif()

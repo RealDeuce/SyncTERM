@@ -11,6 +11,7 @@ if(CMAKE_CURRENT_SOURCE_DIR STREQUAL CMAKE_SOURCE_DIR)
 	include(CTest)
 endif()
 
+include("${CMAKE_CURRENT_LIST_DIR}/../../cmake/SynctermPackages.cmake")
 include("${CMAKE_CURRENT_LIST_DIR}/../../cmake/SynctermCheckC17Source.cmake")
 find_package(PkgConfig QUIET)
 include("${CMAKE_CURRENT_LIST_DIR}/../../cmake/SynctermDependencies.cmake")
@@ -505,7 +506,9 @@ if(NOT TARGET syncterm_dynamic_library)
 	add_subdirectory("${CMAKE_CURRENT_SOURCE_DIR}/../base/dynamic_library"
 		"${CMAKE_CURRENT_BINARY_DIR}/dynamic_library")
 endif()
-if(ST_CONSOLE_HAVE_SLANG AND NOT TARGET syncterm_value_convert)
+# The installed terminal also consumes value_convert and string_util.
+# Give them one owner even when Slang is disabled in a standalone console.
+if((ST_CONSOLE_HAVE_SLANG OR SYNCTERM_INSTALL_LIBRARIES) AND NOT TARGET syncterm_value_convert)
 	add_subdirectory("${CMAKE_CURRENT_SOURCE_DIR}/../base/value_convert"
 		"${CMAKE_CURRENT_BINARY_DIR}/value_convert")
 endif()
@@ -674,8 +677,10 @@ endif()
 
 add_library(STConsole::Console ALIAS st_console)
 if(BUILD_TESTING)
-	add_subdirectory("${CMAKE_CURRENT_LIST_DIR}/../../examples/console"
-		"${CMAKE_CURRENT_BINARY_DIR}/example")
+	if(SYNCTERM_C_STANDARD GREATER_EQUAL 17)
+		add_subdirectory("${CMAKE_CURRENT_LIST_DIR}/../../examples/console"
+			"${CMAKE_CURRENT_BINARY_DIR}/example")
+	endif()
 	if(ST_CONSOLE_TEST)
 		add_executable(st_console_test_backend_test tests/st_console_test_backend_test.c)
 		target_link_libraries(st_console_test_backend_test PRIVATE st_console syncterm_array_list st_time)
@@ -1144,7 +1149,6 @@ syncterm_export_configuration(st_console
 	ST_CONSOLE_HAVE_CURSES_EXTENDED_COLOR
 	ST_CONSOLE_CURSES_IMPLEMENTATION)
 
-include("${CMAKE_CURRENT_LIST_DIR}/../../cmake/SynctermPackages.cmake")
 if(SYNCTERM_INSTALL_LIBRARIES)
 	set_target_properties(st_console PROPERTIES EXPORT_NAME Console)
 	set(_st_console_wrapper)
@@ -1152,10 +1156,11 @@ if(SYNCTERM_INSTALL_LIBRARIES)
 		set_target_properties(st_console_main PROPERTIES EXPORT_NAME Main)
 		set(_st_console_wrapper st_console_main)
 	endif()
-	st_install_package(STConsole st_console TARGETS ${_st_console_wrapper}
+	st_install_package(STConsole st_console EXAMPLE console
+		TARGETS syncterm_value_convert ${_st_console_wrapper}
 		HEADERS st_console.h ../graphics/pixels/st_pixels.h
 			../input/controller/st_controller_event.h ../base/io_error/io_error.h
-		NOTICES ../../LICENSE ../text/unicode_text/LICENSE.UNICODE)
+		NOTICES ../../LICENSE LICENSE.KHRONOS ../text/unicode_text/LICENSE.UNICODE)
 endif()
 if(CMAKE_CURRENT_SOURCE_DIR STREQUAL CMAKE_SOURCE_DIR)
 	st_package_tests()

@@ -3,23 +3,70 @@
 include(CMakeFindDependencyMacro)
 @prerequisite@
 foreach(_st_dependency IN ITEMS @dependencies@)
-	find_dependency(${_st_dependency})
-endforeach()
-
-foreach(_st_file IN ITEMS @external@)
-	string(MAKE_C_IDENTIFIER "${_st_file}" _st_id)
-	if(NOT TARGET @package@::external_${_st_id})
-		find_library(@package@_${_st_id} NAMES "${_st_file}")
-		if(NOT @package@_${_st_id})
-			set(@package@_FOUND FALSE)
-			set(@package@_NOT_FOUND_MESSAGE "Missing link dependency ${_st_file} for @package@")
-			return()
-		endif()
-		add_library(@package@::external_${_st_id} UNKNOWN IMPORTED)
-		set_property(TARGET @package@::external_${_st_id} PROPERTY IMPORTED_LOCATION
-			"${@package@_${_st_id}}")
+	if(_st_dependency STREQUAL "SDL2")
+		find_dependency(SDL2 CONFIG)
+	else()
+		find_dependency(${_st_dependency})
 	endif()
 endforeach()
 
+if(@needs_cxx@ AND NOT CMAKE_CXX_COMPILER_LOADED)
+	# Static decoder archives need the consumer toolchain's C++ runtime.
+	enable_language(CXX)
+endif()
+
 include("${CMAKE_CURRENT_LIST_DIR}/@package@Targets.cmake")
+
+# Map each installed configuration to the corresponding external SDK. These
+# are link files, including import libraries on Windows. Runtime-only adapters
+# and their header search paths are absent from this list.
+get_target_property(_st_configs @package@::@entry_name@ IMPORTED_CONFIGURATIONS)
+set(_st_files "@external@")
+foreach(_st_file IN LISTS _st_files)
+	string(REPLACE "|" ";" _st_fields "${_st_file}")
+	list(GET _st_fields 0 _st_id)
+	list(GET _st_fields 1 _st_filename)
+	list(GET _st_fields 2 _st_kind)
+	list(GET _st_fields 3 _st_language)
+	set(_st_target @package@::sdk_${_st_id})
+	# Let CMake handle the native framework directory as a link item. Older
+	# CMake versions require an actual file for IMPORTED_LOCATION.
+	if(_st_filename MATCHES "^(.+)[.]framework$")
+		set(_st_framework "_st_framework-NOTFOUND")
+		find_library(_st_framework NAMES "${CMAKE_MATCH_1}" NO_CACHE)
+		if(NOT _st_framework)
+			set(@package@_FOUND FALSE)
+			set(@package@_NOT_FOUND_MESSAGE "Missing SDK framework ${_st_filename} for @package@")
+			return()
+		endif()
+		if(NOT TARGET ${_st_target})
+			add_library(${_st_target} INTERFACE IMPORTED)
+		endif()
+		set_property(TARGET ${_st_target} PROPERTY INTERFACE_LINK_LIBRARIES "${_st_framework}")
+		continue()
+	endif()
+	if(NOT TARGET ${_st_target})
+		add_library(${_st_target} ${_st_kind} IMPORTED)
+	endif()
+	foreach(_st_config IN LISTS _st_configs)
+		set(_st_location "_st_location-NOTFOUND")
+		# Explicit SDK directories take precedence over a host installation.
+		find_library(_st_location NAMES "${_st_filename}" NO_CACHE NO_DEFAULT_PATH
+			NO_CMAKE_FIND_ROOT_PATH PATHS ${@package@_LIBRARY_DIRS_${_st_config}} ${@package@_LIBRARY_DIRS})
+		find_library(_st_location NAMES "${_st_filename}" NO_CACHE)
+		if(NOT _st_location)
+			set(@package@_FOUND FALSE)
+			set(@package@_NOT_FOUND_MESSAGE
+				"Missing ${_st_filename} for @package@ (${_st_config}). Set @package@_LIBRARY_DIRS_${_st_config} to its SDK library directory.")
+			return()
+		endif()
+		set_property(TARGET ${_st_target} PROPERTY IMPORTED_LOCATION_${_st_config} "${_st_location}")
+	endforeach()
+	set_target_properties(${_st_target} PROPERTIES IMPORTED_CONFIGURATIONS "${_st_configs}"
+		IMPORTED_LINK_INTERFACE_LANGUAGES "${_st_language}")
+	if(TARGET @package@::links_${_st_id})
+		get_target_property(_st_links @package@::links_${_st_id} INTERFACE_LINK_LIBRARIES)
+		set_property(TARGET ${_st_target} PROPERTY INTERFACE_LINK_LIBRARIES "${_st_links}")
+	endif()
+endforeach()
 check_required_components(@package@)

@@ -153,6 +153,10 @@ add_subdirectory(src/audio/file)
 add_subdirectory(src/audio/tracker)
 add_subdirectory(src/graphics/pixels)
 add_subdirectory(src/graphics/image)
+
+# Make decoder link rules visible to sibling consumers, including the
+# library-only examples. Application dependencies can add C++ again later.
+syncterm_enable_dependency_languages()
 if(SYNCTERM_BUILD_APPLICATION)
 	add_subdirectory(src/audio/cmf)
 	add_subdirectory(src/terminal/rip3)
@@ -197,13 +201,7 @@ add_subdirectory(src/terminal/dosbox)
 add_subdirectory(src/scripting/wren_vm)
 add_subdirectory(src/scripting/re1)
 add_subdirectory(src/scripting/wren_host)
-# Dependencies may enable C++ in their own directories. Make its link rules
-# available to the application without requiring it for C-only configurations.
-get_property(_syncterm_languages GLOBAL PROPERTY ENABLED_LANGUAGES)
-if(CXX IN_LIST _syncterm_languages)
-	enable_language(CXX)
-endif()
-unset(_syncterm_languages)
+syncterm_enable_dependency_languages()
 add_subdirectory(src)
 
 syncterm_print_configuration()
