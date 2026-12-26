@@ -2283,8 +2283,7 @@ process_command(struct x11_state *state, struct x11_command *command)
 				state->fullscreen || state->maximized ? state->windowed_height
 								      : state->window_height,
 				maximum_width, maximum_height, &width, &height, &minimum_width, &minimum_height)
-				!= 0
-			    || width > UINT_MAX || height > UINT_MAX)
+			    != 0)
 				return IO_ERROR_OUT_OF_RANGE;
 			if (set_size_hints(state, minimum_width, minimum_height) != 0)
 				return IO_ERROR_OUT_OF_RANGE;
