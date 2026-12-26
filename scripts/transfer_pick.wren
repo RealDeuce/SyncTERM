@@ -93,7 +93,8 @@ class TransferFlow {
     return "# Kermit Mode\n\nBinary preserves bytes. Automatic saves text identified by the sender as UTF-8 and other files as binary. " +
       "Text modes choose the local file encoding. CP437 and UTF-8 use UTF-8 on the wire. " +
       "Force-3 requires CRC even for negotiation. Both ends must support it. " +
-      "Resume binary requires matching partial files. Kermit checks only the length, so use this only for the same file."
+      "Resume binary requires matching partial files. SyncTERM checks the last 4 KiB on download. " +
+      "On upload, the remote receiver controls verification."
   }
   static upload() { upload(false, 0) }
   static upload(autoZ, lastCh) {

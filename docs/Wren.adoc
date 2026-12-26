@@ -7687,9 +7687,10 @@ carries a name. Start the complementary send or receive operation on the host.
 |Send binary. Receive binary by default and save files identified as text
 as UTF-8 with LF line endings.
 |`"kermit-resume"`
-|Use Kermit RESEND for binary files. The sender asks for an offset and the
-receiver reports the length of its existing file. Only use this for the same
-file. Kermit does not verify the contents of the existing prefix.
+|Use Kermit RESEND for binary files. On download, SyncTERM compares the last
+4 KiB of the partial file (or all of a shorter file) with the incoming bytes
+before appending. A mismatch stops the transfer. Earlier bytes are unchecked.
+On upload, the remote receiver chooses the offset and any verification.
 |`"kermit-force3"`
 |Use CRC-16 from the first packet, even during negotiation. Requires peer support.
 |`"kermit-utf8"`, `"kermit-cp437"`, `"kermit-ascii"`

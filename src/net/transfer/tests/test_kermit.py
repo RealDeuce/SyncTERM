@@ -135,8 +135,8 @@ def downloads(root):
     with transfer(root, mode=1) as peer:
         send(peer, 0, b"S", INIT)
         send(peer, 1, b"F", b"resume", 3)
-        assert send(peer, 2, b"A", BINARY + b'1!6+!R@ ', 3) == b"1!3"
-        send(peer, 3, b"D", b"fix", 3)
+        assert send(peer, 2, b"A", BINARY + b'1!6+!R@ ', 3) == b"1!0"
+        send(peer, 3, b"D", b"prefix", 3)
         send(peer, 4, b"Z", method=3)
         send(peer, 5, b"B", method=3)
     assert target.read_bytes() == b"prefix"
@@ -155,8 +155,8 @@ def downloads(root):
     with transfer(root, mode=1) as peer:
         send(peer, 0, b"S", INIT)
         send(peer, 1, b"F", b"resume", 3)
-        assert send(peer, 2, b"A", BINARY + b"+!R", 3) == b"1!6"
-        send(peer, 3, b"D", b"discard", 3)
+        assert send(peer, 2, b"A", BINARY + b"+!R", 3) == b"1!0"
+        send(peer, 3, b"D", b"prefixdiscard", 3)
         send(peer, 4, b"Z", b"D", 3)
         send(peer, 5, b"B", method=3)
     assert target.read_bytes() == b"prefix"
@@ -168,6 +168,45 @@ def downloads(root):
         send(peer, 3, b"Z", b"D", 3)
         send(peer, 4, b"B", method=3)
     assert target.read_bytes() == b"prefix"
+
+
+def resume_overlap(root):
+    target = root / "partial"
+    # Start from scratch, then verify an already complete file at the boundary.
+    with transfer(root, mode=1) as peer:
+        send(peer, 0, b"S", INIT)
+        for seq in (1, 5):
+            send(peer, seq, b"F", b"partial", 3)
+            assert send(peer, seq + 1, b"A", BINARY + b"1$4096+!R", 3) == b"1!0"
+            send(peer, seq + 2, b"D", b"a" * 4096, 3)
+            send(peer, seq + 3, b"Z", method=3)
+        send(peer, 9, b"B", method=3)
+    assert target.read_bytes() == b"a" * 4096
+
+    original = b"head" + b"x" * 4093 + b"\0yy"
+    target.write_bytes(original)
+    with transfer(root, mode=1) as peer:
+        send(peer, 0, b"S", INIT)
+        send(peer, 1, b"F", b"partial", 3)
+        assert send(peer, 2, b"A", BINARY + b"+!R", 3) == b"1!4"
+        send(peer, 3, b"D", b"x" * 4093, 3)
+        # The decoded run of five y's straddles the end of the local file.
+        send(peer, 4, b"D", b"#@~%y", 3)
+        send(peer, 5, b"Z", method=3)
+        send(peer, 6, b"B", method=3)
+    assert target.read_bytes() == original + b"yyy"
+
+    # A mismatched last byte or early EOF must fail even without a size attribute.
+    for kind, data in ((b"D", b"zmore"), (b"Z", b"")):
+        target.write_bytes(original)
+        with transfer(root, mode=1, success=False) as peer:
+            send(peer, 0, b"S", INIT)
+            send(peer, 1, b"F", b"partial", 3)
+            assert send(peer, 2, b"A", BINARY + b"+!R", 3) == b"1!4"
+            send(peer, 3, b"D", b"x" * 4093 + b"#@y", 3)
+            peer.sendall(packet(4, kind, data, 3))
+            get(peer, 4, b"E", 3)
+        assert target.read_bytes() == original
 
 
 def uploads(root):
@@ -328,6 +367,7 @@ if __name__ == "__main__":
     with tempfile.TemporaryDirectory() as folder:
         root = Path(folder)
         downloads(root)
+        resume_overlap(root)
         uploads(root)
         streaming(root)
         formats(root)

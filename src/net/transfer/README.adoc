@@ -42,8 +42,9 @@ without per-packet ACKs. A sequence or check error then ends the transfer.
 Only file transactions are supported. Each file starts with a filename and
 can carry attributes for type, size, date, encoding and binary recovery.
 A receiver can refuse attributes or skip a file. A discard EOF rolls a
-resumed file back to its original length. Resume is opt-in because Kermit's
-offset exchange cannot verify the earlier data. Remote commands, directory
+resumed file back to its original length. Resume is opt-in. SyncTERM requests
+up to 4 KiB of overlap on download and compares the decoded bytes before
+appending. Earlier bytes remain unchecked. Remote commands, directory
 trees, screen output and server operations are outside the file worker.
 See `docs/Wren.adoc` for the file modes.
 

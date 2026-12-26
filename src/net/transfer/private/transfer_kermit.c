@@ -455,6 +455,8 @@ refuse(struct destination *d, uint8_t tag)
 	return 0;
 }
 
+enum { RESUME_OVERLAP = 4096 };
+
 static int
 resume_offset(struct destination *d)
 {
@@ -473,7 +475,10 @@ resume_offset(struct destination *d)
 		if (info.kind != FS_ENTRY_FILE || info.size > INT64_MAX
 		    || (d->has_size && info.size > (uint64_t)d->size))
 			return refuse(d, '+');
-		d->offset = d->original = (int64_t)info.size;
+		/* RESEND has no prefix checksum. Ask for the tail again and
+		 * compare it before allowing any new bytes to be appended. */
+		d->original = (int64_t)info.size;
+		d->offset   = d->original > RESUME_OVERLAP ? d->original - RESUME_OVERLAP : 0;
 	}
 	d->resume        = true;
 	d->k->reply.size = number_field(d->k->reply.data, d->offset);
@@ -585,7 +590,7 @@ open_destination(struct destination *d)
 			return IO_ERROR_IO;
 	}
 	else {
-		int rc = fs_open(&d->file, d->path, d->resume ? "ab" : "wb");
+		int rc = fs_open(&d->file, d->path, d->resume ? "a+b" : "wb");
 		if (rc)
 			return rc;
 		if (d->resume && fs_stream_size(d->file) != d->original) {
@@ -593,6 +598,8 @@ open_destination(struct destination *d)
 			d->file = NULL;
 			return IO_ERROR_CONFLICT;
 		}
+		if (d->original && (rc = fs_stream_seek(d->file, d->offset)) != 0)
+			return rc;
 	}
 	begin_file(d->k, path_basename(d->path), d->text ? 0 : d->size, d->offset);
 	return st_transfer_received(t, ST_TRANSFER_RECEIVE_BEGIN, NULL, 0, false);
@@ -618,6 +625,24 @@ static int
 file_byte(void *context, uint8_t byte, unsigned count)
 {
 	struct destination *d = context;
+	while (count && d->offset < d->original) {
+		int ch = fgetc(d->file);
+		if (ch == EOF && ferror(d->file))
+			return IO_ERROR_IO;
+		if (ch != byte) {
+			st_transfer_log_message(d->k->t, LOG_ERR, "Kermit resume mismatch at byte %" PRId64, d->offset);
+			return IO_ERROR_CONFLICT;
+		}
+		--count;
+		if (++d->offset == d->original) {
+			/* An update stream needs a seek between reading and writing. */
+			if (fs_stream_size(d->file) != d->original)
+				return IO_ERROR_CONFLICT;
+			int rc = fs_stream_seek(d->file, d->original);
+			if (rc)
+				return rc;
+		}
+	}
 	if (d->used + count * 5 > sizeof(d->buffer)) {
 		int rc = flush_destination(d);
 		if (rc)
@@ -668,10 +693,15 @@ close_destination(struct destination *d, bool discard, int rc)
 				d->buffer[d->used++] = '\r';
 			if (!rc)
 				rc = flush_destination(d);
+			if (!rc && d->offset < d->original) {
+				st_transfer_log_message(t, LOG_ERR, "Kermit file ended before resume verification completed");
+				rc = IO_ERROR_CONFLICT;
+			}
 			if (!rc && !d->text && d->has_size && d->offset != d->size)
 				rc = IO_ERROR_INVALID_FORMAT;
 		}
-		if (discard && d->original && fs_stream_truncate(d->file, (uint64_t)d->original) && !rc)
+		if (discard && d->original && d->offset > d->original
+		    && fs_stream_truncate(d->file, (uint64_t)d->original) && !rc)
 			rc = IO_ERROR_IO;
 		if (fclose(d->file) && !rc)
 			rc = IO_ERROR_IO;
