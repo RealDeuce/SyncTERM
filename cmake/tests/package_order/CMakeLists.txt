@@ -1,0 +1,18 @@
+cmake_minimum_required(VERSION 3.22)
+project(package_order LANGUAGES C)
+
+if(CONSOLE_FIRST)
+	find_package(STConsole CONFIG REQUIRED)
+	find_package(STCTerm CONFIG REQUIRED)
+else()
+	find_package(STCTerm CONFIG REQUIRED)
+	find_package(STConsole CONFIG REQUIRED)
+endif()
+
+get_target_property(links STCTerm::CTerm INTERFACE_LINK_LIBRARIES)
+if(NOT "STConsole::Console" IN_LIST links)
+	message(FATAL_ERROR "CTerm must use the exported console target")
+endif()
+add_executable(both ../../../examples/cterm/main.c)
+target_link_libraries(both PRIVATE STCTerm::CTerm STConsole::Console)
+set_target_properties(both PROPERTIES C_STANDARD 17 C_STANDARD_REQUIRED YES C_EXTENSIONS NO)

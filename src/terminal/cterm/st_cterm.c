@@ -25,7 +25,7 @@
 #include "io_error.h"
 #include "st_builtin_fonts.h"
 #include "st_cterm.h"
-#include "st_session_history.h"
+#include "st_history.h"
 #include "st_threads.h"
 #include "st_time.h"
 #include "st_unicode_text.h"

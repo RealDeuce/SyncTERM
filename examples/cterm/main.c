@@ -9,6 +9,7 @@
 #include <st_console.h>
 #include <st_cterm.h>
 #include <st_font_catalog.h>
+#include <st_history.h>
 
 #define CHECK(test) do { \
 	if (!(test)) { \
@@ -63,6 +64,7 @@ main(void)
 	st_font_catalog_t *fonts = NULL;
 	st_cterm_t *terminal = NULL;
 	struct replies output = {0};
+	struct st_history_row row = {0};
 	struct st_cterm_config config = {
 	    .emulation = ST_CTERM_ANSI_BBS, .encoding = ST_CTERM_ENCODING_CODEPAGE,
 	    .codepage = ST_CODEPAGE_CP437, .quiet = true, .apc_directory = NULL,
@@ -101,6 +103,9 @@ main(void)
 		CHECK(cell.glyph == 130 && cell.foreground == 17 && cell.background == 20);
 		CHECK(st_cterm_state(terminal, &state) == 0);
 		CHECK(state.x == 4 && state.y == 2 && state.attr == 0x14);
+		CHECK(st_cterm_history_row(terminal, 1, &row) == 0);
+		CHECK(row.geometry.columns == 24 && row.cells[2].glyph == 130);
+		st_history_row_clear(&row);
 		CHECK(st_cterm_reset_terminal(terminal) == 0);
 		CHECK(st_cterm_state(terminal, &state) == 0 && state.x == 1 && state.y == 1);
 		CHECK(st_cterm_finish(terminal) == 0);
@@ -111,6 +116,7 @@ main(void)
 	result = EXIT_SUCCESS;
 
 cleanup:
+	st_history_row_clear(&row);
 	if (terminal) {
 		(void)st_cterm_finish(terminal);
 		st_cterm_destroy(&terminal);

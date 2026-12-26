@@ -10,7 +10,7 @@ endif()
 
 add_library(st_session_history STATIC st_session_history.c)
 target_include_directories(st_session_history PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
-target_link_libraries(st_session_history PUBLIC st_console st_screen_mode
+target_link_libraries(st_session_history PUBLIC st_history st_screen_mode
 	PRIVATE syncterm_io_error syncterm_threads)
 set_target_properties(st_session_history PROPERTIES
 	C_STANDARD ${SYNCTERM_C_STANDARD} C_STANDARD_REQUIRED YES C_EXTENSIONS NO)

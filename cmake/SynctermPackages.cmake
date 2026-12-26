@@ -20,7 +20,7 @@ function(st_package_build_paths target property)
 endfunction()
 
 function(st_install_package package entry)
-	cmake_parse_arguments(PARSE_ARGV 2 pkg "" "" "TARGETS;HEADERS;NOTICES")
+	cmake_parse_arguments(PARSE_ARGV 2 pkg "" "REQUIRES" "TARGETS;HEADERS;NOTICES")
 	set(directory "${CMAKE_INSTALL_LIBDIR}/cmake/${package}")
 	set(headers "${CMAKE_INSTALL_INCLUDEDIR}/${package}")
 
@@ -95,6 +95,10 @@ function(st_install_package package entry)
 	install(FILES ${pkg_HEADERS} DESTINATION "${headers}" COMPONENT Development)
 	install(FILES ${pkg_NOTICES} DESTINATION "${CMAKE_INSTALL_DATADIR}/licenses/${package}"
 		COMPONENT Development)
+	set(prerequisite "")
+	if(pkg_REQUIRES)
+		set(prerequisite "find_dependency(${pkg_REQUIRES} ${ST_PACKAGE_VERSION} EXACT CONFIG)")
+	endif()
 	configure_package_config_file("${CMAKE_CURRENT_FUNCTION_LIST_DIR}/STPackageConfig.cmake.in"
 		"${CMAKE_CURRENT_BINARY_DIR}/${package}Config.cmake" INSTALL_DESTINATION "${directory}")
 	write_basic_package_version_file("${CMAKE_CURRENT_BINARY_DIR}/${package}ConfigVersion.cmake"

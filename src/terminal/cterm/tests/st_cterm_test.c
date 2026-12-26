@@ -11,7 +11,6 @@
 #include "cterm_dec.h"
 #include "io_error.h"
 #include "st_cterm.h"
-#include "st_session_history.h"
 #include "tests/rip_test_terminal.h"
 
 #define CHECK(expression)                                                                                \

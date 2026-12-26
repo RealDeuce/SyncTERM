@@ -12,7 +12,7 @@
 #include "st_builtin_fonts.h"
 #include "st_cterm.h"
 #include "st_presentation_font.h"
-#include "st_session_history.h"
+#include "st_history.h"
 #include "st_utf8.h"
 
 #define CHECK(expression)                                                                \

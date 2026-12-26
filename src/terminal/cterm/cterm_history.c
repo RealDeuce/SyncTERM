@@ -10,7 +10,7 @@
 #include "cterm_internal.h"
 #include "cterm_render.h"
 #include "io_error.h"
-#include "st_session_history.h"
+#include "st_history.h"
 
 static void
 cterm_history_push(struct cterminal *cterm, struct st_history_row *row)

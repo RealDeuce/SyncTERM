@@ -272,3 +272,37 @@ cmake -G Ninja -S examples/console -B build-console/fresh \
 cmake --build build-console/fresh
 ctest --test-dir build-console/fresh --output-on-failure
 ----
+
+=== Standalone CTerm
+
+The top-level `SYNCTERM_BUILD_APPLICATION=OFF` configuration skips connected
+sessions, graphics protocols, network, modem, scripting, controller and
+application setup. The console target is identical in both packages.
+CTerm and detached sessions share `st_history` for native rows. Only the
+detached session needs screen modes and profiles. The two RIP-dependent
+CTerm tests remain in the application configuration.
+
+The package includes the catalog, font data and notices, codepage, Amiga,
+hyperlink, history, UTF-8, music and audio interfaces used by the terminal.
+The quiet test executable still links the audio mixer, runtime, file,
+music, tracker, pixel image and APC support. The FreeBSD Release combined
+prefix contained 41 static archives including the optional main wrapper.
+No compile-time removals are proposed. Use matching packages from one
+build. Version 0.1.0 of STCTerm requires exactly STConsole 0.1.0.
+
+Verified the commands below, a relocated external CTerm build, both orders
+of explicit discovery and configure failures naming the missing console
+or the incompatible test version 999.0.0. With the full application and
+`ST_CONSOLE_TEST=ON`, all 28 focused checks passed, including detached
+history, IGS and SkyPix history, and the 16 CP437 and UTF-8 conformance
+cases. The application and libretro module both linked.
+
+[source,sh]
+----
+cmake -G Ninja -S . -B build-libs -DSYNCTERM_BUILD_APPLICATION=OFF \
+    -DSYNCTERM_INSTALL_LIBRARIES=ON -DSYNCTERM_DEPENDENCY_DOWNLOADS=OFF \
+    -DBUILD_TESTING=ON -DCMAKE_BUILD_TYPE=Release
+cmake --build build-libs
+ctest --test-dir build-libs --output-on-failure -R '^(console_example|cterm_example|st_console_bitmap|cterm_text|cterm_sixel|cterm_keyboard|cterm_stream_consistency|font_catalog|fonts|hyperlink|st_console_sdl|st_console_ansi)$'
+cmake --install build-libs --prefix "$PWD/build-libs/paired" --component Development
+----

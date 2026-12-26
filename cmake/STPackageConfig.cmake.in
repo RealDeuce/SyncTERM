@@ -1,6 +1,7 @@
 @PACKAGE_INIT@
 
 include(CMakeFindDependencyMacro)
+@prerequisite@
 foreach(_st_dependency IN ITEMS @dependencies@)
 	find_dependency(${_st_dependency})
 endforeach()

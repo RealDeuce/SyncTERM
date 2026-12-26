@@ -15,7 +15,7 @@ if(BUILD_TESTING)
 	if(Python3_Interpreter_FOUND)
 		add_test(NAME box_drawing_generator COMMAND ${Python3_EXECUTABLE}
 			${CMAKE_CURRENT_SOURCE_DIR}/tests/test_box_drawing.py)
-		if(ST_CONSOLE_TEST)
+		if(ST_CONSOLE_TEST AND SYNCTERM_BUILD_APPLICATION)
 			foreach(_encoding CP437 UTF-8)
 				add_test(NAME syncterm_box_drawing_${_encoding}
 					COMMAND ${Python3_EXECUTABLE}

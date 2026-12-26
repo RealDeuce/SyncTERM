@@ -11,7 +11,7 @@
 #include "st_cterm.h"
 #include "st_graphics_parser.h"
 #include "st_igs_image.h"
-#include "st_session_history.h"
+#include "st_history.h"
 
 #define CHECK(x)                                                                \
 	do {                                                                    \

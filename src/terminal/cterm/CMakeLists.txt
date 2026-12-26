@@ -70,7 +70,7 @@ add_library(st_cterm STATIC
 	cterm_vt52.c)
 target_include_directories(st_cterm PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
 target_link_libraries(st_cterm PUBLIC st_console st_codepage st_font_catalog st_hyperlink
-	st_audio st_music st_base64 st_time st_utf8 st_unicode_text st_session_history)
+	st_audio st_music st_base64 st_time st_utf8 st_unicode_text st_history)
 target_link_libraries(st_cterm PRIVATE st_fonts syncterm_threads
 	st_audio_file st_pixel_image st_md5 st_hex
 	syncterm_string_compat syncterm_string_util syncterm_filesystem
@@ -112,24 +112,26 @@ if(BUILD_TESTING)
 	else()
 		target_compile_options(st_cterm_apc_replay PRIVATE -Wall -Wextra -Wpedantic $<$<CONFIG:Debug>:-Werror>)
 	endif()
-	syncterm_add_test_case(st_terminal_tests st_cterm_apc_test tests/st_cterm_apc_test.c)
-	target_link_libraries(st_cterm_apc_test PRIVATE st_cterm st_rip154 st_audio_file st_pixel_image st_md5
-		syncterm_filesystem)
-	target_compile_definitions(st_cterm_apc_test PRIVATE
-		ST_APC_TEST_DIRECTORY="${CMAKE_CURRENT_BINARY_DIR}/apc-test-cache")
-	if(NOT WIN32)
+	if(SYNCTERM_BUILD_APPLICATION)
+		syncterm_add_test_case(st_terminal_tests st_cterm_apc_test tests/st_cterm_apc_test.c)
+		target_link_libraries(st_cterm_apc_test PRIVATE st_cterm st_rip154 st_audio_file st_pixel_image st_md5
+			syncterm_filesystem)
 		target_compile_definitions(st_cterm_apc_test PRIVATE
-			ST_APC_TEST_POSIX=1 ${_st_cterm_apc_definitions})
+			ST_APC_TEST_DIRECTORY="${CMAKE_CURRENT_BINARY_DIR}/apc-test-cache")
+		if(NOT WIN32)
+			target_compile_definitions(st_cterm_apc_test PRIVATE
+				ST_APC_TEST_POSIX=1 ${_st_cterm_apc_definitions})
+		endif()
+		set_target_properties(st_cterm_apc_test PROPERTIES
+			C_STANDARD ${SYNCTERM_C_STANDARD} C_STANDARD_REQUIRED YES C_EXTENSIONS NO)
+		if(MSVC)
+			target_compile_definitions(st_cterm_apc_test PRIVATE _CRT_SECURE_NO_WARNINGS)
+			target_compile_options(st_cterm_apc_test PRIVATE /W4 $<$<CONFIG:Debug>:/WX>)
+		else()
+			target_compile_options(st_cterm_apc_test PRIVATE -Wall -Wextra -Wpedantic $<$<CONFIG:Debug>:-Werror>)
+		endif()
+		add_test(NAME cterm_apc COMMAND st_terminal_tests st_cterm_apc_test)
 	endif()
-	set_target_properties(st_cterm_apc_test PROPERTIES
-		C_STANDARD ${SYNCTERM_C_STANDARD} C_STANDARD_REQUIRED YES C_EXTENSIONS NO)
-	if(MSVC)
-		target_compile_definitions(st_cterm_apc_test PRIVATE _CRT_SECURE_NO_WARNINGS)
-		target_compile_options(st_cterm_apc_test PRIVATE /W4 $<$<CONFIG:Debug>:/WX>)
-	else()
-		target_compile_options(st_cterm_apc_test PRIVATE -Wall -Wextra -Wpedantic $<$<CONFIG:Debug>:-Werror>)
-	endif()
-	add_test(NAME cterm_apc COMMAND st_terminal_tests st_cterm_apc_test)
 	syncterm_add_test_case(st_terminal_tests st_cterm_apc_audio_test tests/st_cterm_apc_audio_test.c)
 	target_link_libraries(st_cterm_apc_audio_test PRIVATE st_cterm)
 	syncterm_target_atomics(st_cterm_apc_audio_test)
@@ -210,18 +212,20 @@ if(BUILD_TESTING)
 	endif()
 	add_test(NAME cterm_stream_consistency COMMAND st_terminal_tests st_cterm_benchmark 100)
 
-	syncterm_add_test_case(st_terminal_tests st_cterm_test tests/st_cterm_test.c)
-	target_link_libraries(st_cterm_test PRIVATE st_cterm st_rip154)
-	set_target_properties(st_cterm_test PROPERTIES C_STANDARD ${SYNCTERM_C_STANDARD}
-		C_STANDARD_REQUIRED YES C_EXTENSIONS NO)
-	if(MSVC)
-		target_compile_definitions(st_cterm_test PRIVATE _CRT_SECURE_NO_WARNINGS)
-		target_compile_options(st_cterm_test PRIVATE /W4 $<$<CONFIG:Debug>:/WX>)
-	else()
-		target_compile_options(st_cterm_test PRIVATE
-			-Wall -Wextra -Wpedantic $<$<CONFIG:Debug>:-Werror>)
+	if(SYNCTERM_BUILD_APPLICATION)
+		syncterm_add_test_case(st_terminal_tests st_cterm_test tests/st_cterm_test.c)
+		target_link_libraries(st_cterm_test PRIVATE st_cterm st_rip154)
+		set_target_properties(st_cterm_test PROPERTIES C_STANDARD ${SYNCTERM_C_STANDARD}
+			C_STANDARD_REQUIRED YES C_EXTENSIONS NO)
+		if(MSVC)
+			target_compile_definitions(st_cterm_test PRIVATE _CRT_SECURE_NO_WARNINGS)
+			target_compile_options(st_cterm_test PRIVATE /W4 $<$<CONFIG:Debug>:/WX>)
+		else()
+			target_compile_options(st_cterm_test PRIVATE
+				-Wall -Wextra -Wpedantic $<$<CONFIG:Debug>:-Werror>)
+		endif()
+		add_test(NAME cterm COMMAND st_terminal_tests st_cterm_test)
 	endif()
-	add_test(NAME cterm COMMAND st_terminal_tests st_cterm_test)
 	syncterm_add_test_case(st_terminal_tests st_cterm_text_test tests/st_cterm_text_test.c)
 	target_link_libraries(st_cterm_text_test PRIVATE st_cterm st_fonts)
 	set_target_properties(st_cterm_text_test PROPERTIES C_STANDARD ${SYNCTERM_C_STANDARD}
@@ -248,4 +252,19 @@ if(BUILD_TESTING)
 	add_test(NAME cterm_keyboard COMMAND st_terminal_tests st_cterm_keyboard_test)
 
 
+endif()
+
+include("${CMAKE_CURRENT_LIST_DIR}/../../../cmake/SynctermPackages.cmake")
+if(SYNCTERM_INSTALL_LIBRARIES)
+	set_target_properties(st_cterm PROPERTIES EXPORT_NAME CTerm)
+	st_install_package(STCTerm st_cterm REQUIRES STConsole
+		HEADERS st_cterm.h ../history/st_history.h ../hyperlink/st_hyperlink.h
+			../../fonts/catalog/st_font_catalog.h ../../fonts/amiga/st_amiga_font.h
+			../../text/codepage/st_codepage.h ../../text/utf8/st_utf8.h
+			../../audio/audio.h ../../audio/st_audio_runtime.h ../../audio/music/st_music.h
+		NOTICES LICENSE ../../fonts/builtin/LICENSE.NOTO-EMOJI ../../fonts/builtin/LICENSE.UNSCII
+			../../fonts/builtin/UPSTREAM.md ../../audio/tracker/LICENSE.OPENMPT
+			../../graphics/image/LICENSE.JPEG)
+	install(FILES ../../base/md5/LICENSE DESTINATION "${CMAKE_INSTALL_DATADIR}/licenses/STCTerm"
+		RENAME LICENSE.MD5 COMPONENT Development)
 endif()

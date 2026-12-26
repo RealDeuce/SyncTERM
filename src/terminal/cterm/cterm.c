@@ -48,7 +48,7 @@
 #include "cterm_proterm.h"
 #include "cterm_render.h"
 #include "cterm_vt52.h"
-#include "st_session_history.h"
+#include "st_history.h"
 
 /*
  * Disable warnings for well-defined standard C operations
