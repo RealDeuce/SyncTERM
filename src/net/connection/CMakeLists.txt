@@ -101,6 +101,19 @@ set(_st_connection_saved_required_definitions ${CMAKE_REQUIRED_DEFINITIONS})
 if(WIN32)
 	set(CMAKE_REQUIRED_LIBRARIES
 		${_st_connection_saved_required_libraries} bcrypt)
+	if(NOT ST_CONNECTION_HAVE_TLS)
+		syncterm_check_c17_source([=[
+#include <windows.h>
+#include <bcrypt.h>
+int main(void) {
+	unsigned char bytes[16];
+	return BCryptGenRandom(NULL, bytes, sizeof(bytes), BCRYPT_USE_SYSTEM_PREFERRED_RNG);
+}
+]=] ST_CONNECTION_HAVE_BCRYPT_RANDOM)
+		if(NOT ST_CONNECTION_HAVE_BCRYPT_RANDOM)
+			message(FATAL_ERROR "WebSocket masking without a crypto provider requires BCryptGenRandom on Windows")
+		endif()
+	endif()
 	set(_st_conpty_probe [=[
 #include <windows.h>
 #include <bcrypt.h>
@@ -161,14 +174,25 @@ int main(void)
 	endif()
 	if(ST_CONNECTION_HAVE_CONPTY)
 		set(ST_CONNECTION_SHELL_SOURCE connection_shell_windows.c)
-		list(APPEND ST_CONNECTION_PLATFORM_LIBRARIES bcrypt)
 	else()
 		set(ST_CONNECTION_SHELL_SOURCE connection_shell_stub.c)
+	endif()
+	if(ST_CONNECTION_HAVE_CONPTY OR NOT ST_CONNECTION_HAVE_TLS)
+		list(APPEND ST_CONNECTION_PLATFORM_LIBRARIES bcrypt)
 	endif()
 else()
 	if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
 		list(APPEND ST_CONNECTION_DEFINITIONS _GNU_SOURCE)
 		list(APPEND CMAKE_REQUIRED_DEFINITIONS -D_GNU_SOURCE)
+	endif()
+	if(NOT ST_CONNECTION_HAVE_TLS)
+		syncterm_check_c17_source([=[
+#include <unistd.h>
+int main(void) {
+	unsigned char bytes[16];
+	return getentropy(bytes, sizeof(bytes));
+}
+]=] ST_CONNECTION_HAVE_GETENTROPY)
 	endif()
 	syncterm_check_c17_source([=[
 #include <termios.h>
@@ -264,11 +288,7 @@ if(TARGET dmodem_embed)
 	set_property(SOURCE voipms.c APPEND PROPERTY INCLUDE_DIRECTORIES "${libre_src}/include")
 endif()
 if(NOT ST_CONNECTION_HAVE_TLS)
-	if(NOT TARGET st_libc_random)
-		add_subdirectory("../../base/libc_random" "${CMAKE_CURRENT_BINARY_DIR}/libc_random")
-	endif()
 	target_sources(st_connection PRIVATE connection_websocket_sha1.c)
-	target_link_libraries(st_connection PRIVATE st_libc_random)
 endif()
 if(ST_CONNECTION_HAVE_CONPTY)
 	target_sources(st_connection PRIVATE connection_shell_codec.c)

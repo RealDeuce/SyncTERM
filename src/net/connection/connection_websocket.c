@@ -15,7 +15,13 @@
 #include "string_util.h"
 #if !ST_CONNECTION_HAVE_TLS
  #include "connection_websocket_sha1.h"
- #include "st_libc_random.h"
+ #if ST_CONNECTION_HAVE_BCRYPT_RANDOM
+  #include <windows.h>
+  #include <bcrypt.h>
+ #else
+  #include <fcntl.h>
+  #include <unistd.h>
+ #endif
 #endif
 
 enum ws_opcode {
@@ -60,20 +66,19 @@ random_bytes(uint8_t *data, size_t length)
 {
 #if ST_CONNECTION_HAVE_TLS
 	return st_crypto_random(data, length) == ST_CRYPTO_OK;
+#elif ST_CONNECTION_HAVE_BCRYPT_RANDOM
+	/* Callers request a 16-byte handshake nonce or a four-byte frame mask. */
+	return length <= 16
+	       && BCRYPT_SUCCESS(BCryptGenRandom(NULL, data, (ULONG)length, BCRYPT_USE_SYSTEM_PREFERRED_RNG));
+#elif ST_CONNECTION_HAVE_GETENTROPY
+	return getentropy(data, length) == 0;
 #else
-	static ST_THREAD_LOCAL bool seeded;
-	uint64_t                    now = 0;
-	unsigned int                seed, values[16];
-
-	if (!seeded)
-		(void)st_time_monotonic_ns(&now);
-	seed = (unsigned int)now;
-	if (!st_libc_random_values(values, length, seeded ? NULL : &seed))
+	int fd = open("/dev/urandom", O_RDONLY | O_CLOEXEC);
+	if (fd < 0)
 		return false;
-	seeded = true;
-	for (size_t i = 0; i < length; ++i)
-		data[i] = (uint8_t)values[i];
-	return true;
+	ssize_t count = read(fd, data, length);
+	(void)close(fd);
+	return count >= 0 && (size_t)count == length;
 #endif
 }
 
