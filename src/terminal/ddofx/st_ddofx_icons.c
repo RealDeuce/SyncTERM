@@ -23,7 +23,7 @@ struct st_ddofx_icons {
 	struct st_ddofx_callback drops[ICON_COUNT + 1];
 	unsigned                 drag, hover;
 	int                      mouse_x, mouse_y, start_x, start_y;
-	bool                     moved;
+	bool                     moved, press_timed;
 	uint64_t                 pressed;
 };
 
@@ -140,7 +140,7 @@ st_ddofx_icon_mouse(struct st_ddofx *ddo, unsigned changed)
 			uint64_t now;
 			if (icons->moved)
 				st_ddofx_callback_start(ddo, &icons->drops[id], DDO_EVENT);
-			else if (!st_time_monotonic_ms(&now) && now - icons->pressed <= 500)
+			else if (icons->press_timed && !st_time_monotonic_ms(&now) && now - icons->pressed <= 500)
 				st_ddofx_execute_group(ddo, DDO_ICON_OPEN, id, false);
 		}
 		return true;
@@ -166,7 +166,7 @@ st_ddofx_icon_mouse(struct st_ddofx *ddo, unsigned changed)
 			icons->start_x = i->x;
 			icons->start_y = i->y;
 			icons->moved   = false;
-			st_time_monotonic_ms(&icons->pressed);
+			icons->press_timed = st_time_monotonic_ms(&icons->pressed) == 0;
 			return true;
 		}
 		return !m->buttons && !changed && i->pointer;
