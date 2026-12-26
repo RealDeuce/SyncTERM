@@ -409,30 +409,25 @@ fs_set_modified_time(const char *path, int64_t modified_time)
 int
 fs_remove_file(const char *path)
 {
-	struct stat status;
-
 	if (path == NULL || *path == '\0')
 		return IO_ERROR_INVALID_ARGUMENT;
-	if (lstat(path, &status) != 0)
-		return fs_errno_error(errno);
-	if (S_ISDIR(status.st_mode))
-		return IO_ERROR_IS_DIRECTORY;
-	if (unlink(path) != 0)
-		return fs_errno_error(errno);
-	return 0;
+	if (unlink(path) == 0)
+		return 0;
+	int error = errno;
+	/* Some systems report EPERM instead of EISDIR for a directory. */
+	if (error == EPERM) {
+		struct stat status;
+		if (lstat(path, &status) == 0 && S_ISDIR(status.st_mode))
+			return IO_ERROR_IS_DIRECTORY;
+	}
+	return fs_errno_error(error);
 }
 
 int
 fs_remove_directory(const char *path)
 {
-	struct stat status;
-
 	if (path == NULL || *path == '\0')
 		return IO_ERROR_INVALID_ARGUMENT;
-	if (lstat(path, &status) != 0)
-		return fs_errno_error(errno);
-	if (!S_ISDIR(status.st_mode))
-		return IO_ERROR_NOT_DIRECTORY;
 	if (rmdir(path) != 0)
 		return fs_errno_error(errno);
 	return 0;

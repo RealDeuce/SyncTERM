@@ -203,6 +203,7 @@ main(void)
 	CHECK(fs_remove_file(fifo) == 0);
 	make_path(link, sizeof(link), directory, "source-link");
 	CHECK(symlink("source.txt", link) == 0);
+	CHECK(fs_remove_directory(link) == IO_ERROR_NOT_DIRECTORY);
 	CHECK(fs_get_link_info(&info, link) == 0);
 	CHECK(info.kind == FS_ENTRY_LINK);
 	CHECK(fs_get_info(&info, link) == 0);
