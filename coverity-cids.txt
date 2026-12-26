@@ -149,7 +149,7 @@
 514998 IGNORE: intentional; Milliseconds converted at 44100 frames per second can exceed a 32-bit frame count even when the 64-bit product fits.
 514999 IGNORE: intentional; RIP drawing writes the same source pixel to both eligible native blink phases. Palette-only updates preserve unrelated native content.
 515000 IGNORE: false positive; receive_combatants restricts the actor count to 1 through 20. Combat display reads fixed player fields and bounds actor iteration by that count.
-515001
+515001 IGNORE: false positive; The screen reader receives a one-pixel sample and st_pixel_bit reads bit zero of its single byte.
 515002
 515003 IGNORE: false positive; The range checks require start at most 256 and count at most 256 minus start. A one-past pointer is possible only for zero elements.
 515004
@@ -164,31 +164,31 @@
 515013
 515014 IGNORE: intentional; Xlib remains resident after load_xlib succeeds, independently of later display initialization.
 515015 IGNORE: false positive; The fallback C locale has length one. neutral_locale recognizes it before any POSIX prefix comparison and language_tag returns en.
-515016
-515017
+515016 IGNORE: false positive; The count is 1 through 4. Only nonzero i enters the loop and both i minus one and the decrement are safe.
+515017 IGNORE: false positive; The definition name and question bytes are disjoint structure members.
 515018
-515019
+515019 IGNORE: false positive; Normalized d-pad, hat and analog components each range from minus one to one. The final direction is 0 through 8.
 515020 IGNORE: false positive; NFD and folding append through scalar_reserve before writing the first item. Empty lists skip all count-controlled accesses.
-515021
-515022
+515021 IGNORE: false positive; Territory is enabled only on the in-game overview panel with the game and map installed. Other layouts leave it off.
+515022 IGNORE: false positive; draw_polyline requires width from 1 through 39, so arrow length is positive. Distance below that length returns before division.
 515023
-515024
+515024 IGNORE: false positive; The successful length is a nonnegative ptrdiff_t. PTRDIFF_MAX plus one fits size_t on both supported widths.
 515025
 515026
 515027
 515028
 515029 IGNORE: false positive; Population is a signed word and the largest growth factor magnitude is 8205. Their product fits int32_t.
 515030 IGNORE: false positive; CALL and SUPER case labels enter the shared block. Both paths set numArgs, symbol, args and classObj before jumping to completeCall.
-515031
+515031 IGNORE: false positive; bbsid and input_topic occupy distinct character arrays in the MQTT transport.
 515032 IGNORE: intentional; Both FluidSynth library choices retain function pointers after load returns and require a resident module.
 515033 IGNORE: intentional; libzip requests a 64-bit byte count. Limit the read to SIZE_MAX where fread accepts a 32-bit count.
 515034 IGNORE: false positive; The range checks require start at most 256 and count at most 256 minus start. A one-past pointer is possible only for zero elements.
-515035
-515036
-515037
+515035 IGNORE: intentional; The original curve algorithm uses modular 16-bit coordinate updates. The Y sign bit terminates the second regime after the zero crossing.
+515036 IGNORE: false positive; st_wren_push_surface_take places a Surface with valid storage in the slot on success. Invalid input and allocation failure set null or a string, which fail the foreign type check.
+515037 IGNORE: false positive; digit checks the same immutable peek value before subtracting ASCII zero. The parser advances only after that subtraction.
 515038 IGNORE: false positive; CALL and SUPER case labels enter the shared block. Both paths set numArgs, symbol, args and classObj before jumping to completeCall.
 515039 IGNORE: false positive; balance formats the player byte at fixed offset 0x106 into a bounded buffer. The byte does not select an offset.
-515040
+515040 IGNORE: false positive; ADOW selects a nonnull string from the seven day names after valid_snapshot checks the weekday. Formatted fields use snprintf.
 515041 IGNORE: false positive; FLIC counts are at most 16 bits. Each chunk or packet read checks remaining input and stops on truncation.
 515042
 515043
@@ -199,33 +199,33 @@
 515048 IGNORE: false positive; Legacy width is a 16-bit field plus one. The packed row size and total payload are checked before decoding.
 515049
 515050
-515051
+515051 IGNORE: false positive; Leading trim stops at last. Trailing trim decrements only while last exceeds first, preserving first at or below last.
 515052 IGNORE: false positive; A borrowed stream retains its FILE through CLOSE until FREE. Reopenable sources have a grant.
 515053 IGNORE: intentional; bind_imports publishes native functions for process lifetime. Only failed import sets release the tentative reference.
 515054 IGNORE: false positive; NFD and folding append through scalar_reserve before writing the first item. Empty lists skip all count-controlled accesses.
 515055 IGNORE: false positive; The range checks require start at most 256 and count at most 256 minus start. A one-past pointer is possible only for zero elements.
-515056
+515056 IGNORE: false positive; Territory is enabled only on the in-game overview panel with the game and map installed. Other layouts leave it off.
 515057
 515058
-515059
-515060
-515061
+515059 IGNORE: false positive; low_word bounds the population and special fields to signed words. The boolean modifiers add at most nine.
+515060 IGNORE: false positive; Only the magic offer permits a missing owned item and that branch returns before reading any binary item fields.
+515061 IGNORE: false positive; A successful catalog with positive count always allocates entries. An empty archive skips the loop.
 515062 IGNORE: false positive; initial_state runs before publication in telnet_bind or under the lock during telnet_read.
 515063 IGNORE: false positive; The glyph offset is a sum of two 16-bit fields and a constant. Each pair of bytes is checked against the font size.
 515064 IGNORE: intentional; RIPtel uses ASCII zero digits before the formatted value including a possible minus sign.
 515065 IGNORE: intentional; The product of two uint32_t dimensions can exceed 32-bit allocation size. Check the widened product before malloc.
-515066
+515066 IGNORE: false positive; Only the magic offer permits a missing owned item and that branch returns before reading any binary item fields.
 515067 IGNORE: false positive; An empty original may have null storage. same_message short-circuits on zero length before comparing bytes.
-515068
+515068 IGNORE: false positive; The base is a signed word, experience scales to at most 1275 percent and cover is at most 50 percent. Products fit int32_t.
 515069 IGNORE: false positive; Packet validation checks each length against PIT_MAX_RECORD and remaining packet bytes. The record buffer holds PIT_MAX_RECORD bytes.
 515070 IGNORE: false positive; mesh_append reserves point and face storage before use. Zero-point copies skip memcpy and zero faces skip the loop.
-515071
-515072
-515073
+515071 IGNORE: false positive; The patch count is a byte or a 16-bit word, so sixteen bytes per patch fit 32-bit arithmetic.
+515072 IGNORE: false positive; A named section retains its header in the document until removal frees the section. The trailing trivia loop decrements only positive positions.
+515073 IGNORE: false positive; Only the map load opcode has argument count minus one. Each numeric opcode requires its own parsed field count before dispatch.
 515074 IGNORE: false positive; The session history move contract grants exclusive ownership of both histories during handoff, including row mapping.
 515075 IGNORE: false positive; parse_duration, the fade count and the receiving frame count all use unsigned size_t.
 515076 IGNORE: false positive; The 4095-byte limit bounds the prefix and each copy is clipped to the remaining space before updating the length.
-515077
+515077 IGNORE: false positive; Failure to create the VM precedes all resource and request creation. Both lists are empty on that cleanup path.
 515078 IGNORE: false positive; The directory count is an unsigned word and slice checks each 23-byte entry against library bounds.
 515079
 515080 IGNORE: intentional; Portable errno mappings must handle platforms where EAGAIN differs from EWOULDBLOCK or ENOTSUP differs from EOPNOTSUPP.
@@ -233,40 +233,40 @@
 515082
 515083 IGNORE: false positive; start_worker initializes the state before thread creation. A restart first joins the previous worker.
 515084 IGNORE: intentional; The regular file metadata size is uint64_t and must fit the host allocation size before loading a font.
-515085
+515085 IGNORE: false positive; Fortification is bounded by a signed word plus nine and strength is a byte. Doubling their product fits a signed 32-bit int.
 515086 IGNORE: false positive; receive_combatants restricts the actor count to 1 through 20. Combat display reads fixed player fields and bounds actor iteration by that count.
-515087
-515088
+515087 IGNORE: false positive; Both passes use the same nonhorizontal edge predicate on the same contours, initializing exactly edge_count records.
+515088 IGNORE: false positive; Both defense pool values are reduced to signed words. The eight-neighbour surround factor ranges from 20 through 110.
 515089
-515090
+515090 IGNORE: false positive; Pending input count cannot exceed capacity. A zero capacity means the copy loop has no iterations.
 515091 IGNORE: false positive; lod_name accepts at most eight bytes and appends a terminator before invoking music. The other call supplies an empty string.
 515092 IGNORE: false positive; Population is divided by ten first. The product is bounded by 3276 times 32768 and division by 100 leaves room for interest.
 515093 IGNORE: false positive; balance formats the player byte at fixed offset 0x106 into a bounded buffer. The byte does not select an offset.
-515094
+515094 IGNORE: false positive; Both literal and expanded bounded text supply a prepared argument. The raw dispatch path excludes the double quote opcode.
 515095 IGNORE: false positive; NFD and folding append through scalar_reserve before writing the first item. Empty lists skip all count-controlled accesses.
 515096
 515097 IGNORE: false positive; Command bodies and script master fields are both limited to ST_DDOFX_BODY_MAX. Removing the RESOURCE prefix leaves room for the terminator.
 515098
 515099
 515100 IGNORE: intentional; The C runtime creates and removes a temporary stream. The application never selects its name or reopens it by path.
-515101
+515101 IGNORE: false positive; Window iteration decrements only a positive index. The extra first iteration uses the active window.
 515102
 515103
 515104
 515105 IGNORE: false positive; Empty catalogs stop at lower == count before lookup. A successful nonempty lookup catalog has both arrays allocated.
-515106
+515106 IGNORE: false positive; Identical starting and ending coordinates describe a one-cell rectangle, so one cell provides the entire source.
 515107 IGNORE: intentional; The C runtime creates and removes a temporary stream. The application never selects its name or reopens it by path.
 515108 IGNORE: false positive; CALL and SUPER case labels enter the shared block. Both paths set numArgs, symbol, args and classObj before jumping to completeCall.
-515109
-515110
+515109 IGNORE: false positive; The successful length is a nonnegative ptrdiff_t. PTRDIFF_MAX plus one fits size_t on both supported widths.
+515110 IGNORE: false positive; word decodes exactly 16 bits. The width and height product uses uint32_t and is checked against the allocation before reading pixels.
 515111 IGNORE: intentional; jpeg_mem_src takes unsigned long. On Win64 that is 32 bits while size_t is 64 bits.
 515112
-515113
+515113 IGNORE: false positive; The list receives the interior items pointer and array_list_storage recovers the owning allocation for resize and release.
 515114
 515115 IGNORE: false positive; CALL and SUPER case labels enter the shared block. Both paths set numArgs, symbol, args and classObj before jumping to completeCall.
-515116
+515116 IGNORE: intentional; The bounds helper clips in place. The returned rectangle itself represents an empty intersection with reversed edges.
 515117
-515118
+515118 IGNORE: false positive; The receive queue producer caps each event size at sizeof(event->bytes) before publishing. The larger limit applies to accumulated file data.
 515119 IGNORE: false positive; The zero-initialized recording only receives a directory through the theme_path callback. A nonnull directory implies a valid callback.
 515120 IGNORE: intentional; RIP3 projects to integral device coordinates before converting those pixels to double for geometry operations.
 515121 IGNORE: intentional; RIP3 projects to integral device coordinates before converting those pixels to double for geometry operations.
@@ -276,21 +276,21 @@
 515125
 515126 IGNORE: intentional; jpeg_mem_src takes unsigned long. On Win64 that is 32 bits while size_t is 64 bits.
 515127 IGNORE: intentional; RIP JPEG files have signed 64-bit physical lengths that must fit 32-bit size_t before allocation.
-515128
-515129
-515130
+515128 IGNORE: false positive; Each hard-coded RetroPad button and axis has a matching type and code in the static target table.
+515129 IGNORE: false positive; Empty or disjoint rectangles return before clipping. The positive clipped dimensions pass the SIZE_MAX division check before allocation.
+515130 IGNORE: intentional; Both comparison operands start at zero. Unparseable numeric values retain that default for the comparison.
 515131 IGNORE: false positive; Both input fields fit the 129-byte job buffer. Passwords have at most 128 bytes and usernames at most 30.
-515132
+515132 IGNORE: false positive; The history boundary helper returns immediately for zero partial rows. Nonzero partial rows require an allocated backpartial table.
 515133
-515134
-515135
+515134 IGNORE: false positive; font_bank_valid rejects zero width at registration, so the last column exists for expanded rendering.
+515135 IGNORE: false positive; Landscape sample casts both coordinates to uint8_t before indexing the wrapping 256 by 256 height map.
 515136 IGNORE: intentional; RIP JPEG files have signed 64-bit physical lengths that must fit 32-bit size_t before allocation.
-515137
+515137 IGNORE: false positive; The outer loop requires nonzero end. Continuation bytes decrement start only while it is nonzero.
 515138 IGNORE: intentional; SDL audio probes and subsystem failures retain the resolved native library per dynamic_library.h.
-515139
+515139 IGNORE: false positive; Both defense pool values are reduced to signed words. The eight-neighbour surround factor ranges from 20 through 110.
 515140
 515141 IGNORE: false positive; start_worker initializes the state before thread creation. A restart first joins the previous worker.
-515142
+515142 IGNORE: false positive; Quadrant reflection reduces tenths of degrees to 0 through 900. The adjacent sample is read only for fractional degrees.
 515143 IGNORE: false positive; mk_summary returns MK_OK only for at most ten players. The display loop runs after that check.
 515144
 515145 IGNORE: false positive; The 16-bit count is checked against remaining bytes using the record stride and reserve succeeds before iteration.
