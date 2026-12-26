@@ -71,6 +71,11 @@ collation_tests(void)
 		  4, "dab", 3, ST_UNICODE_COLLATION_CASE_INSENSITIVE)
 	          == 0
 	      && compared < 0);
+	CHECK(st_unicode_sort_key_create(&lower, NULL, 0, ST_UNICODE_COLLATION_CASE_INSENSITIVE) == 0);
+	CHECK(st_unicode_sort_key_create(&upper, "", 0, ST_UNICODE_COLLATION_CASE_INSENSITIVE) == 0);
+	CHECK(lower != NULL && upper != NULL && st_unicode_sort_key_compare(lower, upper) == 0);
+	st_unicode_sort_key_destroy(&lower);
+	st_unicode_sort_key_destroy(&upper);
 	CHECK(st_unicode_sort_key_create(&lower, "a", 1, ST_UNICODE_COLLATION_CASE_INSENSITIVE) == 0);
 	CHECK(st_unicode_sort_key_create(&upper, "A", 1, ST_UNICODE_COLLATION_CASE_INSENSITIVE) == 0);
 	CHECK(st_unicode_sort_key_compare(lower, upper) != 0);

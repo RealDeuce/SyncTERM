@@ -362,6 +362,8 @@ collation_elements(struct ce_list *output, const struct scalar_list *nfd)
 {
 	struct scalar_list pending = {0};
 
+	if (nfd->count == 0)
+		return 0;
 	if (!scalar_reserve(&pending, nfd->count))
 		return IO_ERROR_OUT_OF_MEMORY;
 	memcpy(pending.items, nfd->items, nfd->count * sizeof(*pending.items));
