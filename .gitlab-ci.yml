@@ -120,6 +120,10 @@ freebsd:
 
 openbsd:
   extends: .libdosbox-native
+  # Space is tight on this runner. Remove the entire checkout after uploads.
+  variables:
+    GIT_STRATEGY: clone
+    FF_ENABLE_JOB_CLEANUP: "true"
 
 netbsd:
   extends: .libdosbox-native
