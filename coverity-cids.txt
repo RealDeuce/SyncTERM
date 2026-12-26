@@ -29,26 +29,26 @@
 514878 IGNORE: intentional; The reported curses setup exits follow required symbol resolution. Only failed symbol resolution releases the library.
 514879 IGNORE: false positive; SIZE_MAX minus one is the expansion ceiling leaving space for NUL. The separate length argument bounds the input scan.
 514880
-514881
-514882
+514881 IGNORE: false positive; UTF-8 encoding yields 1..4 bytes or an error. A positive append grows the initially empty buffer before copying.
+514882 IGNORE: false positive; Null text requires zero capacity. Valid glyph scalars and registered clusters have positive byte counts, so the size query cannot copy.
 514883 IGNORE: intentional; The PulseAudio loader retains resolved functions for the process lifetime even when the stream cannot open.
-514884
-514885
+514884 IGNORE: false positive; st_ddofx_sprite_slot rejects names longer than eight bytes before capture_sprite copies into the nine-byte array.
+514885 IGNORE: false positive; draw_command skips allocation only outside the canvas or on the target colour. flood checks the same bounds and colour before touching either workspace.
 514886 IGNORE: intentional; The shader API retains resolved pointers after load_runtime returns, so the module must remain loaded.
-514887
+514887 IGNORE: false positive; combat_actions reads fixed player fields. combat_status uses constant offsets into the same record and limits its title to 36 bytes.
 514888
-514889
+514889 IGNORE: false positive; Extended palette indices become tagged RGB before the 256-colour lookup. Tagged colours are compared to the DAC without indexing it by ink.
 514890 IGNORE: false positive; The caller supplies the buffer extent as size_t. Clamping to SSIZE_MAX only shortens that extent for the signed POSIX I/O result.
-514891
-514892
-514893
-514894
+514891 IGNORE: false positive; Only the SFTP worker writes ready and extensions, through synchronous reply dispatch and shutdown. It locks writes for other readers. Its own reads cannot race a writer.
+514892 IGNORE: false positive; The stored sprite allocation is uint16_t and must cover a nonzero width times height. Each allocation is therefore between 1 and 65535 bytes.
+514893 IGNORE: false positive; The live playback loop checks queue, controls and cancellation under the mutex before timedwait and reevaluates after each wake or timeout.
+514894 IGNORE: false positive; CALL and SUPER case labels enter the shared block. Both paths set numArgs, symbol, args and classObj before jumping to completeCall.
 514895
 514896
-514897
-514898
-514899
-514900
+514897 IGNORE: false positive; The check reads parent->raster_parent. The assignment initializes a distinct freshly allocated child before publication.
+514898 IGNORE: false positive; mesh_append reserves point and face storage before use. Zero-point copies skip memcpy and zero faces skip the loop.
+514899 IGNORE: false positive; Both destination arrays hold 251 bytes. Command bodies are limited to 250 bytes and DEFVAR text to 50, with a trailing NUL.
+514900 IGNORE: false positive; draw_command skips allocation only outside the canvas or on the target colour. flood checks the same bounds and colour before touching either workspace.
 514901 IGNORE: intentional; A positive int64_t Amiga font length above 4 GiB must fail before conversion to a 32-bit allocation size.
 514902
 514903
@@ -59,7 +59,7 @@
 514908 IGNORE: intentional; A wide off_t can exceed SIZE_MAX on a 32-bit host. Reject it before converting the map length.
 514909
 514910 IGNORE: intentional; The JPEG dispatch table retains module functions once resolved, including if the decoder probe fails.
-514911
+514911 IGNORE: false positive; Only the SFTP worker writes ready and extensions, through synchronous reply dispatch and shutdown. It locks writes for other readers. Its own reads cannot race a writer.
 514912 IGNORE: intentional; The signed 64-bit audio read count must be capped before passing a 32-bit size to fread or memcpy.
 514913
 514914
@@ -77,16 +77,16 @@
 514926
 514927 IGNORE: intentional; A 32-bit bitmap width times depth plus 31 can exceed SIZE_MAX on 32-bit hosts before row alignment.
 514928
-514929
+514929 IGNORE: false positive; NFD and folding append through scalar_reserve before writing the first item. Empty lists skip all count-controlled accesses.
 514930
 514931
 514932
 514933
-514934
+514934 IGNORE: false positive; NFD and folding append through scalar_reserve before writing the first item. Empty lists skip all count-controlled accesses.
 514935
 514936
 514937
-514938
+514938 IGNORE: false positive; Both destination arrays hold 251 bytes. Command bodies are limited to 250 bytes and DEFVAR text to 50, with a trailing NUL.
 514939
 514940
 514941
@@ -103,7 +103,7 @@
 514952
 514953 IGNORE: false positive; A positive pen thickness of 256 becomes zero in the protocol byte and must produce a one-pixel pen.
 514954 IGNORE: intentional; SDL subsystem startup follows successful symbol resolution. The manager may drop the handle without unloading SDL.
-514955
+514955 IGNORE: false positive; UTF-8 encoding yields 1..4 bytes or an error. A positive append grows the initially empty buffer before copying.
 514956
 514957
 514958
@@ -115,7 +115,7 @@
 514964
 514965
 514966
-514967
+514967 IGNORE: false positive; NFD and folding append through scalar_reserve before writing the first item. Empty lists skip all count-controlled accesses.
 514968
 514969
 514970
@@ -168,7 +168,7 @@
 515017
 515018
 515019
-515020
+515020 IGNORE: false positive; NFD and folding append through scalar_reserve before writing the first item. Empty lists skip all count-controlled accesses.
 515021
 515022
 515023
@@ -178,7 +178,7 @@
 515027
 515028
 515029
-515030
+515030 IGNORE: false positive; CALL and SUPER case labels enter the shared block. Both paths set numArgs, symbol, args and classObj before jumping to completeCall.
 515031
 515032 IGNORE: intentional; Both FluidSynth library choices retain function pointers after load returns and require a resident module.
 515033 IGNORE: intentional; libzip requests a 64-bit byte count. Limit the read to SIZE_MAX where fread accepts a 32-bit count.
@@ -186,7 +186,7 @@
 515035
 515036
 515037
-515038
+515038 IGNORE: false positive; CALL and SUPER case labels enter the shared block. Both paths set numArgs, symbol, args and classObj before jumping to completeCall.
 515039
 515040
 515041
@@ -202,7 +202,7 @@
 515051
 515052
 515053 IGNORE: intentional; bind_imports publishes native functions for process lifetime. Only failed import sets release the tentative reference.
-515054
+515054 IGNORE: false positive; NFD and folding append through scalar_reserve before writing the first item. Empty lists skip all count-controlled accesses.
 515055
 515056
 515057
@@ -218,7 +218,7 @@
 515067
 515068
 515069
-515070
+515070 IGNORE: false positive; mesh_append reserves point and face storage before use. Zero-point copies skip memcpy and zero faces skip the loop.
 515071
 515072
 515073
@@ -243,7 +243,7 @@
 515092
 515093
 515094
-515095
+515095 IGNORE: false positive; NFD and folding append through scalar_reserve before writing the first item. Empty lists skip all count-controlled accesses.
 515096
 515097
 515098
@@ -256,14 +256,14 @@
 515105
 515106
 515107
-515108
+515108 IGNORE: false positive; CALL and SUPER case labels enter the shared block. Both paths set numArgs, symbol, args and classObj before jumping to completeCall.
 515109
 515110
 515111 IGNORE: intentional; jpeg_mem_src takes unsigned long. On Win64 that is 32 bits while size_t is 64 bits.
 515112
 515113
 515114
-515115
+515115 IGNORE: false positive; CALL and SUPER case labels enter the shared block. Both paths set numArgs, symbol, args and classObj before jumping to completeCall.
 515116
 515117
 515118
