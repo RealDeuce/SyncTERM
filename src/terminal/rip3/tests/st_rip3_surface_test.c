@@ -97,6 +97,14 @@ button_inverse(void)
 	CHECK(st_rip3_surface_damage(surface, damage, sizeof(damage)) == 0);
 	CHECK(st_rip3_surface_fill(surface, NULL, &all, 1, ST_RIP3_COPY) == 0);
 	memset(damage, 0, sizeof(damage));
+	uint32_t primary[12] = {0}, alternate[12] = {0}, presented[12] = {0};
+	struct st_pixel_buffer native = {.width = 4, .height = 3, .primary = primary, .alternate = alternate};
+	struct st_rip3_screen_drawing drawing = {.native = &native, .presented = presented};
+	CHECK(st_rip3_surface_fill_colors(surface, NULL, &all, 256, ST_RIP3_COPY, &palette)
+	    == IO_ERROR_OUT_OF_RANGE);
+	CHECK(st_rip3_surface_fill_screen(surface, &all, 256, ST_RIP3_COPY, &palette, &drawing)
+	    == IO_ERROR_OUT_OF_RANGE);
+	CHECK(primary[0] == 0 && alternate[0] == 0 && presented[0] == 0 && !damage[0]);
 	CHECK(st_rip3_surface_invert_rgb(surface, &clip, &area, &palette) == 0);
 	for (int y = 0; y < 3; y++)
 		for (int x = 0; x < 4; x++) {
