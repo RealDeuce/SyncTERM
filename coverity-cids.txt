@@ -14,7 +14,7 @@
 503525
 514864
 514865
-514866
+514866 IGNORE: intentional; File.read receives int64_t lengths. A positive file length can exceed SIZE_MAX before allocation and fread on 32-bit hosts.
 514867
 514868
 514869
@@ -49,18 +49,18 @@
 514898
 514899
 514900
-514901
+514901 IGNORE: intentional; A positive int64_t Amiga font length above 4 GiB must fail before conversion to a 32-bit allocation size.
 514902
 514903
 514904
 514905
-514906
+514906 IGNORE: intentional; A wide off_t can exceed SIZE_MAX on a 32-bit host. Reject it before converting the map length.
 514907
-514908
+514908 IGNORE: intentional; A wide off_t can exceed SIZE_MAX on a 32-bit host. Reject it before converting the map length.
 514909
 514910
 514911
-514912
+514912 IGNORE: intentional; The signed 64-bit audio read count must be capped before passing a 32-bit size to fread or memcpy.
 514913
 514914
 514915
@@ -71,11 +71,11 @@
 514920
 514921
 514922
-514923
+514923 IGNORE: intentional; strtoumax can return a batch count wider than 32-bit size_t. Report unknown instead of truncating it.
 514924
-514925
+514925 IGNORE: intentional; The signed 64-bit audio read count must be capped before passing a 32-bit size to fread or memcpy.
 514926
-514927
+514927 IGNORE: intentional; A 32-bit bitmap width times depth plus 31 can exceed SIZE_MAX on 32-bit hosts before row alignment.
 514928
 514929
 514930
@@ -101,7 +101,7 @@
 514950
 514951
 514952
-514953
+514953 IGNORE: false positive; A positive pen thickness of 256 becomes zero in the protocol byte and must produce a one-pixel pen.
 514954
 514955
 514956
@@ -146,7 +146,7 @@
 514995
 514996
 514997
-514998
+514998 IGNORE: intentional; Milliseconds converted at 44100 frames per second can exceed a 32-bit frame count even when the 64-bit product fits.
 514999
 515000
 515001
@@ -155,10 +155,10 @@
 515004
 515005
 515006
-515007
-515008
+515007 IGNORE: intentional; File.read receives int64_t lengths. A positive file length can exceed SIZE_MAX before allocation and fread on 32-bit hosts.
+515008 IGNORE: intentional; A 32-bit bitmap width times depth plus 31 can exceed SIZE_MAX on 32-bit hosts before row alignment.
 515009
-515010
+515010 IGNORE: intentional; A positive int64_t Amiga font length above 4 GiB must fail before conversion to a 32-bit allocation size.
 515011
 515012
 515013
@@ -181,7 +181,7 @@
 515030
 515031
 515032
-515033
+515033 IGNORE: intentional; libzip requests a 64-bit byte count. Limit the read to SIZE_MAX where fread accepts a 32-bit count.
 515034
 515035
 515036
@@ -213,7 +213,7 @@
 515062
 515063
 515064
-515065
+515065 IGNORE: intentional; The product of two uint32_t dimensions can exceed 32-bit allocation size. Check the widened product before malloc.
 515066
 515067
 515068
@@ -232,7 +232,7 @@
 515081
 515082
 515083
-515084
+515084 IGNORE: intentional; The regular file metadata size is uint64_t and must fit the host allocation size before loading a font.
 515085
 515086
 515087
@@ -259,7 +259,7 @@
 515108
 515109
 515110
-515111
+515111 IGNORE: intentional; jpeg_mem_src takes unsigned long. On Win64 that is 32 bits while size_t is 64 bits.
 515112
 515113
 515114
@@ -274,8 +274,8 @@
 515123
 515124
 515125
-515126
-515127
+515126 IGNORE: intentional; jpeg_mem_src takes unsigned long. On Win64 that is 32 bits while size_t is 64 bits.
+515127 IGNORE: intentional; RIP JPEG files have signed 64-bit physical lengths that must fit 32-bit size_t before allocation.
 515128
 515129
 515130
@@ -284,7 +284,7 @@
 515133
 515134
 515135
-515136
+515136 IGNORE: intentional; RIP JPEG files have signed 64-bit physical lengths that must fit 32-bit size_t before allocation.
 515137
 515138
 515139
