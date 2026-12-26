@@ -244,3 +244,31 @@ ctest --test-dir build-console --output-on-failure -R '^(console_example|st_cons
 cmake --build build --target console_example cterm_example st_console_bitmap_test st_terminal_tests
 ctest --test-dir build --output-on-failure -R '^(console_example|cterm_example|st_console_bitmap|cterm_text|cterm_sixel|cterm_keyboard)$'
 ----
+
+=== Console package
+
+`SYNCTERM_INSTALL_LIBRARIES` defaults to OFF. Version 0.1.0 uses exact
+matching during development. The console exports `STConsole::Console` and,
+with SDL or Quartz, `STConsole::Main`. Only the console, controller events,
+pixels and I/O error headers are installed. The export follows the final
+link dependencies. Runtime-loaded adapters need no consumer SDK. Explicitly
+linked external libraries must be available to CMake on the consumer host.
+
+Verified a moved console-only prefix on FreeBSD. Its CMake files contained
+no checkout, build or staging paths. Also linked and ran the external caller
+with shared SDL2 and Slang disabled. The host's X11 static archives failed
+the existing PIC probe and offline SDL2 static resolution lacked a usable
+dependency set. No sources were downloaded.
+
+[source,sh]
+----
+cmake -S src/console -B build-console -DSYNCTERM_INSTALL_LIBRARIES=ON
+cmake --build build-console --target console_example st_console_main st_console_bitmap_test
+cmake --install build-console --component Development --prefix "$PWD/build-console/stage"
+mv build-console/stage build-console/moved
+cmake -G Ninja -S examples/console -B build-console/fresh \
+    -DCMAKE_PREFIX_PATH="$PWD/build-console/moved" \
+    -DCMAKE_FIND_USE_PACKAGE_REGISTRY=OFF -DCMAKE_FIND_USE_SYSTEM_PACKAGE_REGISTRY=OFF
+cmake --build build-console/fresh
+ctest --test-dir build-console/fresh --output-on-failure
+----

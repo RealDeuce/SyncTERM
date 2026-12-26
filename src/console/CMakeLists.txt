@@ -1143,3 +1143,17 @@ syncterm_export_configuration(st_console
 	ST_CONSOLE_HAVE_CURSES_WIDE
 	ST_CONSOLE_HAVE_CURSES_EXTENDED_COLOR
 	ST_CONSOLE_CURSES_IMPLEMENTATION)
+
+include("${CMAKE_CURRENT_LIST_DIR}/../../cmake/SynctermPackages.cmake")
+if(SYNCTERM_INSTALL_LIBRARIES)
+	set_target_properties(st_console PROPERTIES EXPORT_NAME Console)
+	set(_st_console_wrapper)
+	if(TARGET st_console_main)
+		set_target_properties(st_console_main PROPERTIES EXPORT_NAME Main)
+		set(_st_console_wrapper st_console_main)
+	endif()
+	st_install_package(STConsole st_console TARGETS ${_st_console_wrapper}
+		HEADERS st_console.h ../graphics/pixels/st_pixels.h
+			../input/controller/st_controller_event.h ../base/io_error/io_error.h
+		NOTICES ../../LICENSE ../text/unicode_text/LICENSE.UNICODE)
+endif()

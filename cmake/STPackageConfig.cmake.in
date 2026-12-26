@@ -1,0 +1,24 @@
+@PACKAGE_INIT@
+
+include(CMakeFindDependencyMacro)
+foreach(_st_dependency IN ITEMS @dependencies@)
+	find_dependency(${_st_dependency})
+endforeach()
+
+foreach(_st_file IN ITEMS @external@)
+	string(MAKE_C_IDENTIFIER "${_st_file}" _st_id)
+	if(NOT TARGET @package@::external_${_st_id})
+		find_library(@package@_${_st_id} NAMES "${_st_file}")
+		if(NOT @package@_${_st_id})
+			set(@package@_FOUND FALSE)
+			set(@package@_NOT_FOUND_MESSAGE "Missing link dependency ${_st_file} for @package@")
+			return()
+		endif()
+		add_library(@package@::external_${_st_id} UNKNOWN IMPORTED)
+		set_property(TARGET @package@::external_${_st_id} PROPERTY IMPORTED_LOCATION
+			"${@package@_${_st_id}}")
+	endif()
+endforeach()
+
+include("${CMAKE_CURRENT_LIST_DIR}/@package@Targets.cmake")
+check_required_components(@package@)
