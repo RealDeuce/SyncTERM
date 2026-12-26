@@ -591,6 +591,8 @@ class SftpApp is App {
     pane.onClose     = Fn.new { dismiss_() }
     pane.helpText =
         "# SFTP browser\n\n" +
+        "Browse files on the SSH server. Enter queues a remote file for download. F4 queues a local file for upload to this folder. " +
+        "Use the queue to check progress or cancel a transfer.\n\n" +
         "## Keys\n\n" +
         "Up / Down\n" +
         ":  move the highlight\n" +
@@ -792,6 +794,8 @@ class SftpApp is App {
     pane.onClose    = Fn.new { dismiss_() }
     pane.helpText   =
         "# SFTP queue\n\n" +
+        "Active and queued jobs are at the top. Finished, failed and cancelled jobs appear below. " +
+        "Cancelling an active job takes effect at the next chunk boundary.\n\n" +
         "## Keys\n\n" +
         "Up / Down\n" +
         ":  move the highlight\n" +
@@ -806,10 +810,7 @@ class SftpApp is App {
         "Esc / [X]\n" +
         ":  leave the SFTP UI (also stops transfers and ends the session if the shell has closed)\n" +
         "F1 / [?]\n" +
-        ":  this help\n" +
-        "\n" +
-        "Active and queued jobs are at the top; finished, failed, and cancelled jobs are listed below.  " +
-        "Cancelling an active job takes effect at the next chunk boundary."
+        ":  this help"
     _qPane = pane
 
     var ib   = pane.innerBounds

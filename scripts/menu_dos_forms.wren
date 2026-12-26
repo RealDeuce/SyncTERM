@@ -161,7 +161,9 @@ class DosFormPane is Pane {
     _size = null
     onClose = Fn.new { cancel_() }
     keyHints = [["F1", "Help"], ["F10", "Save"], ["Esc", "Cancel"]]
-    helpText = "# %(heading)\n\nTab and Shift-Tab move between the tab bar, fields, and Save/Cancel. " +
+    helpText = "# %(heading)\n\n" + DosFormPane.overview_(heading, pages) +
+        "Focus a field and press F1 for details about that option.\n\n" +
+        "Tab and Shift-Tab move between the tab bar, fields, and Save/Cancel. " +
         "Arrow keys move within each group; Left/Right never wrap into another row. " +
         "Text inputs retain cursor movement; at either end, Left/Right can cross to an adjacent column. " +
         "Home/End choose the first/last tab. Enter activates a tab or edits a field. " +
@@ -170,6 +172,18 @@ class DosFormPane is Pane {
         "F10 saves the complete draft. " +
         "Escape cancels; changes are not accepted when moving between pages."
     resize_()
+  }
+
+  static overview_(heading, pages) {
+    if (heading == "Settings") {
+      return "Program covers input, sound and the main interface. Connections includes defaults for new entries, modem settings and password storage. " +
+          "Appearance controls themes, fonts and display modes. Files lists data locations and online sources. About shows build features and licenses.\n\n"
+    }
+    if (heading == "Program Settings") {
+      return "Change application preferences such as display modes, sound output, file locations and modem settings.\n\n"
+    }
+    return "Connection sets how to reach the BBS and log in. Terminal controls how SyncTERM interprets and displays incoming text and graphics. " +
+        "%(pages[2]) sets transfer folders and the messages recorded in the session log.\n\n"
   }
 
   saved { _saved }
@@ -833,7 +847,7 @@ class DosForms {
         var get = Fn.new { choiceName_(Menu.screenModeChoices, Menu.currentScreenMode) }
         var choose = Fn.new { action.call(2) }
         fields.add(field_("Current Screen Mode", "enum", get, null, null, false,
-            choose, null, null, "# Current Screen Mode\n\nChange the local directory display size and mode.", Menu.screenModeChoices))
+            choose, null, null, SettingsMenu.screenModeHelp_(), Menu.screenModeChoices))
       }
       fields.addAll(programFields_(app, s, connected, 1))
     } else if (page == 3) {

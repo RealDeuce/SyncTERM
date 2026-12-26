@@ -174,7 +174,7 @@ def panels(executable, reports):
         # A draft survives tab switches and nested resource editors.
         click_text(client, shot, "2000")
         client.key("f1")
-        help_page = client.wait_text("number of retained")
+        help_page = client.wait_text("new rows replace the oldest")
         assert "Program Settings" not in help_page.text, help_page.text
         client.key("escape")
         wait_settings(client)

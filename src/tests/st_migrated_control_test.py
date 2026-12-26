@@ -1218,6 +1218,13 @@ def online_menu_at_width(executable, reports, columns, left):
         def check(frame, label, hint):
             assert any(label in line and hint in line for line in frame.lines), frame.lines
 
+        def check_help(example, back_to):
+            client.key("f1")
+            help_frame = client.wait_text(example)
+            assert "Enter selects" not in help_frame.text.split(example)[0], help_frame.lines
+            client.key("escape")
+            return client.wait_for(lambda f: example not in f.text and back_to in f.text)
+
         def check_position(frame, first_label):
             # The list text is two cells right and three rows below the frame origin.
             assert frame.lines[5][left + 1:].startswith(first_label), frame.lines
@@ -1250,6 +1257,7 @@ def online_menu_at_width(executable, reports, columns, left):
             check(menu, label, modifier + "+" + key)
         check(menu, "Paste", "Shift+Ins")
         check(menu, "Wren Console", "Ctrl+`")
+        menu = check_help("scrolled", "SyncTERM Online Menu")
         active = exit_colours(menu)
         client.key("right")  # Scrollback is a command and must stay closed.
         for group, items in (("Login", [("Send Login", "L"), ("Send Password", "K")]),
@@ -1263,6 +1271,9 @@ def online_menu_at_width(executable, reports, columns, left):
             assert exit_colours(sub) != active, sub.lines
             for label, key in items:
                 check(sub, label, modifier + "+" + key)
+            examples = {"Login": "username", "File Transfers": "protocol",
+                        "Terminal": "256-character", "Audio": "deleting"}
+            sub = check_help(examples[group], items[0][0])
             if group == "Terminal":
                 assert "Start The PIT! Terminal" in sub.text, sub.lines
                 click_text(client, sub, "Output Rate")
@@ -1304,16 +1315,26 @@ def online_menu_at_width(executable, reports, columns, left):
         help_frame = client.wait_text("session log combines")
         assert all(word in help_frame.text for word in ("transfers", "protocols", "CTerm")), help_frame.lines
         client.key("escape")
-        logs = client.wait_text("View Combined Session Log")
-        for label, old in (("Transfer Log Level", "Warning"), ("Protocol Log Level", "Error"),
-                           ("CTerm Log Level", "Error")):
+        logs = client.wait_for(lambda f: "session log combines" not in f.text and "View Combined Session Log" in f.text)
+        for label, old, example in (("Transfer Log Level", "Warning", "retries"),
+                                    ("Protocol Log Level", "Error", "Telnet"),
+                                    ("CTerm Log Level", "Error", "glyphs")):
             check(logs, label, old)
             click_text(client, logs, label)
             check_centered_choice(client.wait_text("Emergency"), label)
+            check_help(example, "Emergency")
             client.key("end")
             client.key("enter")
             logs = client.wait_text("View Combined Session Log")
             check(logs, label, "Debug")
+        # The selected source comes first even when it would normally be off screen.
+        client.key("f1")
+        focused = client.wait_text("glyphs")
+        assert focused.text.index("CTerm Log Level") < focused.text.index("View Combined Session Log"), focused.lines
+        client.key("end")
+        client.wait_text("submenu")
+        client.key("escape")
+        client.wait_for(lambda f: "submenu" not in f.text and "View Combined Session Log" in f.text)
         client.key("enter")  # Reopen the current CTerm level and cancel a change.
         client.wait_text("Emergency")
         client.key("home")
@@ -1323,6 +1344,11 @@ def online_menu_at_width(executable, reports, columns, left):
         client.wait_text("SyncTERM Online Menu")
         client.key("escape")
         client.wait_for(lambda f: "BEFORE" in f.text and "SyncTERM Online Menu" not in f.text)
+        client.command_key(46)  # Capture Control
+        client.wait_text("Capture Plain Text")
+        check_help("UTF-8", "Capture Plain Text")
+        client.key("escape")
+        client.wait_for(lambda f: "BEFORE" in f.text and "Capture Plain Text" not in f.text)
         # A fresh menu reads the actual terminal mode again.
         client.command_key(44)
         click_text(client, client.wait_text("SyncTERM Online Menu"), "Terminal")
@@ -2249,6 +2275,8 @@ def settings_ui(executable, reports):
         frame = client.wait_text("Address Family")
         assert frame.lines[5][6:].startswith("Address Family"), frame.text
         client.key("f1")
+        client.wait_text("Happy Eyeballs")
+        client.key("end")
         client.wait_text("Left Arrow returns")
         client.key("escape")
         frame = client.wait_text("Enter Edit")

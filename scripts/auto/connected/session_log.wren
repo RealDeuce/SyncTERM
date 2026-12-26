@@ -4,16 +4,11 @@
 import "syncterm" for Conn, Screen, Input, Key, KeyEvent
 import "ui_app" for App
 import "ui_help" for Help
+import "log_help" for LogHelp
 
 class SessionLogView {
-  static description {
-    return "The session log combines diagnostic messages from file transfers, " +
-        "connection protocols and the CTerm terminal emulator. " +
-        "You can view it without a log file."
-  }
-
   static body_(text) {
-    if (text == null || text == "") return "No session log messages yet.\n\n" + description
+    if (text == null || text == "") return "No session log messages yet.\n\n" + LogHelp.description
     // Each record is a separate wrapped line; log text is never markup.
     var lines = text.split("\n")
     if (lines[-1] == "") lines.removeAt(-1)

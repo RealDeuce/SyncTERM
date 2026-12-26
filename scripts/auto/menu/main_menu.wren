@@ -564,6 +564,8 @@ class MainMenuApp {
     var consoleKey = Screen.checked_(Host.localControlKeys) ? "Ctrl-Q" : "Ctrl-`"
     if (_connected) action = "Edit the selected entry"
     var text = "# SyncTERM Directory\n\n" +
+        "Personal entries keep the address, login details and terminal settings for each BBS. " +
+        "To customize a read-only system entry, edit it and accept the offer to make a personal copy.\n\n" +
         "## Commands\n\n" +
         "Enter\n:  %(action)\n" +
         "F2 or Ctrl-E\n:  Edit the selected entry\n" +

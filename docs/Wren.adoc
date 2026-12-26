@@ -897,6 +897,11 @@ The currently embedded scripts are:
   in `keys_default` and the "ANSI Music Control" entry in
   `online_menu`.
 
+| `log_help`
+| library
+| Shared descriptions of diagnostic sources and severity levels for the
+  connected viewer, Online Menu and dialing entry editor.
+
 | `session_log`
 | auto / connected
 | `SessionLogView.run()` — current-session diagnostic viewer, reached by
@@ -911,7 +916,8 @@ The currently embedded scripts are:
 | `OnlineMenu.run()` — the SyncTERM "Online Menu" reached via
   Alt+Z, plus Ctrl+S in ANSI/ncurses modes. Login & Passwords,
   File Transfers, Terminal, Audio and Logs & Capture group related
-  commands. Enter or Right Arrow opens a submenu marked `>` as a
+  commands. F1 explains the highlighted option first, followed by the other
+  visible options and navigation keys. Enter or Right Arrow opens a submenu marked `>` as a
   modal pane at the top left. Esc reactivates the parent with the previous
   selection. Enter cycles terminal modes in place and updates the
   highlighted row. Changes to Thieves' Guild take effect after screen

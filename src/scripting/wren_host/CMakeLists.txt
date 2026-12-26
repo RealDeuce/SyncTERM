@@ -28,6 +28,7 @@ set(_st_wren_scripts
 	${CMAKE_CURRENT_SOURCE_DIR}/../../../scripts/transfer_pick.wren
 	${CMAKE_CURRENT_SOURCE_DIR}/../../../scripts/pixel_vm_test.wren
 	${CMAKE_CURRENT_SOURCE_DIR}/../../../scripts/menu_password.wren
+	${CMAKE_CURRENT_SOURCE_DIR}/../../../scripts/log_help.wren
 	${CMAKE_CURRENT_SOURCE_DIR}/../../../scripts/menu_bbs_editor.wren
 	${CMAKE_CURRENT_SOURCE_DIR}/../../../scripts/menu_palette_picker.wren
 	${CMAKE_CURRENT_SOURCE_DIR}/../../../scripts/history_viewport.wren

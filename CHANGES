@@ -58,6 +58,7 @@ Keep standard error messages off the curses and ANSI display on POSIX systems
 Add PipeWire support
 Preserve graphics and different screen widths in scrollback
 Group Online Menu (Alt+Z) commands into submenus with shortcut hints
+    and show the highlighted command first in F1 help
 Group Classic settings into cascading submenus and centre value pickers.
     Find themes and fonts under Appearance, paths and licenses under
     Information, and Web Lists and List Encryption under Program Settings

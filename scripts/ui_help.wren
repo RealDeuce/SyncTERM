@@ -32,6 +32,9 @@ import "ui_markdown" for Markdown, MdBlock, MdBlockKind, MdLine, MdRun, MdRole
 import "syncterm"    for KeyEvent, MouseEvent, Mouse, Key, Screen
 
 class Help is Popup {
+  // Long option names leave little room for a definition column at 40 columns.
+  static option_(label, description) { "**%(label)**  \n%(description)\n\n" }
+
   construct new(titleText, body) {
     super(null)                 // no auto-rendered message line
     keyHints = [["Arrows", "Scroll"], ["PgUp/PgDn", "Page"],

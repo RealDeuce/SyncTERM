@@ -18,18 +18,18 @@ class SettingsMenu {
   static itemHelp(value) {
     if (value == 0) return "Configure dialing directories downloaded from the web. Add a list URL, edit an existing source, or remove one."
     if (value == 1) return "Set the connection, terminal, and file defaults used when creating new directory entries."
-    if (value == 2) return "Change the current display size and mode. This selects the local directory display."
-    if (value == 3) return "Manage additional local font files and their assigned font slots."
+    if (value == 2) return "Resize the directory display now. Startup Screen Mode sets the size for future launches."
+    if (value == 3) return "Load custom character shapes into font slots so you can select them for individual BBS entries."
     if (value == 13) return "Generate passwords, link system credentials and manage local copies."
     if (value == 12) return "Browse registries, install and update packages, or build a release ZIP."
     if (value == 11) return "Run DOS programs. Type EXIT to return to Settings."
-    if (value == 10) return "Configure the Amiga font families used by Amiga display modes."
+    if (value == 10) return "Install and remove Amiga font families for SkyPix. Select the initial font in the BBS entry."
     if (value == 4) return "Configure application behaviour, display, sound, hardware, web lists and directory settings."
-    if (value == 17) return "Edit the six colours used by the built-in Classic Theme."
-    if (value == 21) return "Use intrinsic emoji colours in graphical output."
+    if (value == 17) return "Change borders, text, backgrounds and the selection highlight in the built-in Classic theme."
+    if (value == 21) return "Show emoji in their own colours on graphical displays. Turn off for monochrome glyphs."
     if (value == 5) return "Preview and select the user-interface theme. You can also create, edit, or browse themes online. Escape cancels the preview."
     if (value == 6) return "View the locations of SyncTERM's configuration files, dialing directories, fonts, and other data."
-    if (value == 7) return "View the features and libraries selected when this copy of SyncTERM was built."
+    if (value == 7) return "Check whether this build includes a feature or library before troubleshooting it."
     if (value == 9) return "Read the bundled software and font license notices."
     if (value == 8) return "Protect the personal dialing directory with a password, or change its encryption settings."
     return "Choose a settings category and press Enter to open it."
@@ -63,28 +63,29 @@ class SettingsMenu {
   }
 
   static helpText(connected) {
-    var text = "# SyncTERM Settings\n\nEnter opens an item. Right Arrow opens a submenu marked >.\n\n"
+    var text = "# SyncTERM Settings\n\n"
     for (row in rows(connected)) {
       var description = itemHelp(row[0])
       if (row[0] is String) {
         description = groupRows_(row[0], connected).map {|item| item[1] }.join(", ")
       }
-      text = text + helpItem_(row[1], description)
+      text = text + Help.option_(row[1], description)
     }
-    if (!connected) text = text + helpItem_("Alt-B", "View scrollback of the last session")
-    return text
+    if (!connected) text = text + Help.option_("Alt-B", "View scrollback of the last session")
+    return text + "Enter opens an item. Right Arrow opens a submenu marked >."
   }
 
   static group_(app, title, connected, onComment) {
     var rows = groupRows_(title, connected)
-    var help = "# %(title)\n\nEsc or Left Arrow returns to SyncTERM Settings.\n\n"
+    var help = "# %(title)\n\n"
     var view = CascadingMenuList.new()
     // The main screen's Settings pane is docked outside the modal stack.
     if (app.modalStack.isEmpty) view.menuDepth = 1
     for (row in rows) {
-      help = help + helpItem_(row[1], itemHelp(row[0]))
+      help = help + Help.option_(row[1], itemHelp(row[0]))
       if ([3, 5, 9, 10, 17].contains(row[0])) view.submenus.add(row[1])
     }
+    help = help + "Esc or Left Arrow returns to SyncTERM Settings."
     var changed = false
     var selected = null
     while (true) {
@@ -623,10 +624,6 @@ class SettingsMenu {
     return names.count == 0 ? "<None>" : names.join(", ")
   }
 
-  static helpItem_(term, description) {
-    return "%(term)\n:  %(description)\n"
-  }
-
   static screenModeHelp_() {
     return "# Current Screen Mode\n\nChange the current screen size and " +
         "mode.\n\nTo change the initial screen mode, select Startup " +
@@ -673,15 +670,15 @@ class SettingsMenu {
       return "# Main Interface\n\nClassic keeps the original directory and settings panes. Retro uses a wide table and full-page forms. The choice applies when Settings closes and is remembered for subsequent launches. Custom main-menu script overrides take precedence."
     }
     if (title == "Startup Screen Mode") {
-      return "# Startup Screen Mode\n\nSelect the initial screen size and mode used at startup."
+      return "# Startup Screen Mode\n\nChoose the directory display for future launches. To resize it now, use Current Screen Mode. Each BBS entry has its own screen mode."
     }
     if (title == "Video Output Mode") return outputHelp_()
     if (title == "Default Cursor Style") {
-      return "# Default Cursor Style\n\nSelect the cursor's normal appearance."
+      return "# Default Cursor Style\n\nDefault follows the video mode. Choose a block for a larger cursor or an underline to keep more of the character visible. Solid stops blinking. The BBS can override this setting."
     }
     if (title == "Modem/Comm Rate") return modemRateHelp_()
     if (title == "Custom Font Height") {
-      return "# Custom Font Height\n\nChoose the font height for the custom screen mode."
+      return "# Custom Font Height\n\nSet the height of each character in pixels. Taller characters increase the height of the unscaled screen while keeping the same number of rows."
     }
     return null
   }
@@ -702,8 +699,8 @@ class SettingsMenu {
   }
 
   static scrollbackHelp_() {
-    return "# Scrollback Buffer Lines\n\nEnter the number of retained " +
-        "scrollback rows. The value must be greater than zero."
+    return "# Scrollback Buffer Lines\n\nKeep this many rows of earlier terminal output for review in Scrollback. " +
+        "When the buffer fills, new rows replace the oldest. Enter at least one row."
   }
 
   static listPathHelp_() {
@@ -717,7 +714,7 @@ class SettingsMenu {
   }
 
   static modemDeviceHelp_() {
-    return "# Modem/Comm Device\n\nEnter the device used to communicate with the modem."
+    return "# Modem/Comm Device\n\nEnter the serial port connected to the modem, such as COM1 on Windows or /dev/ttyS0 on Linux."
   }
 
   static modemRateHelp_() {
@@ -775,8 +772,9 @@ class SettingsMenu {
   }
 
   static customModeHelp_() {
-    return "# Custom Screen Mode\n\nConfigure the rows, columns, font " +
-        "height, and aspect ratio used by the Custom screen mode."
+    return "# Custom Screen Mode\n\nRows and Columns set how many characters fit on screen. " +
+        "Font Size sets the pixel dimensions of each character. Aspect Ratio Width and Height set the " +
+        "display proportions, for example 4 and 3. Choose Custom as the screen mode to use these values."
   }
 
   static customAspectHelp_(width) {
@@ -791,8 +789,9 @@ class SettingsMenu {
   }
 
   static colorsHelp_() {
-    return "# Classic Theme Colours\n\nSelect the interface element whose colour " +
-        "you want to change."
+    return "# Classic Theme Colours\n\nFrame Colour sets borders, titles and hotkeys. Text Colour and Background Colour apply to ordinary text. " +
+        "Inverse Colour is the background of inactive controls and the status bar.\n\n" +
+        "Lightbar Colour and Lightbar Background are the text and background of the selected row. Choose contrasting colours so the selection stays readable."
   }
 
   static audioHelp_() {
@@ -1410,9 +1409,9 @@ class SettingsMenu {
   static programRows_(s, connected, title) {
     if (title == "Program Settings") {
       return [
-        [24, "Main Interface", MenuUi.rowName(Menu.mainUiChoices, s.mainUi), "Choose the Classic or Retro layout"],
+        [24, "Main Interface", MenuUi.rowName(Menu.mainUiChoices, s.mainUi), "Classic puts settings beside the directory. Retro uses a wide table and tabbed forms. The layout changes when you leave Settings."],
         [1, "Confirm Program Exit", yesNo_(s.confirmClose), "Prompt before exiting SyncTERM"],
-        [2, "Prompt to Save", yesNo_(s.promptSave), "Offer to save temporary URL entries"],
+        [2, "Prompt to Save", yesNo_(s.promptSave), "Offer to add a temporary connection to the personal directory after disconnecting."],
         [null, "Display", null, "Screen modes, video output, scaling and cursor style"],
         [null, "Audio", null, "Audio output, MIDI and Atari ST key clicks"],
         [null, "Terminal & Input", null, "Scrollback, local shell, mouse wheel and controller mapping"],
@@ -1423,10 +1422,10 @@ class SettingsMenu {
     }
     if (title == "Display") {
       var rows = [
-        [3, "Startup Screen Mode", Menu.screenModes[s.startupMode], "The screen size and mode at the next startup"],
-        [4, "Video Output Mode", MenuUi.rowName(Menu.outputModes, s.outputMode), "The output backend at the next startup"],
-        [5, "Default Cursor Style", Menu.cursorStyles[s.cursorStyle], "The cursor's normal appearance"],
-        [14, "Scaling", Menu.scalingModes[s.scalingMode], "Cycle the display scaling algorithm"]
+        [3, "Startup Screen Mode", Menu.screenModes[s.startupMode], "Choose the directory display for future launches. Each BBS has its own screen mode."],
+        [4, "Video Output Mode", MenuUi.rowName(Menu.outputModes, s.outputMode), "Select how SyncTERM draws its window or uses a text terminal on the next launch. Autodetect tries available methods in order."],
+        [5, "Default Cursor Style", Menu.cursorStyles[s.cursorStyle], "Use a blinking or solid block or underline until the BBS changes the cursor. Default follows the video mode."],
+        [14, "Scaling", Menu.scalingModes[s.scalingMode], "Enter cycles the options. Blocky preserves rectangular pixels. Pointy smooths diagonals. External delegates to the window system. OpenGL enables scalers and shader presets."]
       ]
       if (s.scalingMode == 3) {
         rows.add([32, "OpenGL scaler", scalerLabel(s), "Choose a scaler or shader preset"])
@@ -1438,15 +1437,15 @@ class SettingsMenu {
     }
     if (title == "Audio") {
       return [
-        [6, "Audio Output Mode", audioSummary_(s), "The audio backends SyncTERM may try"],
-        [22, "MIDI", midiSummary_(s), "Enable or disable MIDI libraries independently of PCM output"],
+        [6, "Audio Output Mode", audioSummary_(s), "Enable playback methods for bells, effects and music. SyncTERM tries them in order until one works."],
+        [22, "MIDI", midiSummary_(s), "Choose how to play MIDI notes. ANSI music falls back to classic tones if no enabled method works."],
         [23, "Atari ST Key Clicks", yesNo_(s.atariStKeyClicks), "Play a click when typing in an Atari ST session"]
       ]
     }
     if (title == "Terminal & Input") {
       return [
-        [7, "Scrollback Buffer Lines", s.scrollbackLines, "The number of retained scrollback rows"],
-        [13, "TERM For Shell", s.shellTerm, "The TERM value supplied to local shells"],
+        [7, "Scrollback Buffer Lines", s.scrollbackLines, "Set how far back you can review output. The oldest rows drop off first."],
+        [13, "TERM For Shell", s.shellTerm, "Tell local shell programs which terminal commands they can use. For basic ANSI behaviour, use `ansi`."],
         [15, "Invert Mouse Wheel", yesNo_(s.invertWheel), "Reverse wheel-up and wheel-down"],
         [25, "Controller Mapping", null, "Assign buttons, sticks, triggers and hats to the inputs a BBS receives"]
       ]
@@ -1454,29 +1453,29 @@ class SettingsMenu {
     if (title == "Modem") {
       var rate = s.modemRate == 0 ? "Current" : "%(s.modemRate)bps"
       var rows = [
-        [8, "Modem/Comm Device", s.modemDevice, "The modem communications device"],
-        [9, "Modem/Comm Rate", rate, "The default modem-port DTE rate"],
-        [10, "Modem Init String", s.modemInit, "The command used to initialize a modem"],
-        [11, "Modem Dial String", s.modemDial, "The command prefix used to dial a modem"]
+        [8, "Modem/Comm Device", s.modemDevice, "Identify the serial port connected to the modem, such as COM1."],
+        [9, "Modem/Comm Rate", rate, "Set the computer-to-modem speed for entries set to Current. Choose Current here to keep the device speed."],
+        [10, "Modem Init String", s.modemInit, "Prepare the modem before dialing. For example, `AT&F` loads factory defaults on Hayes-compatible modems."],
+        [11, "Modem Dial String", s.modemDial, "Send this command before the phone number. For example, `ATDT` selects tone dialing."]
       ]
       if (hasDModem) rows.add([37, "SIP / D-Modem", null, "Configure the SIP account and software modem"])
       return rows
     }
     if (title == "Directory & Passwords") {
       var rows = [
-        [12, "List Path", s.listPath, "The path or URI of the personal directory"],
+        [12, "List Path", s.listPath, "Select which dialing list to use by entering its file path or URI."],
         [null, "Web Lists", null, itemHelp(0)]
       ]
       if (!connected && Menu.encryptionAvailable) rows.add([null, "List Encryption", null, itemHelp(8)])
-      rows.add([16, "Key Derivation Shift", s.kdfShift, "The scrypt cost used for list encryption"])
-      rows.add([34, "Require System Storage", yesNo_(s.requireSystemPasswords), "Block local passwords after migration to the system store"])
-      rows.add([35, "Default Password Store", passwordStores[s.preferSystemPasswords ? 1 : 0], "Select the preferred destination for new passwords"])
+      rows.add([16, "Key Derivation Shift", s.kdfShift, "Higher values use more time and memory to unlock the list. Changing this rewrites an encrypted list."])
+      rows.add([34, "Require System Storage", yesNo_(s.requireSystemPasswords), "Allow only system storage for saved passwords. Move local passwords first. You can still enter a password for one session."])
+      rows.add([35, "Default Password Store", passwordStores[s.preferSystemPasswords ? 1 : 0], "Set the first storage option offered for new passwords. Existing passwords stay where they are."])
       return rows
     }
     if (title == "TLS Security") {
       return [
-        [19, "TLS Client Certificate", s.tlsClientCert, "Select the default TelnetS client certificate. Delete clears it."],
-        [20, "TLS Client Key", s.tlsClientKey, "Select its unencrypted private key. Delete clears it."]
+        [19, "TLS Client Certificate", s.tlsClientCert, "Supply a PEM certificate if a TelnetS server requests client authentication. An entry can override the pair. Delete clears this path."],
+        [20, "TLS Client Key", s.tlsClientKey, "Supply the matching unencrypted PEM key or leave both paths blank. Delete clears this path."]
       ]
     }
     Fiber.abort("Unknown Program Settings submenu %(title)")
@@ -1502,12 +1501,7 @@ class SettingsMenu {
     var commands = {}
     if (title == "TLS Security") commands[Key.delete] = ["clear", false]
     while (true) {
-      var help = "# %(title)\n\nEnter selects an item. Right Arrow opens a submenu marked >. "
-      if (title == "Program Settings") {
-        help = help + "Accepted changes update the running configuration immediately. Esc saves them when you leave Program Settings.\n\n"
-      } else {
-        help = help + "Esc or Left Arrow returns to Program Settings.\n\n"
-      }
+      var help = "# %(title)\n\n"
       var rows = []
       view.submenus.clear()
       var s = state["settings"]
@@ -1515,13 +1509,19 @@ class SettingsMenu {
       var column = fields.reduce(0) {|width, row| row[2] == null ? width : width.max(row[1].count + 2) }
       for (row in fields) {
         var label = row[1]
-        help = help + helpItem_(label, row[3])
+        help = help + Help.option_(label, row[3])
         if (row[2] == null) {
           view.submenus.add(label)
         } else {
           label = label + (" " * (column - label.count)) + row[2].toString
         }
         rows.add([row[0] == null ? label : row[0], label])
+      }
+      help = help + "Enter selects an item. Right Arrow opens a submenu marked >. "
+      if (title == "Program Settings") {
+        help = help + (Host.safeMode ? "Safe mode keeps changes in memory." : "Accepted changes update the running configuration. Esc saves them when you leave Program Settings.")
+      } else {
+        help = help + "Esc or Left Arrow returns to Program Settings."
       }
       var picked = MenuUi.commandChoice(app, title, rows, view.current, help, commands, Fn.new {|result|
         var command = result[0]

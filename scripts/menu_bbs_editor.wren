@@ -1,9 +1,11 @@
 import "syncterm" for ConnType, GraphicsMode, FilePickerOptions, Host, Key, KeyEvent, Mod,
     MouseEvent, TLSVersion, Profile, Error, Text, Screen, ScreenMode, Font, Codepage, DoorDetection
 import "menu_password" for PasswordManager
+import "log_help" for LogHelp
 import "syncterm_menu" for Menu, DirectoryEntry
 import "menu_ui" for ChoiceViewState, MenuUi, MenuPanel, StandaloneChoice
 import "ui_app" for App
+import "ui_help" for Help
 import "ui_pane" for Pane
 import "ui_list" for ListView
 import "ui_popup" for Alert, Popup
@@ -698,43 +700,34 @@ class BbsEditor {
     return family_(mode) == 0
   }
 
-  static helpItem_(term, description) {
-    return "%(term)\n:  %(description)\n"
-  }
-
   static editorHelp_(title, rows, main, defaults) {
     var text = "# %(title)\n\n"
-    if (main) {
-      text = text + "Enter edits a field or opens a submenu marked >. Right Arrow also opens a submenu. Esc saves when you leave this editor.\n\n"
-    } else {
-      text = text + "Enter edits the selected field. Esc or Left Arrow returns to the main editor. Changes are saved when you leave the main editor.\n\n"
-    }
     var descriptions = {
-      "Name": "The name shown in the directory",
-      "Address": "The network address to connect to",
+      "Name": "Identifies this entry in the directory. Use a different name for each personal entry.",
+      "Address": "Enter the host name or IP address. Set the port separately under Connection Options.",
       "Phone Number": "The phone number to dial",
       "Phone or SIP URI": "The phone number or SIP URI to dial",
       "Device Name": "The communications-port device to open",
       "Command": "The local command to run",
-      "Connection Type": "The connection protocol. Changing it updates the available options.",
+      "Connection Type": "Match the service offered by the BBS. Changing protocols also changes the default port and available settings.",
       "Connection Options": "Network, serial or modem settings and initial local echo",
       "Login & Passwords": "Usernames, passwords and automatic login",
       "TLS Security": "Server trust, client certificates and pre-shared keys",
       "Display": "Screen mode, graphics, encoding, fonts, colours and status line",
       "Terminal": "Terminal behaviour, door detection, ANSI music and simulated speed",
       "File Transfers": "Upload and download directories and transfer detection",
-      "Log Configuration": "Session and protocol logging options",
-      "Wren Scripts": "The ordered scripts loaded only for this connection",
+      "Log Configuration": "Choose which diagnostics to keep for each connection and whether to save a copy to disk.",
+      "Wren Scripts": "Load scripts in the listed order when connecting to this entry.",
       "D-Modem init": "Leave blank to use the command in Program Settings. Delete clears the override.",
       "VoIP.ms route": "Override the phone route and its estimated rate for this BBS. Delete restores the default.",
       "WebSocket Path and Query": "The HTTP path and optional query, for example /wss?mode=ansi. Blank requests /.",
-      "Address Family": "Use DNS, IPv4, IPv6, or Happy Eyeballs",
-      "Flow Control": "The flow control to use",
-      "Comm Rate": "The serial-port speed",
+      "Address Family": "Use the preferred DNS result, force IPv4 or IPv6, or try both with Happy Eyeballs.",
+      "Flow Control": "Let the receiver pause the sender using RTS/CTS wires or XON/XOFF characters to prevent lost data.",
+      "Comm Rate": "Match the speed of the serial port on the other end.",
       "Stop Bits": "The number of stop bits per byte",
       "Data Bits": "The number of data bits per byte",
-      "Parity": "The parity applied to each byte",
-      "TCP Port": "The remote TCP port",
+      "Parity": "Match the device setting. Even and Odd add a bit to detect transmission errors.",
+      "TCP Port": "Use the port the BBS listens on. Change this if it advertises a nonstandard port.",
       "SSH Username": "The username used by SSH",
       "BBS Username": "The username sent by auto-login",
       "BBS Password": "The password sent by auto-login",
@@ -746,8 +739,8 @@ class BbsEditor {
       "SFTP Public Key": "Open SFTP and transfer the public key to `.ssh/authorized_keys`",
       "Allow AES128-CBC": "Offer legacy `aes128-cbc` for old servers after AES-256-GCM and `aes256-ctr`",
       "Accept Early Data": "Accept data before PTY and shell requests finish for servers that otherwise drop their welcome banner",
-      "Initial local echo": "Display typed keys locally when the connection starts",
-      "Binmode Broken": "Do not enable Telnet binary mode",
+      "Initial local echo": "Turn on if typed characters are invisible. Turn off if they appear twice.",
+      "Binmode Broken": "Disable binary negotiation for Telnet servers that mishandle it.",
       "Defer Negotiate": "Wait for a remote Telnet command before negotiating with systems whose mailer rejects Telnet commands",
       "Trust Web PKI": "Verify the server name and certificate using public CA roots",
       "Trusted Certificate": "Select a PEM certificate for this connection. Delete clears it.",
@@ -756,35 +749,40 @@ class BbsEditor {
       "TLS PSK Identity": "Identity sent by a PSK-only connection",
       "TLS PSK (Text)": "Literal text bytes used as the shared secret",
       "TLS PSK Version": "Exact TLS version used for PSK authentication",
-      "Screen Mode": "The display mode to use",
+      "Screen Mode": "Match the BBS display size and terminal emulation, such as 80-column ANSI or Commodore PETSCII.",
       "Custom Screen Mode": "Edit this profile's geometry or use Program Settings",
       "Background Colour": "Choose the PETSCII screen background",
-      "Use Square Pixels": "Display this BBS with square pixels",
-      "Encoding": "The remote wire character set",
-      "Font": "The font used for this entry",
-      "Graphics": "Select a graphics protocol and its compatible screen settings",
+      "Use Square Pixels": "Prevent aspect correction from stretching pixels, including when a door changes modes.",
+      "Encoding": "Match the character set sent by the BBS. Check this first if accented letters or box borders look wrong.",
+      "Font": "Choose the shapes used to draw characters. Check Encoding if the wrong characters appear.",
+      "Graphics": "Enable the graphics protocol used by the BBS. This can also change the screen mode, encoding and font.",
       "Yellow is Yellow": "Use yellow instead of IBM CGA brown",
       "Hide Status Line": "Use the status row as an additional display row",
       "Hide Popups": "Hide connection and disconnection popups",
       "Palette": "Edit the colour palette. Delete restores the default colours.",
-      "Terminal Type": "The terminal type advertised to the remote",
+      "Terminal Type": "Tell the server which terminal you use. Automatic derives the name from the screen mode.",
       "Destructive Backspace": "Erase the destination cell on a received backspace",
-      "LF Expand": "Treat each LF as though CR and LF were received",
-      "Door Detection": "Choose which door terminals start automatically",
-      "ANSI Music": "The ANSI music dialect",
-      "Force LCF Mode": "Force VT-style last-column-flag behaviour",
-      "Fake Comm Rate": "Throttle displayed characters to the selected rate",
+      "LF Expand": "Start each new line at the left margin. Try this if lines form a staircase.",
+      "Door Detection": "Start game terminals when their banners appear. Disable a game if unrelated text triggers it.",
+      "ANSI Music": "Choose which escape sequences play music. All ANSI Music takes over the Delete Line command.",
+      "Force LCF Mode": "Delay wrapping at the right edge until the next printable character, as on a VT terminal.",
+      "Fake Comm Rate": "Slow down incoming text for ANSI animations. Unlimited removes the delay.",
       "Detect Multi-Punter": "Start a Commodore batch download after 16 incoming TABs",
-      "Download Path": "The default destination for downloads",
-      "Upload Path": "The default directory for uploads"
+      "Download Path": "Save incoming files here. Leave blank to choose a folder at transfer time.",
+      "Upload Path": "Start browsing here when choosing files to send. Leave blank to choose a folder at transfer time."
     }
     for (row in rows) {
       var label = row[3][0]
-      text = text + helpItem_(label, descriptions[label])
+      text = text + Help.option_(label, descriptions[label])
+    }
+    if (main) {
+      text = text + "Enter edits a field or opens a submenu marked >. Right Arrow also opens a submenu. Esc saves when you leave this editor.\n\n"
+    } else {
+      text = text + "Enter edits the selected field. Esc or Left Arrow returns to the main editor. Changes are saved when you leave the main editor."
     }
     if (main && !defaults) {
-      text = text + helpItem_("Ctrl-S", "Edit the explicit numeric directory sort order") +
-          helpItem_("[ / ]", "Edit the previous or next directory entry")
+      text = text + Help.option_("Ctrl-S", "Edit the explicit numeric directory sort order") +
+          Help.option_("[ / ]", "Edit the previous or next directory entry")
     }
     return text
   }
@@ -818,7 +816,7 @@ class BbsEditor {
     if (key == "noStatus") return "# Hide Status Line\n\nUse the status row as an extra row of terminal output."
     if (key == "autoDetectMultiPunter") return "# Detect Multi-Punter\n\nStart a Commodore batch download when the BBS sends 16 consecutive tabs."
     if (key == "hidePopups") return "# Hide Popups\n\nHide connection and disconnection notices for this entry."
-    if (key == "appendLogFile") return "# Append Log File\n\nKeep previous log entries and add new messages at the end of the file."
+    if (key == "appendLogFile") return "# Append Log File\n\n" + appendHelp_
     if (key == "wrenScripts") return wrenScriptsHelp_()
     if (key == "palette") return paletteHelp_()
     if (key == "localEcho") {
@@ -875,12 +873,12 @@ class BbsEditor {
     if (key == "font") return fontHelp_()
     if (key == "encoding") return encodingHelp_()
     if (key == "music") return ansiMusicHelp_()
-    if (key == "dlDir") return "# Download Path\n\nEnter the directory where downloads will be placed."
-    if (key == "ulDir") return "# Upload Path\n\nEnter the directory initially browsed for uploads."
+    if (key == "dlDir") return "# Download Path\n\nChoose where to save incoming files. Leave blank to pick a folder for the connection when a transfer starts. Your home directory is excluded."
+    if (key == "ulDir") return "# Upload Path\n\nStart the upload browser in this folder. Leave blank to pick a folder for the connection when a transfer starts."
     if (key == "logFile") return logFileHelp_()
-    if (key == "xferLogLevel") return logLevelHelp_("File Transfer")
-    if (key == "protocolLogLevel") return logLevelHelp_("Protocol")
-    if (key == "ctermLogLevel") return ctermLogHelp_()
+    if (key == "xferLogLevel") return logLevelHelp_("File Transfer", LogHelp.transfer)
+    if (key == "protocolLogLevel") return logLevelHelp_("Protocol", LogHelp.protocol)
+    if (key == "ctermLogLevel") return logLevelHelp_("CTerm", LogHelp.cterm)
     if (key == "tlsTrustedCert") {
       return "# Trusted TLS Certificate\n\nSelect a PEM certificate file " +
           "to trust for this connection. The certificate may be a CA or " +
@@ -976,12 +974,13 @@ class BbsEditor {
   }
 
   static flowControlHelp_() {
-    return "# Flow Control\n\nSelect the desired serial flow control. " +
-        "This should normally remain **RTS/CTS**."
+    return "# Flow Control\n\nLet the receiver pause a fast sender to avoid losing data. Match the other device.\n\n" +
+        "RTS/CTS uses hardware signals. XON/XOFF uses control characters and works on 3-wire connections. " +
+        "Both enables both methods. None leaves the sender running even when the receiver falls behind."
   }
 
   static parityHelp_() {
-    return "# Parity\n\nSelect the parity setting for the serial connection."
+    return "# Parity\n\nMatch the serial device. None sends no parity bit. Even or Odd adds a bit so the total number of set bits is even or odd, allowing the receiver to detect errors."
   }
 
   static tcpPortHelp_() {
@@ -991,7 +990,7 @@ class BbsEditor {
   }
 
   static screenModeHelp_() {
-    return "# Screen Mode\n\nSelect the display size and emulation for this connection."
+    return "# Screen Mode\n\nMatch the columns, rows and terminal emulation expected by the BBS. For example, try 80x25 for PC ANSI art or a Commodore mode for PETSCII. The mode can also change which fonts and graphics are available."
   }
 
   static terminalTypeHelp_() {
@@ -1063,29 +1062,28 @@ class BbsEditor {
         "DDO F/X 2.0 recognizes DDO commands within the selected terminal emulation. Turbo56K uses C64 PETSCII, bitmap graphics and sound."
   }
 
-  static logFileHelp_() {
-    return "# Log File\n\nEnter the optional session log filename."
+  static fileHelp_ {
+    return "Save a copy of the session log here. Leave blank to keep messages only in memory."
   }
 
-  static logLevelHelp_(kind) {
-    return "# %(kind) Log Level\n\nSelect the logging verbosity. " +
-        "Each level includes all messages from the less verbose levels above it."
+  static appendHelp_ {
+    return "Yes keeps earlier sessions in the file. No replaces the file when a new connection opens."
+  }
+
+  static logFileHelp_() { "# Log File\n\n" + fileHelp_ + " " + appendHelp_ }
+
+  static logLevelHelp_(kind, description) {
+    return "# %(kind) Log Level\n\n" + description + "\n\n" + LogHelp.levels +
+        "\n\nThis sets the initial level. Use Logs & Capture in the Online Menu to adjust it for one connection."
   }
 
   static logHelp_() {
-    return "# Log Configuration\n\n" +
-        helpItem_("Log Filename", "The optional session log filename") +
-        helpItem_("File Transfer Log Level", "File-transfer log verbosity") +
-        helpItem_("Protocol Log Level", "Telnet and SSH protocol-log verbosity") +
-        helpItem_("CTerm Log Level", "Terminal diagnostics; Debug identifies missing glyphs") +
-        helpItem_("Append Log File", "Append instead of replacing the log")
-  }
-
-  static ctermLogHelp_() {
-    return logLevelHelp_("CTerm") + "\n\nCTerm reports terminal errors and " +
-        "detected invalid or unsupported sequences and parameters. Debug " +
-        "also identifies missing glyphs by Unicode code point and font. " +
-        "Records use the Log Filename configured above."
+    return "# Log Configuration\n\n" + LogHelp.description + "\n\n" +
+        Help.option_("Log Filename", fileHelp_) +
+        Help.option_("File Transfer Log Level", LogHelp.transfer) +
+        Help.option_("Protocol Log Level", LogHelp.protocol) +
+        Help.option_("CTerm Log Level", LogHelp.cterm) +
+        Help.option_("Append Log File", appendHelp_) + LogHelp.levels
   }
 
   static backgroundNames_(mode) {
@@ -1748,16 +1746,16 @@ class BbsEditor {
         } else if (value == 1) {
           var next = MenuUi.choice(app, "File Transfer Log Level",
               Menu.logLevels, d["xferLogLevel"],
-              logLevelHelp_("File Transfer"))
+              logLevelHelp_("File Transfer", LogHelp.transfer))
           if (next != null) d["xferLogLevel"] = next
         } else if (value == 2) {
           var next = MenuUi.choice(app, "Protocol Log Level",
               Menu.logLevels, d["protocolLogLevel"],
-              logLevelHelp_("Protocol"))
+              logLevelHelp_("Protocol", LogHelp.protocol))
           if (next != null) d["protocolLogLevel"] = next
         } else if (value == 3) {
           var next = MenuUi.choice(app, "CTerm Log Level",
-              Menu.logLevels, d["ctermLogLevel"], ctermLogHelp_())
+              Menu.logLevels, d["ctermLogLevel"], logLevelHelp_("CTerm", LogHelp.cterm))
           if (next != null) d["ctermLogLevel"] = next
         } else if (value == 4) {
           d["appendLogFile"] = !d["appendLogFile"]

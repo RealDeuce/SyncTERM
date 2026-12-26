@@ -577,7 +577,16 @@ class SettingsMenuTest {
     var b = Menu.defaults
     var d = BbsEditor.draft_(b)
     var app = SettingsTestApp.new([
-      row_("CTerm Log Level"), row_("Debug"), cancel_
+      Fn.new {|pane|
+        for (example in ["retries", "Telnet", "glyphs", "memory"]) {
+          check_(pane.helpText.contains(example), "log configuration help covers %(example)")
+        }
+        select_(pane, "CTerm Log Level")
+      }, Fn.new {|pane|
+        check_(pane.helpText.contains("Unicode") && pane.helpText.contains("initial level"),
+            "saved CTerm level explains diagnostics and scope")
+        select_(pane, "Debug")
+      }, cancel_
     ])
     BbsEditor.editLog_(app, d, Fn.new { b.ctermLogLevel = d["ctermLogLevel"] })
     check_(app.remaining == 0 && b.ctermLogLevel == 7,
@@ -604,6 +613,8 @@ class SettingsMenuTest {
     }, Fn.new {|pane|
       check_(pane.helpText.contains("Startup Screen Mode") && !pane.helpText.contains("Custom Screen Mode"),
           "display help matches the connected settings")
+      check_(pane.helpText.contains("Blocky") && pane.helpText.indexOf("Blocky") < pane.helpText.indexOf("Enter selects"),
+          "scaling choices appear before navigation")
       for (label in list_(pane).items) {
         check_(!label.startsWith("Custom Screen Mode"),
             "connected program settings must omit custom geometry")
