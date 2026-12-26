@@ -59,8 +59,11 @@ main(int argc, char **argv)
 	    .directory                              = argv[4],
 	    .send                                   = send_bytes,
 	    .send_context                           = connection};
-	config.receive_events            = !config.upload && getenv("ST_TRANSFER_RECEIVE_EVENTS") != NULL;
-	config.overwrite                 = config.receive_events;
+	if (getenv("ST_KERMIT_MODE") != NULL)
+		config.kermit_mode = (enum st_kermit_mode)atoi(getenv("ST_KERMIT_MODE"));
+	config.kermit_reliable = getenv("ST_KERMIT_RELIABLE") && atoi(getenv("ST_KERMIT_RELIABLE"));
+	config.receive_events  = !config.upload && getenv("ST_TRANSFER_RECEIVE_EVENTS") != NULL;
+	config.overwrite       = config.receive_events;
 	if (config.upload) {
 		config.paths      = (const char *const *)(argv + 5);
 		config.path_count = (size_t)argc - 5;
@@ -155,10 +158,14 @@ main(int argc, char **argv)
 	st_transfer_destroy(&t);
 	/* send() queues data. Keep the connection workers alive for final ACK/OO
 	 * bytes and for any terminal restoration the CLI peer writes before exit. */
-	if (status == 0) {
-		status = wait_for_peer_close(connection);
-		if (status != 0)
-			fprintf(stderr, "peer shutdown failed (%d)\n", status);
+	if (status == 0 || config.protocol == ST_TRANSFER_KERMIT) {
+		/* A Kermit failure ends with an E packet. Keep the writer
+		 * alive until the scripted peer has read it too. */
+		int closed = wait_for_peer_close(connection);
+		if (closed != 0)
+			fprintf(stderr, "peer shutdown failed (%d)\n", closed);
+		if (status == 0)
+			status = closed;
 	}
 	st_connection_close(connection);
 	st_profile_dispose(&profile);

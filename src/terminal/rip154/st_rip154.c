@@ -1224,7 +1224,7 @@ rip_host_command(void *context, int level, int sublevel, uint8_t code, const cha
 			if (path == NULL)
 				goto rip_transfer_rejected;
 		}
-		if (protocol == 4 || device(terminal)->rip_transfer == NULL) {
+		if (device(terminal)->rip_transfer == NULL) {
 			status = IO_ERROR_NOT_SUPPORTED;
 			goto rip_transfer_rejected;
 		}

@@ -2246,17 +2246,20 @@ class Transfer {
   // inside the current BBS cache or configured upload directory; descendant
   // symlinks/reparse points are rejected. Other paths require picker consent.
   // `kind`: "zmodem", "ymodem", "xmodem-1k", "xmodem-128", "ascii", "raw",
-  // "bplus", or on Commodore profiles, "punter" or "multi-punter".
+  // "bplus", a Kermit mode (see below), or on Commodore profiles, "punter" or "multi-punter".
   // `lastCh` seeds an already-consumed X/YMODEM handshake byte (normally 0).
   foreign static upload(kind, source, lastCh)
 
-  // Batch "zmodem" / "ymodem" / "multi-punter" uploads. Every source must pass the same grant
+  // Kermit modes for single, batch and download transfers are "kermit",
+  // "kermit-resume", "kermit-force3", "kermit-utf8", "kermit-cp437", "kermit-ascii".
+  // Batch uploads accept these modes, "zmodem", "ymodem" and "multi-punter".
+  // Every source must pass the same grant
   // check before any worker starts; a List may contain Files and exempt paths.
   foreign static uploadBatch(kind, sources, lastCh)
 
   // Download dispatch.  `kind` is one of:
   //   "zmodem", "ymodem-g", "ymodem", "xmodem-crc",
-  //   "xmodem-chksum", "xmodem-g", "cet", "bplus", "punter", "multi-punter"
+  //   "xmodem-chksum", "xmodem-g", "cet", "bplus", "punter", "multi-punter", or a Kermit mode
   // `path` must be a non-null filename for C1 and the three XMODEM receive modes;
   // ignored otherwise.  CET writes its captured frame buffer back
   // into cterm internally on completion.

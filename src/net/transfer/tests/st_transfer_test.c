@@ -529,6 +529,44 @@ test_inspection(void)
 }
 
 static int
+test_kermit(void)
+{
+	struct output             out    = {0};
+	struct st_transfer_config config = {.protocol = ST_TRANSFER_KERMIT,
+	    .directory                                = ".",
+	    .send                                     = write_output,
+	    .send_context                             = &out,
+	    .discard                                  = true};
+	st_transfer_t            *t      = NULL;
+	CHECK(st_transfer_start(&t, &config) == 0);
+	CHECK(st_transfer_request_abort(t));
+	CHECK(wait_done(t) == IO_ERROR_CANCELLED);
+	static const char cancel[] = "\001, ECancelled,\r";
+	CHECK(out.size == sizeof(cancel) - 1 && !memcmp(out.bytes, cancel, out.size));
+	st_transfer_destroy(&t);
+	out.size = 0;
+	config.receive_completion_events = true;
+	CHECK(st_transfer_create(&t, &config) == 0);
+	static const char transaction[] = "\001) S~% @-#R\r\001)!Fa.testB\r\001&\"DabcT\r\001##ZB\r\001#$B+\rNEXT";
+	CHECK(st_transfer_feed(t, transaction, sizeof(transaction) - 1) == sizeof(transaction) - 1);
+	/* EOF can arrive with the last packet already queued. The closed
+	 * file must still be reported to the owner. */
+	st_transfer_eof(t);
+	CHECK(st_transfer_launch(t) == 0);
+	CHECK(wait_done(t) == 0);
+	struct st_transfer_receive_event event;
+	CHECK(st_transfer_take_received(t, &event) && event.kind == ST_TRANSFER_RECEIVE_END && event.success);
+	CHECK(!strcmp(event.filename, "a.test"));
+	struct st_transfer_snapshot snapshot;
+	st_transfer_snapshot(t, &snapshot);
+	CHECK(snapshot.bytes_current == 3);
+	char tail[5];
+	CHECK(st_transfer_take_input(t, tail, sizeof(tail)) == 4 && !memcmp(tail, "NEXT", 4));
+	st_transfer_destroy(&t);
+	return 0;
+}
+
+static int
 test_bplus(void)
 {
 	struct output             out    = {0};
@@ -573,6 +611,7 @@ main(void)
 	CHECK(test_detector() == 0);
 	CHECK(test_cet() == 0);
 	CHECK(test_bplus() == 0);
+	CHECK(test_kermit() == 0);
 	CHECK(st_transfer_crc16_byte(0, 0) == 0);
 	uint16_t crc = 0;
 	for (const char *p = "123456789"; *p; ++p)

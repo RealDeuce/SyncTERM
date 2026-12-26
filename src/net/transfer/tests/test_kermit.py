@@ -1,0 +1,334 @@
+#!/usr/bin/env python3
+"""Independent Kermit file sender and receiver for SyncTERM's transfer peer."""
+# Copyright (c) 2026 Stephen Hurd; SPDX-License-Identifier: BSD-2-Clause
+import binascii
+import contextlib
+import os
+from pathlib import Path
+import socket
+import subprocess
+import sys
+import tempfile
+
+INIT = b"~% @-#Y3~^(~~0___B"
+BASIC = b"~% @-#"
+BINARY = b'"\x22B8'
+TEXT = b'"#AMJ*%CI190'
+
+
+def check(data, method):
+    total = sum(data)
+    if method == 1:
+        return bytes([32 + ((total + ((total >> 6) & 3)) & 63)])
+    if method == 2:
+        return bytes([32 + (total >> 6 & 63), 32 + (total & 63)])
+    mirror = bytes(int(f"{b:08b}"[::-1], 2) for b in data)
+    crc = int(f"{binascii.crc_hqx(mirror, 0):016b}"[::-1], 2)
+    return bytes([32 + (crc >> 12), 32 + (crc >> 6 & 63), 32 + (crc & 63)])
+
+
+def packet(seq, kind, data=b"", method=1):
+    body = bytes([32 + seq % 64]) + kind
+    size = len(data) + method
+    if size > 92:
+        body = b" " + body + bytes([32 + size // 95, 32 + size % 95])
+        body += check(body, 1)
+    else:
+        body = bytes([34 + size]) + body
+    return b"\x01" + body + data + check(body + data, method) + b"\r"
+
+
+def read(peer, size):
+    out = b""
+    while len(out) < size:
+        more = peer.recv(size - len(out))
+        assert more, (out, size)
+        out += more
+    return out
+
+
+def get(peer, seq, kind, method=1):
+    header = read(peer, 4)
+    assert header[0] == 1 and header[2:] == bytes([32 + seq % 64]) + kind, (header, seq, kind)
+    size = header[1] - 34
+    if size == -2:
+        header += read(peer, 3)
+        size = (header[4] - 32) * 95 + header[5] - 32
+    assert size >= method
+    rest = read(peer, size + 1)
+    data = rest[:-method - 1]
+    assert header + rest == packet(seq, kind, data, method), (header, rest[:80])
+    return data
+
+
+def send(peer, seq, kind, data=b"", method=1):
+    peer.sendall(packet(seq, kind, data, method))
+    return get(peer, seq, b"Y", method)
+
+
+@contextlib.contextmanager
+def transfer(root, *paths, success=True, mode=0, reliable=False):
+    with socket.socket() as server:
+        server.bind(("127.0.0.1", 0))
+        server.listen()
+        server.settimeout(8)
+        args = [sys.argv[1], str(server.getsockname()[1]), "send" if paths else "receive",
+                "15", str(root), *map(str, paths)]
+        env = dict(os.environ, ST_KERMIT_MODE=str(mode), ST_KERMIT_RELIABLE=str(int(reliable)))
+        if success and not paths and mode != 1:
+            env["ST_TRANSFER_RECEIVE_EVENTS"] = "1"
+        with subprocess.Popen(args, stderr=subprocess.PIPE, env=env) as proc:
+            try:
+                with server.accept()[0] as peer:
+                    peer.settimeout(8)
+                    yield peer
+                log = proc.communicate(timeout=10)[1]
+                assert proc.returncode == (0 if success else 1), log
+            finally:
+                if proc.poll() is None:
+                    proc.kill()
+
+
+def downloads(root):
+    with transfer(root) as peer:
+        assert send(peer, 0, b"S", BASIC)[:6] == BASIC
+        send(peer, 1, b"F", b"a.bin")
+        send(peer, 2, b"D", b"## #@#M#J#?\xff")
+        send(peer, 2, b"D", b"## #@#M#J#?\xff")
+        send(peer, 3, b"Z")
+        send(peer, 4, b"F", b"empty")
+        send(peer, 5, b"Z")
+        send(peer, 6, b"B")
+    assert (root / "a.bin").read_bytes() == b"# \x00\r\n\x7f\xff"
+    assert (root / "empty").read_bytes() == b""
+    with transfer(root) as peer:
+        init = INIT.replace(b"Y", b"&")
+        response = send(peer, 0, b"S", init)
+        assert response == init and send(peer, 0, b"S", init) == response
+        send(peer, 1, b"F", b"window.bin", 3)
+        send(peer, 2, b"A", BINARY, 3)
+        bad = packet(3, b"D", b"!" * 200, 3)
+        peer.sendall(bad[:-2] + b"!\r" if bad[-2] != 33 else bad[:-2] + b"?\r")
+        get(peer, 3, b"N", 3)
+        peer.sendall(packet(4, b"D", b"X#O~%y#P#N&#@&##", 3))
+        get(peer, 3, b"N", 3)
+        get(peer, 4, b"Y", 3)
+        send(peer, 3, b"D", b"!" * 200 + b"#N", 3)
+        send(peer, 4, b"D", b"X#O~%y#P#N&#@&##", 3)
+        for seq in range(5, 70):
+            send(peer, seq, b"D", b"z", 3)
+        send(peer, 70, b"Z", method=3)
+        send(peer, 71, b"B", method=3)
+    assert (root / "window.bin").read_bytes() == b"!" * 200 + b"\xd8yyyyy\x0e\x80\xa3" + b"z" * 65
+    with transfer(root, mode=3) as peer:
+        send(peer, 0, b"S", INIT.replace(b"3", b"2"))
+        send(peer, 1, b"F", b"text", 2)
+        send(peer, 2, b"A", TEXT + b"@ ", 2)
+        send(peer, 3, b"D", b"\xc3", 2)
+        send(peer, 4, b"D", b"\xa9#M", 2)
+        send(peer, 5, b"D", b"#J", 2)
+        send(peer, 6, b"Z", method=2)
+        send(peer, 7, b"B", method=2)
+    assert (root / "text").read_bytes() == b"\x82\n"
+    target = root / "resume"
+    target.write_bytes(b"pre")
+    with transfer(root, mode=1) as peer:
+        send(peer, 0, b"S", INIT)
+        send(peer, 1, b"F", b"resume", 3)
+        assert send(peer, 2, b"A", BINARY + b'1!6+!R@ ', 3) == b"1!3"
+        send(peer, 3, b"D", b"fix", 3)
+        send(peer, 4, b"Z", method=3)
+        send(peer, 5, b"B", method=3)
+    assert target.read_bytes() == b"prefix"
+    with transfer(root, reliable=True) as peer:
+        assert send(peer, 0, b"S", INIT[:-1] + b"J")[17] & 8
+        send(peer, 1, b"F", b"stream", 3)
+        peer.sendall(packet(2, b"D", b"one", 3) + packet(3, b"D", b"two", 3))
+        send(peer, 4, b"Z", method=3)
+        send(peer, 5, b"B", method=3)
+    assert (root / "stream").read_bytes() == b"onetwo"
+
+    with transfer(root) as peer:
+        params = INIT.replace(b"3", b"5")
+        assert send(peer, 0, b"S", params, 3) == params
+        send(peer, 1, b"B", method=3)
+    with transfer(root, mode=1) as peer:
+        send(peer, 0, b"S", INIT)
+        send(peer, 1, b"F", b"resume", 3)
+        assert send(peer, 2, b"A", BINARY + b"+!R", 3) == b"1!6"
+        send(peer, 3, b"D", b"discard", 3)
+        send(peer, 4, b"Z", b"D", 3)
+        send(peer, 5, b"B", method=3)
+    assert target.read_bytes() == b"prefix"
+    # Refuse an unsupported remote disposition without touching local data.
+    with transfer(root) as peer:
+        send(peer, 0, b"S", INIT)
+        send(peer, 1, b"F", b"resume", 3)
+        assert send(peer, 2, b"A", BINARY + b"+!R", 3) == b"N+"
+        send(peer, 3, b"Z", b"D", 3)
+        send(peer, 4, b"B", method=3)
+    assert target.read_bytes() == b"prefix"
+
+
+def uploads(root):
+    source = root / "test.txt"
+    source.write_bytes(b"\x82\n")
+    with transfer(root, source, mode=3) as peer:
+        assert get(peer, 0, b"S")[:17] == INIT[:17]
+        peer.sendall(packet(0, b"Y", INIT))
+        assert get(peer, 1, b"F", 3) == b"test.txt"
+        peer.sendall(packet(1, b"Y", method=3))
+        assert TEXT in get(peer, 2, b"A", 3)
+        peer.sendall(packet(2, b"Y", method=3))
+        assert get(peer, 3, b"D", 3) == b"\xc3\xa9#M#J"
+        peer.sendall(packet(3, b"Y", method=3))
+        get(peer, 4, b"Z", 3)
+        peer.sendall(packet(4, b"Y", method=3))
+        get(peer, 5, b"B", 3)
+        peer.sendall(packet(5, b"Y", method=3))
+    source.write_bytes(b"0123456789" * 35)
+    with transfer(root, source, root / "empty") as peer:
+        assert get(peer, 0, b"S") == INIT
+        peer.sendall(packet(0, b"Y", BASIC + b"Y3~$$"))
+        assert get(peer, 1, b"F", 3) == b"test.txt"
+        peer.sendall(packet(1, b"Y", method=3))
+        blocks = [get(peer, n, b"D", 3) for n in range(2, 6)]
+        assert b"".join(blocks) == source.read_bytes()
+        peer.sendall(packet(3, b"Y", method=3) + packet(2, b"N", method=3))
+        assert get(peer, 2, b"D", 3) == blocks[0]
+        peer.sendall(b"".join(packet(n, b"Y", method=3) for n in (2, 5, 4)))
+        for seq, kind in enumerate((b"Z", b"F", b"Z", b"B"), 6):
+            get(peer, seq, kind, 3)
+            peer.sendall(packet(seq, b"Y", method=3))
+    with transfer(root, source, mode=1) as peer:
+        get(peer, 0, b"S")
+        peer.sendall(packet(0, b"Y", INIT))
+        get(peer, 1, b"F", 3)
+        peer.sendall(packet(1, b"Y", method=3))
+        assert b"+!R" in get(peer, 2, b"A", 3)
+        peer.sendall(packet(2, b"Y", b"1#345", 3))
+        assert get(peer, 3, b"D", 3) == b"56789"
+        peer.sendall(packet(3, b"Y", b"X", 3))
+        assert get(peer, 4, b"Z", 3) == b"D"
+        peer.sendall(packet(4, b"Y", method=3))
+        get(peer, 5, b"B", 3)
+        peer.sendall(packet(5, b"Y", method=3))
+
+    with transfer(root, source, mode=5) as peer:
+        params = INIT.replace(b"3", b"5")
+        assert get(peer, 0, b"S", 3) == params
+        peer.sendall(packet(0, b"Y", params, 3))
+        for seq, kind in enumerate((b"F", b"A", b"D", b"Z", b"B"), 1):
+            get(peer, seq, kind, 3)
+            peer.sendall(packet(seq, b"Y", method=3))
+
+
+def streaming(root):
+    source = root / "streamed.dat"
+    source.write_bytes(bytes(range(256)) * 40)
+    with transfer(root, source, reliable=True) as peer:
+        assert get(peer, 0, b"S")[17] & 8
+        peer.sendall(packet(0, b"Y", INIT[:-1] + b"Z"))
+        get(peer, 1, b"F", 3)
+        peer.sendall(packet(1, b"Y", method=3))
+        get(peer, 2, b"A", 3)
+        peer.sendall(packet(2, b"Y", method=3))
+        encoded = get(peer, 3, b"D", 3) + get(peer, 4, b"D", 3)
+        expect = bytearray()
+        for b in source.read_bytes():
+            if (b & 127) in (1, 3, 13, 17, 19, 127):
+                expect.extend([35, b ^ 64])
+            elif (b & 127) in (35, 126):
+                expect.extend([35, b])
+            else:
+                expect.append(b)
+        assert encoded == expect
+        get(peer, 5, b"Z", 3)
+        peer.sendall(packet(5, b"Y", method=3))
+        get(peer, 6, b"B", 3)
+        peer.sendall(packet(6, b"Y", method=3))
+
+    source.write_bytes(b"\x0e\x0f\x10\xff\x00&~#" + b"\xd8" * 15 + b"y" * 10)
+    with transfer(root, source) as peer:
+        get(peer, 0, b"S")
+        peer.sendall(packet(0, b"Y", INIT.replace(b"Y", b"&")))
+        for seq, kind in enumerate((b"F", b"A", b"D", b"Z", b"B"), 1):
+            data = get(peer, seq, kind, 3)
+            if kind == b"D":
+                assert data == b"#P#N#P#O#P#P&#?#@#&#~###N~/X#O~*y", data
+            peer.sendall(packet(seq, b"Y", method=3))
+
+
+def formats(root):
+    # The peer asks for two NULs and LF on the replies and quotes with '!'.
+    with transfer(root) as peer:
+        peer.sendall(packet(0, b"S", b'~%"@*!'))
+        assert read(peer, 3) == b"\x00\x00\x01"
+        length = read(peer, 1)[0] - 32
+        assert read(peer, length + 1).endswith(b"\n")
+        for seq, (kind, data) in enumerate(((b"F", b"pad.bin"), (b"D", b"!!#!!"), (b"Z", b""), (b"B", b"")), 1):
+            peer.sendall(packet(seq, kind, data))
+            expected = b"\x00\x00" + packet(seq, b"Y")[:-1] + b"\n"
+            assert read(peer, len(expected)) == expected
+    assert (root / "pad.bin").read_bytes() == b"!#!"
+    for mode, attr, wire, local in ((2, TEXT, "雪".encode(), "雪".encode()),
+                                    (4, b'"#AMJ*!A', b"ABC", b"ABC")):
+        with transfer(root, mode=mode) as peer:
+            send(peer, 0, b"S", INIT)
+            send(peer, 1, b"F", b"lines", 3)
+            send(peer, 2, b"A", attr, 3)
+            send(peer, 3, b"D", wire + b"#M#Jend#M", 3)
+            send(peer, 4, b"Z", method=3)
+            send(peer, 5, b"B", method=3)
+        assert (root / "lines").read_bytes() == local + b"\nend\r"
+    with transfer(root) as peer:
+        send(peer, 0, b"S", INIT)
+        send(peer, 1, b"F", b"long.bin", 3)
+        # Maximum base-95 length with a three-character block check.
+        send(peer, 2, b"D", b"x" * 9021, 3)
+        send(peer, 3, b"Z", method=3)
+        send(peer, 4, b"B", method=3)
+    assert (root / "long.bin").read_bytes() == b"x" * 9021
+
+
+def errors(root):
+    for kind, data in ((b"F", b"../escape"), (b"F", b"\xffbad"), (b"G", b"Dfoo"), (b"X", b"directory"), (b"R", b"secret")):
+        with transfer(root, success=False) as peer:
+            send(peer, 0, b"S", BASIC)
+            peer.sendall(packet(1, kind, data))
+            get(peer, 1, b"E")
+    with transfer(root) as peer:
+        send(peer, 0, b"S", INIT)
+        send(peer, 1, b"F", b"unsupported", 3)
+        assert send(peer, 2, b"A", b'"#AMJ*\x27CI6/100', 3) == b"N*"
+        send(peer, 3, b"Z", b"D", 3)
+        send(peer, 4, b"B", method=3)
+    assert not (root / "unsupported").exists()
+    with transfer(root, success=False) as peer:
+        send(peer, 0, b"S", BASIC)
+        send(peer, 1, b"F", b"lost")
+        peer.sendall(packet(2, b"E", b"cancelled"))
+    assert not (root / "lost").exists()
+    for mode, data in ((2, b"\xc3"), (3, b"\xe2\x98\x83"), (4, b"\xc3\xa9")):
+        with transfer(root, mode=mode, success=False) as peer:
+            send(peer, 0, b"S", INIT)
+            send(peer, 1, b"F", b"bad.txt", 3)
+            send(peer, 2, b"A", TEXT, 3)
+            peer.sendall(packet(3, b"D", data, 3))
+            if mode == 2:
+                get(peer, 3, b"Y", 3)
+                peer.sendall(packet(4, b"Z", method=3))
+            get(peer, 4 if mode == 2 else 3, b"E", 3)
+        assert not (root / "bad.txt").exists()
+
+
+if __name__ == "__main__":
+    assert packet(0, b"S", b'~/ @-#Y3~^>J)0___J"U1@') == b'\x019 S~/ @-#Y3~^>J)0___J"U1@C\r'
+    assert packet(2, b"A", b'."UN"#AMJ*\'CI6/100#120181209 09:44:49!!31$2763@ ', 3).endswith(b"'.]\r")
+    with tempfile.TemporaryDirectory() as folder:
+        root = Path(folder)
+        downloads(root)
+        uploads(root)
+        streaming(root)
+        formats(root)
+        errors(root)

@@ -97,8 +97,6 @@ st_cterm_rip_transfer_test_main(void)
 	CHECK(rip_test_open(&terminal, &config, &services) == 0);
 	for (unsigned protocol = 0; protocol < 8; ++protocol) {
 		char wire[100];
-		if (protocol == 4)
-			continue; /* No Kermit engine. */
 		snprintf(wire, sizeof(wire),
 		    "!|9\x1b"
 		    "0%u010000ASSET.RIP<>\r",
@@ -148,7 +146,7 @@ st_cterm_rip_transfer_test_main(void)
 	    "!|9\x1b"
 	    "08010000<>\r",
 	    "!|9\x1b"
-	    "04010000FILE.RIP<>\r",
+	    "04010000<>\r",
 	    "!|9\x1b"
 	    "07060000<>\r",
 	    "!|9\x1b"

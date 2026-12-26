@@ -6,6 +6,10 @@ from binascii import crc_hqx
 from pathlib import Path
 from socket import SHUT_RDWR
 import struct
+import sys
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "net" / "transfer" / "tests"))
+from test_kermit import BASIC, get as kget, packet as kpacket
 from zlib import crc32
 
 from st_migrated_control_test import connection
@@ -40,7 +44,7 @@ def run(args):
         terminal.exchange(query(b"$IFS(_protocols)$:$IFS(LIST,_PROTOCOLS)$:$IFS(XMODEMCRC)$/$IFS(YMODEMG)$"
                                 b"/$IFS(ZMODEM)$:$IFS(KERMIT)$/$IFS(ZMODEMCR)$/$IFS(CISQUICKB)$",
                                 at_cursor=True),
-                          b"1:CISQUICKB,XMODEM,XMODEM1K,XMODEM1KG,XMODEMCRC,YMODEM,YMODEMG,ZMODEM:1/1/1:0/0/1")
+                          b"1:CISQUICKB,KERMIT,XMODEM,XMODEM1K,XMODEM1KG,XMODEMCRC,YMODEM,YMODEMG,ZMODEM:1/1/1:1/0/1")
         terminal.exchange(query(b"$HOSTDIR(ART)$", at_cursor=True))
         cache, = (root / "cache").glob("*/RIP/HOST-ART")
 
@@ -280,8 +284,28 @@ def run(args):
             terminal.exchange(b"!|9\x1b" + request + b"\r\n" + query(b"alive", at_cursor=True), b"alive")
         terminal.exchange(query(b"$XFER(RECEIVE,YMODEM,NONE)$"
                                 b"$XFER(RECEIVE,YMODEM,NONE,ignored.dat)$alive", at_cursor=True), b"alive")
-        terminal.exchange(b"!|9\x1b04010000kermit.bin<>\r\n"
-                          + query(b"unsupported", at_cursor=True), b"\x18" * 10 + b"unsupported")
+        terminal.case("rip3-kermit-download-uses-requested-cache-name")
+        send(b"!|9\x1b04010000kermit.bin<>\r\n" + kpacket(0, b"S", BASIC))
+        assert kget(peer, 0, b"Y")[:6] == BASIC
+        for seq, (kind, data) in enumerate(((b"F", b"other.bin"), (b"D", b"##k#@"), (b"Z", b"")), 1):
+            send(kpacket(seq, kind, data))
+            kget(peer, seq, b"Y")
+        terminal.exchange(kpacket(4, b"B") + query(b"received", at_cursor=True),
+                          kpacket(4, b"Y") + b"received")
+        stored("kermit.bin", b"#k\x00")
+        assert not list(root.rglob("other.bin"))
+        terminal.case("rip3-kermit-xfer-upload-requires-confirmation")
+        send(b"!|1\x1b0000$XFER(SEND,KERMIT,NONE,kermit.bin)$\r\n")
+        client.wait_text("The host requests an upload of cached RIP file kermit.bin.")
+        client.text("y")
+        kget(peer, 0, b"S")
+        send(kpacket(0, b"Y", BASIC))
+        for seq, (kind, data) in enumerate(((b"F", b"kermit.bin"), (b"D", b"##k#@"),
+                                           (b"Z", b""), (b"B", b"")), 1):
+            assert kget(peer, seq, kind) == data
+            send(kpacket(seq, b"Y"))
+        client.wait_for(lambda frame: not frame.application.get("transfer.active"))
+        terminal.exchange(query(b"uploaded", at_cursor=True), b"uploaded")
         terminal.exchange(b"!|9\x1b01010000bad.bin<>|c0F\r\n"
                           + query(b"alive", at_cursor=True), b"alive")
         terminal.exchange(b"!|9\x1b01010000../escape.bin<>\r\n"

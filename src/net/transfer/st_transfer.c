@@ -224,7 +224,7 @@ st_transfer_recv_span(void *context, uint8_t *bytes, size_t size, const uint8_t 
 	(void)st_mutex_lock(&t->mutex);
 	while (count < size && t->input_size != 0 && !t->abort) {
 		uint8_t byte = t->input[t->input_head];
-		if (!plain[byte])
+		if (plain != NULL && !plain[byte])
 			break;
 		bytes[count++] = byte;
 		t->input_head  = (t->input_head + 1) % sizeof(t->input);
@@ -313,7 +313,10 @@ st_transfer_received(st_transfer_t *t, enum st_transfer_receive_kind kind, const
 		(void)st_mutex_lock(&t->mutex);
 		while (t->received_size == 16 && !t->abort && !t->eof)
 			(void)st_condition_wait(&t->changed, &t->mutex);
-		if (t->abort || t->eof) {
+		/* EOF can race the final ACK. Publish an already closed file
+		 * when there is space, but never wait for a drain after EOF. */
+		bool complete = kind == ST_TRANSFER_RECEIVE_END && success && t->received_size < 16;
+		if (t->abort || (t->eof && !complete)) {
 			(void)st_mutex_unlock(&t->mutex);
 			return IO_ERROR_CANCELLED;
 		}
@@ -413,6 +416,9 @@ worker(void *context)
 		case ST_TRANSFER_MULTI_PUNTER:
 			result = st_transfer_run_punter(t);
 			break;
+		case ST_TRANSFER_KERMIT:
+			result = st_transfer_run_kermit(t);
+			break;
 		case ST_TRANSFER_BPLUS:
 			result = st_transfer_run_bplus(t);
 			break;
@@ -445,7 +451,7 @@ worker(void *context)
 		result = IO_ERROR_CANCELLED;
 	if (result != 0 && st_transfer_needs_input(t) && t->config.send != NULL
 	    && t->config.protocol != ST_TRANSFER_PUNTER && t->config.protocol != ST_TRANSFER_MULTI_PUNTER
-	    && t->config.protocol != ST_TRANSFER_BPLUS) {
+	    && t->config.protocol != ST_TRANSFER_BPLUS && t->config.protocol != ST_TRANSFER_KERMIT) {
 		static const uint8_t cancel[] = {24, 24, 24, 24, 24, 24, 24, 24, 8, 8, 8, 8, 8, 8, 8, 8};
 		(void)t->config.send(t->config.send_context, cancel, sizeof(cancel), 100);
 	}
@@ -476,7 +482,9 @@ int
 st_transfer_create(st_transfer_t **result, const struct st_transfer_config *config)
 {
 	if (result == NULL || config == NULL || config->protocol < ST_TRANSFER_ZMODEM
-	    || config->protocol > ST_TRANSFER_BPLUS
+	    || config->protocol > ST_TRANSFER_KERMIT
+	    || (config->protocol == ST_TRANSFER_KERMIT
+	        && (config->kermit_mode < ST_KERMIT_AUTO || config->kermit_mode > ST_KERMIT_FORCE3))
 	    || (config->protocol != ST_TRANSFER_FAKE && config->send == NULL)
 	    || (config->upload && (config->path_count == 0 || config->paths == NULL))
 	    || (!config->upload && config->protocol != ST_TRANSFER_FAKE
@@ -489,7 +497,7 @@ st_transfer_create(st_transfer_t **result, const struct st_transfer_config *conf
 	    || config->last_ch < 0 || config->last_ch > 255
 	    || (config->upload && config->path_count != 1 && config->protocol != ST_TRANSFER_ZMODEM
 	        && config->protocol != ST_TRANSFER_YMODEM && config->protocol != ST_TRANSFER_YMODEM_G
-	        && config->protocol != ST_TRANSFER_MULTI_PUNTER)
+	        && config->protocol != ST_TRANSFER_MULTI_PUNTER && config->protocol != ST_TRANSFER_KERMIT)
 	    || (!config->upload && config->protocol == ST_TRANSFER_PUNTER
 	        && !path_untrusted_component_valid(config->filename))
 	    || (config->punter_intro_seen && (config->upload || config->protocol != ST_TRANSFER_MULTI_PUNTER))
@@ -537,6 +545,7 @@ st_transfer_create(st_transfer_t **result, const struct st_transfer_config *conf
 	t->file_number      = 1;
 	if (config->upload && config->protocol != ST_TRANSFER_ZMODEM && config->protocol != ST_TRANSFER_PUNTER
 	    && config->protocol != ST_TRANSFER_MULTI_PUNTER && config->protocol != ST_TRANSFER_BPLUS
+	    && config->protocol != ST_TRANSFER_KERMIT
 	    && (config->last_ch == 'G' || config->last_ch == 'C' || config->last_ch == NAK)) {
 		t->input[0]   = (uint8_t)config->last_ch;
 		t->input_size = 1;

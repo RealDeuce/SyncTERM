@@ -25,7 +25,17 @@ enum st_transfer_protocol {
 	ST_TRANSFER_XMODEM_G,
 	ST_TRANSFER_PUNTER,
 	ST_TRANSFER_MULTI_PUNTER,
-	ST_TRANSFER_BPLUS
+	ST_TRANSFER_BPLUS,
+	ST_TRANSFER_KERMIT
+};
+
+enum st_kermit_mode {
+	ST_KERMIT_AUTO, /* Send binary. Honor received text attributes, saving text as UTF-8. */
+	ST_KERMIT_RESUME,
+	ST_KERMIT_UTF8,
+	ST_KERMIT_CP437,
+	ST_KERMIT_ASCII,
+	ST_KERMIT_FORCE3
 };
 
 struct st_transfer_config {
@@ -36,6 +46,8 @@ struct st_transfer_config {
 	const char               *directory;
 	const char               *filename;
 	int                       last_ch;
+	enum st_kermit_mode       kermit_mode;
+	bool                      kermit_reliable; /* May negotiate streaming on reliable connections. */
 	bool                      punter_intro_seen; /* Owner already observed the first 16 batch TABs. */
 	/* Optional receive policy. The callback runs on the worker and returns
 	 * an allocated destination or an IO_ERROR. Borrowed until join. */

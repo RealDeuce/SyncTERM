@@ -13,6 +13,7 @@ class TransferFlow {
     var rows = [["zmodem", "ZMODEM", false], ["zmodem", "ZMODEM Batch", true],
       ["ymodem", "YMODEM", false], ["ymodem", "YMODEM Batch", true],
       ["xmodem-1k", "XMODEM-1K", false], ["xmodem-128", "XMODEM-128", false],
+      ["kermit", "Kermit", false], ["kermit", "Kermit Batch", true],
       ["bplus", "CompuServe B+", false], ["ascii", "ASCII", false], ["raw", "Raw", false]]
     if (Transfer.punterAvailable_) {
       rows.add(["punter", "Punter C1", false])
@@ -23,7 +24,7 @@ class TransferFlow {
   static downloadRows {
     var rows = [["zmodem", "ZMODEM"], ["ymodem-g", "YMODEM-g"],
       ["ymodem", "YMODEM"], ["xmodem-g", "XMODEM-G"], ["xmodem-crc", "XMODEM-CRC"],
-      ["xmodem-chksum", "XMODEM-CHKSUM"], ["bplus", "CompuServe B+"]]
+      ["xmodem-chksum", "XMODEM-CHKSUM"], ["kermit", "Kermit"], ["bplus", "CompuServe B+"]]
     if (Transfer.punterAvailable_) {
       rows.add(["punter", "Punter C1"])
       rows.add(["multi-punter", "Multi-Punter"])
@@ -76,6 +77,24 @@ class TransferFlow {
     if (app != null) return prompt.call()
     return Screen.checked_(Screen.modalRun(prompt))
   }
+  static chooseKermit_(row, upload) {
+    if (row[0] != "kermit") return true
+    var kinds = ["kermit", "kermit-resume", "kermit-force3", "kermit-utf8", "kermit-cp437", "kermit-ascii"]
+    var labels = [upload ? "Binary" : "Automatic", "Resume binary", "Binary (Force-3)", "UTF-8 text", "CP437 text", "US-ASCII text"]
+    var selected = -1
+    Screen.checked_(Screen.modalRun(Fn.new {
+      selected = ListPicker.pick("Kermit Mode", kermitHelp, labels)
+    }))
+    if (selected < 0) return false
+    row[0] = kinds[selected]
+    return true
+  }
+  static kermitHelp {
+    return "# Kermit Mode\n\nBinary preserves bytes. Automatic saves text identified by the sender as UTF-8 and other files as binary. " +
+      "Text modes choose the local file encoding. CP437 and UTF-8 use UTF-8 on the wire. " +
+      "Force-3 requires CRC even for negotiation. Both ends must support it. " +
+      "Resume binary requires matching partial files. Kermit checks only the length, so use this only for the same file."
+  }
   static upload() { upload(false, 0) }
   static upload(autoZ, lastCh) {
     launch_(Fn.new {
@@ -86,6 +105,7 @@ class TransferFlow {
       }))
       if (selected < 0) return
       var row = rows[selected]
+      if (!chooseKermit_(row, true)) return
       if (!ensureDirectory(true, row[1] + " Upload", null)) return
       var files = null
       Screen.checked_(Screen.modalRun(Fn.new {
@@ -120,6 +140,7 @@ class TransferFlow {
       }))
       if (selected < 0) return
       var row = rows[selected]
+      if (!chooseKermit_(row, false)) return
       if (!ensureDirectory(false, row[1] + " Download", null)) return
       var filename = null
       if (row[0] == "punter" || row[0] == "xmodem-crc" || row[0] == "xmodem-chksum" || row[0] == "xmodem-g") {
@@ -221,6 +242,7 @@ class TransferFlow {
     return "# Upload Protocol\n\nZMODEM and YMODEM carry filenames and support batches. " +
       "XMODEM sends 128-byte or 1K blocks; the receiver selects CRC or checksum. " +
       "On Commodore connections, Punter C1 sends one file and Multi-Punter sends a named batch. " +
+      "Kermit sends one file or a batch in binary or text mode. " +
       "CompuServe B+ sends the selected file when the host requests an upload. " +
       "ASCII normalizes LF to CRLF. Raw sends exact bytes. Esc cancels an upload."
   }
@@ -230,6 +252,7 @@ class TransferFlow {
       "XMODEM requires a filename and retains final-block padding. " +
       "XMODEM-G streams without retries. " +
       "On Commodore connections, Punter C1 requires a filename and Multi-Punter receives a named batch. " +
+      "Kermit receives named files and supports binary resume. " +
       "CompuServe B+ receives one named file from the host. " +
       "CET telesoftware is available in Prestel mode. Esc cancels a transfer."
   }

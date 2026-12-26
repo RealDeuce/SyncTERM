@@ -1,7 +1,7 @@
 = In-band file transfers
 
-This component owns the X/YMODEM, ZMODEM, CompuServe B+, Punter C1/Multi-Punter, CET telesoftware and ASCII/raw
-protocol workers. The terminal session remains the only connection reader.
+This component owns the X/YMODEM, ZMODEM, Kermit, CompuServe B+,
+Punter C1/Multi-Punter, CET telesoftware and ASCII/raw protocol workers. The terminal session remains the only connection reader.
 It feeds a bounded input queue, preserves a pending suffix on backpressure,
 and returns trailing terminal bytes after successful completion. Raw capture
 sees original connection bytes once, including bytes consumed by a transfer.
@@ -27,6 +27,34 @@ length and trims padding. YMODEM-g cancels on corruption rather than retrying.
 ASCII normalizes LF to CRLF across chunk boundaries; raw uploads preserve bytes.
 CET accepts the current Prestel frame as its header seed, handles locking
 shifts and multiple blocks per frame, and returns its last frame for replay.
+
+== Kermit
+
+The sender starts a file transaction with Send-Init. Both peers negotiate
+packet lengths, padding, timeouts, control and eighth-bit quoting, repeat
+counts, locking shifts, block checks and optional attributes. Long packets
+support up to 9024 bytes including the check. Sliding windows hold up to
+eight packets in each direction. Out-of-order data remains encoded until
+the gap closes, so the decoder sees locking shifts and text in file order.
+On raw TCP, SSH and Telnet connections, both peers can agree to stream data
+without per-packet ACKs. A sequence or check error then ends the transfer.
+
+Only file transactions are supported. Each file starts with a filename and
+can carry attributes for type, size, date, encoding and binary recovery.
+A receiver can refuse attributes or skip a file. A discard EOF rolls a
+resumed file back to its original length. Resume is opt-in because Kermit's
+offset exchange cannot verify the earlier data. Remote commands, directory
+trees, screen output and server operations are outside the file worker.
+See `docs/Wren.adoc` for the file modes.
+
+The wire references are the https://www.kermitproject.org/protocol/kproto.pdf[Kermit Protocol Manual],
+https://www.kermitproject.org/kpackets.html[packet reference],
+https://www.kermitproject.org/protocol/locking-shifts.txt[locking shifts],
+https://www.kermitproject.org/protocol/resend.txt[RESEND],
+https://www.kermitproject.org/protocol/streaming.txt[streaming] and
+https://www.kermitproject.org/ckermit90.html#force3[Force-3].
+`transfer_kermit` uses a scripted peer with published packet vectors.
+`syncterm_control_kermit` covers the connected pickers and stream handoff.
 
 == CompuServe B+
 
@@ -72,8 +100,9 @@ passive TAB delivery, file collisions, cancellation, and stream handoff.
 
 RIP_ENTER_BLOCK_MODE (`!|9<ESC>`) claims the stream at its terminating CR;
 one optional LF is framing, and subsequent bytes go directly to the worker.
-XMODEM checksum/CRC/1K/1K-g, YMODEM/YMODEM-g and ZMODEM requests are supported.
-Kermit requests are rejected with a diagnostic and cancellation.
+XMODEM checksum/CRC/1K/1K-g, Kermit, YMODEM/YMODEM-g and ZMODEM requests
+are supported. Kermit protocol 4 transfers one binary file. Only the name
+in the RIP request can select a cache destination.
 
 Downloads use the BBS asset cache, independent of the normal download directory.
 Names follow the same confined, DOS case-insensitive lookup as icon and scene

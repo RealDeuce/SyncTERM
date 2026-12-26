@@ -58,6 +58,7 @@ void   st_transfer_flush(void *context);
 bool   st_transfer_connected(void *context);
 bool   st_transfer_cancelled(void *context);
 bool   st_transfer_waiting(void *context, unsigned timeout);
+/* Drain queued bytes through the allowed set, or any bytes when plain is NULL. */
 size_t st_transfer_recv_span(void *context, uint8_t *bytes, size_t size, const uint8_t *plain);
 int    st_transfer_send_bytes(st_transfer_t *t, const void *bytes, size_t size, unsigned timeout);
 int    st_transfer_request_dialog(st_transfer_t *t, enum st_transfer_dialog kind, const char *name, char *new_name,
@@ -69,6 +70,7 @@ int st_transfer_received(st_transfer_t *t, enum st_transfer_receive_kind kind, c
 int st_transfer_run_zmodem(st_transfer_t *t);
 int st_transfer_run_xymodem(st_transfer_t *t);
 int st_transfer_run_punter(st_transfer_t *t);
+int st_transfer_run_kermit(st_transfer_t *t);
 int st_transfer_run_bplus(st_transfer_t *t);
 int st_transfer_run_cet(st_transfer_t *t);
 int st_transfer_run_upload(st_transfer_t *t);
