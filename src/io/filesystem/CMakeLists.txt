@@ -41,7 +41,7 @@ else()
 #include <sys/statvfs.h>
 #include <sys/types.h>
 #include <unistd.h>
-#include <utime.h>
+#include <time.h>
 
 _Static_assert(sizeof(off_t) >= 8, "64-bit off_t required");
 
@@ -51,7 +51,7 @@ int main(void)
 	struct statvfs volume;
 	(void)statvfs(".", &volume);
 	(void)(volume.f_frsize * volume.f_bavail);
-	struct utimbuf times = {0, 0};
+	struct timespec times[2] = {{0, UTIME_OMIT}, {0, 0}};
 	(void)fileno(stdin);
 	(void)fstat(0, &status);
 	(void)openat(AT_FDCWD, ".", O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC);
@@ -67,7 +67,7 @@ int main(void)
 	(void)ftello(stdin);
 	(void)fseeko(stdin, (off_t)0, SEEK_SET);
 	(void)fchmod(0, (mode_t)0600);
-	(void)utime(".", &times);
+	(void)utimensat(AT_FDCWD, ".", times, 0);
 	return 0;
 }
 ]=])
@@ -77,15 +77,15 @@ int main(void)
 		${_filesystem_saved_required_definitions}
 		${_filesystem_posix_probe_definitions})
 	syncterm_check_c17_source("${_filesystem_posix_probe}"
-		SYNCTERM_FILESYSTEM_POSIX_ENV_PUBLISH_BASELINE)
-	if(NOT SYNCTERM_FILESYSTEM_POSIX_ENV_PUBLISH_BASELINE)
+		SYNCTERM_FILESYSTEM_POSIX_ENV_UTIMENS_BASELINE)
+	if(NOT SYNCTERM_FILESYSTEM_POSIX_ENV_UTIMENS_BASELINE)
 		set(CMAKE_REQUIRED_DEFINITIONS
 			${_filesystem_saved_required_definitions}
 			${_filesystem_posix_probe_definitions}
 			-D_FILE_OFFSET_BITS=64)
 		syncterm_check_c17_source("${_filesystem_posix_probe}"
-			SYNCTERM_FILESYSTEM_POSIX_ENV_PUBLISH_LARGEFILE_BASELINE)
-		if(SYNCTERM_FILESYSTEM_POSIX_ENV_PUBLISH_LARGEFILE_BASELINE)
+			SYNCTERM_FILESYSTEM_POSIX_ENV_UTIMENS_LARGEFILE_BASELINE)
+		if(SYNCTERM_FILESYSTEM_POSIX_ENV_UTIMENS_LARGEFILE_BASELINE)
 			list(APPEND SYNCTERM_FILESYSTEM_POSIX_DEFINITIONS
 				_FILE_OFFSET_BITS=64)
 		endif()
@@ -95,8 +95,8 @@ int main(void)
 	unset(_filesystem_saved_required_definitions)
 	unset(_filesystem_posix_probe_definitions)
 	unset(_filesystem_posix_probe)
-	if(NOT SYNCTERM_FILESYSTEM_POSIX_ENV_PUBLISH_BASELINE AND
-	    NOT SYNCTERM_FILESYSTEM_POSIX_ENV_PUBLISH_LARGEFILE_BASELINE)
+	if(NOT SYNCTERM_FILESYSTEM_POSIX_ENV_UTIMENS_BASELINE AND
+	    NOT SYNCTERM_FILESYSTEM_POSIX_ENV_UTIMENS_LARGEFILE_BASELINE)
 		message(FATAL_ERROR
 			"The selected programming environment does not declare the required filesystem APIs with 64-bit off_t")
 	endif()

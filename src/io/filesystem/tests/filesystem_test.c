@@ -16,6 +16,8 @@
  #include <windows.h>
  #include <process.h>
 #else
+ #include <fcntl.h>
+ #include <time.h>
  #include <unistd.h>
 #endif
 
@@ -111,7 +113,16 @@ main(void)
 		CHECK(fclose(stream) == 0);
 	}
 
+#ifndef _WIN32
+	struct timespec original[2] = {{1600000000, 0}, {1600000000, 0}};
+	CHECK(utimensat(AT_FDCWD, source, original, 0) == 0);
+#endif
 	CHECK(fs_set_modified_time(source, INT64_C(1700000000)) == 0);
+#ifndef _WIN32
+	struct stat after;
+	CHECK(stat(source, &after) == 0);
+	CHECK(after.st_atime == 1600000000);
+#endif
 	CHECK(fs_get_info(&info, source) == 0);
 	CHECK(info.modified_time == INT64_C(1700000000));
 	CHECK(fs_open(&stream, source, "rb") == 0);

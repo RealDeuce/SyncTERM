@@ -15,7 +15,7 @@
 #include <sys/stat.h>
 #include <sys/statvfs.h>
 #include <unistd.h>
-#include <utime.h>
+#include <time.h>
 
 #include "filesystem.h"
 #include "filesystem_directory_internal.h"
@@ -389,19 +389,14 @@ fs_time_value(int64_t value, time_t *result)
 int
 fs_set_modified_time(const char *path, int64_t modified_time)
 {
-	struct stat    status;
-	struct utimbuf times;
-	int            error;
+	struct timespec times[2] = {{0, UTIME_OMIT}, {0, 0}};
 
 	if (path == NULL || *path == '\0')
 		return IO_ERROR_INVALID_ARGUMENT;
-	if (stat(path, &status) != 0)
-		return fs_errno_error(errno);
-	error = fs_time_value(modified_time, &times.modtime);
+	int error = fs_time_value(modified_time, &times[1].tv_sec);
 	if (error < 0)
 		return error;
-	times.actime = status.st_atime;
-	if (utime(path, &times) != 0)
+	if (utimensat(AT_FDCWD, path, times, 0) != 0)
 		return fs_errno_error(errno);
 	return 0;
 }
