@@ -760,7 +760,7 @@ makeNumber(Parser *parser, bool isHex)
 	}
 
 	if (errno == ERANGE) {
-		lexError(parser, "Number literal was too large (%d).", sizeof(long int));
+		lexError(parser, "Number literal was too large (%zu).", sizeof(long int));
 		parser->next.value = NUM_VAL(0);
 	}
 
@@ -3425,7 +3425,7 @@ declareMethod(Compiler *compiler, Signature *signature, const char *name, int le
 		if (methods->data[i] == symbol) {
 			const char *staticPrefix = classInfo->inStatic ? "static " : "";
 			error(compiler, "Class %s already defines a %smethod '%s'.",
-			    &compiler->enclosingClass->name->value, staticPrefix, name);
+			    classInfo->name->value, staticPrefix, name);
 			break;
 		}
 	}
