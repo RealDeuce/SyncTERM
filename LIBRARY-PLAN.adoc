@@ -1,0 +1,228 @@
+= Packaging the console and CTerm for other applications
+:toc:
+
+== What the first release should make possible
+
+A C17 application should be able to draw cells and pixels with SyncTERM's
+console library without linking a terminal emulator. A second application
+should be able to feed a byte stream to CTerm, collect replies and display
+the result without linking the SyncTERM application or opening a connection.
+A host that owns its window should be able to use the headless console.
+
+Start with two separately consumable static CMake packages. Keep one copy of
+each implementation in this repository. SyncTERM should build against the
+same targets and continue to work with its existing build and install defaults.
+
+This is a work plan. Package names, version policy and build options below
+are proposals. No installed library interface is promised yet.
+
+== Working alongside maintenance
+
+The library branch `libify-cterm-console` starts at `1c1f64d6` on `master`.
+Use the sibling `syncterm-libs` worktree for library development. Leave
+`syncterm` on `master` for normal maintenance. Git shares objects and branch
+references between worktrees. Each has its own working files, index and HEAD.
+
+* Follow link:AGENTS.md[the project instructions] in this checkout. Use a
+  private build directory, dependency outputs and staging prefix here.
+  Never reuse a CMake cache from the maintenance tree.
+* Make fixes needed on both branches on `master` first when practical.
+  From a clean library checkout, review `git log --oneline HEAD..master`
+  and merge `master` here when appropriate. Recheck the library consumers
+  after changes to headers, target dependencies or initialization.
+* Keep each milestone reviewable and buildable. Record verified commands
+  and open decisions here as work progresses. Leave integration into
+  `master` and publication for a separate decision.
+
+== Current boundaries
+
+[cols="1,3",options="header"]
+|===
+|Component |Responsibilities and constraints
+
+|link:src/console/st_console.h[st_console]
+|One display owns a backend, presentation worker and input routing. Each
+logical console owns cells, pixels, fonts, palette and cursor state.
+link:src/console/CMakeLists.txt[Its CMake project] already configures from
+`src/console` using sibling sources. It has no CTerm dependency. The optional
+`st_console_main` entry wrapper handles desktop main-thread requirements.
+
+|link:src/graphics/pixels/st_pixels.h[st_pixels]
+|Pixel buffers and scaling sit below the console. Its types and the
+link:src/input/controller/st_controller_event.h[controller event declarations]
+are visible through the console header. A console consumer needs those
+headers even if it never uses a physical controller.
+
+|link:src/fonts/catalog/st_font_catalog.h[st_font_catalog]
+|Maps font selectors to registrations on one console. CTerm requires a
+catalog belonging to the supplied console. Keep the built-in terminal font
+collection out of the basic console consumer unless it requests it.
+
+|link:src/terminal/cterm/st_cterm.h[st_cterm]
+|Owns incremental emulation, text placement, replies, keyboard translation,
+Sixel and built-in APC handling. The opaque handle borrows a console and
+catalog. The link:src/terminal/cterm/CMakeLists.txt[build] expects targets
+created by the top-level project. Audio, music, images, cache access and
+history all affect the link requirements.
+
+|link:src/terminal/session/CMakeLists.txt[st_term]
+|The connected session coordinates transport, input and graphics devices.
+RIP, IGS, SkyPix, BiG and Turbo56K have their own integration code.
+Several use private CTerm state. Setting a graphics mode in a CTerm
+configuration alone does not supply a protocol implementation.
+|===
+
+Keep the dependency direction from CTerm to the console. CTerm reads back
+cells and pixels and uses font resolution, palettes, cursor state and
+geometry. Calls occur outside `cterm_render.c` as well. A host can already
+supply a headless console and read its output. Document which operations
+return retained pixels, which resolve indexed colours and which include
+presentation effects before promising a particular framebuffer format.
+
+== Milestones and acceptance checks
+
+=== 1. Exercise the public surface from small callers
+
+Start here. Add two small C programs with their own CMake projects. Run
+them against the in-tree targets first, then reuse the same sources for
+installed-package tests. Give each program only its intended library target.
+Compile public headers individually in C17 translation units to catch
+implicit include order and missing declarations.
+
+* The console caller creates a headless display and logical console, draws
+  a known cell and a pixel region, checks readback and releases both.
+  Verify a console-only build has no CTerm, session or application dependency.
+* The CTerm caller creates a headless console and matching font catalog,
+  configures ANSI-BBS with audio quiet and no APC directory, and records
+  output through a callback. Feed a split escape sequence and a cursor
+  position query. Check the cell, attributes, cursor and exact response bytes
+  against independent expectations. Exercise CP437 and split UTF-8 input.
+* Check failure with a catalog from another console and clean up partial
+  initialization. Exercise resize, reset, finish and destruction. Keep a
+  single serialized owner for CTerm. Track consumed input bytes, handle
+  errors and avoid a zero-progress loop. Finish the stream before destroying
+  the terminal, then release the catalog, console and explicit display.
+
+Use link:src/terminal/cterm/tests/st_cterm_sixel_test.c[the Sixel fixture]
+for setup guidance. It includes private `cterm.h`. The new caller must work
+with the supported public headers alone. Keep these consumers separate from
+the shared terminal test runner, which links other components.
+
+=== 2. Install a relocatable console package
+
+. Inventory the public headers, generated files and every target needed to
+  link a static consumer. Put build and install include paths in their
+  respective CMake interfaces. Keep backend internals, test-control headers
+  and private probe results out of the installed include tree.
+. Provide an opt-in development install using target exports, standard
+  install directories, a package configuration file and version metadata.
+  Export support targets needed at final link time. Use package discovery
+  for external imported targets when needed. Private dependencies of a
+  static archive can still be needed by the final executable.
+. Keep optional backend discovery and runtime loading policy intact.
+  Offer the desktop entry wrapper separately where available. Headless
+  callers must retain control of their process entry point.
+. Stage the console alone, move the prefix and build the first caller from
+  a fresh directory using only that prefix. Check the exported files for
+  source paths, build paths and references to the original prefix.
+
+A console consumer could link the proposed target as follows.
+
+[source,cmake]
+----
+find_package(STConsole CONFIG REQUIRED)
+target_link_libraries(draw PRIVATE STConsole::Console)
+----
+
+=== 3. Make CTerm buildable without the application
+
+. Trace the targets created by the link:CMakeLists.txt[top-level project].
+  Share the necessary target setup with a library-only configuration.
+  Skip unrelated network, modem, scripting, application and connected-session
+  setup, including their dependency probes. Preserve the normal full build.
+. Review the public surface before installing headers. In particular,
+  inspect audio runtime types, hyperlinks, codepages, font selectors and
+  history accessors. History currently pulls in screen mode and profile
+  targets. Separate declarations from implementation dependencies where a
+  real consumer benefits. Keep `cterm.h`, parser internals and render state
+  private to this source tree.
+. Package the font catalog and its required data with the terminal
+  distribution. Ensure the caller can create the matching catalog. Include
+  applicable font and library notices. Verify the same console target is
+  used by both packages and that shared support targets are defined once.
+. Preserve existing features initially. A quiet runtime still links audio
+  code. Measure the resulting dependencies before proposing optional
+  compile-time exclusions for audio, images or cache operations. Specify
+  capability reporting and unavailable-feature behavior for each exclusion.
+
+A terminal consumer could link the proposed target as follows.
+
+[source,cmake]
+----
+find_package(STCTerm CONFIG REQUIRED)
+target_link_libraries(terminal PRIVATE STCTerm::CTerm)
+----
+
+The CTerm package should locate a compatible console package transitively.
+Test both discovery orders when a caller requests both packages explicitly.
+A missing or incompatible console must produce a useful configure error.
+Choose a package version policy before making compatibility claims.
+
+=== 4. Prove the installed result and preserve SyncTERM
+
+* Add a CTest fixture that stages the development files under the build
+  tree and runs both external consumer builds. Disable package registries
+  for the fixture and verify the selected package locations. Run native
+  consumers and compile/link only when cross-compiling without a runner.
+* Check console-only and combined installs, a relocated prefix, and the
+  normal application install with development files disabled. A successful
+  archive build alone cannot catch unresolved symbols in the final link.
+* Retain existing bitmap, parser split-input, terminal conformance and
+  backend tests. Run the relevant native subset for each change. Use the
+  control bitmap fixture for end-to-end terminal changes, coherent captures
+  and independent expectations. Disable physical audio in headless tests.
+  Use CI for the normal platform matrix.
+* Publish the two tested examples with ownership, errors, callback lifetime,
+  `st_cterm_poll()` servicing, font setup, frame readback and shutdown
+  guidance. Document how to select optional desktop integration and how
+  applications should discover compiled and runtime capabilities.
+
+== Baseline commands
+
+Run from the library checkout. These exercise existing targets before
+package support lands. The full configuration assumes the required
+dependencies are already available locally. See
+link:docs/Dependencies.adoc[dependency configuration] for local overrides.
+The initial native check used Ninja and an existing DeuceSSH checkout via
+`-DFETCHCONTENT_SOURCE_DIR_DEUCESSH=/bbsdev/deucessh` on this host. The
+focused tests do not require the optional modem.
+
+[source,sh]
+----
+cmake -S src/console -B build-console -DSYNCTERM_DEPENDENCY_DOWNLOADS=OFF -DBUILD_TESTING=ON
+cmake --build build-console --target st_console_bitmap_test
+ctest --test-dir build-console --output-on-failure --no-tests=error -R '^st_console_bitmap$'
+
+cmake -S . -B build -DSYNCTERM_DEPENDENCY_DOWNLOADS=OFF -DBUILD_TESTING=ON \
+    -DCMAKE_BUILD_TYPE=Release -DST_DMODEM=OFF
+cmake --build build --target st_console_bitmap_test st_terminal_tests
+ctest --test-dir build --output-on-failure --no-tests=error -R '^(st_console_bitmap|cterm_text|cterm_sixel|cterm_keyboard)$'
+----
+
+== Later decisions
+
+* Package individual graphics protocols only after identifying the host
+  services each requires, including asset lookup, input routing, timing,
+  audio and transfers. Start with one concrete caller and test interleaved
+  text and graphics before generalizing.
+* Treat a replaceable renderer as a separate design project if an actual
+  consumer cannot use the headless console. Inventory readback, font,
+  palette, history and synchronization semantics first.
+* Defer shared-library ABI commitments until structure evolution, allocation
+  ownership, symbol visibility and versioning are specified. Preserve the
+  existing Windows launcher and libretro DLL export boundary.
+
+For further context see link:docs/Console.adoc[the console contract],
+link:docs/HACKING.adoc[the developer guide],
+link:docs/api/terminal.adoc[the terminal pipeline] and
+link:src/terminal/cterm/README.md[text placement and stream handling].
