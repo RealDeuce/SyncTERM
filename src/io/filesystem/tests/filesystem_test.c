@@ -9,6 +9,7 @@
 #include <sys/stat.h>
 
 #include "filesystem.h"
+#include "filesystem_directory_internal.h"
 #include "io_error.h"
 
 #ifdef _WIN32
@@ -78,6 +79,13 @@ main(void)
 	struct fs_info untouched = {FS_ENTRY_OTHER, 42, 43};
 	CHECK(fs_get_info(&untouched, "path-that-does-not-exist") == IO_ERROR_NOT_FOUND);
 	CHECK(untouched.kind == FS_ENTRY_OTHER && untouched.size == 42 && untouched.modified_time == 43);
+
+	FILE *created = NULL;
+	CHECK(fs_directory_create_file(&created, NULL, NULL, source) == IO_ERROR_INVALID_ARGUMENT);
+	CHECK(created == NULL);
+	if (created)
+		fclose(created);
+	CHECK(fs_get_info(&untouched, source) == IO_ERROR_NOT_FOUND);
 
 	write_text(source, "source contents");
 	FILE *exclusive = NULL;

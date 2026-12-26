@@ -29,6 +29,7 @@ int fs_directory_info(struct fs_info *info, struct fs_file_identity *identity, f
 /* With no directory, name is a trusted, user-picked pathname. */
 int fs_directory_read(FILE **result, struct fs_file_identity *identity, fs_directory_t *directory,
     const char *name);
+/* Creation requires a parent for identity-checked failure cleanup. */
 int fs_directory_create_file(FILE **result, struct fs_file_identity *identity, fs_directory_t *directory,
     const char *name);
 /* Only remove the regular directory entry we inspected or created. */

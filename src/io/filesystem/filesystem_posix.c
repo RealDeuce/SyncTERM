@@ -268,6 +268,8 @@ int
 fs_directory_create_file(FILE **result, struct fs_file_identity *identity, fs_directory_t *directory,
     const char *name)
 {
+	if (directory == NULL)
+		return IO_ERROR_INVALID_ARGUMENT;
 	return directory_file(result, identity, directory, name, true);
 }
 
