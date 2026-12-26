@@ -480,16 +480,30 @@ fs_publish_new_file(const char *source, const char *destination)
 }
 
 static int
-fs_same_file(const struct stat *source, const char *destination)
+copy_destination(FILE **output, const char *path, const struct stat *source)
 {
-	struct stat status;
-
-	if (stat(destination, &status) != 0) {
-		if (errno == ENOENT)
-			return 0;
+	/* Keep the destination intact until we know the two open files differ. */
+	int fd = open(path, O_WRONLY | O_CREAT | O_NONBLOCK | O_CLOEXEC, 0666);
+	if (fd < 0)
 		return fs_errno_error(errno);
+	struct stat status;
+	int         error;
+	if (fstat(fd, &status) != 0)
+		error = fs_errno_error(errno);
+	else if (!S_ISREG(status.st_mode))
+		error = S_ISDIR(status.st_mode) ? IO_ERROR_IS_DIRECTORY : IO_ERROR_NOT_SUPPORTED;
+	else if (source->st_dev == status.st_dev && source->st_ino == status.st_ino)
+		error = IO_ERROR_INVALID_ARGUMENT;
+	else if (ftruncate(fd, 0) != 0)
+		error = fs_errno_error(errno);
+	else {
+		*output = fdopen(fd, "wb");
+		if (*output != NULL)
+			return 0;
+		error = fs_errno_error(errno);
 	}
-	return source->st_dev == status.st_dev && source->st_ino == status.st_ino;
+	(void)close(fd);
+	return error;
 }
 
 int
@@ -503,20 +517,15 @@ fs_copy_file(const char *source, const char *destination)
 
 	if (source == NULL || *source == '\0' || destination == NULL || *destination == '\0')
 		return IO_ERROR_INVALID_ARGUMENT;
-	if (stat(source, &source_status) != 0)
-		return fs_errno_error(errno);
-	if (!S_ISREG(source_status.st_mode))
-		return S_ISDIR(source_status.st_mode) ? IO_ERROR_IS_DIRECTORY : IO_ERROR_NOT_SUPPORTED;
-	int same = fs_same_file(&source_status, destination);
-	if (same < 0)
-		return same;
-	if (same != 0)
-		return IO_ERROR_INVALID_ARGUMENT;
-	if ((input = fopen(source, "rb")) == NULL)
-		return fs_errno_error(errno);
-	if ((output = fopen(destination, "wb")) == NULL) {
+	error = fs_directory_read(&input, NULL, NULL, source);
+	if (error != 0)
+		return error;
+	if (fstat(fileno(input), &source_status) != 0)
 		error = fs_errno_error(errno);
-		fclose(input);
+	else
+		error = copy_destination(&output, destination, &source_status);
+	if (error != 0) {
+		(void)fclose(input);
 		return error;
 	}
 	for (;;) {
@@ -535,11 +544,12 @@ fs_copy_file(const char *source, const char *destination)
 		error = fs_errno_error(errno);
 	if (error == 0 && fchmod(fileno(output), source_status.st_mode & 0777) != 0)
 		error = fs_errno_error(errno);
+	struct timespec times[2] = {{0, UTIME_OMIT}, {source_status.st_mtime, 0}};
+	if (error == 0 && futimens(fileno(output), times) != 0)
+		error = fs_errno_error(errno);
 	if (fclose(output) != 0 && error == 0)
 		error = fs_errno_error(errno);
 	(void)fclose(input);
-	if (error == 0)
-		error = fs_set_modified_time(destination, (int64_t)source_status.st_mtime);
 	return error;
 }
 

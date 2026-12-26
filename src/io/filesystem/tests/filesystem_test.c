@@ -138,6 +138,7 @@ main(void)
 #ifndef _WIN32
 	CHECK(chmod(source, 0751) == 0);
 #endif
+	write_text(destination, "longer contents to be truncated");
 	CHECK(fs_copy_file(source, destination) == 0);
 	CHECK(fs_get_info(&info, destination) == 0);
 	CHECK(info.size == strlen("source contents"));
@@ -211,9 +212,12 @@ main(void)
 	CHECK(mkfifo(fifo, 0600) == 0);
 	CHECK(fs_get_info(&info, fifo) == 0);
 	CHECK(info.kind == FS_ENTRY_OTHER);
+	CHECK(fs_copy_file(fifo, destination) == IO_ERROR_NOT_SUPPORTED);
 	CHECK(fs_remove_file(fifo) == 0);
 	make_path(link, sizeof(link), directory, "source-link");
 	CHECK(symlink("source.txt", link) == 0);
+	CHECK(fs_copy_file(source, link) == IO_ERROR_INVALID_ARGUMENT);
+	CHECK(fs_copy_file(link, source) == IO_ERROR_INVALID_ARGUMENT);
 	CHECK(fs_remove_directory(link) == IO_ERROR_NOT_DIRECTORY);
 	CHECK(fs_get_link_info(&info, link) == 0);
 	CHECK(info.kind == FS_ENTRY_LINK);

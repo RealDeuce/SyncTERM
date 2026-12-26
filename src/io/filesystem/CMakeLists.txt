@@ -68,6 +68,7 @@ int main(void)
 	(void)fseeko(stdin, (off_t)0, SEEK_SET);
 	(void)fchmod(0, (mode_t)0600);
 	(void)utimensat(AT_FDCWD, ".", times, 0);
+	(void)futimens(0, times);
 	return 0;
 }
 ]=])
@@ -77,15 +78,15 @@ int main(void)
 		${_filesystem_saved_required_definitions}
 		${_filesystem_posix_probe_definitions})
 	syncterm_check_c17_source("${_filesystem_posix_probe}"
-		SYNCTERM_FILESYSTEM_POSIX_ENV_UTIMENS_BASELINE)
-	if(NOT SYNCTERM_FILESYSTEM_POSIX_ENV_UTIMENS_BASELINE)
+		SYNCTERM_FILESYSTEM_POSIX_ENV_FUTIMENS_BASELINE)
+	if(NOT SYNCTERM_FILESYSTEM_POSIX_ENV_FUTIMENS_BASELINE)
 		set(CMAKE_REQUIRED_DEFINITIONS
 			${_filesystem_saved_required_definitions}
 			${_filesystem_posix_probe_definitions}
 			-D_FILE_OFFSET_BITS=64)
 		syncterm_check_c17_source("${_filesystem_posix_probe}"
-			SYNCTERM_FILESYSTEM_POSIX_ENV_UTIMENS_LARGEFILE_BASELINE)
-		if(SYNCTERM_FILESYSTEM_POSIX_ENV_UTIMENS_LARGEFILE_BASELINE)
+			SYNCTERM_FILESYSTEM_POSIX_ENV_FUTIMENS_LARGEFILE_BASELINE)
+		if(SYNCTERM_FILESYSTEM_POSIX_ENV_FUTIMENS_LARGEFILE_BASELINE)
 			list(APPEND SYNCTERM_FILESYSTEM_POSIX_DEFINITIONS
 				_FILE_OFFSET_BITS=64)
 		endif()
@@ -95,8 +96,8 @@ int main(void)
 	unset(_filesystem_saved_required_definitions)
 	unset(_filesystem_posix_probe_definitions)
 	unset(_filesystem_posix_probe)
-	if(NOT SYNCTERM_FILESYSTEM_POSIX_ENV_UTIMENS_BASELINE AND
-	    NOT SYNCTERM_FILESYSTEM_POSIX_ENV_UTIMENS_LARGEFILE_BASELINE)
+	if(NOT SYNCTERM_FILESYSTEM_POSIX_ENV_FUTIMENS_BASELINE AND
+	    NOT SYNCTERM_FILESYSTEM_POSIX_ENV_FUTIMENS_LARGEFILE_BASELINE)
 		message(FATAL_ERROR
 			"The selected programming environment does not declare the required filesystem APIs with 64-bit off_t")
 	endif()
