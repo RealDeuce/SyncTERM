@@ -96,7 +96,7 @@ bool st_wren_host_safe_mode(const st_wren_host_t *host);
 int st_wren_host_password_action(st_wren_host_t *host, struct st_profile *profile, const char *action);
 int  st_wren_host_record_connection(st_wren_host_t *host, struct st_profile *profile);
 void st_wren_connected_log_transfer(st_wren_connected_t *connected, int level, const char *message);
-/* Bit positions are RIP block-mode protocol numbers. */
+/* RIP block-mode protocol bits plus ST_RIP_TRANSFER_CISQUICKB for IFS. */
 uint32_t st_wren_host_rip_transfer_protocols(const st_wren_host_t *host, const struct st_profile *profile);
 
 /* Refreshes configured web-list caches with the menu progress overlay. */

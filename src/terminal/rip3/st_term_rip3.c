@@ -159,6 +159,8 @@ st_term_rip3_set_transfer_protocols(struct st_term_rip3 *rip, uint32_t protocols
 		bool supported = (protocols & (UINT32_C(1) << code)) != 0;
 		(void)st_rip3_features_set(&rip->features, features[code], supported);
 	}
+	(void)st_rip3_features_set(&rip->features, ST_RIP3_FEATURE_CISQUICKB,
+	    (protocols & ST_RIP_TRANSFER_CISQUICKB) != 0);
 }
 
 static int

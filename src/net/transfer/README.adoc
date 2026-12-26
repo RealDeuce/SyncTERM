@@ -1,6 +1,6 @@
 = In-band file transfers
 
-This component owns the X/YMODEM, ZMODEM, Punter C1/Multi-Punter, CET telesoftware and ASCII/raw
+This component owns the X/YMODEM, ZMODEM, CompuServe B+, Punter C1/Multi-Punter, CET telesoftware and ASCII/raw
 protocol workers. The terminal session remains the only connection reader.
 It feeds a bounded input queue, preserves a pending suffix on backpressure,
 and returns trailing terminal bytes after successful completion. Raw capture
@@ -27,6 +27,28 @@ length and trims padding. YMODEM-g cancels on corruption rather than retrying.
 ASCII normalizes LF to CRLF across chunk boundaries; raw uploads preserve bytes.
 CET accepts the current Prestel frame as its header seed, handles locking
 shifts and multiple blocks per frame, and returns its last frame for replay.
+
+== CompuServe B+
+
+The terminal responds to one host-directed file transfer. Select the
+direction in the transfer menu. The ENQ enquiry also has other terminal
+uses, so it never triggers a transfer on its own. The response identifies
+B+ support. A direct file request uses classic B defaults. A short
+parameter exchange selects QuickB quoting. Full negotiation supports
+blocks up to 2048 bytes, quoting masks, the B checksum and all three CRCs.
+SyncTERM accepts a packet ahead and waits for each outgoing acknowledgement.
+It preserves file bytes for all data types. Resume, extended file information
+and transport-layer applications are outside this implementation.
+
+RIPv3 reports QuickB support through `$IFS(CISQUICKB)$` when transfers are
+available. RIP assigns no block-mode number to this protocol.
+
+The wire reference is Russ Ranshaw's
+https://web.archive.org/web/20160303225659id_/http://www.filegate.net/comm/bplus.zip[The CompuServe B Plus Protocol]
+(18 November 1993), especially sections C through H and L.
+`transfer_bplus` checks both directions with a scripted host, including the
+published checksum and CRC vectors, retries and refusal paths.
+`syncterm_control_bplus` exercises both menus and the return to terminal mode.
 
 == Commodore Punter transfers
 

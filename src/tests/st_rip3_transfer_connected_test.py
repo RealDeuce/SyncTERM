@@ -21,7 +21,7 @@ def check_transfer_unavailable(args, *, reason, extra=(), script=None):
         terminal.case(f"rip3-transfer-unavailable-{reason}")
         terminal.exchange(b"\x1b[!", b"RIPSCRIP030001")
         terminal.exchange(query(b"$IFS(_PROTOCOLS)$:$IFS(LIST,_PROTOCOLS)$:$IFS(XMODEMCRC)$"
-                                b":$IFS(YMODEMG)$:$IFS(ZMODEM)$", at_cursor=True), b"0::0:0:0")
+                                b":$IFS(YMODEMG)$:$IFS(ZMODEM)$:$IFS(CISQUICKB)$", at_cursor=True), b"0::0:0:0:0")
         terminal.exchange(b"!|9\x1b01010000blocked.bin<>\r\n" + query(b"alive", at_cursor=True),
                           b"\x18" * 10 + b"alive")
         assert not list(root.rglob("blocked.bin"))
@@ -40,7 +40,7 @@ def run(args):
         terminal.exchange(query(b"$IFS(_protocols)$:$IFS(LIST,_PROTOCOLS)$:$IFS(XMODEMCRC)$/$IFS(YMODEMG)$"
                                 b"/$IFS(ZMODEM)$:$IFS(KERMIT)$/$IFS(ZMODEMCR)$/$IFS(CISQUICKB)$",
                                 at_cursor=True),
-                          b"1:XMODEM,XMODEM1K,XMODEM1KG,XMODEMCRC,YMODEM,YMODEMG,ZMODEM:1/1/1:0/0/0")
+                          b"1:CISQUICKB,XMODEM,XMODEM1K,XMODEM1KG,XMODEMCRC,YMODEM,YMODEMG,ZMODEM:1/1/1:0/0/1")
         terminal.exchange(query(b"$HOSTDIR(ART)$", at_cursor=True))
         cache, = (root / "cache").glob("*/RIP/HOST-ART")
 

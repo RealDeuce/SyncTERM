@@ -337,6 +337,7 @@ st_wren_host_rip_transfer_protocols(const st_wren_host_t *host, const struct st_
 {
 	uint32_t mask = 0;
 	if (in_band_transfer_allowed(host, profile)) {
+		mask |= ST_RIP_TRANSFER_CISQUICKB;
 		for (unsigned code = 0; code < sizeof(rip_protocols) / sizeof(rip_protocols[0]); ++code)
 			if (rip_protocol_supported(code))
 				mask |= UINT32_C(1) << code;
@@ -1182,6 +1183,7 @@ parse_protocol(const char *name, bool upload, enum st_transfer_protocol *protoco
 	    {"ascii",         ST_TRANSFER_ASCII          },
             {"raw",           ST_TRANSFER_RAW            },
             {"cet",           ST_TRANSFER_CET            },
+	    {"bplus",         ST_TRANSFER_BPLUS          },
 	    {"punter",        ST_TRANSFER_PUNTER         },
 	    {"multi-punter",  ST_TRANSFER_MULTI_PUNTER   },
 	    {"xmodem-g",      ST_TRANSFER_XMODEM_G       }

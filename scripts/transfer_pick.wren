@@ -13,7 +13,7 @@ class TransferFlow {
     var rows = [["zmodem", "ZMODEM", false], ["zmodem", "ZMODEM Batch", true],
       ["ymodem", "YMODEM", false], ["ymodem", "YMODEM Batch", true],
       ["xmodem-1k", "XMODEM-1K", false], ["xmodem-128", "XMODEM-128", false],
-      ["ascii", "ASCII", false], ["raw", "Raw", false]]
+      ["bplus", "CompuServe B+", false], ["ascii", "ASCII", false], ["raw", "Raw", false]]
     if (Transfer.punterAvailable_) {
       rows.add(["punter", "Punter C1", false])
       rows.add(["multi-punter", "Multi-Punter", true])
@@ -23,7 +23,7 @@ class TransferFlow {
   static downloadRows {
     var rows = [["zmodem", "ZMODEM"], ["ymodem-g", "YMODEM-g"],
       ["ymodem", "YMODEM"], ["xmodem-g", "XMODEM-G"], ["xmodem-crc", "XMODEM-CRC"],
-      ["xmodem-chksum", "XMODEM-CHKSUM"]]
+      ["xmodem-chksum", "XMODEM-CHKSUM"], ["bplus", "CompuServe B+"]]
     if (Transfer.punterAvailable_) {
       rows.add(["punter", "Punter C1"])
       rows.add(["multi-punter", "Multi-Punter"])
@@ -221,6 +221,7 @@ class TransferFlow {
     return "# Upload Protocol\n\nZMODEM and YMODEM carry filenames and support batches. " +
       "XMODEM sends 128-byte or 1K blocks; the receiver selects CRC or checksum. " +
       "On Commodore connections, Punter C1 sends one file and Multi-Punter sends a named batch. " +
+      "CompuServe B+ sends the selected file when the host requests an upload. " +
       "ASCII normalizes LF to CRLF. Raw sends exact bytes. Esc cancels an upload."
   }
   static downloadHelp {
@@ -229,6 +230,7 @@ class TransferFlow {
       "XMODEM requires a filename and retains final-block padding. " +
       "XMODEM-G streams without retries. " +
       "On Commodore connections, Punter C1 requires a filename and Multi-Punter receives a named batch. " +
+      "CompuServe B+ receives one named file from the host. " +
       "CET telesoftware is available in Prestel mode. Esc cancels a transfer."
   }
 }

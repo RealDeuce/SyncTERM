@@ -24,7 +24,8 @@ enum st_transfer_protocol {
 	ST_TRANSFER_FAKE,
 	ST_TRANSFER_XMODEM_G,
 	ST_TRANSFER_PUNTER,
-	ST_TRANSFER_MULTI_PUNTER
+	ST_TRANSFER_MULTI_PUNTER,
+	ST_TRANSFER_BPLUS
 };
 
 struct st_transfer_config {

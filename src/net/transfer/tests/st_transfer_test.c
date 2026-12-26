@@ -528,6 +528,42 @@ test_inspection(void)
 	return 0;
 }
 
+static int
+test_bplus(void)
+{
+	struct output             out    = {0};
+	struct st_transfer_config config = {.protocol = ST_TRANSFER_BPLUS,
+	    .directory                                = ".",
+	    .send                                     = write_output,
+	    .send_context                             = &out,
+	    .discard                                  = true};
+	st_transfer_t            *t      = NULL;
+	CHECK(st_transfer_start(&t, &config) == 0);
+	CHECK(st_transfer_request_abort(t));
+	CHECK(wait_done(t) == IO_ERROR_CANCELLED);
+	CHECK(out.size == 4 && memcmp(out.bytes, "\020\020\020\020", 4) == 0);
+	st_transfer_destroy(&t);
+
+	/* Empty classic B download. RS is optional, and a queued terminal
+	 * suffix must survive in either case. */
+	static const char request[] = "\020B1TDBbplus-test.dat\003\020^\020B2TC\003l";
+	for (unsigned rs = 0; rs < 2; ++rs) {
+		out.size = 0;
+		CHECK(st_transfer_create(&t, &config) == 0);
+		CHECK(st_transfer_feed(t, request, sizeof(request) - 1) == sizeof(request) - 1);
+		if (rs)
+			CHECK(st_transfer_feed(t, "\036", 1) == 1);
+		CHECK(st_transfer_feed(t, "NEXT", 4) == 4);
+		CHECK(st_transfer_launch(t) == 0);
+		CHECK(wait_done(t) == 0);
+		CHECK(out.size == 4 && memcmp(out.bytes, "\0201\0202", 4) == 0);
+		char tail[5];
+		CHECK(st_transfer_take_input(t, tail, sizeof(tail)) == 4 && memcmp(tail, "NEXT", 4) == 0);
+		st_transfer_destroy(&t);
+	}
+	return 0;
+}
+
 int
 main(void)
 {
@@ -536,6 +572,7 @@ main(void)
 	CHECK(test_xy_recovery() == 0);
 	CHECK(test_detector() == 0);
 	CHECK(test_cet() == 0);
+	CHECK(test_bplus() == 0);
 	CHECK(st_transfer_crc16_byte(0, 0) == 0);
 	uint16_t crc = 0;
 	for (const char *p = "123456789"; *p; ++p)

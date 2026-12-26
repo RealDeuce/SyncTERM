@@ -21,6 +21,9 @@ struct st_cterm_rip_choice {
 typedef int (*st_cterm_rip_choice_callback_t)(void *context, const char *question,
     const struct st_cterm_rip_choice *choices, size_t count, bool required, int *selected);
 
+/* IFS-only capability. CISQUICKB has no RIP block-mode protocol number. */
+#define ST_RIP_TRANSFER_CISQUICKB (UINT32_C(1) << 31)
+
 struct st_cterm_rip_transfer_request {
 	bool        upload;
 	unsigned    protocol, file_type;

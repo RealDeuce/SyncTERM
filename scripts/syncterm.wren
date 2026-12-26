@@ -2246,7 +2246,7 @@ class Transfer {
   // inside the current BBS cache or configured upload directory; descendant
   // symlinks/reparse points are rejected. Other paths require picker consent.
   // `kind`: "zmodem", "ymodem", "xmodem-1k", "xmodem-128", "ascii", "raw",
-  // "punter" or "multi-punter" (Commodore profiles).
+  // "bplus", or on Commodore profiles, "punter" or "multi-punter".
   // `lastCh` seeds an already-consumed X/YMODEM handshake byte (normally 0).
   foreign static upload(kind, source, lastCh)
 
@@ -2256,7 +2256,7 @@ class Transfer {
 
   // Download dispatch.  `kind` is one of:
   //   "zmodem", "ymodem-g", "ymodem", "xmodem-crc",
-  //   "xmodem-chksum", "xmodem-g", "cet", "punter", "multi-punter"
+  //   "xmodem-chksum", "xmodem-g", "cet", "bplus", "punter", "multi-punter"
   // `path` must be a non-null filename for C1 and the three XMODEM receive modes;
   // ignored otherwise.  CET writes its captured frame buffer back
   // into cterm internally on completion.

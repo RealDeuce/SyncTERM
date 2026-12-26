@@ -1034,7 +1034,9 @@ if(BUILD_TESTING)
 			set_tests_properties(syncterm_prestel_engineering PROPERTIES TIMEOUT 90 LABELS "terminal;conformance")
 			add_test(NAME syncterm_control_punter COMMAND Python3::Interpreter -B
 				${CMAKE_CURRENT_SOURCE_DIR}/tests/st_punter_connected_test.py $<TARGET_FILE:syncterm_app>)
-			set_tests_properties(syncterm_control_punter PROPERTIES TIMEOUT 120 LABELS "application;transfer")
+			add_test(NAME syncterm_control_bplus COMMAND Python3::Interpreter -B
+				${CMAKE_CURRENT_SOURCE_DIR}/tests/st_bplus_connected_test.py $<TARGET_FILE:syncterm_app>)
+			set_tests_properties(syncterm_control_punter syncterm_control_bplus PROPERTIES TIMEOUT 120 LABELS "application;transfer")
 			foreach(_variant basic multiple cp437 utf8 protocol transfer cp437_delivery kiosk door_detection launch_script)
 				add_test(NAME syncterm_control_${_variant}
 					COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/st_test_control_test.py

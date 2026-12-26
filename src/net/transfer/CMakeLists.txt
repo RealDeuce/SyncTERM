@@ -1,6 +1,6 @@
 # Copyright (c) 2026 Stephen Hurd; SPDX-License-Identifier: BSD-2-Clause
 add_library(st_transfer STATIC private/xmodem.c private/zmodem.c private/transfer_crc.c private/transfer_detect.c
-	st_transfer.c private/transfer_drivers.c private/transfer_cet.c private/transfer_punter.c)
+	st_transfer.c private/transfer_drivers.c private/transfer_cet.c private/transfer_punter.c private/transfer_bplus.c)
 target_include_directories(st_transfer PUBLIC ${CMAKE_CURRENT_SOURCE_DIR} ${CMAKE_CURRENT_SOURCE_DIR}/../.. ${PROJECT_BINARY_DIR})
 target_link_libraries(st_transfer PRIVATE syncterm_filesystem syncterm_path
 	syncterm_string_compat syncterm_string_util st_codepage st_utf8 syncterm_threads st_time syncterm_io_error)
@@ -38,7 +38,9 @@ if(BUILD_TESTING)
 		if(Python3_Interpreter_FOUND)
 			add_test(NAME transfer_punter COMMAND "${Python3_EXECUTABLE}"
 				"${CMAKE_CURRENT_SOURCE_DIR}/tests/test_punter.py" $<TARGET_FILE:st_transfer_peer>)
-			set_tests_properties(transfer_punter PROPERTIES TIMEOUT 75)
+			add_test(NAME transfer_bplus COMMAND "${Python3_EXECUTABLE}"
+				"${CMAKE_CURRENT_SOURCE_DIR}/tests/test_bplus.py" $<TARGET_FILE:st_transfer_peer>)
+			set_tests_properties(transfer_punter transfer_bplus PROPERTIES TIMEOUT 75)
 			add_test(NAME transfer_peer_shutdown
 				COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/tests/test_peer_shutdown.py"
 				$<TARGET_FILE:st_transfer_peer>)
