@@ -692,8 +692,6 @@ audio_beep(audio_engine_t *engine, double frequency, uint32_t duration_ms)
 		if (calculated_frames < minimum)
 			calculated_frames = minimum;
 	}
-	if (calculated_frames == 0)
-		calculated_frames = 1;
 	if (calculated_frames > SIZE_MAX / AUDIO_FRAME_SIZE)
 		return IO_ERROR_OUT_OF_RANGE;
 	frame_count = (size_t)calculated_frames;
