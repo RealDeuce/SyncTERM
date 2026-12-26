@@ -62,10 +62,10 @@
 514911 IGNORE: false positive; Only the SFTP worker writes ready and extensions, through synchronous reply dispatch and shutdown. It locks writes for other readers. Its own reads cannot race a writer.
 514912 IGNORE: intentional; The signed 64-bit audio read count must be capped before passing a 32-bit size to fread or memcpy.
 514913 IGNORE: intentional; Cancellation takes priority over a local clock error when the generation changes or shutdown starts.
-514914
+514914 IGNORE: intentional; The C runtime creates and removes a temporary stream. The application never selects its name or reopens it by path.
 514915 IGNORE: false positive; initial_state runs before publication in telnet_bind or under the lock during telnet_read.
 514916 IGNORE: intentional; SDL audio probes and subsystem failures retain the resolved native library per dynamic_library.h.
-514917
+514917 IGNORE: intentional; RIP3 projects to integral device coordinates before converting those pixels to double for geometry operations.
 514918 IGNORE: false positive; Negative lengths and sizes at or above SIZE_MAX are rejected before adding one.
 514919 IGNORE: false positive; Population is a signed word and the largest growth factor magnitude is 8205. Their product fits int32_t.
 514920 IGNORE: false positive; The 4095-byte limit bounds the prefix and each copy is clipped to the remaining space before updating the length.
@@ -74,30 +74,30 @@
 514923 IGNORE: intentional; strtoumax can return a batch count wider than 32-bit size_t. Report unknown instead of truncating it.
 514924 IGNORE: false positive; Empty catalogs stop at lower == count before lookup. A successful nonempty lookup catalog has both arrays allocated.
 514925 IGNORE: intentional; The signed 64-bit audio read count must be capped before passing a 32-bit size to fread or memcpy.
-514926
+514926 IGNORE: false positive; The caption length comes from a terminator located within the record by memchr. The slot is below 16.
 514927 IGNORE: intentional; A 32-bit bitmap width times depth plus 31 can exceed SIZE_MAX on 32-bit hosts before row alignment.
 514928 IGNORE: false positive; The nonzero 16-bit track count fits the allocation budget even with 80 bytes per track and a 64-bit index.
 514929 IGNORE: false positive; NFD and folding append through scalar_reserve before writing the first item. Empty lists skip all count-controlled accesses.
 514930 IGNORE: false positive; A nonempty directory name loses the trailing slash. The length-byte allocation includes room for the terminator at length minus one.
 514931 IGNORE: false positive; The validated increment is at most 60. The period fits 60000 and the fractional scale is divided by ten before multiplying by a decimal digit.
-514932
-514933
+514932 IGNORE: false positive; TLS diagnostics run synchronously inside the serialized TLS operation. Setup and teardown have exclusive ownership.
+514933 IGNORE: false positive; The first pass checks both private planes. Any indexed colour sets indexed and failed palette allocation prevents the second pass.
 514934 IGNORE: false positive; NFD and folding append through scalar_reserve before writing the first item. Empty lists skip all count-controlled accesses.
-514935
+514935 IGNORE: intentional; The C runtime creates and removes a temporary stream. The application never selects its name or reopens it by path.
 514936 IGNORE: false positive; report_batch copies progress under the batch mutex and passes a detached snapshot to the callback.
-514937
+514937 IGNORE: false positive; prepare_backend_locked sets handoff only on success. The caller releases backend_mutex after show_frame, including on error.
 514938 IGNORE: false positive; Both destination arrays hold 251 bytes. Command bodies are limited to 250 bytes and DEFVAR text to 50, with a trailing NUL.
-514939
-514940
+514939 IGNORE: false positive; The alternate plane flag comes from the source. Fast blink also requires the source alternate plane and removing it clears fast blink.
+514940 IGNORE: false positive; The area is a product of two unsigned bytes and can be at most 65025.
 514941 IGNORE: false positive; pad_attach_collections publishes the count only after successful allocation. Failure leaves zero iterations for detach.
 514942 IGNORE: intentional; RIPscrip numeric fields require ASCII zero padding to their encoded width.
 514943
 514944 IGNORE: false positive; The wait loop rechecks batch.complete against batch.count under the mutex after each wait and after reporting progress.
-514945
+514945 IGNORE: false positive; Input bytes are unsigned and the escape buffer is reset at capacity before the next byte is appended.
 514946 IGNORE: intentional; PortAudio symbols resolved. The process retains the native loader reference even on a probe or Pa_Initialize failure.
 514947 IGNORE: false positive; The caller supplies the buffer extent as size_t. Clamping to SSIZE_MAX only shortens that extent for the signed POSIX I/O result.
-514948
-514949
+514948 IGNORE: false positive; parse_duration, the fade count and the receiving frame count all use unsigned size_t.
+514949 IGNORE: false positive; start_worker initializes the state before thread creation. A restart first joins the previous worker.
 514950 IGNORE: false positive; st_big_number_signed returns a signed word. Multiplication by seven fits int32_t.
 514951
 514952 IGNORE: false positive; Population is divided by ten first. The product is bounded by 3276 times 32768 and division by 100 leaves room for interest.
@@ -105,16 +105,16 @@
 514954 IGNORE: intentional; SDL subsystem startup follows successful symbol resolution. The manager may drop the handle without unloading SDL.
 514955 IGNORE: false positive; UTF-8 encoding yields 1..4 bytes or an error. A positive append grows the initially empty buffer before copying.
 514956 IGNORE: false positive; The second plane is selected only when the source tile has alternate pixels.
-514957
+514957 IGNORE: intentional; RIP3 projects to integral device coordinates before converting those pixels to double for geometry operations.
 514958
-514959
-514960
-514961
-514962
+514959 IGNORE: false positive; The personal entry check requires a successful lookup of the same profile. No directory changes occur between the two lookups on the host thread.
+514960 IGNORE: intentional; lod_asset_open returns a null FILE on failure. Both filesystem implementations set the initially null output only on success.
+514961 IGNORE: intentional; The C runtime creates and removes a temporary stream. The application never selects its name or reopens it by path.
+514962 IGNORE: false positive; Strength is an unsigned byte and the attack value is an unsigned word. The maximum product of 255 and 65535 fits a signed 32-bit int.
 514963 IGNORE: false positive; The event count never exceeds capacity. The copy loop can only take a remainder when capacity is positive.
-514964
-514965
-514966
+514964 IGNORE: false positive; pit_string provides a terminated name and the caption uses its strlen with an option index below four.
+514965 IGNORE: intentional; RIP3 projects to integral device coordinates before converting those pixels to double for geometry operations.
+514966 IGNORE: intentional; ASCII logging is best effort like raw logging. A log write failure must not interrupt terminal processing.
 514967 IGNORE: false positive; NFD and folding append through scalar_reserve before writing the first item. Empty lists skip all count-controlled accesses.
 514968
 514969
@@ -122,7 +122,7 @@
 514971
 514972
 514973
-514974
+514974 IGNORE: false positive; The personal entry check requires a successful lookup of the same profile. No directory changes occur between the two lookups on the host thread.
 514975 IGNORE: false positive; The compiler emits the constant indices and the VM executes only bytecode produced by that compiler.
 514976
 514977
@@ -134,11 +134,11 @@
 514983
 514984
 514985
-514986
+514986 IGNORE: intentional; RIP3 projects to integral device coordinates before converting those pixels to double for geometry operations.
 514987
 514988
 514989
-514990
+514990 IGNORE: false positive; The alternate plane flag comes from the source. Fast blink also requires the source alternate plane and removing it clears fast blink.
 514991
 514992
 514993 IGNORE: false positive; The validated increment is at most 60. The period fits 60000 and the fractional scale is divided by ten before multiplying by a decimal digit.
@@ -223,7 +223,7 @@
 515072
 515073
 515074
-515075
+515075 IGNORE: false positive; parse_duration, the fade count and the receiving frame count all use unsigned size_t.
 515076 IGNORE: false positive; The 4095-byte limit bounds the prefix and each copy is clipped to the remaining space before updating the length.
 515077
 515078
@@ -231,7 +231,7 @@
 515080
 515081 IGNORE: false positive; The caller supplies the buffer extent as size_t. Clamping to SSIZE_MAX only shortens that extent for the signed POSIX I/O result.
 515082
-515083
+515083 IGNORE: false positive; start_worker initializes the state before thread creation. A restart first joins the previous worker.
 515084 IGNORE: intentional; The regular file metadata size is uint64_t and must fit the host allocation size before loading a font.
 515085
 515086
@@ -248,14 +248,14 @@
 515097
 515098
 515099
-515100
+515100 IGNORE: intentional; The C runtime creates and removes a temporary stream. The application never selects its name or reopens it by path.
 515101
 515102
 515103
 515104
 515105 IGNORE: false positive; Empty catalogs stop at lower == count before lookup. A successful nonempty lookup catalog has both arrays allocated.
 515106
-515107
+515107 IGNORE: intentional; The C runtime creates and removes a temporary stream. The application never selects its name or reopens it by path.
 515108 IGNORE: false positive; CALL and SUPER case labels enter the shared block. Both paths set numArgs, symbol, args and classObj before jumping to completeCall.
 515109
 515110
@@ -268,8 +268,8 @@
 515117
 515118
 515119
-515120
-515121
+515120 IGNORE: intentional; RIP3 projects to integral device coordinates before converting those pixels to double for geometry operations.
+515121 IGNORE: intentional; RIP3 projects to integral device coordinates before converting those pixels to double for geometry operations.
 515122 IGNORE: false positive; The wait loop rechecks batch.complete against batch.count under the mutex after each wait and after reporting progress.
 515123
 515124
@@ -289,7 +289,7 @@
 515138 IGNORE: intentional; SDL audio probes and subsystem failures retain the resolved native library per dynamic_library.h.
 515139
 515140
-515141
+515141 IGNORE: false positive; start_worker initializes the state before thread creation. A restart first joins the previous worker.
 515142
 515143
 515144
