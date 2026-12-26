@@ -204,8 +204,8 @@ st_tracker_step_order(struct st_tracker *player, int direction)
 	}
 	if (next >= 0)
 		mpt.module_set_position_order_row(module, next, 0);
-	if (!player->paused)
-		audio_stream_source_active(player->stream, true);
+	if (!player->paused && audio_stream_source_active(player->stream, true) != 0)
+		player->paused = true;
 }
 
 void
