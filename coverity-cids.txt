@@ -44,20 +44,20 @@
 514893 IGNORE: false positive; The live playback loop checks queue, controls and cancellation under the mutex before timedwait and reevaluates after each wake or timeout.
 514894 IGNORE: false positive; CALL and SUPER case labels enter the shared block. Both paths set numArgs, symbol, args and classObj before jumping to completeCall.
 514895
-514896
+514896 IGNORE: false positive; The prefix and binding arrays are disjoint members. The 321-byte binding fits the 320-byte prefix including its terminator plus the leading @.
 514897 IGNORE: false positive; The check reads parent->raster_parent. The assignment initializes a distinct freshly allocated child before publication.
 514898 IGNORE: false positive; mesh_append reserves point and face storage before use. Zero-point copies skip memcpy and zero faces skip the loop.
 514899 IGNORE: false positive; Both destination arrays hold 251 bytes. Command bodies are limited to 250 bytes and DEFVAR text to 50, with a trailing NUL.
 514900 IGNORE: false positive; draw_command skips allocation only outside the canvas or on the target colour. flood checks the same bounds and colour before touching either workspace.
 514901 IGNORE: intentional; A positive int64_t Amiga font length above 4 GiB must fail before conversion to a 32-bit allocation size.
-514902
+514902 IGNORE: false positive; The unsigned coordinate checks constrain x - left to 0 through 4 before the shift.
 514903
-514904
+514904 IGNORE: false positive; The positive signed 16-bit duration multiplied by 5000000000 plus 90 fits uint64_t.
 514905
 514906 IGNORE: intentional; A wide off_t can exceed SIZE_MAX on a 32-bit host. Reject it before converting the map length.
-514907
+514907 IGNORE: intentional; RIPscrip numeric fields require ASCII zero padding to their encoded width.
 514908 IGNORE: intentional; A wide off_t can exceed SIZE_MAX on a 32-bit host. Reject it before converting the map length.
-514909
+514909 IGNORE: false positive; The menu row check guarantees 41 bytes before decoding the word at offset 39. fill_color maps it to the palette.
 514910 IGNORE: intentional; The JPEG dispatch table retains module functions once resolved, including if the decoder probe fails.
 514911 IGNORE: false positive; Only the SFTP worker writes ready and extensions, through synchronous reply dispatch and shutdown. It locks writes for other readers. Its own reads cannot race a writer.
 514912 IGNORE: intentional; The signed 64-bit audio read count must be capped before passing a 32-bit size to fread or memcpy.
@@ -66,9 +66,9 @@
 514915
 514916 IGNORE: intentional; SDL audio probes and subsystem failures retain the resolved native library per dynamic_library.h.
 514917
-514918
-514919
-514920
+514918 IGNORE: false positive; Negative lengths and sizes at or above SIZE_MAX are rejected before adding one.
+514919 IGNORE: false positive; Population is a signed word and the largest growth factor magnitude is 8205. Their product fits int32_t.
+514920 IGNORE: false positive; The 4095-byte limit bounds the prefix and each copy is clipped to the remaining space before updating the length.
 514921
 514922
 514923 IGNORE: intentional; strtoumax can return a batch count wider than 32-bit size_t. Report unknown instead of truncating it.
@@ -76,10 +76,10 @@
 514925 IGNORE: intentional; The signed 64-bit audio read count must be capped before passing a 32-bit size to fread or memcpy.
 514926
 514927 IGNORE: intentional; A 32-bit bitmap width times depth plus 31 can exceed SIZE_MAX on 32-bit hosts before row alignment.
-514928
+514928 IGNORE: false positive; The nonzero 16-bit track count fits the allocation budget even with 80 bytes per track and a 64-bit index.
 514929 IGNORE: false positive; NFD and folding append through scalar_reserve before writing the first item. Empty lists skip all count-controlled accesses.
 514930
-514931
+514931 IGNORE: false positive; The validated increment is at most 60. The period fits 60000 and the fractional scale is divided by ten before multiplying by a decimal digit.
 514932
 514933
 514934 IGNORE: false positive; NFD and folding append through scalar_reserve before writing the first item. Empty lists skip all count-controlled accesses.
@@ -90,7 +90,7 @@
 514939
 514940
 514941
-514942
+514942 IGNORE: intentional; RIPscrip numeric fields require ASCII zero padding to their encoded width.
 514943
 514944
 514945
@@ -98,9 +98,9 @@
 514947 IGNORE: false positive; The caller supplies the buffer extent as size_t. Clamping to SSIZE_MAX only shortens that extent for the signed POSIX I/O result.
 514948
 514949
-514950
+514950 IGNORE: false positive; st_big_number_signed returns a signed word. Multiplication by seven fits int32_t.
 514951
-514952
+514952 IGNORE: false positive; Population is divided by ten first. The product is bounded by 3276 times 32768 and division by 100 leaves room for interest.
 514953 IGNORE: false positive; A positive pen thickness of 256 becomes zero in the protocol byte and must produce a one-pixel pen.
 514954 IGNORE: intentional; SDL subsystem startup follows successful symbol resolution. The manager may drop the handle without unloading SDL.
 514955 IGNORE: false positive; UTF-8 encoding yields 1..4 bytes or an error. A positive append grows the initially empty buffer before copying.
@@ -141,7 +141,7 @@
 514990
 514991
 514992
-514993
+514993 IGNORE: false positive; The validated increment is at most 60. The period fits 60000 and the fractional scale is divided by ten before multiplying by a decimal digit.
 514994 IGNORE: intentional; The terminfo probe deliberately retains the successfully bound native library per dynamic_library.h.
 514995
 514996
@@ -177,7 +177,7 @@
 515026
 515027
 515028
-515029
+515029 IGNORE: false positive; Population is a signed word and the largest growth factor magnitude is 8205. Their product fits int32_t.
 515030 IGNORE: false positive; CALL and SUPER case labels enter the shared block. Both paths set numArgs, symbol, args and classObj before jumping to completeCall.
 515031
 515032 IGNORE: intentional; Both FluidSynth library choices retain function pointers after load returns and require a resident module.
@@ -224,7 +224,7 @@
 515073
 515074
 515075
-515076
+515076 IGNORE: false positive; The 4095-byte limit bounds the prefix and each copy is clipped to the remaining space before updating the length.
 515077
 515078
 515079
@@ -240,7 +240,7 @@
 515089
 515090
 515091
-515092
+515092 IGNORE: false positive; Population is divided by ten first. The product is bounded by 3276 times 32768 and division by 100 leaves room for interest.
 515093
 515094
 515095 IGNORE: false positive; NFD and folding append through scalar_reserve before writing the first item. Empty lists skip all count-controlled accesses.
@@ -279,7 +279,7 @@
 515128
 515129
 515130
-515131
+515131 IGNORE: false positive; Both input fields fit the 129-byte job buffer. Passwords have at most 128 bytes and usernames at most 30.
 515132
 515133
 515134
