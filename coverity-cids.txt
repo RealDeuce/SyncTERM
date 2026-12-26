@@ -12,22 +12,22 @@
 503521
 503524
 503525
-514864
-514865
+514864 IGNORE: false positive; mkstemp creates a new file exclusively with mode 0600. A process-wide umask change is unnecessary and would race other threads.
+514865 IGNORE: false positive; The unpressed state has inverted cleared. feedback(false) returns before dereferencing pressed, and both silent release paths clear the flag.
 514866 IGNORE: intentional; File.read receives int64_t lengths. A positive file length can exceed SIZE_MAX before allocation and fread on 32-bit hosts.
-514867
-514868
-514869
-514870
-514871
-514872
-514873
+514867 IGNORE: false positive; update_overview calls paint_map directly with null pixels only for a nonnull data target. The visual callback provides both pixels and palette.
+514868 IGNORE: intentional; BIG gotoxy subtracts one modulo 256 before checking the window. big_console_position exercises all 65536 coordinate words.
+514869 IGNORE: false positive; menu_row returns a complete 41-byte option or empty. The word at offset 39 fits and button maps the style through fill_color.
+514870 IGNORE: false positive; The caller supplies the buffer extent as size_t. Clamping to SSIZE_MAX only shortens that extent for the signed POSIX I/O result.
+514871 IGNORE: false positive; signed_word bounds projected to -32768..32767. Dividing by 100 and combining a signed byte and harvest at most 30 fits int.
+514872 IGNORE: false positive; The voice time constant is uint8_t. Subtracting it from 256u produces a divisor in 1..256.
+514873 IGNORE: false positive; copy_page passes null pixels only for two nonvisual pages, where both src and dst are backed by page arrays.
 514874 IGNORE: intentional; PortAudio symbols resolved. The process retains the native loader reference even on a probe or Pa_Initialize failure.
 514875
-514876
-514877
+514876 IGNORE: false positive; The rounding carry loop checks index greater than zero immediately before decrementing and indexing the same digit.
+514877 IGNORE: false positive; low_word returns a signed 16-bit value. Dividing the first factor by ten bounds the product by 3276 times 32768, within int.
 514878 IGNORE: intentional; The reported curses setup exits follow required symbol resolution. Only failed symbol resolution releases the library.
-514879
+514879 IGNORE: false positive; SIZE_MAX minus one is the expansion ceiling leaving space for NUL. The separate length argument bounds the input scan.
 514880
 514881
 514882
@@ -38,7 +38,7 @@
 514887
 514888
 514889
-514890
+514890 IGNORE: false positive; The caller supplies the buffer extent as size_t. Clamping to SSIZE_MAX only shortens that extent for the signed POSIX I/O result.
 514891
 514892
 514893
@@ -95,7 +95,7 @@
 514944
 514945
 514946 IGNORE: intentional; PortAudio symbols resolved. The process retains the native loader reference even on a probe or Pa_Initialize failure.
-514947
+514947 IGNORE: false positive; The caller supplies the buffer extent as size_t. Clamping to SSIZE_MAX only shortens that extent for the signed POSIX I/O result.
 514948
 514949
 514950
@@ -229,7 +229,7 @@
 515078
 515079
 515080
-515081
+515081 IGNORE: false positive; The caller supplies the buffer extent as size_t. Clamping to SSIZE_MAX only shortens that extent for the signed POSIX I/O result.
 515082
 515083
 515084 IGNORE: intentional; The regular file metadata size is uint64_t and must fit the host allocation size before loading a font.
