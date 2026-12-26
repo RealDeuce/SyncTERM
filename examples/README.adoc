@@ -60,11 +60,55 @@ target_link_libraries(host PRIVATE STCTerm::CTerm)
 
 For drawing alone use `find_package(STConsole CONFIG REQUIRED)` and
 `STConsole::Console`. CTerm finds STConsole transitively. Keep both packages
-from the same build together. Development version 0.1.0 requires an exact
-version match. Internal support targets can change between releases.
-Runtime-loaded libraries are optional at the point of use. For explicitly
-linked SDKs, provide the matching library files on the consumer's CMake
-search paths. The packages do not redistribute those SDKs.
+from the same build together when possible. Development version 0.2.0
+requires an exact match. When installing into different prefixes, pass
+both prefixes in a quoted, semicolon-separated `CMAKE_PREFIX_PATH` or set
+`STConsole_DIR` to the directory containing `STConsoleConfig.cmake`.
+Match the target architecture, toolchain ABI, runtime and configuration.
+Version checking cannot establish those properties. Use only the three
+named targets (`STConsole::Console`, optional `STConsole::Main` and
+`STCTerm::CTerm`). Their support targets and archive names are internal.
+
+=== External dependencies
+
+Runtime-loaded adapters require no SDK on the consuming build machine.
+For directly linked dependencies, including those built by SyncTERM's
+dependency recipes, supply the corresponding target SDKs separately.
+Static libraries can require additional archives at the final executable
+link. A static C++ decoder also needs a working C++ toolchain, even for
+a C host. The package enables C++ in that case. The host is responsible
+for deploying any shared dependencies required at run time.
+
+CMake searches its normal paths for SDK libraries and package configs.
+To select an SDK explicitly, set `STConsole_LIBRARY_DIRS` or
+`STCTerm_LIBRARY_DIRS` to a list of target library directories. For
+multiple configurations use the uppercase installed configuration name,
+for example `STCTerm_LIBRARY_DIRS_DEBUG` and
+`STCTerm_LIBRARY_DIRS_RELEASE`. These take priority over general hints.
+A missing file diagnostic identifies the package and configuration.
+When cross-compiling, supply target paths for these hints. They are used
+as given, without a sysroot prefix. Keep all external SDKs available when
+moving the development prefix.
+
+=== Header and error conventions
+
+Use `st_console.h` for the display and logical console, `st_pixels.h` for
+owned buffers and `st_controller_event.h` for input events. The terminal
+host uses `st_cterm.h`, the matching `st_font_catalog.h` and
+`st_history.h`. The other installed headers provide codepage and UTF-8
+types, Amiga fonts, hyperlinks, audio runtime and music player access.
+Use the public headers directly. Parser, renderer and session internals
+are outside this interface. These static development packages make no
+shared-library ABI promise.
+
+For the status-returning calls in the examples, zero means success.
+Compare failures with the negative constants in `io_error.h`. For example,
+a catalog from another console gives `IO_ERROR_INVALID_ARGUMENT`.
+A text-only console returns `IO_ERROR_NOT_SUPPORTED` on pixel readback.
+Boolean queries, counts and borrowed handles have their own contracts.
+The error translation helper `io_error_from_windows()` is Windows-only.
+The explicit display opens its backend on creation of the first console.
+Handle failure there even after successful display creation.
 
 == Display and readback
 
@@ -89,8 +133,13 @@ For indexed samples use
 reading related state. A history row's captured graphics are already
 resolved to RGB.
 
-A host painting its own window chooses the blink phase and draws its own
-cursor. The retained raster excludes presentation effects such as the
+The terminal example's `capture()` copies both planes and reads the
+65,536-entry palette while the host owns the console. It chooses a blink
+phase per pixel, resolves the samples to packed 0x00RRGGBB and retains
+an independent frame across terminal reset and destruction. Use
+`st_rgb_buffer_destroy()` to release this frame. For a live display,
+advance the two blink phases from your timers and draw your own cursor.
+The retained raster excludes presentation effects such as the
 cursor overlay, display origin, display-only status row and window scaling.
 `st_console_present()` forces backend presentation. It does not turn a
 readback into a window screenshot.
@@ -126,6 +175,10 @@ alive through terminal destruction.
 Use one serialized owner for creation, writes, polling, resize, reset and
 shutdown. Copy callback bytes before returning and avoid reentering CTerm.
 Use the output origin to distinguish terminal replies from user input.
+Queue the bytes for the host transport. The synchronous output callback
+has no error return, so record queue failures in the context and check
+them when the call returns. Display callbacks and their contexts must
+remain valid until display destruction.
 The example selects ANSI-BBS, sets quiet mode, supplies no audio runtime or
 APC directory and opens no connection. A graphics mode alone does not start
 a connected-session protocol such as RIP.
@@ -141,11 +194,24 @@ both draw é, then checks the one-based cursor reply. Service
 
 For scrollback and live rows include `st_history.h` and release each
 successful `st_cterm_history_row()` result with `st_history_row_clear()`.
-For audio-enabled hosts, compare `audio_compiled_backends()` with
+A successful `st_cterm_copy_history()` returns a cell array released with
+`free()`. Release a non-null result of `st_cterm_copy_history_pixels()`
+with `st_pixel_buffer_destroy()`. Treat players returned by CTerm as
+borrowed. For audio-enabled hosts, compare `audio_compiled_backends()` with
 `audio_available_backends()` and check device acquisition separately.
 Quiet mode preserves the audio, music, image and cache code in the link.
 
 Finish the input stream with `st_cterm_finish()`, check its status, then
-destroy the terminal, catalog, logical consoles and display in that order.
+stop other users of the handles and destroy the terminal, catalog,
+logical consoles and display in that order.
 Keep cleanup valid after partial initialization. The examples initialize
 owned handles to NULL and report the first failed check on standard error.
+
+== Distribution notes
+
+The development component installs notices under
+`share/licenses/STConsole` and `share/licenses/STCTerm` by default.
+The terminal archive includes embedded fonts. The Amiga data directory
+records their sources and identities. Review redistribution rights for
+the assets and the exact third-party SDKs selected for your build before
+shipping an application.

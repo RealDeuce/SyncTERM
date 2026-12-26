@@ -931,6 +931,9 @@ int st_console_modify_pixels_with_palette(st_console_t *console,
     int   (*edit)(void *context, const struct st_pixel_buffer *pixels, const uint32_t *palette,
 	struct st_console_rect *changed),
     void *context);
+/* Copy a logical pixel rectangle into a caller-owned buffer. Release it with
+ * st_pixel_buffer_destroy(). Passing false preserves retained pixel graphics
+ * while bringing text up to date. The presentation cursor is excluded. */
 int st_console_get_pixels(struct st_pixel_buffer **result, st_console_t *console,
     const struct st_console_rect *source, bool force_text);
 int st_console_blit_pixels(st_console_t *console, const struct st_pixel_buffer *source,

@@ -71,6 +71,8 @@ enum st_cterm_output_origin {
 	ST_CTERM_OUTPUT_USER,
 };
 
+/* Output is delivered synchronously on the terminal owner. Copy the bytes
+ * before returning. Queue further terminal operations until the call unwinds. */
 typedef void (*st_cterm_output_callback_t)(void *context, enum st_cterm_output_origin origin, const uint8_t *bytes,
     size_t size);
 typedef void (*st_cterm_apc_callback_t)(void *context, const char *text, size_t size);
@@ -237,7 +239,7 @@ int st_cterm_write_utf8_input(st_cterm_t *terminal, const void *bytes, size_t si
 bool st_cterm_play_fx_u8(st_cterm_t *terminal, const uint8_t *samples, size_t size);
 /* Disconnect/reset boundary: replacement for a truncated UTF-8 sequence. */
 int st_cterm_finish(st_cterm_t *terminal);
-/* Whether a local emulation clock or audio callback needs owner service. */
+/* Whether an asynchronous APC notification needs owner polling. */
 bool st_cterm_needs_poll(st_cterm_t *terminal);
 /* Nonblocking asynchronous APC notification polling. Call on the same
  * serialized owner as write(), even when no input arrives. Responses use
