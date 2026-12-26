@@ -1295,11 +1295,16 @@ def online_menu_at_width(executable, reports, columns, left):
         client.key("escape")
         menu = client.wait_for(lambda f: "SyncTERM Online Menu" in f.text and "Audio Channels" not in f.text)
         click_text(client, menu, "Logs & Capture")
-        logs = client.wait_text("View Session Log")
-        check_position(logs, "View Session Log")
+        logs = client.wait_text("View Combined Session Log")
+        check_position(logs, "View Combined Session Log")
         assert exit_colours(logs) != active
-        check(logs, "View Session Log", modifier + "+V")
+        check(logs, "View Combined Session Log", modifier + "+V")
         check(logs, "Capture Control", modifier + "+C")
+        client.key("f1")
+        help_frame = client.wait_text("session log combines")
+        assert all(word in help_frame.text for word in ("transfers", "protocols", "CTerm")), help_frame.lines
+        client.key("escape")
+        logs = client.wait_text("View Combined Session Log")
         for label, old in (("Transfer Log Level", "Warning"), ("Protocol Log Level", "Error"),
                            ("CTerm Log Level", "Error")):
             check(logs, label, old)
@@ -1307,13 +1312,13 @@ def online_menu_at_width(executable, reports, columns, left):
             check_centered_choice(client.wait_text("Emergency"), label)
             client.key("end")
             client.key("enter")
-            logs = client.wait_text("View Session Log")
+            logs = client.wait_text("View Combined Session Log")
             check(logs, label, "Debug")
         client.key("enter")  # Reopen the current CTerm level and cancel a change.
         client.wait_text("Emergency")
         client.key("home")
         client.key("escape")
-        check(client.wait_text("View Session Log"), "CTerm Log Level", "Debug")
+        check(client.wait_text("View Combined Session Log"), "CTerm Log Level", "Debug")
         client.key("escape")
         client.wait_text("SyncTERM Online Menu")
         client.key("escape")

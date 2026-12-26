@@ -170,7 +170,8 @@ class OnlineMenu {
   }
 
   logLevel_(title, level, apply) {
-    var help = "Select the most detailed messages to log for this connection."
+    var help = "Choose how much detail this source adds to the session log. " +
+        "Debug records the most detail. Changes affect only new messages on this connection."
     return [title, "", OnlineSetting.new(Host.logLevelNames, level, help, apply)]
   }
 
@@ -245,11 +246,11 @@ class OnlineMenu {
       ["Audio Channels", "", Fn.new { OnlineMenu.audioChannels_() }],
     ]])
     rows.add(["Logs & Capture", ">", [
-      command_("View Session Log", "V", Fn.new { SessionLogView.run() }),
-      command_("Capture Control", "C", Fn.new { CaptureMenu.run() }),
+      command_("View Combined Session Log", "V", Fn.new { SessionLogView.run() }),
       logLevel_("Transfer Log Level", Host.logLevel, Fn.new {|level| Host.logLevel = level }),
       logLevel_("Protocol Log Level", Host.protocolLogLevel, Fn.new {|level| Host.protocolLogLevel = level }),
       logLevel_("CTerm Log Level", Host.ctermLogLevel, Fn.new {|level| Host.ctermLogLevel = level }),
+      command_("Capture Control", "C", Fn.new { CaptureMenu.run() }),
     ]])
     rows.add(["Wren Console", textTerminal ? "" : "Ctrl+`", Fn.new { WrenConsole.run() }])
     rows.add(command_("Edit Directory", "E", Fn.new { Host.editBBSList() }))
@@ -300,6 +301,12 @@ class OnlineMenu {
   help_(title, rows) {
     var help = "# %(title)\n\n"
     if (rows is OnlineSetting) return help + rows.help
+    if (title == "Logs & Capture") {
+      return help + SessionLogView.description +
+          "\n\nEach level controls how much detail its source adds to the log. " +
+          "Changes affect only new messages on this connection." +
+          "\n\nUse Capture Control to save terminal output to a file."
+    }
     help = help + "Enter selects an item. Right Arrow opens a submenu. Esc goes back."
     if (title == "File Transfers") {
       help = help + "\n\nDirectory changes apply to this connection only."
@@ -308,7 +315,6 @@ class OnlineMenu {
       }
     }
     if (title == "Terminal") help = help + "\n\nPress Enter repeatedly to cycle a mode. The row shows the current value."
-    if (title == "Logs & Capture") help = help + "\n\nLog levels apply to this connection only."
     return help
   }
 

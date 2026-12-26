@@ -1877,6 +1877,10 @@ from several directories and transfer them in a single session.
 The other choices (`XMODEM-1K`, `XMODEM-128`, `ASCII`, `Raw`)
 transfer a single file.
 
+kbd:[Alt+V]::
+View the combined session log for the current connection. Reopen the
+viewer to see new messages.
+
 kbd:[Alt+X]::
 Disconnect and exit SyncTERM.  Does not return to the main
 menu.
@@ -2047,11 +2051,17 @@ remove the current track or choose one by name. Flushing 16 clears the
 playlist. Choose Refresh to update the list while the menu is open.
 
 Logs & Capture::
-View the session log, open Capture Control, or change the transfer,
-protocol and CTerm log levels independently. Each level starts at the
-entry's configured value. Changes affect subsequent messages for this
-connection only. Press kbd:[Esc] after adjusting the levels to return
-to the Online Menu.
+*View Combined Session Log* (kbd:[Alt+V]) shows diagnostic messages from
+file transfers, connection protocols and the CTerm terminal emulator in
+one place. SyncTERM keeps up to 1 MiB of recent messages in memory for
+this connection, even if you leave *Log Filename* blank.
++
+Each log level controls how much detail its source adds to the log.
+For example, set *CTerm Log Level* to *Debug* to see missing glyphs
+without increasing transfer or protocol logging. Changes apply only
+to new messages on this connection.
++
+Use *Capture Control* (kbd:[Alt+C]) to save terminal output to a file.
 
 Wren Console::
 Opens the Wren console. In ANSI and Curses modes, both kbd:[Ctrl+Q] and

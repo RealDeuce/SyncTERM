@@ -2716,7 +2716,7 @@ exercise_connected_session_log(st_wren_host_t *host, st_console_t *console, stru
 		"CTerm.removeAmbient(null)\n"
 		"CTerm.removeAmbient(\"absent.wav\")\n"
 		"var logs = menu.where {|e| e[0] == \"Logs & Capture\" }.toList[0]\n"
-		"var entries = logs[2].where {|e| e[0] == \"View Session Log\" }.toList\n"
+		"var entries = logs[2].where {|e| e[0] == \"View Combined Session Log\" }.toList\n"
 		"if (entries.count != 1) Fiber.abort(\"online log entry\")\n")
 	    == 0);
 	/* Stage a file without starting playback, then remove it in the picker. */

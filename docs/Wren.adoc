@@ -900,8 +900,9 @@ The currently embedded scripts are:
 | `session_log`
 | auto / connected
 | `SessionLogView.run()` — current-session diagnostic viewer, reached by
-  Alt+V or View Session Log in the Online Menu. Opens at the newest record;
-  arrows, PageUp/PageDown, Home/End, and the mouse wheel scroll the snapshot.
+  Alt+V or View Combined Session Log in the Online Menu. The viewer
+  opens at the newest record. Use the arrow keys, PageUp/PageDown, Home/End
+  or the mouse wheel to scroll the snapshot.
   Long records wrap, and log text is displayed literally. Escape returns
   to the terminal with its screen and input state restored.
 
@@ -915,8 +916,8 @@ The currently embedded scripts are:
   selection. Enter cycles terminal modes in place and updates the
   highlighted row. Changes to Thieves' Guild take effect after screen
   restoration because disabling it can restore the BBS text screen.
-  View Session Log opens the same viewer as Alt+V. Disconnect and Exit call `Conn.endSession`
-  directly without a separate confirmation.
+  View Combined Session Log opens the same viewer as Alt+V. Disconnect and
+  Exit call `Conn.endSession` directly without a separate confirmation.
 
 | `status_default`
 | auto / connected
