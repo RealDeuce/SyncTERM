@@ -56,6 +56,8 @@ main(void)
 	CHECK(st_base64_encode(empty, sizeof(empty), NULL, 0));
 	CHECK(empty[0] == '\0');
 	CHECK(!st_base64_decoded_size("Zg=", 3, &size));
+	CHECK(!st_base64_decoded_size("Z===", 4, &size));
+	CHECK(!st_base64_decoded_size("====", 4, &size));
 	CHECK(!st_base64_decoded_size("Zh==", 4, &size));
 	CHECK(!st_base64_decoded_size("Zg=A", 4, &size));
 	CHECK(!st_base64_decoded_size("Z g=", 4, &size));

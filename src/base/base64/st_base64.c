@@ -58,8 +58,6 @@ st_base64_decoded_size(const char *source, size_t source_size, size_t *result)
 		if (source[i] != '=')
 			return false;
 	}
-	if (padding > 2)
-		return false;
 	if (source_size != 0) {
 		uint8_t tail;
 
