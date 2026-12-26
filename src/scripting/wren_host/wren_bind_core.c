@@ -4194,6 +4194,8 @@ fn_cell_ch(WrenVM *vm)
 			status = IO_ERROR_OUT_OF_MEMORY;
 	}
 	if (status != 0) {
+		if (encoded != local)
+			free(encoded);
 		encoded = local;
 		length  = (size_t)st_utf8_encode_one(local, sizeof(local), UINT32_C(0xfffd));
 	}
