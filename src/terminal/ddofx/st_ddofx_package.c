@@ -435,8 +435,11 @@ install_client(zip_t *archive, const char *terms, struct st_ddofx_package_batch 
 		struct staged_file *f = &files[i];
 		if (status && f->installed)
 			fs_remove_file(f->path);
-		if (status && f->saved)
-			fs_rename(f->backup, f->path);
+		if (status && f->saved) {
+			int restore = fs_rename(f->backup, f->path);
+			if (restore)
+				status = restore;
+		}
 		else if (f->backup)
 			fs_remove_file(f->backup);
 		if (f->next && !f->installed)
