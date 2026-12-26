@@ -1,5 +1,5 @@
-165087
-258675
+165087 IGNORE: false positive; PCX stride is a 16-bit word. Each run consumes input, advances by 1..63 within stride and writes only the clipped visible width.
+258675 IGNORE: false positive; read_image rejects reversed endpoints before subtraction. Its only caller limits both dimensions to 10000, so the allocation including the header fits 32-bit size_t.
 503211
 503347
 503479
