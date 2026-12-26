@@ -283,21 +283,6 @@ st_console_x11_evdev_from_keysym(KeySym keysym)
 	}
 	if (keysym >= XK_A && keysym <= XK_Z)
 		return st_console_x11_evdev_from_keysym(keysym - XK_A + XK_a);
-	if (keysym >= XK_KP_0 && keysym <= XK_KP_9) {
-		static const uint16_t keypad[] = {
-		    82,
-		    79,
-		    80,
-		    81,
-		    75,
-		    76,
-		    77,
-		    71,
-		    72,
-		    73,
-		};
-		return keypad[keysym - XK_KP_0];
-	}
 	switch (keysym) {
 		case XK_Escape:
 			return 1;

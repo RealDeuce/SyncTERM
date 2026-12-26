@@ -90,6 +90,9 @@ check_keys(void)
 	CHECK(st_console_x11_evdev_from_keysym(XK_End) == 107);
 	CHECK(st_console_x11_evdev_from_keysym(XK_Insert) == 110);
 	CHECK(st_console_x11_evdev_from_keysym(XK_Delete) == 111);
+	const uint16_t keypad[] = {82, 79, 80, 81, 75, 76, 77, 71, 72, 73};
+	for (size_t digit = 0; digit < sizeof(keypad) / sizeof(keypad[0]); ++digit)
+		CHECK(st_console_x11_evdev_from_keysym(XK_KP_0 + digit) == keypad[digit]);
 	CHECK(st_console_x11_evdev_from_keysym(XK_KP_Home) == 71);
 	CHECK(st_console_x11_evdev_from_keysym(XK_KP_Left) == 75);
 	CHECK(st_console_x11_evdev_from_keysym(XK_KP_Right) == 77);
