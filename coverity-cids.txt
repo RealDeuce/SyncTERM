@@ -1,7 +1,7 @@
 165087 IGNORE: false positive; PCX stride is a 16-bit word. Each run consumes input, advances by 1..63 within stride and writes only the clipped visible width.
 258675 IGNORE: false positive; read_image rejects reversed endpoints before subtraction. Its only caller limits both dimensions to 10000, so the allocation including the header fits 32-bit size_t.
-503211
-503347
+503211 IGNORE: false positive; Each saved colour sequence rejoins fields from a 256-byte seq_params array. Both sequences and the fixed DECRQSS fields fit tmp[3072].
+503347 IGNORE: intentional; RIP 1.54 passes 75, 200 or 425 ms. All produce nonzero frames at 44100 Hz on both widths. Keep the zero-frame guard.
 503479
 503484
 503490
