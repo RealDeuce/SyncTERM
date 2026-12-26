@@ -2181,7 +2181,6 @@ draw_pie(struct cterm_rip_raster *rip, int xc, int yc, int start_angle, int end_
 				arc_add(rip, &arc, arc.points[0].x, arc.points[0].y);
 				if (rip->error == 0)
 					scanline_poly_fill(rip, arc.points, arc.count);
-				arc.count = count;
 				if (borders) {
 					for (size_t i = 1; i < count && rip->error == 0; i++)
 						cterm_rip_raster_line(rip, arc.points[i - 1].x,
