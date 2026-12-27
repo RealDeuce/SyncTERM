@@ -184,6 +184,7 @@ st_bbs_decode_profile(struct st_profile *profile, const ini_section_t *section, 
 	profile->ssh_allow_aes128_cbc     = ini_section_get_bool(section, "SSHAllowAES128CBC", false);
 	profile->ssh_accept_early_data    = ini_section_get_bool(section, "SSHAcceptEarlyData", false);
 	profile->telnet_no_binary         = ini_section_get_bool(section, "TelnetBrokenTextmode", false);
+	profile->telnet_force_binary      = ini_section_get_bool(section, "TelnetForceBinary", false);
 	/* Legacy Default (0) and Off (2) both disable local echo. */
 	profile->local_echo = ini_section_get_enum_names(section, "LocalEcho", ENUM_NAMES(local_echo_modes), 0) == 1;
 	profile->defer_telnet_negotiation = ini_section_get_bool(section, "TelnetDeferNegotiate", false);
@@ -385,6 +386,7 @@ st_bbs_encode_profile(ini_section_t *section, const struct st_profile *profile, 
 	ENCODE(ini_section_set_bool(section, "LFExpand", profile->expand_lf, &ini_default_style));
 	ENCODE(
 	    ini_section_set_bool(section, "TelnetBrokenTextmode", profile->telnet_no_binary, &ini_default_style));
+	ENCODE(ini_section_set_bool(section, "TelnetForceBinary", profile->telnet_force_binary, &ini_default_style));
 	ENCODE(ini_section_set_bool(section, "TelnetDeferNegotiate", profile->defer_telnet_negotiation,
 	    &ini_default_style));
 	ENCODE(ini_section_set_uint64(section, "DataBits", profile->data_bits, &ini_default_style));

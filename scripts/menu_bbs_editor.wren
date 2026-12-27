@@ -560,6 +560,7 @@ class BbsEditor {
       "parity": p.parity,
       "flowControl": p.flowControl,
       "telnetNoBinary": p.telnetNoBinary,
+      "telnetForceBinary": p.telnetForceBinary,
       "localEcho": p.localEcho,
       "deferTelnetNegotiation": p.deferTelnetNegotiation,
       "tlsTrustWebPki": p.tlsTrustWebPki,
@@ -740,7 +741,8 @@ class BbsEditor {
       "Allow AES128-CBC": "Offer legacy `aes128-cbc` for old servers after AES-256-GCM and `aes256-ctr`",
       "Accept Early Data": "Accept data before PTY and shell requests finish for servers that otherwise drop their welcome banner",
       "Initial local echo": "Turn on if typed characters are invisible. Turn off if they appear twice.",
-      "Binmode Broken": "Disable binary negotiation for Telnet servers that mishandle it.",
+      "Binmode Broken": "Skip the initial Telnet binary requests. The server or a file transfer can still request binary mode.",
+      "Force Binary Mode": "Start in binary mode both ways for servers that send binary data without confirming it.",
       "Defer Negotiate": "Wait for a remote Telnet command before negotiating with systems whose mailer rejects Telnet commands",
       "Trust Web PKI": "Verify the server name and certificate using public CA roots",
       "Trusted Certificate": "Select a PEM certificate for this connection. Delete clears it.",
@@ -797,7 +799,8 @@ class BbsEditor {
     if (key == "sftpPublicKey") return "# SFTP Public Key\n\nUse SFTP to add your public key to `.ssh/authorized_keys` on the server."
     if (key == "sshAllowAes128Cbc") return "# Allow AES128-CBC\n\nOffer this legacy cipher for compatibility with older SSH servers."
     if (key == "sshAcceptEarlyData") return "# Accept Early Data\n\nAllow SSH output before the terminal and shell requests finish. Try this if the welcome banner is missing."
-    if (key == "telnetNoBinary") return "# Binmode Broken\n\nDisable Telnet binary mode for servers that mishandle binary negotiation."
+    if (key == "telnetNoBinary") return "# Binmode Broken\n\nSkip the initial Telnet binary requests. The server or a file transfer can still request binary mode."
+    if (key == "telnetForceBinary") return "# Force Binary Mode\n\nStart in binary mode in both directions, even before negotiation. Use this for servers such as Mystic that send binary data without confirming it. The server can still turn off either direction."
     if (key == "deferTelnetNegotiation") return "# Defer Negotiate\n\nWait for the server's first Telnet command before negotiating options. This helps with systems that start in a mailer."
     if (key == "tlsTrustWebPki") return "# Trust Web PKI\n\nCheck the server name and certificate against public CA roots. Enabling this clears the connection-specific trusted certificate."
     if (key == "screenMode") {
@@ -1925,6 +1928,7 @@ class BbsEditor {
     }
     if (telnet_(d["connType"])) {
       add.call("Connection Options", boolRow_(d, "telnetNoBinary", "Binmode Broken"))
+      add.call("Connection Options", boolRow_(d, "telnetForceBinary", "Force Binary Mode"))
       add.call("Connection Options", boolRow_(d, "deferTelnetNegotiation", "Defer Negotiate"))
     }
     if (tlsTelnet_(d["connType"])) {
@@ -2263,6 +2267,7 @@ class BbsEditor {
     p.parity = d["parity"]
     p.flowControl = d["flowControl"]
     p.telnetNoBinary = d["telnetNoBinary"]
+    p.telnetForceBinary = d["telnetForceBinary"]
     p.localEcho = d["localEcho"]
     p.deferTelnetNegotiation = d["deferTelnetNegotiation"]
     p.tlsTrustWebPki = d["tlsTrustWebPki"]

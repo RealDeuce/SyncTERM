@@ -576,7 +576,7 @@ class DosForms {
   static entryPage_(key, label) {
     if (["Password Manager", "Password", "System Password", "BBS Password"].contains(label)) return 0
     if (["name", "addr", "connType", "dModemInit", "voipMsRoute", "addressFamily", "port", "flowControl", "bpsRate", "stopBits", "dataBits", "parity", "sortOrder"].contains(key)) return 0
-    if (["user", "password", "syspass", "sftpPublicKey", "sshAllowAes128Cbc", "sshAcceptEarlyData", "localEcho", "telnetNoBinary", "deferTelnetNegotiation", "tlsTrustWebPki", "tlsTrustedCert", "tlsClientCert", "tlsClientKey", "tlsPskIdentity", "tlsPsk", "tlsPskVersion"].contains(key)) return 0
+    if (["user", "password", "syspass", "sftpPublicKey", "sshAllowAes128Cbc", "sshAcceptEarlyData", "localEcho", "telnetNoBinary", "telnetForceBinary", "deferTelnetNegotiation", "tlsTrustWebPki", "tlsTrustedCert", "tlsClientCert", "tlsClientKey", "tlsPskIdentity", "tlsPsk", "tlsPskVersion"].contains(key)) return 0
     if (["dlDir", "ulDir", "logFile", "appendLogFile", "xferLogLevel", "protocolLogLevel", "ctermLogLevel", "comment"].contains(key) || label == "Log Configuration") return 2
     return 1
   }

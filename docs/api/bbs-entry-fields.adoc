@@ -48,7 +48,8 @@ Six metadata/derived members below are not additional INI keys.
 | yellow_is_yellow | YellowIsYellow | yellowIsYellow | Session-local default brown-to-yellow policy; custom palette wins
 | terminal_name | TerminalType | termName | Telnet/RLogin/shell terminal identity
 | expand_lf | LFExpand | lfExpand | CTerm LF-as-CR+LF policy
-| telnet_no_binary | TelnetBrokenTextmode | telnetNoBinary | Telnet binary negotiation
+| telnet_no_binary | TelnetBrokenTextmode | telnetNoBinary | Skip initial Telnet binary requests
+| telnet_force_binary | TelnetForceBinary | telnetForceBinary | Start both Telnet directions in binary mode
 | local_echo | LocalEcho | localEcho | Initial local echo (Off by default, or On)
 | defer_telnet_negotiation | TelnetDeferNegotiate | deferTelnetNegotiation | Telnet initial negotiation policy
 | tls_trust_web_pki | TLSTrustWebPKI | tlsTrustWebPki | TLS peer verification

@@ -617,6 +617,7 @@ src/config/profile/st_profile.h	field:st_profile.sftp_public_key	202	_Bool	profi
 src/config/profile/st_profile.h	field:st_profile.ssh_allow_aes128_cbc	203	_Bool	profile.fields
 src/config/profile/st_profile.h	field:st_profile.ssh_accept_early_data	204	_Bool	profile.fields
 src/config/profile/st_profile.h	field:st_profile.telnet_no_binary	205	_Bool	profile.fields
+src/config/profile/st_profile.h	field:st_profile.telnet_force_binary	256	_Bool	profile.fields
 src/config/profile/st_profile.h	field:st_profile.defer_telnet_negotiation	206	_Bool	profile.fields
 src/config/profile/st_profile.h	field:st_profile.tls_trust_web_pki	207	_Bool	profile.fields
 src/config/profile/st_profile.h	field:st_profile.expand_lf	208	_Bool	profile.fields

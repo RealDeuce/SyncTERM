@@ -882,9 +882,19 @@ corresponding peer echo mode. A full terminal reset restores the initial setting
 last settled Telnet agreement.
 
 Binmode Broken (Telnet, TelnetS, and WebSocket Telnet)::
-Telnet binary mode is broken on the remote system, do not enable it when
-connecting.  This option is to work around a bug in CTRL-C checking in
-older Synchronet versions.
+Skip the initial requests for binary mode in both directions. This avoids a
+Ctrl-C handling problem in older Synchronet versions. The BBS can still
+request binary mode, and SyncTERM can request it when a file transfer starts.
+
+Force Binary Mode (Telnet, TelnetS, and WebSocket Telnet)::
+Start with binary mode active in both directions. Enable this for systems
+such as Mystic BBS that send binary data without confirming the request.
+This preserves literal CR NUL pairs in downloads and sends CR unchanged.
+Leave it off for systems that need Telnet text conversion.
++
+The BBS can still turn off either direction. Defer Negotiate delays the
+initial requests and Binmode Broken skips them. Neither delays the effect
+of Force Binary Mode.
 
 Defer Negotiate (Telnet, TelnetS, and WebSocket Telnet)::
 Some systems have a mailer or other program running on the initial

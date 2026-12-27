@@ -611,7 +611,10 @@ terminal type, and window size. Negotiation and subnegotiation may cross any
 receive boundary. Outgoing application IAC bytes are doubled; nonbinary CR
 expands to CRLF with CRLF handling preserved across sends. Incoming nonbinary
 CR-NUL becomes CR. Deferred negotiation waits for a peer command;
-`telnet_no_binary` omits the initial binary requests. TLS uses the profile's
+`telnet_no_binary` omits the initial binary requests. Independently,
+`telnet_force_binary` starts both directions in binary mode even before
+negotiation. A peer's DONT disables sending binary and WONT disables
+receiving binary. TLS uses the profile's
 certificate trust, client certificate/key, PSK, and version settings.
 Without configured trust, certificate authentication fails into chain review
 rather than silently accepting the peer. The reviewer can inspect each

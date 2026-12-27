@@ -513,6 +513,10 @@ class SettingsMenuTest {
     var row = BbsEditor.rows_(picker, b, d, true).where {|r| r[3][0] == "Initial local echo" }.toList[0]
     row[1].call()
     check_(d["localEcho"] == 1, "local echo picker enables echo")
+    check_(d["telnetForceBinary"] == false, "binary mode defaults to negotiated")
+    var force = BbsEditor.rows_(picker, b, d, true).where {|r| r[3][0] == "Force Binary Mode" }.toList[0]
+    force[1].call()
+    check_(d["telnetForceBinary"] && !d["telnetNoBinary"], "force binary independently of startup negotiation")
     var changes = {
       "connType": 12, "port": 992, "user": "guest", "password": "pass",
       "syspass": "system", "addressFamily": 3, "screenMode": 3,
@@ -522,7 +526,7 @@ class SettingsMenuTest {
       "ulDir": "/uploads", "logFile": "audit.log", "appendLogFile": false,
       "xferLogLevel": 6, "protocolLogLevel": 7, "ctermLogLevel": 5, "dataBits": 7,
       "stopBits": 2, "parity": 2, "flowControl": 2,
-      "localEcho": 1, "telnetNoBinary": true, "deferTelnetNegotiation": true,
+      "localEcho": 1, "telnetNoBinary": true, "telnetForceBinary": true, "deferTelnetNegotiation": true,
       "tlsTrustWebPki": false, "tlsTrustedCert": "server.pem",
       "tlsClientCert": "client.pem", "tlsClientKey": "client.key",
       "tlsPskIdentity": "identity", "tlsPsk": "secret", "tlsPskVersion": 1,

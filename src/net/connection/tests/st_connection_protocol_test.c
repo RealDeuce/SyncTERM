@@ -33,6 +33,8 @@
 enum protocol {
 	TELNET,
 	NVT,
+	FORCED_BINARY,
+	FORCED_DEFERRED,
 	TELNET_TLS,
 	GHOST,
 	GHOST_BAD,
@@ -56,6 +58,7 @@ struct fixture {
 	enum protocol type;
 };
 
+static const uint8_t telnet_initial[] = {255, 251, 3, 255, 253, 3, 255, 251, 0, 255, 253, 0, 255, 253, 1};
 static const uint8_t text[] = {'A', '\r', 0, 'B', 255, 'C'};
 static const uint8_t keys[] = {'x', 3, 255, '\r', '\n'};
 static uint8_t       large[9000];
@@ -259,23 +262,6 @@ telnet_status(struct fixture *f)
 static int
 telnet_server(struct fixture *f)
 {
-	static const uint8_t initial[] = {
-	    255,
-	    251,
-	    3,
-	    255,
-	    253,
-	    3,
-	    255,
-	    251,
-	    0,
-	    255,
-	    253,
-	    0,
-	    255,
-	    253,
-	    1,
-	};
 	static const uint8_t negotiation[] = {
 	    255,
 	    253,
@@ -336,13 +322,47 @@ telnet_server(struct fixture *f)
 	static const uint8_t resized[]  = {255, 250, 31, 0, 255, 255, 1, 255, 255, 255, 240};
 	static const uint8_t incoming[] = {'A', '\r', 0, 'B', 255, 255, 'C'};
 	static const uint8_t outgoing[] = {'x', 3, 255, 255, '\r', '\n'};
-	CHECK(expect(f, initial, sizeof(initial)) == 0);
+	CHECK(expect(f, telnet_initial, sizeof(telnet_initial)) == 0);
+	/* A normal connection still uses NVT while BINARY is unanswered. */
+	CHECK(fragment(f, "A\r\0B", 4) == 0);
+	CHECK(expect(f, "x\r\ny", 4) == 0);
 	CHECK(fragment(f, negotiation, sizeof(negotiation)) == 0);
 	CHECK(expect(f, replies, sizeof(replies)) == 0);
 	CHECK(telnet_status(f) == 0);
 	CHECK(fragment(f, incoming, sizeof(incoming)) == 0);
 	CHECK(expect(f, resized, sizeof(resized)) == 0);
 	CHECK(expect(f, outgoing, sizeof(outgoing)) == 0);
+	CHECK(write_exact(f, "Z", 1) == 0);
+	return 0;
+}
+
+static int
+forced_binary_server(struct fixture *f)
+{
+	static const uint8_t do_binary[] = {255, 253, 0};
+	static const uint8_t deferred[] = {255, 251, 3, 255, 253, 3, 255, 253, 1};
+	static const uint8_t data[] = {'A', '\r', 0, 'B', 255, 255, 'C'};
+	static const uint8_t wont[] = {255, 252, 0};
+	static const uint8_t dont[] = {255, 254, 0, 'F'};
+	if (f->type == FORCED_BINARY) {
+		CHECK(expect(f, telnet_initial, sizeof(telnet_initial)) == 0);
+		/* Mystic requests client binary transmission but never sends WILL BINARY. */
+		CHECK(fragment(f, do_binary, sizeof(do_binary)) == 0);
+	}
+	CHECK(fragment(f, data, sizeof(data)) == 0);
+	CHECK(expect(f, data, sizeof(data)) == 0);
+	CHECK(fragment(f, wont, sizeof(wont)) == 0);
+	if (f->type == FORCED_DEFERRED) {
+		static const uint8_t will_binary[] = {255, 251, 0};
+		CHECK(expect(f, deferred, sizeof(deferred)) == 0);
+		CHECK(fragment(f, do_binary, sizeof(do_binary)) == 0);
+		CHECK(expect(f, will_binary, sizeof(will_binary)) == 0);
+	}
+	CHECK(fragment(f, "D\r\0E", 4) == 0);
+	CHECK(expect(f, "x\ry", 3) == 0);
+	CHECK(fragment(f, dont, sizeof(dont)) == 0);
+	CHECK(expect(f, wont, sizeof(wont)) == 0);
+	CHECK(expect(f, "x\r\ny", 4) == 0);
 	CHECK(write_exact(f, "Z", 1) == 0);
 	return 0;
 }
@@ -643,6 +663,7 @@ server(void *context)
 		return 0;
 	}
 	status = f->type >= MQTT && f->type <= MQTT_DELAYED_ACK ? mqtt_server(f)
+	         : f->type == FORCED_BINARY || f->type == FORCED_DEFERRED ? forced_binary_server(f)
 	         : f->type == NVT                               ? nvt_server(f)
 	         : f->type == GHOST || f->type == GHOST_BAD     ? ghost_server(f)
 	                                                        : telnet_server(f);
@@ -773,8 +794,9 @@ run(enum protocol type)
 	else
 		strcpy(profile.username, "Test User");
 	strcpy(profile.ghost_program, "program");
-	profile.defer_telnet_negotiation = type == NVT;
-	profile.telnet_no_binary         = type == NVT;
+	profile.defer_telnet_negotiation = type == NVT || type == FORCED_DEFERRED;
+	profile.telnet_no_binary         = type == NVT || type == FORCED_DEFERRED;
+	profile.telnet_force_binary      = type == FORCED_BINARY || type == FORCED_DEFERRED;
 	profile.tls_trust_web_pki        = type == TLS_BAD;
 	if (type == TELNET_TLS) {
 		FILE *file = fopen("connection-wire-trusted.pem", "wb");
@@ -819,6 +841,18 @@ run(enum protocol type)
 			}
 			CHECK(st_connection_receive(connection, large, 1, 5000) == 0);
 		}
+		else if (type == FORCED_BINARY || type == FORCED_DEFERRED) {
+			CHECK(st_connection_binary_mode(connection));
+			CHECK(connection_read(connection, text, sizeof(text)) == 0);
+			if (type == FORCED_BINARY)
+				CHECK(st_connection_set_binary_mode(connection, true) == 0);
+			CHECK(st_connection_send_bytes(connection, text, sizeof(text), 1000) == (ssize_t)sizeof(text));
+			CHECK(connection_read(connection, "D\rE", 3) == 0);
+			CHECK(!st_connection_binary_mode(connection));
+			CHECK(st_connection_send(connection, "x\ry", 3, 1000) == 3);
+			CHECK(connection_read(connection, "F", 1) == 0);
+			CHECK(st_connection_send(connection, "x\ry", 3, 1000) == 3);
+		}
 		else if (type == NVT) {
 			CHECK(connection_read(connection, "A\rB", 3) == 0);
 			CHECK(!atomic_load(&connection->binary_mode));
@@ -834,6 +868,11 @@ run(enum protocol type)
 			      == (ssize_t)sizeof(command));
 		}
 		else {
+			if (type != GHOST) {
+				CHECK(connection_read(connection, "A\rB", 3) == 0);
+				CHECK(!st_connection_binary_mode(connection));
+				CHECK(st_connection_send(connection, "x\ry", 3, 1000) == 3);
+			}
 			CHECK(connection_read(connection, text, sizeof(text)) == 0);
 			if (type != GHOST)
 				CHECK(st_connection_update_terminal_size(connection, &resized) == 0);

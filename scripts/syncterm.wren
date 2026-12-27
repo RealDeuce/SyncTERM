@@ -1532,6 +1532,8 @@ foreign class Profile {
   foreign flowControl=(value)
   foreign telnetNoBinary
   foreign telnetNoBinary=(value)
+  foreign telnetForceBinary
+  foreign telnetForceBinary=(value)
   foreign localEcho
   foreign localEcho=(value)
   foreign deferTelnetNegotiation

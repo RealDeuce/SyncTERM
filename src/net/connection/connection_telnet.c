@@ -55,12 +55,13 @@ enum q_state {
 struct q_option {
 	enum q_state state;
 	bool         opposite;
+	bool         assumed; /* Initial BINARY override until the peer speaks for this direction. */
 };
 
 static bool
 enabled(const struct q_option *option)
 {
-	return option->state == Q_YES || option->state == Q_WANTNO;
+	return option->assumed || option->state == Q_YES || option->state == Q_WANTNO;
 }
 
 struct telnet_transport {
@@ -86,6 +87,12 @@ struct telnet_transport {
 	bool sub_overflow, incoming_cr, outgoing_cr, deferred, no_binary;
 	int  error;
 };
+
+static void
+update_binary_mode(struct telnet_transport *t)
+{
+	atomic_store(&t->connection->binary_mode, enabled(&t->local[TN_BINARY]) && enabled(&t->remote[TN_BINARY]));
+}
 
 static void
 log_command(struct telnet_transport *t, const char *direction, uint8_t cmd, uint8_t option)
@@ -140,6 +147,7 @@ request(struct telnet_transport *t, bool local, uint8_t option, bool enable)
 			q->opposite = false;
 	}
 	else {
+		q->assumed = false;
 		if (q->state == Q_YES) {
 			q->state = Q_WANTNO;
 			return command(t, negative, option);
@@ -213,6 +221,7 @@ negotiate(struct telnet_transport *t, uint8_t cmd, uint8_t option)
 	int  status      = 0;
 
 	log_command(t, "RX", cmd, option);
+	q->assumed = false;
 	if (positive) {
 		switch (q->state) {
 			case Q_NO:
@@ -256,7 +265,7 @@ negotiate(struct telnet_transport *t, uint8_t cmd, uint8_t option)
 				break;
 		}
 	}
-	atomic_store(&t->connection->binary_mode, enabled(&t->local[TN_BINARY]) && enabled(&t->remote[TN_BINARY]));
+	update_binary_mode(t);
 	if (status == 0 && local && option == TN_NAWS && positive)
 		status = window_size(t);
 	if (!status && !local && option == TN_STATUS && !was_enabled && enabled(q)) {
@@ -552,7 +561,7 @@ telnet_bind(void *state, st_connection_t *connection)
 	struct telnet_transport *t = state;
 	t->connection              = connection;
 	t->stream.activity         = st_connection_activity(connection);
-	atomic_store(&connection->binary_mode, false);
+	update_binary_mode(t);
 	if (!t->deferred)
 		t->error = initial_state(t);
 }
@@ -608,6 +617,7 @@ telnet_binary(void *state, bool enabled)
 	status = request(t, true, TN_BINARY, enabled);
 	if (status == 0)
 		status = request(t, false, TN_BINARY, enabled);
+	update_binary_mode(t);
 	(void)st_mutex_unlock(&t->mutex);
 	return status;
 }
@@ -663,6 +673,10 @@ st_connection_connect_telnet(st_connection_t **result, const struct st_profile *
 	}
 	t->deferred  = profile->defer_telnet_negotiation;
 	t->no_binary = profile->telnet_no_binary;
+	/* Keep the wire negotiation independent so a peer's DO or WILL
+	 * still receives a reply when startup requests are suppressed. */
+	t->local[TN_BINARY].assumed  = profile->telnet_force_binary;
+	t->remote[TN_BINARY].assumed = profile->telnet_force_binary;
 	t->want_peer_echo = !profile->local_echo;
 	t->defer_echo = t->deferred && hooks && hooks->peer_echo;
 	strcpy(t->terminal, st_connection_terminal_name(profile));

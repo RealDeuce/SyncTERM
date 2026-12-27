@@ -5614,6 +5614,7 @@ BBS_BOOL_PROPERTY(no_aspect_correction, no_aspect_correction)
 BBS_BOOL_PROPERTY(force_lcf, force_lcf)
 BBS_BOOL_PROPERTY(append_log_file, append_log)
 BBS_BOOL_PROPERTY(telnet_no_binary, telnet_no_binary)
+BBS_BOOL_PROPERTY(telnet_force_binary, telnet_force_binary)
 BBS_BOOL_PROPERTY(defer_telnet_negotiation, defer_telnet_negotiation)
 BBS_BOOL_PROPERTY(tls_trust_web_pki, tls_trust_web_pki)
 BBS_BOOL_PROPERTY(sftp_public_key, sftp_public_key)
@@ -6572,6 +6573,7 @@ static const struct binding bindings[] = {
     BIND_GETSET("Profile", "parity", bbs_parity),
     BIND_GETSET("Profile", "flowControl", bbs_flow_control),
     BIND_GETSET("Profile", "telnetNoBinary", bbs_telnet_no_binary),
+    BIND_GETSET("Profile", "telnetForceBinary", bbs_telnet_force_binary),
     BIND_GETSET("Profile", "localEcho", bbs_local_echo),
     BIND_GETSET("Profile", "deferTelnetNegotiation", bbs_defer_telnet_negotiation),
     BIND_GETSET("Profile", "tlsTrustWebPki", bbs_tls_trust_web_pki),

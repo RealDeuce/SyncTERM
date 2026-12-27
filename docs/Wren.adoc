@@ -4916,7 +4916,8 @@ updating another entry's statistics.
 
 | Serial and protocol
 | `bpsRate`, `stopBits`, `dataBits`, `parity`, `flowControl`,
-  `localEcho` (1 = on, 2 = off), `telnetNoBinary`, `deferTelnetNegotiation`
+  `localEcho` (1 = on, 2 = off), `telnetNoBinary` (skip startup binary requests),
+  `telnetForceBinary` (start both directions in binary mode), `deferTelnetNegotiation`
 
 | D-Modem
 | `dModemInit` replaces the Program Settings command with one AT line

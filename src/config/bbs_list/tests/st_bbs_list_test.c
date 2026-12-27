@@ -130,6 +130,7 @@ check_complete_profile_roundtrip(void)
 			source.ssh_allow_aes128_cbc = source.ssh_accept_early_data = true;
 			source.local_echo = true;
 			source.telnet_no_binary = source.defer_telnet_negotiation = true;
+			source.telnet_force_binary                               = true;
 			source.expand_lf                                          = true;
 			source.append_log = source.tls_trust_web_pki = false;
 		}
@@ -178,6 +179,7 @@ check_complete_profile_roundtrip(void)
 		NUMBER(ssh_accept_early_data);
 		NUMBER(local_echo);
 		NUMBER(telnet_no_binary);
+		NUMBER(telnet_force_binary);
 		NUMBER(defer_telnet_negotiation);
 		NUMBER(tls_trust_web_pki);
 		NUMBER(expand_lf);
@@ -1151,6 +1153,7 @@ main(void)
 	profile.ssh_allow_aes128_cbc     = true;
 	profile.ssh_accept_early_data    = true;
 	profile.telnet_no_binary         = true;
+	profile.telnet_force_binary      = true;
 	profile.defer_telnet_negotiation = true;
 	profile.bps_rate                 = UINT32_MAX;
 	profile.sort_order               = 7;
@@ -1360,6 +1363,7 @@ main(void)
 	CHECK(entry->profile->ssh_fingerprint_size == 20 && entry->profile->ssh_fingerprint[19] == 19);
 	CHECK(
 	    entry->profile->hide_status && entry->profile->expand_lf && entry->profile->defer_telnet_negotiation);
+	CHECK(entry->profile->telnet_force_binary);
 	CHECK(entry->profile->password_ref && !strcmp(entry->profile->password_ref, "retained-link"));
 	CHECK(!strcmp(entry->profile->password, "remove-me"));
 	struct st_bbs_password_removal removal = {entry->profile, "different", false};

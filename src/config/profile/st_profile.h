@@ -253,6 +253,7 @@ struct st_profile {
 	bool     ssh_allow_aes128_cbc;
 	bool     ssh_accept_early_data;
 	bool     telnet_no_binary;
+	bool     telnet_force_binary;
 	bool     defer_telnet_negotiation;
 	bool     local_echo;
 	bool     tls_trust_web_pki;
