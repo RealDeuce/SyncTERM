@@ -267,7 +267,7 @@
 515141 IGNORE: false positive; start_worker initializes the state before thread creation. A restart first joins the previous worker.
 515142 IGNORE: false positive; Quadrant reflection reduces tenths of degrees to 0 through 900. The adjacent sample is read only for fractional degrees.
 515143 IGNORE: false positive; mk_summary returns MK_OK only for at most ten players. The display loop runs after that check.
-515144
+515144 IGNORE: false positive; ansi rejects reentry while flushing. A full buffer therefore reaches flush_text with flushing clear, which resets tty_length before callbacks and the next append.
 515145 IGNORE: false positive; The 16-bit count is checked against remaining bytes using the record stride and reserve succeeds before iteration.
 515150
 515151
