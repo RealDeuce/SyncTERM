@@ -420,7 +420,7 @@ class BbsEditor {
   static applyDetection_(d, port, type, flag, cipher) {
     changeConnection_(d, type)
     d["port"] = port
-    if (type == ConnType.telnet) d["telnetForceBinary"] = flag
+    if (telnet_(type)) d["telnetForceBinary"] = flag
     if (type == ConnType.ssh) {
       if (flag != null) d["sshAcceptEarlyData"] = flag
       if (cipher != null) d["sshAllowAes128Cbc"] = cipher
@@ -438,7 +438,23 @@ class BbsEditor {
     var p = Menu.defaults.copy()
     p.addr = address
     p.port = port
+    p.connType = d["connType"]
     p.addressFamily = d["addressFamily"]
+    p.tlsTrustWebPki = d["tlsTrustWebPki"]
+    p.tlsTrustedCert = d["tlsTrustedCert"]
+    p.tlsVersionFloor = d["tlsVersionFloor"]
+    p.webSocketTarget = ""
+    if (websocket_(p.connType)) {
+      var target = d["webSocketTarget"]
+      if (target.contains("?") && !Confirm.show(app,
+          "Include the WebSocket query in the test request to %(address):%(port)?")) return false
+      var edit = Fiber.new { p.webSocketTarget = target }
+      edit.try()
+      if (edit.error != null) {
+        Alert.show(app, "Autodetect", "Check the WebSocket path and query.")
+        return false
+      }
+    }
     p.sshFingerprint = d["sshFingerprint"]
     p.sshAllowAes128Cbc = d["sshAllowAes128Cbc"]
     var result = probe_(app, p, null, null, false)
@@ -449,9 +465,10 @@ class BbsEditor {
     var type = result[0]
     var flag = result[1]
     var cipher = result[2]
-    var message = "No SSH or Telnet negotiation detected. Use Raw TCP?"
-    if (type == ConnType.telnet) {
-      message = "Use Telnet with Force Binary Mode " + (flag ? "on?" : "off?")
+    var message = "No terminal protocol detected. Use Raw TCP?"
+    if (telnet_(type)) {
+      var label = type == ConnType.telnets ? "TelnetS" : MenuUi.rowName(Menu.connectionTypes, type)
+      message = "Use %(label) with Force Binary Mode " + (flag ? "on?" : "off?")
     } else if (type == ConnType.ssh) {
       if (cipher == null || !canUseSshLogin_(saved, d, p)) saved = null
       if (cipher != null) {
@@ -466,6 +483,7 @@ class BbsEditor {
     }
     if (Host.exitRequested_ || !Confirm.show(app, message)) return false
     d["addr"] = address
+    if (websocket_(type)) d["webSocketTarget"] = p.webSocketTarget
     applyDetection_(d, port, type, flag, cipher)
     return true
   }
@@ -1092,7 +1110,7 @@ class BbsEditor {
 
   static connectionTypeHelp_() {
     return "# Connection Type\n\n" +
-        "Autodetect\n:  Test the selected port once for Raw, Telnet or SSH. Check Telnet binary mode or SSH cipher requirements. Optionally log in to test SSH early data. Only available for individual entries.\n" +
+        "Autodetect\n:  Test the selected port for Raw TCP, Telnet, TelnetS, WebSocket, Secure WebSocket or SSH. Check Telnet binary mode or SSH cipher requirements. Optionally log in to test SSH early data. Only available for individual entries.\n" +
         "RLogin\n:  Auto-login using the RLogin protocol\n" +
         "RLogin Reversed\n:  RLogin with reversed username and password parameters\n" +
         "Telnet\n:  Connect using Telnet\n" +

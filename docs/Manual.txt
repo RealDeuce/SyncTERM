@@ -822,9 +822,18 @@ port number value will be updated as well.
 +
 Choose *Autodetect* to check an individual entry once. Enter the host
 and TCP port, or use `host:port` when adding an entry in Classic.
-SyncTERM checks for an SSH identification line or Telnet negotiation.
-If neither arrives, it sends a single Telnet WILL BINARY request.
-An echo of that request or no reply suggests Raw TCP.
+SyncTERM listens for an SSH identification line or Telnet negotiation.
+It can send a single Telnet WILL BINARY request to distinguish a Telnet
+reply from a raw echo. If the service stays quiet, SyncTERM can reconnect
+on the same port to try TelnetS, WebSocket and Secure WebSocket. The
+current connection type and port help decide which handshake to try first.
++
+TLS checks use the entry's server trust settings. Autodetect does not send
+a client certificate or pre-shared key. WebSocket checks use the path
+`/` unless the entry already has a WebSocket path. SyncTERM asks before
+including a query string. A WebSocket server must accept the Telnet
+subprotocol or negotiate Telnet inside the connection. Select protocols
+such as RLogin and MQTT Spy manually.
 +
 For Telnet, SyncTERM checks both directions and suggests Force Binary Mode
 if either direction lacks a positive reply. An explicit refusal by the BBS

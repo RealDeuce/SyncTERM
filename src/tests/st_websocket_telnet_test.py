@@ -129,6 +129,92 @@ class MainMenu {{
 '''
 
 
+def autodetect(args, server, kind, tls=None, cert=None, target=None, failure=None):
+    """The editor must identify the transport before applying binary settings."""
+    port = server.getsockname()[1]
+    hint = kind if target else "Raw"
+    target = target or "/"
+    entries = (f"[Probe]\nAddress=127.0.0.1\nConnectionType={hint}\nPort={port}\n"
+               f"WebSocketTarget={target}\nTelnetForceBinary=true\n")
+    if cert:
+        entries += f"TLSTrustWebPKI=false\nTLSTrustedCertificate={cert}\n"
+    with fixture(args.executable, entries=entries, settings="MainUI=Retro\n",
+                 reports=args.reports) as (client, root):
+        client.wait_text("Probe")
+        client.key("f2")
+        client.wait_text("Connection Type")
+        client.key("down")
+        client.key("down")
+        client.key("enter")
+        client.wait_text("Raw TCP")
+        client.key("end")
+        client.wait_text("Autodetect")
+        client.key("enter")
+        client.wait_text("TCP port")
+        client.key("enter")
+        if "?" in target:
+            client.wait_text("Include the WebSocket query")
+            client.text("y")
+        if hint == "Raw":
+            # On an arbitrary port the server can reject the plain Telnet request.
+            with server.accept()[0] as first:
+                first.settimeout(6)
+                assert exact(first, 3) == b"\xff\xfb\x00"
+            if not tls and not args.provider_free:
+                with server.accept()[0] as plain:
+                    plain.settimeout(6)
+                    assert exact(plain, 1) == b"\x16"
+                    plain.sendall(b"HTTP/1.1 400 Bad Request\r\n\r\n")
+        raw, _ = server.accept()
+        raw.settimeout(8)
+        if tls and not cert:
+            reject_untrusted(raw, tls)
+            client.wait_text("TLS verification failed")
+            return
+        with tls.wrap_socket(raw, server_side=True) if tls else raw as peer:
+            if kind == "TelnetS":
+                peer.sendall(b"\xff\xfb\x01")
+                assert exact(peer, 6) == b"\xff\xfb\x00\xff\xfd\x00"
+                peer.sendall(b"\xff\xfd\x00\xff\xfb\x00")
+            else:
+                key = request_key(peer, port, target)
+                if failure == "bad-accept":
+                    peer.sendall(response(b"wrong"))
+                    client.wait_text("WebSocket upgrade")
+                    return
+                if failure == "no-telnet":
+                    peer.sendall(response(key, protocol=False))
+                    opcode, payload = client_frame(peer)
+                    assert (opcode, payload) == (2, b"\xff\xfb\x00")
+                    peer.sendall(server_frame(opcode, payload))
+                    client.wait_text("did not negotiate Telnet")
+                    return
+                if tls:
+                    # No selected subprotocol. Require a real, fragmented Telnet command.
+                    peer.sendall(response(key, protocol=False) + server_frame(2, b"\xff\xfb", False)
+                                 + server_frame(0, b"\x01"))
+                    assert client_frame(peer) == (2, b"\xff\xfb\x00\xff\xfd\x00")
+                else:
+                    peer.sendall(response(key))
+                    assert client_frame(peer) == (2, b"\xff\xfb\x00")
+                    peer.sendall(server_frame(2, b"\xff\xfd\x00"))
+                    assert client_frame(peer) == (2, b"\xff\xfd\x00")
+                reply = b"\xff\xfd\x00\xff\xfc\x00" if tls else b"\xff\xfb\x00"
+                peer.sendall(server_frame(2, reply))
+            force = kind == "WSSTelnet"
+            client.wait_text("Force Binary Mode " + ("on?" if force else "off?"))
+            client.text("y")
+            client.wait_for(lambda s: "Confirm" not in s.text and "Force Binary Mode" in s.text)
+        client.key("tab")
+        client.key("enter")
+        client.wait_for(lambda s: "Probe" in s.text and "Edit Directory Entry" not in s.text)
+        saved = (root / "syncterm.lst").read_text()
+        assert f"ConnectionType={kind}\n" in saved and f"Port={port}\n" in saved
+        assert ("TelnetForceBinary=true" in saved) == force
+        if target != "/":
+            assert f"WebSocketTarget={target}" in saved
+
+
 def session(args, server, cli=False, tls=None, cert=None, host="127.0.0.1",
             url_target=TARGET, target=TARGET):
     port = server.getsockname()[1]
@@ -223,6 +309,10 @@ def main():
     with listener() as server:
         session(args, server, cli=True, url_target="?only=%2F", target="/?only=%2F")
         session(args, server)
+        autodetect(args, server, "WSTelnet")
+        autodetect(args, server, "WSTelnet", target="/bbs?mode=ansi")
+        autodetect(args, server, "WSTelnet", target="/bbs", failure="bad-accept")
+        autodetect(args, server, "WSTelnet", target="/bbs", failure="no-telnet")
         port = server.getsockname()[1]
 
         def refuse_upgrade(wrong_accept=False):
@@ -263,18 +353,22 @@ def main():
                 tls = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
                 tls.load_cert_chain(cert, key)
                 session(args, server, tls=tls, cert=cert)
+                autodetect(args, server, "TelnetS", tls, cert)
+                autodetect(args, server, "WSSTelnet", tls, cert)
 
-                def reject_untrusted():
-                    peer, _ = server.accept()
-                    peer.settimeout(8)
-                    with peer:
-                        try:
-                            with tls.wrap_socket(peer, server_side=True) as encrypted:
-                                assert not encrypted.recv(1), "sent HTTP data before authenticating"
-                        except (ssl.SSLError, ConnectionResetError):
-                            pass
+                autodetect(args, server, "WSSTelnet", tls)
+                expected_failure(args, f"wss+telnet://127.0.0.1:{port}",
+                                 lambda: reject_untrusted(server.accept()[0], tls))
 
-                expected_failure(args, f"wss+telnet://127.0.0.1:{port}", reject_untrusted)
+
+def reject_untrusted(peer, tls):
+    peer.settimeout(8)
+    with peer:
+        try:
+            with tls.wrap_socket(peer, server_side=True) as encrypted:
+                assert not encrypted.recv(1), "sent HTTP data before authenticating"
+        except (ssl.SSLError, ConnectionResetError):
+            pass
 
 
 if __name__ == "__main__":

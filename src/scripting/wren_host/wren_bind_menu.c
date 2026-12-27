@@ -2133,7 +2133,7 @@ run_probe(void *context)
 		probe->status = st_connection_probe_ssh(&probe->profile, &hooks, probe->use_saved_login,
 		    &probe->early_data, &probe->error);
 	else
-		probe->status = st_connection_detect(&probe->profile, &hooks, &probe->detection);
+		probe->status = st_connection_detect(&probe->profile, &hooks, &probe->detection, &probe->error);
 	st_crypto_clear(probe->profile.password, sizeof(probe->profile.password));
 	atomic_store(&probe->done, true);
 	return 0;
@@ -2196,6 +2196,21 @@ fn_probe_start(WrenVM *vm)
 			st_profile_dispose(p);
 			free(probe);
 			return;
+		}
+	}
+	else {
+		p->connection_type   = source->connection_type;
+		p->tls_trust_web_pki = source->tls_trust_web_pki;
+		p->tls_version_floor = source->tls_version_floor;
+		memcpy(p->websocket_target, source->websocket_target, sizeof(p->websocket_target));
+		if (source->tls_trusted_certificate) {
+			p->tls_trusted_certificate = strdup(source->tls_trusted_certificate);
+			if (!p->tls_trusted_certificate) {
+				st_profile_dispose(p);
+				free(probe);
+				menu_error(vm, IO_ERROR_OUT_OF_MEMORY, 0, "Cannot start Autodetect.");
+				return;
+			}
 		}
 	}
 	if (st_thread_create(&probe->thread, run_probe, probe) != ST_THREAD_SUCCESS) {

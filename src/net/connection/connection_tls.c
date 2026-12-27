@@ -165,6 +165,7 @@ st_connection_stream_start_tls(struct st_connection_stream *stream, const struct
 	options->peer_chain         = capture_chain;
 	options->peer_chain_context = &chain;
 	int status                  = st_tls_client_open(&stream->tls, stream->socket, options);
+	stream->tls_peer_certificate = chain.count != 0;
 	if (status != 0) {
 		const char *detail = stream->diagnostic[0] == '\0' ? "TLS negotiation failed" : stream->diagnostic;
 		/* MQTT's speculative PSK leg may retry with certificates: its caller

@@ -135,7 +135,7 @@ struct st_connection_detection {
  * outputs untouched on failure. Only a saved login offers the client
  * key. A manual test sends even a zero-length password. */
 int st_connection_detect(const struct st_profile *profile, const struct st_connection_hooks *hooks,
-    struct st_connection_detection *detection);
+    struct st_connection_detection *detection, struct st_connection_error *error);
 int st_connection_probe_ssh(const struct st_profile *profile, const struct st_connection_hooks *hooks,
     bool use_saved_login, bool *early_data, struct st_connection_error *error);
 

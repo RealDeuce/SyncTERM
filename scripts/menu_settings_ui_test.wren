@@ -569,6 +569,13 @@ class SettingsMenuTest {
         d["telnetForceBinary"], "nonstandard Telnet port and forced binary")
     BbsEditor.applyDetection_(d, 9923, ConnType.telnet, false, null)
     check_(!d["telnetForceBinary"], "successful negotiation clears force")
+    for (kind in [ConnType.telnets, ConnType.wsTelnet, ConnType.wssTelnet]) {
+      BbsEditor.applyDetection_(d, 10001, kind, true, null)
+      check_(d["connType"] == kind && d["port"] == 10001 && d["telnetForceBinary"],
+          "wrapped Telnet keeps the selected port and binary result")
+      BbsEditor.applyDetection_(d, 10001, kind, false, null)
+      check_(!d["telnetForceBinary"], "wrapped Telnet clears forced binary on both acknowledgements")
+    }
     check_(d["sshAllowAes128Cbc"], "Telnet leaves SSH settings alone")
     BbsEditor.applyDetection_(d, 2222, ConnType.ssh, null, null)
     check_(d["sshAllowAes128Cbc"], "inconclusive handshake keeps cipher setting")

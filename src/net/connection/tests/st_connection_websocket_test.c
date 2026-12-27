@@ -150,7 +150,7 @@ malformed_frame(const uint8_t *frame, size_t length, uint8_t code)
 	st_profile_init(&profile);
 	profile.connection_type = ST_CONNECTION_TELNET_WS;
 	strcpy(profile.address, "localhost");
-	CHECK(st_websocket_open(&ws, &fixture.stream, &profile, NULL) == 0);
+	CHECK(st_websocket_open(&ws, &fixture.stream, &profile, NULL, NULL) == 0);
 	queue_frames(&fixture, frame, length);
 	CHECK(st_websocket_read(ws, &data, 1, 100) == IO_ERROR_PROTOCOL);
 	CHECK(frame_is(&fixture, 0, 8, close, sizeof(close)));
@@ -179,7 +179,7 @@ main(void)
 	profile.port            = 80;
 	strcpy(profile.address, "::1");
 	strcpy(profile.websocket_target, "/path?k=one&k=%2F");
-	CHECK(st_websocket_open(&ws, &fixture.stream, &profile, NULL) == 0);
+	CHECK(st_websocket_open(&ws, &fixture.stream, &profile, NULL, NULL) == 0);
 	CHECK(strncmp(fixture.request, "GET /path?k=one&k=%2F HTTP/1.1\r\nHost: [::1]\r\n",
 		  strlen("GET /path?k=one&k=%2F HTTP/1.1\r\nHost: [::1]\r\n"))
 	      == 0);

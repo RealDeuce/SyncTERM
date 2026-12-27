@@ -16,7 +16,7 @@ struct st_connection_stream {
 	bool                       initialized;
 	char                       diagnostic[256];
 	struct st_connection_hooks hooks;
-	bool                       tls_ready, error_pending;
+	bool                       tls_ready, tls_peer_certificate, error_pending;
 	bool                       writing;
 	char                       error_title[64];
 };

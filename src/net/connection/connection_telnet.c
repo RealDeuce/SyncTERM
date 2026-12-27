@@ -9,6 +9,7 @@
 
 #include "connection_stream.h"
 #include "connection_websocket.h"
+#include "st_connection_config.h"
 #include "st_http.h"
 #include "st_time.h"
 
@@ -111,36 +112,55 @@ greeting_byte(struct greeting *g, uint8_t byte)
 	}
 }
 
-int
-st_connection_detect(const struct st_profile *profile, const struct st_connection_hooks *hooks,
-    struct st_connection_detection *detection)
+static int
+probe_send(struct st_connection_stream *stream, struct st_websocket *ws, const uint8_t *data, size_t size)
 {
-	if (!profile || !profile->address[0] || !profile->port || !detection)
-		return IO_ERROR_INVALID_ARGUMENT;
-	struct st_connection_stream stream;
-	int                         status = st_connection_stream_open(&stream, profile, false, NULL, hooks, NULL);
-	if (status)
-		return status;
-	struct st_connection_detection result   = {0};
-	struct greeting                greeting = {.type = ST_CONNECTION_RAW};
-	struct st_deadline             deadline;
-	status = st_deadline_start(&deadline, 1500);
+	struct st_deadline deadline;
+	int                status = st_deadline_start(&deadline, 2000);
 	while (!status) {
-		if (st_connection_cancelled(hooks, ST_CONNECTION_SETUP_DISCOVERING)) {
-			status = IO_ERROR_CANCELLED;
-			break;
-		}
+		int64_t remaining;
+		status = st_deadline_remaining_ms(&deadline, &remaining);
+		if (status || !remaining)
+			return status ? status : IO_ERROR_TIMED_OUT;
+		if (st_connection_cancelled(&stream->hooks, ST_CONNECTION_SETUP_DISCOVERING))
+			return IO_ERROR_CANCELLED;
+		ssize_t n = ws ? st_websocket_write(ws, data, size, remaining < 100 ? remaining : 100)
+		               : st_connection_stream_write(stream, data, size, remaining);
+		if (n == IO_ERROR_WOULD_BLOCK || n == IO_ERROR_TIMED_OUT)
+			continue;
+		if (n <= 0)
+			return n < 0 ? (int)n : IO_ERROR_IO;
+		data += n;
+		size -= (size_t)n;
+		if (!size)
+			return 0;
+	}
+	return status;
+}
+
+/* Leave a quiet stream untouched when TLS or an HTTP upgrade will follow.
+ * Otherwise run the same BINARY exchange inside each transport. */
+static int
+probe_greeting(struct st_connection_stream *stream, struct st_websocket *ws, const struct st_profile *profile,
+    bool defer, bool telnet_protocol, struct st_connection_detection *result)
+{
+	struct greeting    greeting = {.type = ST_CONNECTION_RAW};
+	struct st_deadline deadline;
+	bool               received = false;
+	int                status = st_deadline_start(&deadline, ws || stream->tls ? 600 : 1500);
+	while (!status) {
+		if (st_connection_cancelled(&stream->hooks, ST_CONNECTION_SETUP_DISCOVERING))
+			return IO_ERROR_CANCELLED;
 		int64_t remaining;
 		status = st_deadline_remaining_ms(&deadline, &remaining);
 		if (status)
-			break;
+			return status;
 		if (!remaining) {
-			if (greeting.sent_will)
+			if (greeting.sent_will || (defer && !received))
 				break;
-			/* Quiet servers may wait for us. Send only one direction
-			 * so a raw echo cannot look like a successful negotiation. */
+			/* A raw echo of this single request is not a Telnet reply. */
 			const uint8_t will[] = {TN_IAC, TN_WILL, TN_BINARY};
-			status               = st_connection_stream_send_all(&stream, will, sizeof(will), hooks);
+			status = probe_send(stream, ws, will, sizeof(will));
 			if (!status)
 				status = st_deadline_start(&deadline, 2000);
 			greeting.sent_will = true;
@@ -151,35 +171,38 @@ st_connection_detect(const struct st_profile *profile, const struct st_connectio
 		uint8_t buffer[sizeof(greeting.line) + 4096];
 		size_t  prefix = greeting.length;
 		memcpy(buffer, greeting.line, prefix);
-		ssize_t n = st_connection_stream_read(&stream, buffer + prefix, sizeof(buffer) - prefix, remaining);
+		ssize_t n = ws ? st_websocket_read(ws, buffer + prefix, sizeof(buffer) - prefix,
+		                     remaining < 100 ? remaining : 100)
+		               : st_connection_stream_read(stream, buffer + prefix, sizeof(buffer) - prefix, remaining);
 		if (n == IO_ERROR_WOULD_BLOCK || n == IO_ERROR_TIMED_OUT)
 			continue;
 		if (n <= 0) {
-			status = n < 0 ? (int)n : IO_ERROR_CONNECTION_RESET;
-			break;
+			if (greeting.sent_will && (n == 0 || n == IO_ERROR_CONNECTION_RESET))
+				break;
+			return n < 0 ? (int)n : IO_ERROR_CONNECTION_RESET;
 		}
 		size_t end = prefix + (size_t)n, line_start = 0;
+		/* Some HTTP servers answer the first binary request with 400. */
+		if (!ws && greeting.sent_will && end >= 5 && !memcmp(buffer, "HTTP/", 5))
+			return 0;
+		received = true;
 		for (size_t i = prefix; i < end; ++i) {
 			greeting_byte(&greeting, buffer[i]);
 			if (greeting.type == ST_CONNECTION_SSH) {
-				/* A banner identifies SSH even if key exchange is
-				 * unavailable or the host key cannot be verified. */
-				int cipher = st_connection_detect_ssh_cipher(&stream, profile, buffer + line_start,
-				    end - line_start, &result);
-				if (cipher == IO_ERROR_CANCELLED)
-					status = cipher;
-				break;
+				if (ws || stream->tls)
+					return IO_ERROR_NOT_SUPPORTED;
+				result->type = ST_CONNECTION_SSH;
+				int cipher = st_connection_detect_ssh_cipher(stream, profile, buffer + line_start,
+				    end - line_start, result);
+				return cipher == IO_ERROR_CANCELLED ? cipher : 0;
 			}
 			if (buffer[i] == '\n')
 				line_start = i + 1;
 		}
-		if (greeting.type == ST_CONNECTION_SSH)
-			break;
 		if (greeting.type == ST_CONNECTION_TELNET && !greeting.sent_do) {
 			static const uint8_t binary[] = {TN_IAC, TN_WILL, TN_BINARY, TN_IAC, TN_DO, TN_BINARY};
 			size_t               offset   = greeting.sent_will ? 3 : 0;
-			status = st_connection_stream_send_all(&stream, binary + offset, sizeof(binary) - offset,
-			    hooks);
+			status = probe_send(stream, ws, binary + offset, sizeof(binary) - offset);
 			if (!status)
 				status = st_deadline_start(&deadline, 2000);
 			greeting.sent_will = greeting.sent_do = true;
@@ -187,13 +210,141 @@ st_connection_detect(const struct st_profile *profile, const struct st_connectio
 		if (greeting.local && greeting.remote)
 			break;
 	}
-	st_connection_stream_close(&stream);
-	if (!status) {
-		result.type         = greeting.type;
-		result.force_binary = greeting.sent_do && (greeting.local != TN_DO || greeting.remote != TN_WILL);
-		*detection          = result;
+	if (status)
+		return status;
+	if (greeting.type == ST_CONNECTION_TELNET || telnet_protocol) {
+		result->type = ws ? (stream->tls ? ST_CONNECTION_TELNET_WSS : ST_CONNECTION_TELNET_WS)
+		                  : (stream->tls ? ST_CONNECTION_TELNET_TLS : ST_CONNECTION_TELNET);
+		result->force_binary = greeting.local != TN_DO || greeting.remote != TN_WILL;
 	}
+	else if (received && !ws) {
+		if (stream->tls)
+			return IO_ERROR_NOT_SUPPORTED;
+		result->type = ST_CONNECTION_RAW;
+	}
+	return 0;
+}
+
+static int
+probe_tls(struct st_connection_stream *stream, const struct st_profile *profile)
+{
+	/* Verify the server using the entry's trust policy. A protocol check
+	 * never supplies a client certificate, PSK, or the global identity. */
+	struct st_tls_client_options tls = {
+	    .server_name = profile->address,
+	    .server_auth = profile->tls_trust_web_pki ? ST_TLS_SERVER_AUTH_WEB_PKI
+	                   : profile->tls_trusted_certificate && *profile->tls_trusted_certificate
+	                       ? ST_TLS_SERVER_AUTH_CERTIFICATE : ST_TLS_SERVER_AUTH_UNTRUSTED,
+	    .trusted_certificate_file = profile->tls_trusted_certificate,
+	    .handshake_timeout_ms = 2500,
+	};
+	return st_connection_stream_start_tls(stream, profile, &tls, NULL);
+}
+
+static int
+probe_websocket(struct st_connection_stream *stream, const struct st_profile *profile,
+    struct st_connection_detection *result, struct st_connection_error *error)
+{
+	struct st_websocket       *ws = NULL;
+	struct st_websocket_probe  upgrade = {0};
+	int status = st_websocket_open(&ws, stream, profile, &upgrade, NULL);
+	if (status) {
+		if (status == IO_ERROR_CANCELLED || status == IO_ERROR_OUT_OF_MEMORY
+		    || status == IO_ERROR_INVALID_FORMAT)
+			return status;
+		/* A real HTTP response without a valid upgrade isn't Raw TCP. */
+		if (upgrade.response)
+			return st_connection_fail(error, IO_ERROR_PROTOCOL, ST_CONNECTION_SETUP_NEGOTIATING,
+			    "WebSocket upgrade rejected. Check the path and query.");
+		return 0;
+	}
+	status = probe_greeting(stream, ws, profile, false, upgrade.telnet, result);
+	st_websocket_destroy(ws);
+	if (!status && result->type == ST_CONNECTION_UNKNOWN)
+		return st_connection_fail(error, IO_ERROR_NOT_SUPPORTED, ST_CONNECTION_SETUP_NEGOTIATING,
+		    "WebSocket connected but the server did not negotiate Telnet.");
 	return status;
+}
+
+int
+st_connection_detect(const struct st_profile *profile, const struct st_connection_hooks *hooks,
+    struct st_connection_detection *detection, struct st_connection_error *error)
+{
+	if (!profile || !profile->address[0] || !profile->port || !detection)
+		return IO_ERROR_INVALID_ARGUMENT;
+	struct st_connection_detection result = {0};
+	/* Hints choose which client speaks first. Only a successful exchange
+	 * identifies a service. Never reuse a stream after an incompatible probe. */
+	enum st_connection_type order[] = {ST_CONNECTION_TELNET, ST_CONNECTION_TELNET_WSS,
+	    ST_CONNECTION_TELNET_TLS, ST_CONNECTION_TELNET_WS};
+	enum st_connection_type hint = (enum st_connection_type)profile->connection_type;
+	if (hint != ST_CONNECTION_TELNET_WS && hint != ST_CONNECTION_TELNET_WSS && hint != ST_CONNECTION_TELNET_TLS) {
+		if (profile->port == 443 || profile->port == 8443)
+			hint = ST_CONNECTION_TELNET_WSS;
+		else if (profile->port == 992)
+			hint = ST_CONNECTION_TELNET_TLS;
+		else if (profile->port == 80 || profile->port == 8080)
+			hint = ST_CONNECTION_TELNET_WS;
+	}
+	for (size_t i = 1; i < sizeof(order) / sizeof(*order); ++i) {
+		if (order[i] == hint) {
+			memmove(order + 1, order, i * sizeof(*order));
+			order[0] = hint;
+			break;
+		}
+	}
+	bool secure = false, tls_failed = !ST_CONNECTION_HAVE_TLS;
+	for (size_t i = 0; i < sizeof(order) / sizeof(*order); ++i) {
+		bool tls = order[i] == ST_CONNECTION_TELNET_TLS || order[i] == ST_CONNECTION_TELNET_WSS;
+		bool ws  = order[i] == ST_CONNECTION_TELNET_WS || order[i] == ST_CONNECTION_TELNET_WSS;
+		/* Never send a secure WebSocket target over a cleartext connection. */
+		if (order[i] == ST_CONNECTION_TELNET_WS && profile->connection_type == ST_CONNECTION_TELNET_WSS
+		    && profile->websocket_target[0])
+			continue;
+		if ((tls && tls_failed) || (!tls && secure))
+			continue;
+		struct st_connection_stream stream;
+		int status = st_connection_stream_open(&stream, profile, false, NULL, hooks, error);
+		if (status)
+			return status;
+		if (i == 0 || (!tls && !ws))
+			status = probe_greeting(&stream, NULL, profile, tls || ws, false, &result);
+		if (!status && result.type == ST_CONNECTION_UNKNOWN && tls) {
+			status = probe_tls(&stream, profile);
+			if (!status) {
+				secure = true;
+				status = probe_greeting(&stream, NULL, profile, ws, false, &result);
+			}
+			else if (status == IO_ERROR_PERMISSION_DENIED || stream.tls_peer_certificate) {
+				/* Providers differ in the error code for an untrusted
+				 * chain. Never retry in cleartext after seeing one. */
+				status = st_connection_fail(error, IO_ERROR_PERMISSION_DENIED,
+				    ST_CONNECTION_SETUP_NEGOTIATING, "TLS verification failed. Check the entry's TLS settings.");
+			}
+			else if (!secure && (status == IO_ERROR_PROTOCOL || status == IO_ERROR_TIMED_OUT
+			                    || status == IO_ERROR_CONNECTION_RESET || status == IO_ERROR_NOT_CONNECTED
+			                    || status == IO_ERROR_IO)) {
+				tls_failed = true;
+				st_connection_stream_close(&stream);
+				continue;
+			}
+		}
+		if (!status && result.type == ST_CONNECTION_UNKNOWN && ws)
+			status = probe_websocket(&stream, profile, &result, error);
+		st_connection_stream_close(&stream);
+		if (status)
+			return status;
+		if (result.type != ST_CONNECTION_UNKNOWN)
+			break;
+	}
+	if (result.type == ST_CONNECTION_UNKNOWN) {
+		if (secure)
+			return st_connection_fail(error, IO_ERROR_NOT_SUPPORTED, ST_CONNECTION_SETUP_NEGOTIATING,
+			    "TLS connected but neither Telnet nor WebSocket was confirmed.");
+		result.type = ST_CONNECTION_RAW;
+	}
+	*detection = result;
+	return 0;
 }
 
 enum {
@@ -852,7 +1003,7 @@ st_connection_connect_telnet(st_connection_t **result, const struct st_profile *
 	if (status == 0)
 		status = st_connection_stream_open(&t->stream, profile, encrypted, NULL, hooks, error);
 	if (status == 0 && websocket)
-		status = st_websocket_open(&t->websocket, &t->stream, profile, error);
+		status = st_websocket_open(&t->websocket, &t->stream, profile, NULL, error);
 	if (status != 0) {
 		telnet_destroy(t);
 		return status;

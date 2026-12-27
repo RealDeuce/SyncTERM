@@ -502,14 +502,14 @@ test_detection(void)
 		int                    result;
 		CHECK(!create_listener(&test->server, &profile.port));
 		CHECK(st_thread_create(&thread, detection_server, test) == ST_THREAD_SUCCESS);
-		CHECK(st_connection_detect(&profile, NULL, &detection) == 0);
+		CHECK(st_connection_detect(&profile, NULL, &detection, NULL) == 0);
 		CHECK(st_thread_join(thread, &result) == ST_THREAD_SUCCESS && result == 0);
 		CHECK(detection.type == test->expected && detection.force_binary == test->force);
 		CHECK(!detection.ssh_cipher_known);
 		CHECK(!socket_close(test->server.listener));
 	}
 	struct st_connection_hooks hooks = {.setup = cancel_setup};
-	CHECK(st_connection_detect(&profile, &hooks, &detection) == IO_ERROR_CANCELLED);
+	CHECK(st_connection_detect(&profile, &hooks, &detection, NULL) == IO_ERROR_CANCELLED);
 	CHECK(detection.type == ST_CONNECTION_TELNET && detection.force_binary);
 	CHECK(socket_runtime_cleanup() == 0);
 	st_profile_dispose(&profile);

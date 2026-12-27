@@ -201,13 +201,15 @@ upgrade_header(void *context, const char *name, char *value)
 }
 
 static int
-upgrade_websocket(struct st_websocket *ws, const struct st_profile *profile, int *response)
+upgrade_websocket(struct st_websocket *ws, const struct st_profile *profile, int *response,
+    struct st_websocket_probe *probe)
 {
 	struct upgrade state = {.stream = ws->stream};
 	uint8_t        nonce[16];
 	char           key[25], target[sizeof(profile->websocket_target)];
 	char          *host = NULL, *request = NULL;
-	uint16_t default_port = st_connection_default_port((enum st_connection_type)profile->connection_type);
+	uint16_t default_port = st_connection_default_port(ws->stream->tls ? ST_CONNECTION_TELNET_WSS
+	                                                                   : ST_CONNECTION_TELNET_WS);
 	int      status;
 
 	if (!st_http_copy_websocket_target(target, sizeof(target), profile->websocket_target))
@@ -233,7 +235,7 @@ upgrade_websocket(struct st_websocket *ws, const struct st_profile *profile, int
 	    sizeof(headers) / sizeof(headers[0]));
 	free(host);
 	if (status == 0)
-		status = st_deadline_start(&state.deadline, WS_UPGRADE_TIMEOUT);
+		status = st_deadline_start(&state.deadline, probe ? 2500 : WS_UPGRADE_TIMEOUT);
 	if (status == 0)
 		status = send_upgrade(&state, request);
 	free(request);
@@ -244,6 +246,10 @@ upgrade_websocket(struct st_websocket *ws, const struct st_profile *profile, int
 	status             = st_http_read_response(&ws->reader, true, response, upgrade_header, &state);
 	ws->reader.receive = NULL;
 	ws->reader.context = NULL;
+	if (probe) {
+		probe->response = *response;
+		probe->telnet   = state.subprotocol;
+	}
 	if (status != 0)
 		return status;
 	return *response == 101 && state.connection && state.upgrade && state.accepted ? 0 : IO_ERROR_PROTOCOL;
@@ -251,7 +257,7 @@ upgrade_websocket(struct st_websocket *ws, const struct st_profile *profile, int
 
 int
 st_websocket_open(struct st_websocket **result, struct st_connection_stream *stream,
-    const struct st_profile *profile, struct st_connection_error *error)
+    const struct st_profile *profile, struct st_websocket_probe *probe, struct st_connection_error *error)
 {
 	struct st_websocket *ws       = calloc(1, sizeof(*ws));
 	int                  response = 0;
@@ -263,7 +269,7 @@ st_websocket_open(struct st_websocket **result, struct st_connection_stream *str
 		return IO_ERROR_OUT_OF_MEMORY;
 	}
 	ws->stream = stream;
-	int status = upgrade_websocket(ws, profile, &response);
+	int status = upgrade_websocket(ws, profile, &response, probe);
 	if (status != 0) {
 		char detail[128] = "WebSocket upgrade failed";
 		if (response != 0 && response != 101)

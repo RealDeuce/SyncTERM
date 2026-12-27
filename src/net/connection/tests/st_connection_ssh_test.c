@@ -488,7 +488,7 @@ run(const char *fixture, unsigned test, int log_level)
 	if (test >= 39 && test <= 41) {
 		struct st_connection_detection detection;
 		profile.ssh_allow_aes128_cbc = test == 40;
-		CHECK(st_connection_detect(&profile, &hooks, &detection) == 0);
+		CHECK(st_connection_detect(&profile, &hooks, &detection, NULL) == 0);
 		CHECK(detection.type == ST_CONNECTION_SSH && !detection.force_binary);
 		CHECK(detection.ssh_cipher_known == (test != 41));
 		CHECK(detection.ssh_allow_aes128_cbc == (test == 39));

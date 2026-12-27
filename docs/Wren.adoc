@@ -1286,8 +1286,11 @@ Adding a directory entry prompts for its name, connection type, and address,
 then writes it immediately and returns to the directory.  A single `:port`
 suffix is accepted for network addresses. The individual entry picker adds
 an Autodetect action that checks the chosen port once and applies a concrete
-`ConnType` to the draft on confirmation. It checks Telnet binary negotiation
-and SSH cipher selection in both directions. The optional SSH early data
+`ConnType` to the draft on confirmation. It may reconnect to the same
+port for TLS and WebSocket handshakes. It uses the entry's TLS trust
+settings and asks before sending a configured WebSocket query string.
+It checks Telnet binary negotiation over TCP, TLS, WebSocket and Secure
+WebSocket, and SSH cipher selection in both directions. The optional SSH early data
 test defaults to `Guest` with an empty password and no key. On a matching
 existing SSH entry the user can instead select the saved login, including
 the client key and local or linked login password. The action has no
