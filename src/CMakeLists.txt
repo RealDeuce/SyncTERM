@@ -1067,7 +1067,7 @@ if(BUILD_TESTING)
 				set_tests_properties(syncterm_behavior_passwords PROPERTIES TIMEOUT 90)
 			endif()
 			foreach(_case draw widget radio input form color menubar spinbox
-					popup help progress menu logview console main_menu_address settings entry_editor
+					popup help progress menu logview console main_menu_address settings entry_editor autodetect
 					list style theme_indicator button checkbox date palette statusbar pixels
 					terminal_cp437 terminal_utf8 cterm_reset_cp437 cterm_reset_utf8 status_cp437 status_utf8 echo_cp437 echo_utf8 telnet_echo
 					rendering_cp437 rendering_utf8 art_checksums scrollback_cp437 scrollback_utf8 scrollback_petscii

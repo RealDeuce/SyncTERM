@@ -123,6 +123,14 @@ struct st_connection_error {
 	bool                           presented;
 };
 
+/* One-time directory checks. Each closes its own connection and leaves
+ * outputs untouched on failure. The SSH check uses only the supplied
+ * test username and password, including a zero-length password. */
+int st_connection_detect(const struct st_profile *profile, const struct st_connection_hooks *hooks,
+    enum st_connection_type *type, bool *force_binary);
+int st_connection_probe_ssh(const struct st_profile *profile, const struct st_connection_hooks *hooks,
+    bool *early_data);
+
 /*
  * Result is unchanged on failure. Profile, shell environment, and the hooks
  * structure may be released on return. Hook contexts remain owned by the

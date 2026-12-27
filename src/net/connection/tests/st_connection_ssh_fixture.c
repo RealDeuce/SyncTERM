@@ -94,6 +94,9 @@ auth_password(const uint8_t *user, size_t user_size, const uint8_t *password, si
     struct dssh_bytes_result *change, void *context)
 {
 	(void)change;
+	if (strcmp(mode, "window") == 0)
+		return !key_offered && user_size == 5 && !memcmp(user, "Guest", 5) && password_size == 0
+		    ? DSSH_AUTH_SUCCESS : DSSH_AUTH_DISCONNECT;
 	if (strcmp(mode, "retry") == 0 && ++password_attempts <= 2)
 		return DSSH_AUTH_FAILURE;
 	if (strcmp(mode, "partial") == 0 && user_size == 5 && memcmp(user, "guest", 5) == 0 && password_size == 6
@@ -366,7 +369,8 @@ main(int argc, char **argv)
 	}
 	if (strcmp(mode, "banner") == 0)
 		CHECK(dssh_auth_set_banner(session, "Fixture banner", "en") == 0);
-	auth.methods_str = strncmp(mode, "publickey", 9) == 0  ? "publickey"
+	auth.methods_str = !strcmp(mode, "window") ? "publickey,password"
+	                   : strncmp(mode, "publickey", 9) == 0  ? "publickey"
 	                   : strncmp(mode, "keyboard", 8) == 0 ? "keyboard-interactive"
 	                                                       : "password";
 	status           = dssh_auth_server(session, &auth, NULL, NULL);
@@ -381,6 +385,21 @@ main(int argc, char **argv)
 	channel = dssh_chan_accept(session, &accept_callbacks, 10000);
 	CHECK(channel != NULL);
 	CHECK(send_text(channel, "hello") == 0);
+	if (!strcmp(mode, "window")) {
+		/* The queued greeting must never acquire receive credit. */
+		struct timespec delay = {2, 0};
+		(void)st_thread_sleep(&delay, NULL);
+		CHECK(!dssh_session_is_terminated(session));
+		CHECK(!(dssh_chan_poll(channel, DSSH_POLL_DRAINED, 0) & DSSH_POLL_DRAINED));
+		for (int i = 0; i < 50 && !dssh_session_is_terminated(session); ++i) {
+			const struct timespec tick = {0, 100000000};
+			(void)st_thread_sleep(&tick, NULL);
+		}
+		CHECK(dssh_session_is_terminated(session));
+		dssh_session_cleanup(session);
+		close(descriptor);
+		return 0;
+	}
 	if (strcmp(mode, "bulk") == 0) {
 		CHECK(send_bulk(channel) == 0);
 		CHECK(receive_bulk(channel) == 0);

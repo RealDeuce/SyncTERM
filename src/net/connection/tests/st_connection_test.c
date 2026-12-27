@@ -428,6 +428,92 @@ cancel_setup(void *context, enum st_connection_setup_phase phase)
 	return phase == ST_CONNECTION_SETUP_RESOLVING ? ST_CONNECTION_SETUP_CANCEL : ST_CONNECTION_SETUP_CONTINUE;
 }
 
+struct detection_case {
+	struct server_state     server;
+	const char             *greeting;
+	const uint8_t          *reply;
+	size_t                  reply_size;
+	enum st_connection_type expected;
+	bool                    force;
+	bool                    reactive;
+};
+
+static int
+detection_server(void *arg)
+{
+	struct detection_case *test   = arg;
+	socket_handle_t        client = accept(test->server.listener, NULL, NULL);
+	CHECK(socket_handle_is_valid(client));
+	size_t length = strlen(test->greeting);
+	CHECK(socket_send(client, test->greeting, length - 1) == (ssize_t)length - 1);
+	const struct timespec delay = {.tv_nsec = 30000000};
+	(void)st_thread_sleep(&delay, NULL);
+	CHECK(socket_send(client, test->greeting + length - 1, 1) == 1);
+	if (test->reactive) {
+		const uint8_t will[] = {255, 251, 0}, ack[] = {255, 253, 0};
+		uint8_t       command[3];
+		CHECK(!receive_exact(client, command, 3) && !memcmp(command, will, 3));
+		if (test->expected == ST_CONNECTION_RAW)
+			CHECK(socket_send(client, command, 3) == 3);
+		else {
+			CHECK(socket_send(client, ack, 3) == 3);
+			CHECK(!receive_exact(client, command, 3) && !memcmp(command, ack, 3));
+			CHECK(socket_send(client, will, 3) == 3);
+		}
+	}
+	else if (test->expected == ST_CONNECTION_TELNET) {
+		const uint8_t expected[] = {255, 251, 0, 255, 253, 0};
+		uint8_t       request[sizeof(expected)];
+		CHECK(!receive_exact(client, request, sizeof(request)));
+		CHECK(memcmp(request, expected, sizeof(expected)) == 0);
+		if (test->reply_size)
+			CHECK(socket_send(client, test->reply, test->reply_size) == (ssize_t)test->reply_size);
+	}
+	uint8_t byte;
+	CHECK(socket_receive(client, &byte, 1, SOCKET_RECEIVE_NONE) == 0);
+	return socket_close(client);
+}
+
+static int
+test_detection(void)
+{
+	static const uint8_t  both[]    = {255, 253, 0, 255, 251, 0};
+	static const uint8_t  refused[] = {255, 254, 0, 255, 251, 0};
+	static const uint8_t  one[]     = {255, 253, 0, 255, 250, 24, 255, 255, 251, 0, 255, 240};
+	struct detection_case cases[]   = {
+	    {{0}, "Welcome\r\nSSH-2.0-fixture\r\n",        NULL,    0,               ST_CONNECTION_SSH,    false, false},
+	    {{0}, "Not SSH-2.0-fixture\n\xff\xff\xfb\x01", NULL,    0,               ST_CONNECTION_RAW,    false, true },
+	    {{0}, "Hello",				 NULL,    0,               ST_CONNECTION_TELNET, false, true },
+	    {{0}, "Hello\xff\xfb\x01",                     both,    sizeof(both),    ST_CONNECTION_TELNET, false, false},
+	    {{0}, "\xff\xfd\x03",                          refused, sizeof(refused), ST_CONNECTION_TELNET, true,  false},
+	    {{0}, "\xff\xfb\x03",                          one,     sizeof(one),     ST_CONNECTION_TELNET, true,  false},
+	    {{0}, "\xff\xfc\x01",                          NULL,    0,               ST_CONNECTION_TELNET, true,  false},
+	};
+	struct st_profile profile;
+	st_profile_init(&profile);
+	strcpy(profile.address, "127.0.0.1");
+	CHECK(socket_runtime_init() == 0);
+	enum st_connection_type type  = ST_CONNECTION_UNKNOWN;
+	bool                    force = false;
+	for (size_t i = 0; i < sizeof(cases) / sizeof(cases[0]); ++i) {
+		struct detection_case *test = &cases[i];
+		st_thread_t            thread;
+		int                    result;
+		CHECK(!create_listener(&test->server, &profile.port));
+		CHECK(st_thread_create(&thread, detection_server, test) == ST_THREAD_SUCCESS);
+		CHECK(st_connection_detect(&profile, NULL, &type, &force) == 0);
+		CHECK(st_thread_join(thread, &result) == ST_THREAD_SUCCESS && result == 0);
+		CHECK(type == test->expected && force == test->force);
+		CHECK(!socket_close(test->server.listener));
+	}
+	struct st_connection_hooks hooks = {.setup = cancel_setup};
+	CHECK(st_connection_detect(&profile, &hooks, &type, &force) == IO_ERROR_CANCELLED);
+	CHECK(type == ST_CONNECTION_TELNET && force);
+	CHECK(socket_runtime_cleanup() == 0);
+	st_profile_dispose(&profile);
+	return 0;
+}
+
 static int
 test_raw(void)
 {
@@ -1885,6 +1971,8 @@ main(int argc, char **argv)
 	if (argc == 2 && strcmp(argv[1], "--auxiliary-close") == 0)
 		return test_auxiliary_close();
 
+	if (argc == 2 && strcmp(argv[1], "--detect") == 0)
+		return test_detection();
 	if (argc == 2 && strcmp(argv[1], "--partial-input") == 0)
 		return test_partial_input() != 0;
 	if (argc == 2 && strcmp(argv[1], "--shell-shutdown") == 0)

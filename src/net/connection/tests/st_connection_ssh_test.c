@@ -441,6 +441,7 @@ run(const char *fixture, unsigned test, int log_level)
 		    : test == 26                             ? "keyboard-zero"
 		    : test == 27                             ? "publickey-reject"
 		    : test == 28                             ? "gcm"
+		    : test == 31                             ? "window"
 		    : test == 30                             ? "publickey-rsa"
 		    : test == 29                             ? "gcm-openssh"
 		                                             : "password",
@@ -471,6 +472,19 @@ run(const char *fixture, unsigned test, int log_level)
 	if (test >= 3 && test <= 5) {
 		memset(profile.ssh_fingerprint, 0xa5, 32);
 		profile.ssh_fingerprint_size = 32;
+	}
+	if (test == 31 || test == 32) {
+		bool early = true;
+		strcpy(profile.username, "Guest");
+		profile.password[0] = '\0';
+		int status          = st_connection_probe_ssh(&profile, &hooks, &early);
+		CHECK(test == 31 ? status == 0 && !early : status == IO_ERROR_PERMISSION_DENIED && early);
+		CHECK(!ui.prompts && !ui.choices);
+		CHECK(waitpid(child, &child_status, 0) == child && WIFEXITED(child_status)
+		      && WEXITSTATUS(child_status) == 0);
+		fixture_child = 0;
+		st_profile_dispose(&profile);
+		return 0;
 	}
 	int status = st_connection_connect_ssh(&connection, &profile, &screen, &hooks, &error);
 	if (test == 25)
@@ -580,6 +594,10 @@ main(int argc, char **argv)
 		CHECK(!memcmp(input, after, size));
 		CHECK(remove(identity_path) == 0);
 		return 0;
+	}
+	if (argc == 3 && !strcmp(argv[2], "window")) {
+		CHECK(run(argv[1], 31, ST_PROFILE_LOG_DEBUG) == 0);
+		return run(argv[1], 32, ST_PROFILE_LOG_DEBUG);
 	}
 	if (argc == 3) {
 		CHECK(strcmp(argv[2], "bulk") == 0);

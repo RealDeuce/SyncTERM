@@ -1,6 +1,8 @@
 /* Incremental Telnet framing shared by TCP and TLS sessions.
  * Copyright (c) 2026 Stephen Hurd
  * SPDX-License-Identifier: BSD-2-Clause */
+#include <stdbool.h>
+#include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -8,6 +10,7 @@
 #include "connection_stream.h"
 #include "connection_websocket.h"
 #include "st_http.h"
+#include "st_time.h"
 
 enum {
 	TN_SE   = 240,
@@ -27,6 +30,152 @@ enum {
 	TN_TYPE   = 24,
 	TN_NAWS   = 31
 };
+
+/* Allow an SSH identification line after introductory text. Telnet
+ * options, escaped IAC and subnegotiation may span multiple reads. */
+struct greeting {
+	uint8_t line[255];
+	size_t  length;
+
+	enum {
+		PROBE_TEXT,
+		PROBE_COMMAND,
+		PROBE_OPTION,
+		PROBE_SUB,
+		PROBE_SUB_IAC
+	} state;
+
+	uint8_t                 verb, local, remote;
+	bool                    sent_will, sent_do;
+	enum st_connection_type type;
+};
+
+static void
+greeting_byte(struct greeting *g, uint8_t byte)
+{
+	switch (g->state) {
+		case PROBE_TEXT:
+			if (byte == TN_IAC) {
+				g->state  = PROBE_COMMAND;
+				g->length = sizeof(g->line);
+				break;
+			}
+			if (g->type == ST_CONNECTION_TELNET)
+				break;
+			if (byte == '\n') {
+				if (g->length && g->line[g->length - 1] == '\r')
+					--g->length;
+				if (g->length < sizeof(g->line)
+				    && ((g->length > 8 && !memcmp(g->line, "SSH-2.0-", 8) && g->line[8] > ' ')
+					|| (g->length > 9 && !memcmp(g->line, "SSH-1.99-", 9)
+					    && g->line[9] > ' ')))
+					g->type = ST_CONNECTION_SSH;
+				g->length = 0;
+			}
+			else if (g->length < sizeof(g->line))
+				g->line[g->length++] = byte;
+			break;
+		case PROBE_COMMAND:
+			g->verb = byte;
+			if (byte == TN_SB)
+				g->state = PROBE_SUB;
+			else if (byte >= TN_WILL && byte <= TN_DONT)
+				g->state = PROBE_OPTION;
+			else
+				g->state = PROBE_TEXT;
+			break;
+		case PROBE_OPTION:
+			/* A raw echo of our lone WILL is not evidence of Telnet.
+			 * DO or DONT, or any other negotiation, is conclusive. */
+			g->state = PROBE_TEXT;
+			if (g->type == ST_CONNECTION_RAW && g->sent_will && g->verb == TN_WILL
+			    && byte == TN_BINARY)
+				break;
+			g->type = ST_CONNECTION_TELNET;
+			if (byte == TN_BINARY) {
+				if (g->verb == TN_DO || g->verb == TN_DONT)
+					g->local = g->verb;
+				else
+					g->remote = g->verb;
+			}
+			break;
+		case PROBE_SUB:
+			if (byte == TN_IAC)
+				g->state = PROBE_SUB_IAC;
+			break;
+		case PROBE_SUB_IAC:
+			if (byte == TN_SE)
+				g->type = ST_CONNECTION_TELNET;
+			g->state = byte == TN_SE ? PROBE_TEXT : PROBE_SUB;
+			break;
+	}
+}
+
+int
+st_connection_detect(const struct st_profile *profile, const struct st_connection_hooks *hooks,
+    enum st_connection_type *type, bool *force_binary)
+{
+	if (!profile || !profile->address[0] || !profile->port || !type || !force_binary)
+		return IO_ERROR_INVALID_ARGUMENT;
+	struct st_connection_stream stream;
+	int                         status = st_connection_stream_open(&stream, profile, false, NULL, hooks, NULL);
+	if (status)
+		return status;
+	struct greeting    greeting = {.type = ST_CONNECTION_RAW};
+	struct st_deadline deadline;
+	status = st_deadline_start(&deadline, 1500);
+	while (!status) {
+		if (st_connection_cancelled(hooks, ST_CONNECTION_SETUP_DISCOVERING)) {
+			status = IO_ERROR_CANCELLED;
+			break;
+		}
+		int64_t remaining;
+		status = st_deadline_remaining_ms(&deadline, &remaining);
+		if (status)
+			break;
+		if (!remaining) {
+			if (greeting.sent_will)
+				break;
+			/* Quiet servers may wait for us. Send only one direction
+			 * so a raw echo cannot look like a successful negotiation. */
+			const uint8_t will[] = {TN_IAC, TN_WILL, TN_BINARY};
+			status               = st_connection_stream_send_all(&stream, will, sizeof(will), hooks);
+			if (!status)
+				status = st_deadline_start(&deadline, 2000);
+			greeting.sent_will = true;
+			continue;
+		}
+		uint8_t buffer[4096];
+		ssize_t n = st_connection_stream_read(&stream, buffer, sizeof(buffer), remaining);
+		if (n == IO_ERROR_WOULD_BLOCK || n == IO_ERROR_TIMED_OUT)
+			continue;
+		if (n <= 0) {
+			status = n < 0 ? (int)n : IO_ERROR_CONNECTION_RESET;
+			break;
+		}
+		for (ssize_t i = 0; i < n && greeting.type != ST_CONNECTION_SSH; ++i)
+			greeting_byte(&greeting, buffer[i]);
+		if (greeting.type == ST_CONNECTION_SSH)
+			break;
+		if (greeting.type == ST_CONNECTION_TELNET && !greeting.sent_do) {
+			static const uint8_t binary[] = {TN_IAC, TN_WILL, TN_BINARY, TN_IAC, TN_DO, TN_BINARY};
+			size_t               offset   = greeting.sent_will ? 3 : 0;
+			status = st_connection_stream_send_all(&stream, binary + offset, sizeof(binary) - offset,
+			    hooks);
+			if (!status)
+				status = st_deadline_start(&deadline, 2000);
+			greeting.sent_will = greeting.sent_do = true;
+		}
+		if (greeting.local && greeting.remote)
+			break;
+	}
+	st_connection_stream_close(&stream);
+	if (!status) {
+		*type         = greeting.type;
+		*force_binary = greeting.sent_do && (greeting.local != TN_DO || greeting.remote != TN_WILL);
+	}
+	return status;
+}
 
 enum {
 	TN_IS   = 0,

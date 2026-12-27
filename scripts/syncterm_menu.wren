@@ -113,6 +113,8 @@ class Menu {
   foreign static deleteSortProfile(index)
   // Catalog rows are [numeric value, display name].
   foreign static connectionTypes
+  foreign static probeStart_(profile, user, password)
+  foreign static probePoll_(cancel)
   foreign static defaultPort(connectionType)
   foreign static addressFamilies
   foreign static rates

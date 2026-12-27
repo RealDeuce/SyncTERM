@@ -2,6 +2,7 @@
  * Copyright (c) 2026 Stephen Hurd
  * SPDX-License-Identifier: BSD-2-Clause */
 #include <limits.h>
+#include <stdatomic.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -26,7 +27,18 @@ struct ssh_notice {
 	char               message[];
 };
 
+/* Only a throwaway test session buffers channel setup output. The owner
+ * drains pending requests under request_mutex until the channel opens.
+ * The demultiplexer reports only actual channel payload, never banners. */
+struct window_probe {
+	uint8_t            outgoing[8192];
+	size_t             pending;
+	struct st_deadline flush;
+	atomic_bool        received;
+};
+
 struct ssh_transport {
+	struct window_probe               *probe;
 	struct st_connection_stream       stream;
 	dssh_session                      session;
 	dssh_channel                      channel;
@@ -280,6 +292,20 @@ ssh_io(uint8_t *data, size_t size, dssh_session session, void *context, bool sen
 static int
 ssh_tx(uint8_t *data, size_t size, dssh_session session, void *context)
 {
+	struct ssh_transport *t = context;
+	if (t->probe && atomic_load(&t->setup_complete)) {
+		struct window_probe *probe = t->probe;
+		(void)st_mutex_lock(&t->request_mutex);
+		int status = DSSH_ERROR_TERMINATED;
+		if (!t->stopping && size <= sizeof(probe->outgoing) - probe->pending
+		    && !st_deadline_start(&probe->flush, 100)) {
+			memcpy(probe->outgoing + probe->pending, data, size);
+			probe->pending += size;
+			status = 0;
+		}
+		(void)st_mutex_unlock(&t->request_mutex);
+		return status;
+	}
 	return ssh_io(data, size, session, context, true);
 }
 
@@ -809,6 +835,7 @@ ssh_destroy(void *state)
 		st_condition_destroy(&t->request_changed);
 		st_mutex_destroy(&t->request_mutex);
 	}
+	free(t->probe);
 	free(t);
 }
 
@@ -957,11 +984,74 @@ struct open_channel {
 	dssh_channel                   channel;
 };
 
+static uint32_t
+observe_channel_data(dssh_channel channel, int stream, const uint8_t *data, size_t size, void *context)
+{
+	struct window_probe *probe = context;
+	(void)channel;
+	(void)stream;
+	(void)data;
+	if (size)
+		atomic_store(&probe->received, true);
+	return 0;
+}
+
+/* DeuceSSH opens with zero credit, then queues WINDOW_ADJUST immediately
+ * before returning from open. Coalesce writes while open needs peer replies.
+ * Keep the final batch (including the adjustment) local until disconnect.
+ * Never try to identify messages by encrypted packet size or contents. */
+static int
+flush_setup(struct open_channel *open)
+{
+	struct ssh_transport *t     = open->transport;
+	struct window_probe  *probe = t->probe;
+	uint8_t               bytes[sizeof(probe->outgoing)];
+	size_t                size = 0;
+	int64_t               remaining;
+	(void)st_mutex_lock(&t->request_mutex);
+	if (probe->pending && !st_deadline_remaining_ms(&probe->flush, &remaining) && !remaining
+	    && !atomic_load(&open->done)) {
+		size = probe->pending;
+		memcpy(bytes, probe->outgoing, size);
+		probe->pending = 0;
+	}
+	(void)st_mutex_unlock(&t->request_mutex);
+	return size ? st_connection_stream_send_all(&t->stream, bytes, size, t->hooks) : 0;
+}
+
+static int
+observe_window(struct ssh_transport *t)
+{
+	struct window_probe *probe = t->probe;
+	(void)st_mutex_lock(&t->request_mutex);
+	bool held = probe->pending != 0;
+	(void)st_mutex_unlock(&t->request_mutex);
+	if (!held)
+		return IO_ERROR_PROTOCOL;
+	struct st_deadline deadline;
+	int                status = st_deadline_start(&deadline, 3000);
+	while (!status && !atomic_load(&probe->received)) {
+		if (st_connection_cancelled(t->hooks, ST_CONNECTION_SETUP_DISCOVERING))
+			return IO_ERROR_CANCELLED;
+		if (dssh_session_is_terminated(t->session))
+			return IO_ERROR_CONNECTION_RESET;
+		int64_t remaining;
+		status = st_deadline_remaining_ms(&deadline, &remaining);
+		if (status || !remaining)
+			break;
+		const struct timespec delay = {0, 10000000};
+		(void)st_thread_sleep(&delay, NULL);
+	}
+	return status;
+}
+
 static int
 open_channel_worker(void *context)
 {
 	struct open_channel *open = context;
-	open->channel             = dssh_chan_open(open->transport->session, open->params);
+	struct ssh_transport *t = open->transport;
+	open->channel = t->probe ? dssh_chan_zc_open(t->session, open->params, observe_channel_data, t->probe)
+	                         : dssh_chan_open(t->session, open->params);
 	atomic_store(&open->done, true);
 	return 0;
 }
@@ -972,12 +1062,23 @@ open_shell(struct ssh_transport *t, const struct dssh_chan_params *params)
 	struct open_channel   open = {.transport = t, .params = params};
 	st_thread_t           thread;
 	const struct timespec delay = {0, 10000000};
-	int                   result;
+	int                   result, status = 0;
 	atomic_init(&open.done, false);
 	if (st_thread_create(&thread, open_channel_worker, &open) != ST_THREAD_SUCCESS)
 		return IO_ERROR_IO;
 	while (!atomic_load(&open.done)) {
 		(void)ssh_process_requests(t);
+		if (t->probe && !status) {
+			/* Some servers start sending before acknowledging the
+			 * shell request. No further reply is needed in that case. */
+			if (atomic_load(&t->probe->received))
+				ssh_interrupt(t);
+			else {
+				status = flush_setup(&open);
+				if (status)
+					ssh_interrupt(t);
+			}
+		}
 		if (st_connection_cancelled(t->hooks, ST_CONNECTION_SETUP_NEGOTIATING)) {
 			t->cancelled = true;
 			ssh_interrupt(t);
@@ -987,13 +1088,13 @@ open_shell(struct ssh_transport *t, const struct dssh_chan_params *params)
 	if (st_thread_join(thread, &result) != ST_THREAD_SUCCESS)
 		return IO_ERROR_IO;
 	t->channel = open.channel;
-	return open.channel != NULL ? 0 : IO_ERROR_PROTOCOL;
+	return status ? status : open.channel != NULL ? 0 : IO_ERROR_PROTOCOL;
 }
 
-int
-st_connection_connect_ssh(st_connection_t **result, const struct st_profile *profile,
+static int
+connect_ssh(st_connection_t **result, const struct st_profile *profile,
     const struct st_screen_geometry *current, const struct st_connection_hooks *hooks,
-    struct st_connection_error *error)
+    struct st_connection_error *error, bool *early_data)
 {
 	struct ssh_transport          *t;
 	struct st_screen_geometry      geometry;
@@ -1002,7 +1103,7 @@ st_connection_connect_ssh(st_connection_t **result, const struct st_profile *pro
 	bool                           key_rejected = false;
 	const char                    *detail       = "SSH transport negotiation failed";
 	enum st_connection_setup_phase phase        = ST_CONNECTION_SETUP_NEGOTIATING;
-	if (result == NULL || profile == NULL || profile->address[0] == '\0'
+	if ((!result && !early_data) || profile == NULL || profile->address[0] == '\0'
 	    || (profile->connection_type != ST_CONNECTION_SSH
 	        && profile->connection_type != ST_CONNECTION_SSH_NO_AUTH)
 	    || (profile->ssh_fingerprint_size != 0 && profile->ssh_fingerprint_size != 20
@@ -1013,7 +1114,7 @@ st_connection_connect_ssh(st_connection_t **result, const struct st_profile *pro
 	if (status != 0)
 		return st_connection_fail(error, IO_ERROR_IO, ST_CONNECTION_SETUP_NONE,
 		    "DeuceSSH initialization failed");
-	if (!client_algorithm && profile->protocol_log_level >= ST_PROFILE_LOG_WARNING)
+	if (!early_data && !client_algorithm && profile->protocol_log_level >= ST_PROFILE_LOG_WARNING)
 		st_connection_log_hooks(hooks, "SSH", ST_CONNECTION_LOG_WARNING,
 		    "SSH client identity unavailable. Skipping public-key authentication.");
 	t = calloc(1, sizeof(*t));
@@ -1029,6 +1130,14 @@ st_connection_connect_ssh(st_connection_t **result, const struct st_profile *pro
 		return IO_ERROR_OUT_OF_MEMORY;
 	}
 	t->request_initialized = true;
+	if (early_data) {
+		t->probe = calloc(1, sizeof(*t->probe));
+		if (!t->probe) {
+			ssh_destroy(t);
+			return IO_ERROR_OUT_OF_MEMORY;
+		}
+		atomic_init(&t->probe->received, false);
+	}
 	atomic_init(&t->setup_complete, false);
 	atomic_init(&t->hostkey_verified, false);
 	t->profile     = profile;
@@ -1084,7 +1193,14 @@ st_connection_connect_ssh(st_connection_t **result, const struct st_profile *pro
 	if (status == 0) {
 		phase  = ST_CONNECTION_SETUP_AUTHENTICATING;
 		detail = "SSH authentication failed";
-		status = authenticate(t);
+		if (t->probe) {
+			/* A test login is a single explicit password attempt, even
+			 * for Guest with an empty password. Never offer an identity. */
+			status = dssh_auth_password(t->session, profile->username, profile->password, NULL, NULL);
+			status = status > 0 ? IO_ERROR_PERMISSION_DENIED : ssh_error(status);
+		}
+		else
+			status = authenticate(t);
 	}
 	if (status == 0) {
 		memcpy(t->identity.ssh_fingerprint, t->fingerprint, 32);
@@ -1127,13 +1243,25 @@ st_connection_connect_ssh(st_connection_t **result, const struct st_profile *pro
 			status = dssh_chan_params_set_mode(&params, 42,
 			    profile->encoding == ST_PROFILE_ENCODING_UTF8 ? 1 : 0);
 		if (status == 0)
-			status = dssh_chan_params_set_accept_early_data(&params, profile->ssh_accept_early_data);
+			status = dssh_chan_params_set_accept_early_data(&params, t->probe || profile->ssh_accept_early_data);
 		status = ssh_error(status);
 		if (status == 0)
 			status = open_shell(t, &params);
 		dssh_chan_params_free(&params);
 		if (status == 0 && t->channel == NULL)
 			status = IO_ERROR_PROTOCOL;
+	}
+	if (t->probe) {
+		if (atomic_load(&t->probe->received))
+			status = 0;
+		else if (!status)
+			status = observe_window(t);
+		if (t->cancelled)
+			status = IO_ERROR_CANCELLED;
+		if (!status)
+			*early_data = atomic_load(&t->probe->received);
+		ssh_destroy(t);
+		return status;
 	}
 	if (status != 0) {
 		bool cancelled = t->cancelled;
@@ -1161,4 +1289,22 @@ st_connection_connect_ssh(st_connection_t **result, const struct st_profile *pro
 		return status;
 	}
 	return st_connection_start(result, t, &operations, "SSH", hooks, NULL, error);
+}
+
+int
+st_connection_connect_ssh(st_connection_t **result, const struct st_profile *profile,
+    const struct st_screen_geometry *current, const struct st_connection_hooks *hooks,
+    struct st_connection_error *error)
+{
+	return connect_ssh(result, profile, current, hooks, error, NULL);
+}
+
+int
+st_connection_probe_ssh(const struct st_profile *profile, const struct st_connection_hooks *hooks,
+    bool *early_data)
+{
+	const struct st_screen_geometry current = {80, 25, 640, 400};
+	if (!early_data || !profile || !profile->username[0] || !profile->port)
+		return IO_ERROR_INVALID_ARGUMENT;
+	return connect_ssh(NULL, profile, &current, hooks, NULL, early_data);
 }

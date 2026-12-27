@@ -1,4 +1,4 @@
-import "syncterm" for ConnType, GraphicsMode, FilePickerOptions, Host, Key, KeyEvent, Mod,
+import "syncterm" for ConnType, GraphicsMode, FilePickerOptions, Host, Input, IOErr, Key, KeyEvent, Mod,
     MouseEvent, TLSVersion, Profile, Error, Text, Screen, ScreenMode, Font, Codepage, DoorDetection
 import "menu_password" for PasswordManager
 import "log_help" for LogHelp
@@ -8,7 +8,7 @@ import "ui_app" for App
 import "ui_help" for Help
 import "ui_pane" for Pane
 import "ui_list" for ListView
-import "ui_popup" for Alert, Popup
+import "ui_popup" for Alert, Confirm, Popup, PopStatus
 import "menu_palette_picker" for PaletteColorPicker, PaletteSwatchList
 
 class EditorPane is Pane {
@@ -329,9 +329,92 @@ class BbsEditor {
     MenuUi.alertStandaloneAtExit(title, error[0], error[1])
   }
 
+  // Unknown is a picker action only. Never put it in a directory record.
+  static connectionChoices_(defaults) {
+    var types = Menu.connectionTypes
+    if (!defaults) types.add([ConnType.unknown, "Autodetect"])
+    return types
+  }
+
   static chooseConnectionType(app, current) {
-    return MenuUi.choice(app, "Connection Type", Menu.connectionTypes,
+    return MenuUi.choice(app, "Connection Type", connectionChoices_(false),
         current, connectionTypeHelp_())
+  }
+
+  static probe_(app, p, user, password) {
+    var error = Menu.probeStart_(p, user, password)
+    if (error != null) return error
+    var message = user == null ? "Detecting protocol" : "Testing SSH window"
+    app.pushModal(PopStatus.show("%(message) (Esc cancels)"))
+    app.drawAll_()
+    var result = Menu.probePoll_(false)
+    while (result == null) {
+      var ev = Input.nextForWidget_(false, 40)
+      result = Menu.probePoll_(Host.exitRequested_ || (ev is KeyEvent && (ev.key == Key.escape || ev.key == Key.quit)))
+    }
+    app.popModal()
+    return result
+  }
+
+  static testSsh_(app, p) {
+    var help = "# SSH Test Login\n\nOpen a second connection and request a shell. " +
+        "SyncTERM checks for data while the receive window stays closed for three seconds. " +
+        "The test sends only the username and password entered here, even if the password is empty. " +
+        "These values are discarded after the test."
+    if (!Confirm.show(app, "SSH detected. Test Accept Early Data with a one-time login?", help)) return null
+    var user = MenuUi.promptBytes(app, "SSH Test Login", "Username", "Guest", 30, false, help)
+    if (user == null || user == "") return null
+    var password = MenuUi.promptBytes(app, "SSH Test Login", "Password", "", 128, true, help)
+    if (password == null) return null
+    var result = probe_(app, p, user, password)
+    if (result is Error) {
+      if (result.code != IOErr.cancelled) Alert.show(app, "SSH Test Login", result.message +
+          " Accept Early Data is unchanged.")
+      return null
+    }
+    return result[1]
+  }
+
+  static applyDetection_(d, port, type, flag) {
+    changeConnection_(d, type)
+    d["port"] = port
+    if (type == ConnType.telnet) d["telnetForceBinary"] = flag
+    if (type == ConnType.ssh && flag != null) d["sshAcceptEarlyData"] = flag
+  }
+
+  static autodetect(app, d, port) {
+    var address = d["addr"]
+    if (address == "") address = MenuUi.promptBytes(app, "Autodetect", "Address", "", 64, false, addressHelp_())
+    if (address == null || address == "") return false
+    if (port == null) {
+      port = MenuUi.integer(app, "Autodetect", "TCP port", d["port"] > 0 ? d["port"] : 23, 1, 65535, tcpPortHelp_())
+      if (port == null) return false
+    }
+    var p = Menu.defaults.copy()
+    p.addr = address
+    p.port = port
+    p.addressFamily = d["addressFamily"]
+    p.sshFingerprint = d["sshFingerprint"]
+    p.sshAllowAes128Cbc = d["sshAllowAes128Cbc"]
+    var result = probe_(app, p, null, null)
+    if (result is Error) {
+      if (result.code != IOErr.cancelled) Alert.show(app, "Autodetect", result.message)
+      return false
+    }
+    var type = result[0]
+    var flag = result[1]
+    var message = "No SSH or Telnet negotiation detected. Use Raw TCP?"
+    if (type == ConnType.telnet) {
+      message = "Use Telnet with Force Binary Mode " + (flag ? "on?" : "off?")
+    } else if (type == ConnType.ssh) {
+      flag = testSsh_(app, p)
+      message = "Use SSH and leave Accept Early Data unchanged?"
+      if (flag != null) message = "Use SSH with Accept Early Data " + (flag ? "on?" : "off?")
+    }
+    if (Host.exitRequested_ || !Confirm.show(app, message)) return false
+    d["addr"] = address
+    applyDetection_(d, port, type, flag)
+    return true
   }
 
   static edit(app, bbs, isDefaults, isNew) {
@@ -955,6 +1038,7 @@ class BbsEditor {
 
   static connectionTypeHelp_() {
     return "# Connection Type\n\n" +
+        "Autodetect\n:  Test the selected port once for Raw, Telnet or SSH. Check Telnet binary mode or optionally log in to test SSH early data. Only available for individual entries.\n" +
         "RLogin\n:  Auto-login using the RLogin protocol\n" +
         "RLogin Reversed\n:  RLogin with reversed username and password parameters\n" +
         "Telnet\n:  Connect using Telnet\n" +
@@ -1828,14 +1912,18 @@ class BbsEditor {
     if (!defaults) add.call(null, textRow_(app, d, "addr", addrLabel, 64, false))
 
     var settings = Menu.settings
-    var types = Menu.connectionTypes
+    var types = connectionChoices_(defaults)
     var name = MenuUi.rowName(types, d["connType"])
     if (d["connType"] == ConnType.dModem && !types.any {|row| row[0] == ConnType.dModem }) {
       name = "D-Modem (unavailable)"
     }
     add.call(null, row_("Connection Type", name, types, Fn.new {
-      var value = chooseConnectionType(app, d["connType"])
-      if (value != null) changeConnection_(d, value)
+      var value = MenuUi.choice(app, "Connection Type", types, d["connType"], connectionTypeHelp_())
+      if (value == ConnType.unknown) {
+        autodetect(app, d, null)
+      } else if (value != null) {
+        changeConnection_(d, value)
+      }
     }))
     if (!defaults && d["connType"] == ConnType.dModem) {
       var init = textRow_(app, d, "dModemInit", "D-Modem init", 63, false)

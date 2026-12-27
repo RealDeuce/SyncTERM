@@ -2367,6 +2367,7 @@ st_wren_host_destroy(st_wren_host_t *host)
 		return;
 	(void)st_wren_host_status(host, NULL, NULL);
 	st_secret_finish(&host->secret_job, NULL);
+	st_wren_probe_dispose(host);
 	forget_tls_observation(host, NULL);
 	if (host->hyperlink_root_registered) {
 		st_hyperlink_registry_unregister_root(host->config.hyperlinks, mark_host_hyperlinks, host);

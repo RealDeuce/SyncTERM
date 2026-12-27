@@ -439,6 +439,9 @@ if(BUILD_TESTING)
 					"${CMAKE_CURRENT_BINARY_DIR}/${identity}.ssh")
 				set_tests_properties(connection_ssh_${identity} PROPERTIES TIMEOUT 60)
 			endforeach()
+			add_test(NAME connection_ssh_window COMMAND st_connection_ssh_test
+				$<TARGET_FILE:st_connection_ssh_fixture> window)
+			set_tests_properties(connection_ssh_window PROPERTIES TIMEOUT 45)
 			add_test(NAME connection_ssh_bulk COMMAND st_connection_ssh_test
 				$<TARGET_FILE:st_connection_ssh_fixture> bulk)
 			set_tests_properties(connection_ssh_bulk PROPERTIES TIMEOUT 60)
@@ -515,6 +518,8 @@ if(BUILD_TESTING)
 		add_test(NAME connection COMMAND st_connection_test)
 	endif()
 	set_tests_properties(connection PROPERTIES TIMEOUT 15)
+	add_test(NAME connection_detect COMMAND st_connection_test --detect)
+	set_tests_properties(connection_detect PROPERTIES TIMEOUT 30)
 	add_test(NAME connection_atomic_output COMMAND st_connection_test --atomic-output)
 	add_test(NAME connection_partial_input
 		COMMAND st_connection_test --partial-input)

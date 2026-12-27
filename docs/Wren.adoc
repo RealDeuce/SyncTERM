@@ -1284,7 +1284,13 @@ commands.
 
 Adding a directory entry prompts for its name, connection type, and address,
 then writes it immediately and returns to the directory.  A single `:port`
-suffix is accepted for network addresses.  F2 or Ctrl-E opens the full entry
+suffix is accepted for network addresses. The individual entry picker adds
+an Autodetect action that checks the chosen port once and applies a concrete
+`ConnType` to the draft on confirmation. It checks Telnet binary negotiation
+and offers a separate SSH test login for early data. The test defaults to
+`Guest` with an empty password and never offers a key. The action has no
+persisted protocol ID and is omitted from `Menu.connectionTypes` and the
+defaults editor. F2 or Ctrl-E opens the full entry
 editor.  Editing a read-only entry first offers to create a personal entry
 with the same name.  F5/F6 prompts for a new name when pasting a personal
 entry; pasting a copied read-only entry uses the copied name.

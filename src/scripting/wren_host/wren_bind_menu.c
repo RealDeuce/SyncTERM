@@ -9,6 +9,7 @@
 #include <inttypes.h>
 #include <limits.h>
 #include <math.h>
+#include <stdatomic.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -29,6 +30,7 @@
 #include "st_audio_runtime.h"
 #include "st_bbs_list.h"
 #include "st_builtin_fonts.h"
+#include "st_connection.h"
 #include "st_console.h"
 #include "st_controller.h"
 #include "st_crypto.h"
@@ -41,6 +43,7 @@
 #include "st_screen_mode.h"
 #include "st_settings.h"
 #include "st_theme.h"
+#include "st_threads.h"
 #include "st_unicode_compare.h"
 #include "st_unicode_text.h"
 #include "string_compat.h"
@@ -2096,6 +2099,144 @@ fn_menu_connection_types(WrenVM *vm)
 #endif
 		push_row(vm, 0, 1, 2, (double)i, connection_names[i]);
 	}
+}
+
+/* One worker per menu host. Only the menu thread touches the VM and
+ * joins the worker, either on completion or during host teardown. */
+struct directory_probe {
+	st_thread_t             thread;
+	atomic_bool             cancelled, done;
+	struct st_profile       profile;
+	const char             *key_file;
+	enum st_connection_type type;
+	bool                    workaround;
+	int                     status;
+};
+
+static enum st_connection_setup_action
+probe_setup(void *context, enum st_connection_setup_phase phase)
+{
+	struct directory_probe *probe = context;
+	(void)phase;
+	return atomic_load(&probe->cancelled) ? ST_CONNECTION_SETUP_CANCEL : ST_CONNECTION_SETUP_CONTINUE;
+}
+
+static int
+run_probe(void *context)
+{
+	struct directory_probe    *probe = context;
+	struct st_connection_hooks hooks = {.setup = probe_setup,
+	    .setup_context                         = probe,
+	    .ssh_key_file                          = probe->key_file};
+	if (probe->type == ST_CONNECTION_SSH)
+		probe->status = st_connection_probe_ssh(&probe->profile, &hooks, &probe->workaround);
+	else
+		probe->status = st_connection_detect(&probe->profile, &hooks, &probe->type, &probe->workaround);
+	st_crypto_clear(probe->profile.password, sizeof(probe->profile.password));
+	atomic_store(&probe->done, true);
+	return 0;
+}
+
+void
+st_wren_probe_dispose(struct st_wren_host *host)
+{
+	struct directory_probe *probe = host->probe;
+	if (!probe)
+		return;
+	atomic_store(&probe->cancelled, true);
+	(void)st_thread_join(probe->thread, NULL);
+	st_profile_dispose(&probe->profile);
+	free(probe);
+	host->probe = NULL;
+}
+
+static void
+fn_probe_start(WrenVM *vm)
+{
+	struct st_wren_host *host = st_wren_host_from_vm(vm);
+	struct foreign_bbs  *bbs  = bbs_value(vm, 1);
+	if (!bbs)
+		return;
+	if (host->probe) {
+		menu_error(vm, IO_ERROR_BUSY, 0, "Autodetect is already running.");
+		return;
+	}
+	const struct st_profile *source = &bbs->record->profile;
+	if (!source->address[0] || !source->port) {
+		menu_error(vm, IO_ERROR_INVALID_ARGUMENT, 0, "Enter an address and TCP port.");
+		return;
+	}
+	struct directory_probe *probe = calloc(1, sizeof(*probe));
+	if (!probe) {
+		menu_error(vm, IO_ERROR_OUT_OF_MEMORY, 0, "Cannot start Autodetect.");
+		return;
+	}
+	atomic_init(&probe->done, false);
+	atomic_init(&probe->cancelled, false);
+	/* Copy only endpoint settings. Never resolve or reuse login credentials. */
+	struct st_profile *p = &probe->profile;
+	st_profile_init(p);
+	memcpy(p->address, source->address, sizeof(p->address));
+	p->port           = source->port;
+	p->address_family = source->address_family;
+	if (wrenGetSlotType(vm, 2) != WREN_TYPE_NULL) {
+		probe->type             = ST_CONNECTION_SSH;
+		p->connection_type      = ST_CONNECTION_SSH;
+		p->ssh_allow_aes128_cbc = source->ssh_allow_aes128_cbc;
+		p->ssh_fingerprint_size = source->ssh_fingerprint_size;
+		memcpy(p->ssh_fingerprint, source->ssh_fingerprint, sizeof(p->ssh_fingerprint));
+		if (!slot_fixed_string(vm, 2, p->username, sizeof(p->username))
+		    || !slot_fixed_string(vm, 3, p->password, sizeof(p->password))) {
+			st_profile_dispose(p);
+			free(probe);
+			return;
+		}
+		/* DeuceSSH freezes the process identity on first session creation,
+		 * even though this password-only test never offers it. */
+		if (host->config.paths)
+			probe->key_file = host->config.paths->keys_file;
+	}
+	if (st_thread_create(&probe->thread, run_probe, probe) != ST_THREAD_SUCCESS) {
+		st_crypto_clear(p->password, sizeof(p->password));
+		st_profile_dispose(p);
+		free(probe);
+		menu_error(vm, IO_ERROR_IO, 0, "Cannot start Autodetect.");
+		return;
+	}
+	host->probe = probe;
+	wrenSetSlotNull(vm, 0);
+}
+
+static void
+fn_probe_poll(WrenVM *vm)
+{
+	struct st_wren_host    *host  = st_wren_host_from_vm(vm);
+	struct directory_probe *probe = host->probe;
+	bool                    cancel;
+	if (!slot_bool(vm, 1, &cancel))
+		return;
+	if (!probe) {
+		menu_error(vm, IO_ERROR_INVALID_ARGUMENT, 0, "Autodetect is not running.");
+		return;
+	}
+	if (cancel)
+		atomic_store(&probe->cancelled, true);
+	if (!atomic_load(&probe->done)) {
+		wrenSetSlotNull(vm, 0);
+		return;
+	}
+	int status = atomic_load(&probe->cancelled) ? IO_ERROR_CANCELLED : probe->status;
+	if (status)
+		menu_error(vm, status, 0, "Autodetect could not finish.");
+	else {
+		wrenEnsureSlots(vm, 2);
+		wrenSetSlotNewList(vm, 0);
+		wrenSetSlotDouble(vm, 1, probe->type);
+		wrenInsertInList(vm, 0, -1, 1);
+		wrenSetSlotBool(vm, 1, probe->workaround);
+		wrenInsertInList(vm, 0, -1, 1);
+	}
+	st_wren_probe_dispose(host);
 }
 
 static void
@@ -6313,6 +6454,8 @@ static const struct binding bindings[] = {
     {"Menu",               true,  "updateSortProfile(_,_,_)",   fn_menu_update_sort_profile           },
     {"Menu",               true,  "deleteSortProfile(_)",       fn_menu_delete_sort_profile           },
     {"Menu",               true,  "connectionTypes",            fn_menu_connection_types              },
+    {"Menu",               true,  "probeStart_(_,_,_)",         fn_probe_start                        },
+    {"Menu",               true,  "probePoll_(_)",              fn_probe_poll                         },
     {"Menu",               true,  "defaultPort(_)",             fn_menu_default_port                  },
     {"Menu",               true,  "addressFamilies",            fn_menu_address_families              },
     {"Menu",               true,  "rates",                      fn_menu_rates                         },

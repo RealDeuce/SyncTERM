@@ -819,6 +819,26 @@ IP address or host name
 Connection Type::
 Protocol to use.  See <<protocols>>.  When you change the protocol, the
 port number value will be updated as well.
++
+Choose *Autodetect* to check an individual entry once. Enter the host
+and TCP port, or use `host:port` when adding an entry in Classic.
+SyncTERM checks for an SSH identification line or Telnet negotiation.
+If neither arrives, it sends a single Telnet WILL BINARY request.
+An echo of that request or no reply suggests Raw TCP.
++
+For Telnet, SyncTERM checks both directions and suggests Force Binary Mode
+if either direction lacks a positive reply. An explicit refusal by the BBS
+still takes effect on a normal call.
++
+For SSH, you can open a second connection for a test login. The username
+defaults to `Guest` and the password is empty. The test never offers a
+public key or saves the test credentials. SyncTERM requests a shell and
+keeps the receive window closed for three seconds. Data arriving before
+the window opens indicates that Accept Early Data is needed. Skipping
+the test or failing to log in leaves that setting unchanged.
++
+Review the result before applying it. The entry keeps the selected port
+and the detected connection type. Normal calls do not repeat the checks.
 
 Flow Control (Modem, Serial, and 3-wire)::
 The type of flow control

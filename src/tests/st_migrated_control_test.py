@@ -1476,6 +1476,71 @@ MainMenu.registerCommand(121, Mod.command, "Alt-Y", "Capture position", Fn.new {
             assert clamped[2:4] == [3, 0]
 
 
+def autodetect(executable, reports):
+    with listener() as server:
+        port = server.getsockname()[1]
+        with fixture(executable, entries="[Alpha]\nAddress=127.0.0.1\n",
+                     settings="MainUI=Classic\n", reports=reports) as (client, root):
+            client.wait_text("Alpha")
+            client.key("insert")
+            client.wait_text("Entry name")
+            client.text("Probe")
+            client.key("enter")
+            client.wait_text("Connection Type")
+            client.key("end")
+            client.wait_text("Autodetect")
+            client.key("enter")
+            client.wait_text("Address")
+            client.text(f"127.0.0.1:{port}")
+            client.key("enter")
+            with server.accept()[0] as peer:
+                peer.sendall(b"\xff\xfb\x01")
+                assert receive(peer, b"\xff\xfd\x00") == b"\xff\xfb\x00\xff\xfd\x00"
+                peer.sendall(b"\xff\xfd\x00\xff\xfc\x00")
+                client.wait_text("Use Telnet with Force Binary Mode on?")
+                client.text("y")
+                client.wait_for(lambda s: "Probe" in s.text and "Force Binary Mode" not in s.text)
+            saved = (root / "syncterm.lst").read_text().split("[Probe]")[1]
+            assert f"Port={port}\n" in saved and "ConnectionType=Telnet" in saved
+            assert "TelnetForceBinary=true" in saved and "Autodetect" not in saved
+
+        entries = f"[Alpha]\nAddress=127.0.0.1\nConnectionType=Telnet\nPort={port}\n"
+        with fixture(executable, entries=entries, settings="MainUI=Retro\n",
+                     reports=reports) as (client, root):
+            client.wait_text("Alpha")
+            client.key("f2")
+            client.wait_text("Connection Type")
+            client.key("down")
+            client.key("down")
+            for cancel in (True, False):
+                client.key("enter")
+                client.wait_text("Raw TCP")
+                client.key("end")
+                client.wait_text("Autodetect")
+                client.key("enter")
+                client.wait_text("TCP port")
+                client.key("enter")
+                with server.accept()[0] as peer:
+                    if cancel:
+                        client.wait_text("Detecting protocol")
+                        client.key("escape")
+                        client.wait_for(lambda s: "Detecting protocol" not in s.text and "Telnet" in s.text)
+                        continue
+                    peer.sendall(b"SSH-2.0-fixture\r\n")
+                    client.wait_text("SSH detected")
+                client.text("n")
+                client.wait_text("Use SSH")
+                client.text("y")
+                frame = client.wait_for(lambda s: "Accept Early Data" in s.text and "Confirm" not in s.text
+                                        and "SSH" in s.text)
+                assert str(port) in frame.text, frame.text
+            client.key("tab")
+            client.key("enter")
+            client.wait_for(lambda s: "Alpha" in s.text and "Edit Directory Entry" not in s.text)
+            saved = (root / "syncterm.lst").read_text()
+            assert "ConnectionType=SSH" in saved and f"Port={port}\n" in saved
+
+
 def menu_shortcuts(executable, reports):
     for interface in ("Classic", "Retro"):
         with listener() as server:
@@ -2470,7 +2535,7 @@ CASES = {"passwords": passwords, "telnet_echo": telnet_echo,
          "autoload": autoload, "recovery": recovery,
          "recovery_close": lambda e, r: recovery(e, r, True),
          "menu_error": menu_error, "web_list": web_list, "bbs_setters": bbs_setters,
-         "settings_ui": settings_ui,
+         "settings_ui": settings_ui, "autodetect": autodetect,
          "graphics_cp437": lambda e, r: graphics(e, "CP437", r),
          "graphics_utf8": lambda e, r: graphics(e, "UTF-8", r),
          "capture_cp437": lambda e, r: wire_capture(e, "CP437", r),

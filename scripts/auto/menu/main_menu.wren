@@ -1055,9 +1055,13 @@ class MainMenuApp {
       refresh_(preferred)
       return
     }
-    bbs.profile.connType = type
-    var port = Menu.defaultPort(type)
-    if (type == ConnType.dModem || (port >= 1 && port <= 65535)) bbs.profile.port = port
+    var detect = type == ConnType.unknown
+    var selectedPort = null
+    if (!detect) {
+      bbs.profile.connType = type
+      var port = Menu.defaultPort(type)
+      if (type == ConnType.dModem || (port >= 1 && port <= 65535)) bbs.profile.port = port
+    }
 
     var label = addressLabel_(type)
     var address = bbs.profile.addr
@@ -1077,10 +1081,19 @@ class MainMenuApp {
         continue
       }
       address = parsed[0]
-      if (parsed[1] != null) bbs.profile.port = parsed[1]
+      selectedPort = parsed[1]
+      if (selectedPort != null) bbs.profile.port = selectedPort
       break
     }
     bbs.profile.addr = address
+    if (detect) {
+      var draft = BbsEditor.draft_(bbs)
+      if (!BbsEditor.autodetect(_app, draft, selectedPort) || !BbsEditor.update_(_app, bbs, draft, false)) {
+        bbs.delete()
+        refresh_(preferred)
+        return
+      }
+    }
     var error = bbs.save()
     if (error != null) {
       Alert.show(_app, "New Entry", error.message)
@@ -1208,7 +1221,7 @@ class MainMenuApp {
   }
 
   addressCanContainPort_(type) {
-    return BbsEditor.network_(type)
+    return type == ConnType.unknown || BbsEditor.network_(type)
   }
 
   splitAddressPort_(address) {

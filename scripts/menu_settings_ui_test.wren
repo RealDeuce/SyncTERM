@@ -61,6 +61,7 @@ class SettingsMenuTest {
     testCustomProfile_()
     testConnectedMenu_()
     testAddressFamily_()
+    testAutodetect_()
     testLinkedPassword_()
     testDefaults_()
     testCTermLog_()
@@ -546,6 +547,34 @@ class SettingsMenuTest {
     for (key in changes.keys) check_(actual[key] == changes[key],
         "new entry did not inherit: %(key)")
     check_((entry.delete() == null), "discard inherited test entry")
+  }
+  static testAutodetect_() {
+    var p = Menu.defaults.copy()
+    p.addr = "localhost"
+    p.port = 2323
+    p.user = "Regular"
+    p.password = "saved"
+    p.sshAcceptEarlyData = true
+    var d = BbsEditor.draft_(p)
+    var app = SettingsTestApp.new([row_("Autodetect"), cancel_])
+    var row = BbsEditor.rows_(app, p, d, false).where {|r| r[3][0] == "Connection Type" }.toList[0]
+    row[1].call()
+    check_(app.remaining == 0 && BbsEditor.sameDraft_(d, BbsEditor.draft_(p)),
+        "cancelling port selection leaves the entry alone")
+    check_(!BbsEditor.connectionChoices_(true).any {|r| r[1] == "Autodetect" },
+        "autodetect cannot be saved as a default")
+    BbsEditor.applyDetection_(d, 9923, ConnType.telnet, true)
+    check_(d["connType"] == ConnType.telnet && d["port"] == 9923 &&
+        d["telnetForceBinary"], "nonstandard Telnet port and forced binary")
+    BbsEditor.applyDetection_(d, 9923, ConnType.telnet, false)
+    check_(!d["telnetForceBinary"], "successful negotiation clears force")
+    BbsEditor.applyDetection_(d, 2222, ConnType.ssh, null)
+    check_(d["sshAcceptEarlyData"] && d["port"] == 2222 &&
+        d["user"] == "Regular" && d["password"] == "saved", "skipped SSH test")
+    BbsEditor.applyDetection_(d, 2222, ConnType.ssh, false)
+    check_(!d["sshAcceptEarlyData"], "compliant SSH server")
+    BbsEditor.applyDetection_(d, 2222, ConnType.ssh, true)
+    check_(d["sshAcceptEarlyData"], "early SSH data")
   }
   static testAddressFamily_() {
     check_(Menu.defaults.addressFamily == AddressFamily.unspec,

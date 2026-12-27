@@ -277,6 +277,7 @@ extern const struct st_embedded_script st_wren_embedded_scripts[];
 struct st_packages;
 
 struct st_wren_host {
+	struct directory_probe          *probe;
 	struct st_secret_job            *secret_job;
 	char                             saved_password_name[ST_PROFILE_NAME_MAX + 1];
 	bool                             password_session_only;
@@ -349,6 +350,7 @@ st_wren_host_directory(struct st_wren_host *host)
 /* Observe native modal events before UI draining/translation consumes them. */
 void                    st_wren_observe_prompt_input(struct st_wren_host *host, st_console_t *console,
     const struct st_console_event *event);
+void                    st_wren_probe_dispose(struct st_wren_host *host);
 struct st_wren_host    *st_wren_host_from_vm(WrenVM *vm);
 struct st_wren_context *st_wren_context_from_vm(WrenVM *vm);
 int                     st_wren_host_run_connected_menu(struct st_wren_host *host, const char *current);

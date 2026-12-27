@@ -350,6 +350,8 @@ class DosFormPane is Pane {
         var input = widget
         var value = _pending.containsKey(f[0]) ? _pending[f[0]] : f[2].call().toString
         input.value = value
+        // Keep all five digits visible when the detected entry is redrawn.
+        if (f[0] == "TCP Port") input.cursor = 0
         input.maxLen = f[0] == "Name" ? 30 : f[4]
         if (f[5]) input.mask = "*"
         input.onChange = Fn.new {|text| _pending[f[0]] = text }
