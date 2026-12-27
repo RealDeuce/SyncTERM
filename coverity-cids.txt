@@ -24,7 +24,7 @@
 514877 IGNORE: false positive; low_word returns a signed 16-bit value. Dividing the first factor by ten bounds the product by 3276 times 32768, within int.
 514878 IGNORE: intentional; The reported curses setup exits follow required symbol resolution. Only failed symbol resolution releases the library.
 514879 IGNORE: false positive; SIZE_MAX minus one is the expansion ceiling leaving space for NUL. The separate length argument bounds the input scan.
-514880
+514880 IGNORE: false positive; decode_nfd writes a scalar only after scalar_append reserves storage. Empty inputs need no storage and collation_elements returns before copying them.
 514881 IGNORE: false positive; UTF-8 encoding yields 1..4 bytes or an error. A positive append grows the initially empty buffer before copying.
 514882 IGNORE: false positive; Null text requires zero capacity. Valid glyph scalars and registered clusters have positive byte counts, so the size query cannot copy.
 514883 IGNORE: intentional; The PulseAudio loader retains resolved functions for the process lifetime even when the stream cannot open.
@@ -158,7 +158,7 @@
 515022 IGNORE: false positive; draw_polyline requires width from 1 through 39, so arrow length is positive. Distance below that length returns before division.
 515023 IGNORE: false positive; rip_template_index is a pure mapping of the same unchanged byte tested for a nonnegative result before indexing.
 515024 IGNORE: false positive; The successful length is a nonnegative ptrdiff_t. PTRDIFF_MAX plus one fits size_t on both supported widths.
-515026
+515026 IGNORE: false positive; collation_elements skips empty lists. With a positive count and zero initial capacity, scalar_reserve must allocate pending.items successfully before memcpy.
 515027 IGNORE: false positive; A pipe failure sets IO_ERROR_IO and leaves the descriptor pair at minus one. Cleanup guarded by an open descriptor cannot repeat either destroy.
 515028 IGNORE: false positive; The playlist object is installed before worker startup and freed after join. Track selection reads its current contents under the player mutex.
 515029 IGNORE: false positive; Population is a signed word and the largest growth factor magnitude is 8205. Their product fits int32_t.
