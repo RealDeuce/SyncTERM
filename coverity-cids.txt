@@ -271,7 +271,7 @@
 515145 IGNORE: false positive; The 16-bit count is checked against remaining bytes using the record stride and reserve succeeds before iteration.
 515150
 515151 IGNORE: false positive; convert takes uint8_t. CP437 bytes 128..255 index the 128-entry table at byte minus 128. fill_source reserves five output bytes for a CR and up to four UTF-8 bytes.
-515152
+515152 IGNORE: false positive; POSIX fstat failure sets errno and io_error_from_errno maps every nonzero value to an error. fs_copy_file then closes the input and returns. Only a successful copy_destination supplies output.
 515153
 515154
 515155
