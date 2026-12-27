@@ -79,20 +79,30 @@ class TransferFlow {
   }
   static chooseKermit_(row, upload) {
     if (row[0] != "kermit") return true
-    var kinds = ["kermit", "kermit-resume", "kermit-force3", "kermit-utf8", "kermit-cp437", "kermit-ascii"]
-    var labels = [upload ? "Binary" : "Automatic", "Resume binary", "Binary (Force-3)", "UTF-8 text", "CP437 text", "US-ASCII text"]
-    var selected = -1
+    var rows = [["kermit-binary", "Binary"], ["kermit-resume", "Resume binary"],
+      ["kermit-utf8", "UTF-8 text"], ["kermit-cp437", "CP437 text"], ["kermit-ascii", "US-ASCII text"]]
+    if (!upload) rows.insert(0, ["kermit", "Automatic"])
+    var labels = rows.map {|item| item[1] }.toList
+    var force3 = false
+    var selected = 0
     Screen.checked_(Screen.modalRun(Fn.new {
-      selected = ListPicker.pick("Kermit Mode", kermitHelp, labels)
+      while (true) {
+        var check = force3 ? "Force-3 CRC: On" : "Force-3 CRC: Off"
+        selected = ListPicker.pickWithSelection("Kermit Mode", kermitHelp, labels + [check], selected)
+        if (selected != rows.count) break
+        force3 = !force3
+      }
     }))
     if (selected < 0) return false
-    row[0] = kinds[selected]
+    row[0] = rows[selected][0] + (force3 ? "-force3" : "")
     return true
   }
   static kermitHelp {
-    return "# Kermit Mode\n\nBinary preserves bytes. Automatic saves text identified by the sender as UTF-8 and other files as binary. " +
-      "Text modes choose the local file encoding. CP437 and UTF-8 use UTF-8 on the wire. " +
-      "Force-3 requires CRC even for negotiation. Both ends must support it. " +
+    return "# Kermit Mode\n\nAutomatic saves text identified by the sender as UTF-8 and other files as binary. " +
+      "Binary preserves bytes even if the sender labels a file as text. " +
+      "Text modes choose the local file encoding. CP437 and UTF-8 use UTF-8 on the wire.\n\n" +
+      "Select Force-3 CRC to toggle it before choosing a file mode. Leave it off for normal negotiation. " +
+      "When on, both ends must use CRC from the first packet.\n\n" +
       "Resume binary requires matching partial files. SyncTERM checks the last 4 KiB on download. " +
       "On upload, the remote receiver controls verification."
   }

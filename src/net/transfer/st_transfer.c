@@ -484,7 +484,7 @@ st_transfer_create(st_transfer_t **result, const struct st_transfer_config *conf
 	if (result == NULL || config == NULL || config->protocol < ST_TRANSFER_ZMODEM
 	    || config->protocol > ST_TRANSFER_KERMIT
 	    || (config->protocol == ST_TRANSFER_KERMIT
-	        && (config->kermit_mode < ST_KERMIT_AUTO || config->kermit_mode > ST_KERMIT_FORCE3))
+	        && (config->kermit_mode < ST_KERMIT_AUTO || config->kermit_mode > ST_KERMIT_BINARY))
 	    || (config->protocol != ST_TRANSFER_FAKE && config->send == NULL)
 	    || (config->upload && (config->path_count == 0 || config->paths == NULL))
 	    || (!config->upload && config->protocol != ST_TRANSFER_FAKE

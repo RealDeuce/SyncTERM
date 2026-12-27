@@ -509,6 +509,7 @@ parse_date(const uint8_t *v, size_t size)
 static int
 attributes(struct destination *d, const struct km_packet *p)
 {
+	bool binary = d->k->t->config.kermit_mode == ST_KERMIT_BINARY;
 	bool resume = false;
 	for (size_t pos = 0; pos < p->size;) {
 		if (p->size - pos < 2 || p->data[pos + 1] < 32 || p->data[pos + 1] > 126)
@@ -525,7 +526,7 @@ attributes(struct destination *d, const struct km_packet *p)
 				    || (n == 2 && !memcmp(v, "AJ", 2))) {
 					if (d->k->t->config.destination || d->resume)
 						return refuse(d, tag);
-					d->text = true;
+					d->text = !binary;
 				}
 				else if ((n == 1 && (*v == 'B' || *v == 'I')) || (n == 2 && !memcmp(v, "B8", 2)))
 					d->text = false;
@@ -533,6 +534,10 @@ attributes(struct destination *d, const struct km_packet *p)
 					return refuse(d, tag);
 				break;
 			case '*':
+				/* Ignore character sets in binary mode, but still reject
+				 * unsupported wire encodings such as hex or compression. */
+				if (binary && n > 1 && *v == 'C')
+					break;
 				if (n == 5 && !memcmp(v, "CI190", 5))
 					d->codec.wire = ST_KERMIT_UTF8;
 				else if (n == 1 && *v == 'A')

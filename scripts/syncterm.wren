@@ -2251,7 +2251,8 @@ class Transfer {
   foreign static upload(kind, source, lastCh)
 
   // Kermit modes for single, batch and download transfers are "kermit",
-  // "kermit-resume", "kermit-force3", "kermit-utf8", "kermit-cp437", "kermit-ascii".
+  // "kermit-binary", "kermit-resume", "kermit-utf8", "kermit-cp437", "kermit-ascii".
+  // Append "-force3" to any Kermit kind to require CRC-16 from the first packet.
   // Batch uploads accept these modes, "zmodem", "ymodem" and "multi-punter".
   // Every source must pass the same grant
   // check before any worker starts; a List may contain Files and exempt paths.

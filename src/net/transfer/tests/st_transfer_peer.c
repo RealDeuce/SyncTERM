@@ -61,6 +61,7 @@ main(int argc, char **argv)
 	    .send_context                           = connection};
 	if (getenv("ST_KERMIT_MODE") != NULL)
 		config.kermit_mode = (enum st_kermit_mode)atoi(getenv("ST_KERMIT_MODE"));
+	config.kermit_force3 = getenv("ST_KERMIT_FORCE3") && atoi(getenv("ST_KERMIT_FORCE3"));
 	config.kermit_reliable = getenv("ST_KERMIT_RELIABLE") && atoi(getenv("ST_KERMIT_RELIABLE"));
 	config.receive_events  = !config.upload && getenv("ST_TRANSFER_RECEIVE_EVENTS") != NULL;
 	config.overwrite       = config.receive_events;

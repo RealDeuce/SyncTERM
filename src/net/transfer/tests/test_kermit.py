@@ -12,6 +12,8 @@ import tempfile
 
 INIT = b"~% @-#Y3~^(~~0___B"
 BASIC = b"~% @-#"
+BINARY_MODE = 5
+MSDOS = b"~( @-#Y1~^! ~ ___D!0"
 BINARY = b'"\x22B8'
 TEXT = b'"#AMJ*%CI190'
 
@@ -67,14 +69,15 @@ def send(peer, seq, kind, data=b"", method=1):
 
 
 @contextlib.contextmanager
-def transfer(root, *paths, success=True, mode=0, reliable=False):
+def transfer(root, *paths, success=True, mode=0, reliable=False, force3=False):
     with socket.socket() as server:
         server.bind(("127.0.0.1", 0))
         server.listen()
         server.settimeout(8)
         args = [sys.argv[1], str(server.getsockname()[1]), "send" if paths else "receive",
                 "15", str(root), *map(str, paths)]
-        env = dict(os.environ, ST_KERMIT_MODE=str(mode), ST_KERMIT_RELIABLE=str(int(reliable)))
+        env = dict(os.environ, ST_KERMIT_MODE=str(mode), ST_KERMIT_RELIABLE=str(int(reliable)),
+                   ST_KERMIT_FORCE3=str(int(force3)))
         if success and not paths and mode != 1:
             env["ST_TRANSFER_RECEIVE_EVENTS"] = "1"
         with subprocess.Popen(args, stderr=subprocess.PIPE, env=env) as proc:
@@ -170,6 +173,53 @@ def downloads(root):
     assert target.read_bytes() == b"prefix"
 
 
+def binary_downloads(root):
+    # MS-DOS Kermit advertised ASCII text for a ZIP file. Use the captured
+    # Send-Init and ZIP prefix, with a shorter size and a CRLF to preserve.
+    with transfer(root, mode=BINARY_MODE, reliable=True) as peer:
+        assert send(peer, 0, b"S", MSDOS) == b"~% @-#Y1~^(~~0___Z"
+        send(peer, 1, b"F", b"TEST2.ZIP")
+        assert send(peer, 2, b"A", b'1"13."U8"#AMJ*!A@ ') == b""
+        send(peer, 3, b"D", b"PK#C#D#T~##@#H#@#\xc2#M")
+        send(peer, 4, b"D", b"#J")
+        send(peer, 5, b"Z")
+        send(peer, 6, b"F", b"second.bin")
+        assert send(peer, 7, b"A", b'"#AMJ*\x27CI6/100@ ') == b""
+        send(peer, 8, b"D", b"\xe9#M#J")
+        send(peer, 9, b"Z")
+        send(peer, 10, b"B")
+    assert (root / "TEST2.ZIP").read_bytes() == bytes.fromhex("504b0304140000000800820d0a")
+    assert (root / "second.bin").read_bytes() == b"\xe9\r\n"
+
+    # A binary override still enforces the declared size and refuses
+    # unsupported data encodings.
+    with transfer(root, mode=BINARY_MODE, success=False) as peer:
+        send(peer, 0, b"S", MSDOS)
+        send(peer, 1, b"F", b"hex")
+        assert send(peer, 2, b"A", b'"#AMJ*!H@ ') == b"N*"
+        send(peer, 3, b"Z", b"D")
+        send(peer, 4, b"F", b"short")
+        assert send(peer, 5, b"A", b'1!3"#AMJ*!A@ ') == b""
+        send(peer, 6, b"D", b"#M#J")
+        peer.sendall(packet(7, b"Z"))
+        get(peer, 7, b"E")
+    assert not (root / "hex").exists()
+
+    # CRC from the first packet is independent of the local file mode.
+    for mode, expected in ((0, b"x\n"), (BINARY_MODE, b"x\r\n")):
+        with transfer(root, mode=mode, force3=True) as peer:
+            peer.sendall(packet(0, b"S", MSDOS))
+            get(peer, 0, b"N", 3)
+            params = INIT.replace(b"3", b"5")
+            assert send(peer, 0, b"S", params, 3) == params
+            send(peer, 1, b"F", b"forced", 3)
+            send(peer, 2, b"A", TEXT, 3)
+            send(peer, 3, b"D", b"x#M#J", 3)
+            send(peer, 4, b"Z", method=3)
+            send(peer, 5, b"B", method=3)
+        assert (root / "forced").read_bytes() == expected
+
+
 def resume_overlap(root):
     target = root / "partial"
     # Start from scratch, then verify an already complete file at the boundary.
@@ -253,7 +303,7 @@ def uploads(root):
         get(peer, 5, b"B", 3)
         peer.sendall(packet(5, b"Y", method=3))
 
-    with transfer(root, source, mode=5) as peer:
+    with transfer(root, source, force3=True) as peer:
         params = INIT.replace(b"3", b"5")
         assert get(peer, 0, b"S", 3) == params
         peer.sendall(packet(0, b"Y", params, 3))
@@ -367,6 +417,7 @@ if __name__ == "__main__":
     with tempfile.TemporaryDirectory() as folder:
         root = Path(folder)
         downloads(root)
+        binary_downloads(root)
         resume_overlap(root)
         uploads(root)
         streaming(root)

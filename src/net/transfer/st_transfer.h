@@ -35,7 +35,7 @@ enum st_kermit_mode {
 	ST_KERMIT_UTF8,
 	ST_KERMIT_CP437,
 	ST_KERMIT_ASCII,
-	ST_KERMIT_FORCE3
+	ST_KERMIT_BINARY, /* Preserve decoded bytes even when the sender specifies text. */
 };
 
 struct st_transfer_config {
@@ -47,6 +47,7 @@ struct st_transfer_config {
 	const char               *filename;
 	int                       last_ch;
 	enum st_kermit_mode       kermit_mode;
+	bool                      kermit_force3; /* Require CRC-16 even for Send-Init. */
 	bool                      kermit_reliable; /* May negotiate streaming on reliable connections. */
 	bool                      punter_intro_seen; /* Owner already observed the first 16 batch TABs. */
 	/* Optional receive policy. The callback runs on the worker and returns

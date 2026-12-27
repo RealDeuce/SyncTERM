@@ -42,7 +42,7 @@ km_init(struct kermit *k, st_transfer_t *t)
 	k->timeout = 5000;
 	k->limit   = 91;
 	k->eol     = 13;
-	k->force3  = t->config.kermit_mode == ST_KERMIT_FORCE3;
+	k->force3  = t->config.kermit_force3;
 	k->check   = k->force3 ? '3' : '1';
 	k->ctl = k->remote_ctl = '#';
 }

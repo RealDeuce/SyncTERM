@@ -1180,18 +1180,23 @@ dialog_respond(WrenVM *vm)
 }
 
 static bool
-parse_protocol(const char *name, bool upload, enum st_transfer_protocol *protocol, enum st_kermit_mode *mode)
+parse_protocol(const char *name, struct st_transfer_config *config)
 {
 	static const char *const kermit[] = {
 	    [ST_KERMIT_AUTO] = "kermit", [ST_KERMIT_RESUME] = "kermit-resume",
 	    [ST_KERMIT_UTF8] = "kermit-utf8", [ST_KERMIT_CP437] = "kermit-cp437", [ST_KERMIT_ASCII] = "kermit-ascii",
-	    [ST_KERMIT_FORCE3] = "kermit-force3"};
+	    [ST_KERMIT_BINARY] = "kermit-binary"};
 	for (size_t i = 0; i < sizeof(kermit) / sizeof(kermit[0]); ++i) {
-		if (strcmp(name, kermit[i]) == 0) {
-			*protocol = ST_TRANSFER_KERMIT;
-			*mode = (enum st_kermit_mode)i;
-			return true;
-		}
+		size_t length = strlen(kermit[i]);
+		if (strncmp(name, kermit[i], length) != 0)
+			continue;
+		const char *suffix = name + length;
+		if (*suffix && strcmp(suffix, "-force3") != 0)
+			continue;
+		config->protocol      = ST_TRANSFER_KERMIT;
+		config->kermit_mode   = (enum st_kermit_mode)i;
+		config->kermit_force3 = *suffix != '\0';
+		return true;
 	}
 	static const struct {
 		const char               *name;
@@ -1215,13 +1220,14 @@ parse_protocol(const char *name, bool upload, enum st_transfer_protocol *protoco
 
 	for (size_t i = 0; i < sizeof(kinds) / sizeof(kinds[0]); ++i)
 		if (strcmp(name, kinds[i].name) == 0) {
-			*protocol = kinds[i].protocol;
-			if (upload)
-				return *protocol != ST_TRANSFER_CET && *protocol != ST_TRANSFER_XMODEM_CRC
-				       && *protocol != ST_TRANSFER_XMODEM_CHECKSUM
-				       && *protocol != ST_TRANSFER_YMODEM_G && *protocol != ST_TRANSFER_XMODEM_G;
-			return *protocol != ST_TRANSFER_RAW && *protocol != ST_TRANSFER_ASCII
-			       && *protocol != ST_TRANSFER_XMODEM_1K && *protocol != ST_TRANSFER_XMODEM_128;
+			enum st_transfer_protocol protocol = kinds[i].protocol;
+			config->protocol                   = protocol;
+			if (config->upload)
+				return protocol != ST_TRANSFER_CET && protocol != ST_TRANSFER_XMODEM_CRC
+				       && protocol != ST_TRANSFER_XMODEM_CHECKSUM
+				       && protocol != ST_TRANSFER_YMODEM_G && protocol != ST_TRANSFER_XMODEM_G;
+			return protocol != ST_TRANSFER_RAW && protocol != ST_TRANSFER_ASCII
+			       && protocol != ST_TRANSFER_XMODEM_1K && protocol != ST_TRANSFER_XMODEM_128;
 		}
 	return false;
 }
@@ -1234,7 +1240,7 @@ dispatch(WrenVM *vm, bool upload, bool batch)
 	struct st_wren_context   *context = st_wren_context_from_vm(vm);
 	if (!transfer_text(vm, 1, &kind))
 		return;
-	if (!parse_protocol(kind, upload, &config.protocol, &config.kermit_mode)
+	if (!parse_protocol(kind, &config)
 	    || (batch && config.protocol != ST_TRANSFER_ZMODEM && config.protocol != ST_TRANSFER_YMODEM
 	        && config.protocol != ST_TRANSFER_MULTI_PUNTER && config.protocol != ST_TRANSFER_KERMIT)) {
 		st_wren_abort(vm, "Unsupported transfer protocol");
