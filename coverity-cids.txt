@@ -7,7 +7,7 @@
 503495 IGNORE: false positive; Closure and super operands index the emitting compiler's constant pool. Invalid compilation is discarded before method binding.
 503498 IGNORE: intentional; readNumber consumes an optional minus only after a plus failed to match. Exponent digits are checked separately.
 503501 IGNORE: false positive; Closure and super operands index the emitting compiler's constant pool. Invalid compilation is discarded before method binding.
-503525
+503525 IGNORE: false positive; sftpc_recv accepts complete packets of 1..262144 bytes. getstring checks the remaining payload before advancing, so the VERSION loop, pubdir copy and terminator fit both widths.
 514864 IGNORE: false positive; mkstemp creates a new file exclusively with mode 0600. A process-wide umask change is unnecessary and would race other threads.
 514865 IGNORE: false positive; The unpressed state has inverted cleared. feedback(false) returns before dereferencing pressed, and both silent release paths clear the flag.
 514866 IGNORE: intentional; File.read receives int64_t lengths. A positive file length can exceed SIZE_MAX before allocation and fread on 32-bit hosts.
