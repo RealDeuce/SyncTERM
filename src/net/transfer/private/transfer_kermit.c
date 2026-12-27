@@ -394,7 +394,7 @@ struct destination {
 	size_t            name_size;
 	FILE             *file;
 	struct text_codec codec;
-	bool              text, skip, resume, has_size, attributes_done;
+	bool              text, skip, resume, has_size, attributes_done, discarding;
 	time_t            modified;
 	int64_t           size, offset, original;
 	uint8_t           buffer[4096];
@@ -576,7 +576,7 @@ static int
 open_destination(struct destination *d)
 {
 	st_transfer_t *t = d->k->t;
-	if (d->file || d->skip)
+	if (d->file || d->discarding || d->skip)
 		return 0;
 	if (t->config.kermit_mode == ST_KERMIT_RESUME && !d->resume)
 		return IO_ERROR_NOT_SUPPORTED;
@@ -589,11 +589,8 @@ open_destination(struct destination *d)
 			return 0;
 		}
 	}
-	if (t->config.discard) {
-		d->file = tmpfile();
-		if (!d->file)
-			return IO_ERROR_IO;
-	}
+	if (t->config.discard)
+		d->discarding = true;
 	else {
 		int rc = fs_open(&d->file, d->path, d->resume ? "a+b" : "wb");
 		if (rc)
@@ -618,7 +615,7 @@ flush_destination(struct destination *d)
 	if (INT64_MAX - d->offset < (int64_t)d->used
 	    || (!d->text && d->has_size && d->offset + (int64_t)d->used > d->size))
 		return IO_ERROR_INVALID_FORMAT;
-	if (fwrite(d->buffer, 1, d->used, d->file) != d->used)
+	if (d->file && fwrite(d->buffer, 1, d->used, d->file) != d->used)
 		return IO_ERROR_IO;
 	d->offset += (int64_t)d->used;
 	int rc  = st_transfer_received(d->k->t, ST_TRANSFER_RECEIVE_DATA, d->buffer, d->used, false);
@@ -690,7 +687,7 @@ close_destination(struct destination *d, bool discard, int rc)
 	st_transfer_t *t = d->k->t;
 	if (!discard && !rc)
 		rc = open_destination(d);
-	if (d->file) {
+	if (d->file || d->discarding) {
 		if (!discard && !rc) {
 			if (d->text && st_utf8_decoder_incomplete(&d->codec.decoder))
 				rc = IO_ERROR_INVALID_ENCODING;
@@ -705,12 +702,12 @@ close_destination(struct destination *d, bool discard, int rc)
 			if (!rc && !d->text && d->has_size && d->offset != d->size)
 				rc = IO_ERROR_INVALID_FORMAT;
 		}
-		if (discard && d->original && d->offset > d->original
-		    && fs_stream_truncate(d->file, (uint64_t)d->original) && !rc)
-			rc = IO_ERROR_IO;
-		if (fclose(d->file) && !rc)
-			rc = IO_ERROR_IO;
-		if (!t->config.discard) {
+		if (d->file) {
+			if (discard && d->original && d->offset > d->original
+			    && fs_stream_truncate(d->file, (uint64_t)d->original) && !rc)
+				rc = IO_ERROR_IO;
+			if (fclose(d->file) && !rc)
+				rc = IO_ERROR_IO;
 			if (!d->original && (discard || (rc && (!d->offset || t->config.remove_incomplete))))
 				(void)fs_remove_file(d->path);
 			else if (!discard && !rc && d->modified > 0)

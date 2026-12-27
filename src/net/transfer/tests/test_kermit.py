@@ -69,7 +69,7 @@ def send(peer, seq, kind, data=b"", method=1):
 
 
 @contextlib.contextmanager
-def transfer(root, *paths, success=True, mode=0, reliable=False, force3=False):
+def transfer(root, *paths, success=True, mode=0, reliable=False, force3=False, discard_expected=None):
     with socket.socket() as server:
         server.bind(("127.0.0.1", 0))
         server.listen()
@@ -80,6 +80,8 @@ def transfer(root, *paths, success=True, mode=0, reliable=False, force3=False):
                    ST_KERMIT_FORCE3=str(int(force3)))
         if success and not paths and mode != 1:
             env["ST_TRANSFER_RECEIVE_EVENTS"] = "1"
+        if discard_expected:
+            env["ST_TRANSFER_DISCARD_EXPECTED"] = discard_expected
         with subprocess.Popen(args, stderr=subprocess.PIPE, env=env) as proc:
             try:
                 with server.accept()[0] as peer:
@@ -93,6 +95,26 @@ def transfer(root, *paths, success=True, mode=0, reliable=False, force3=False):
 
 
 def downloads(root):
+    target = root / "keep.bin"
+    target.write_bytes(b"original")
+    (root / "expected").write_bytes(b"\x82\r")
+    with transfer(root, mode=3, discard_expected="expected") as peer:
+        send(peer, 0, b"S", INIT)
+        send(peer, 1, b"F", b"keep.bin", 3)
+        send(peer, 2, b"A", TEXT, 3)
+        send(peer, 3, b"D", b"\xc3", 3)
+        send(peer, 4, b"D", b"\xa9#M", 3)
+        send(peer, 5, b"Z", method=3)
+        send(peer, 6, b"B", method=3)
+    assert target.read_bytes() == b"original"
+    with transfer(root, success=False, discard_expected="expected") as peer:
+        send(peer, 0, b"S", INIT)
+        send(peer, 1, b"F", b"keep.bin", 3)
+        send(peer, 2, b"A", BINARY + b"1!6", 3)
+        send(peer, 3, b"D", b"short", 3)
+        peer.sendall(packet(4, b"Z", method=3))
+        get(peer, 4, b"E", 3)
+    assert target.read_bytes() == b"original"
     with transfer(root) as peer:
         assert send(peer, 0, b"S", BASIC)[:6] == BASIC
         send(peer, 1, b"F", b"a.bin")

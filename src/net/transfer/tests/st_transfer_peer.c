@@ -147,7 +147,7 @@ main(int argc, char **argv)
 			}
 		}
 		if (done) {
-			if (receiving_file || (config.discard && !received_file))
+			if (receiving_file || (config.discard && config.receive_events && !received_file))
 				status = IO_ERROR_INVALID_FORMAT;
 			break;
 		}
