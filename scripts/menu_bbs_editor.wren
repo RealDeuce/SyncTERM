@@ -701,6 +701,13 @@ class BbsEditor {
     return family_(mode) == 0
   }
 
+  static binmodeBrokenHelp_ {
+    return "SyncTERM skips both Telnet binary mode requests when connecting. " +
+        "Both directions start in text mode unless Force Binary Mode is on. " +
+        "The BBS can request binary mode in either direction at any time. " +
+        "SyncTERM can still request it when a file transfer starts."
+  }
+
   static editorHelp_(title, rows, main, defaults) {
     var text = "# %(title)\n\n"
     var descriptions = {
@@ -741,7 +748,7 @@ class BbsEditor {
       "Allow AES128-CBC": "Offer legacy `aes128-cbc` for old servers after AES-256-GCM and `aes256-ctr`",
       "Accept Early Data": "Accept data before PTY and shell requests finish for servers that otherwise drop their welcome banner",
       "Initial local echo": "Turn on if typed characters are invisible. Turn off if they appear twice.",
-      "Binmode Broken": "Skip the initial Telnet binary requests. The server or a file transfer can still request binary mode.",
+      "Binmode Broken": binmodeBrokenHelp_,
       "Force Binary Mode": "Start in binary mode both ways for servers that send binary data without confirming it.",
       "Defer Negotiate": "Wait for a remote Telnet command before negotiating with systems whose mailer rejects Telnet commands",
       "Trust Web PKI": "Verify the server name and certificate using public CA roots",
@@ -799,7 +806,7 @@ class BbsEditor {
     if (key == "sftpPublicKey") return "# SFTP Public Key\n\nUse SFTP to add your public key to `.ssh/authorized_keys` on the server."
     if (key == "sshAllowAes128Cbc") return "# Allow AES128-CBC\n\nOffer this legacy cipher for compatibility with older SSH servers."
     if (key == "sshAcceptEarlyData") return "# Accept Early Data\n\nAllow SSH output before the terminal and shell requests finish. Try this if the welcome banner is missing."
-    if (key == "telnetNoBinary") return "# Binmode Broken\n\nSkip the initial Telnet binary requests. The server or a file transfer can still request binary mode."
+    if (key == "telnetNoBinary") return "# Binmode Broken\n\n" + binmodeBrokenHelp_
     if (key == "telnetForceBinary") return "# Force Binary Mode\n\nStart in binary mode in both directions, even before negotiation. Use this for servers such as Mystic that send binary data without confirming it. The server can still turn off either direction."
     if (key == "deferTelnetNegotiation") return "# Defer Negotiate\n\nWait for the server's first Telnet command before negotiating options. This helps with systems that start in a mailer."
     if (key == "tlsTrustWebPki") return "# Trust Web PKI\n\nCheck the server name and certificate against public CA roots. Enabling this clears the connection-specific trusted certificate."

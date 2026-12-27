@@ -882,9 +882,12 @@ corresponding peer echo mode. A full terminal reset restores the initial setting
 last settled Telnet agreement.
 
 Binmode Broken (Telnet, TelnetS, and WebSocket Telnet)::
-Skip the initial requests for binary mode in both directions. This avoids a
-Ctrl-C handling problem in older Synchronet versions. The BBS can still
-request binary mode, and SyncTERM can request it when a file transfer starts.
+SyncTERM skips both Telnet binary mode requests when connecting.
+Both directions start in text mode unless Force Binary Mode is on.
+The BBS can request binary mode in either direction at any time.
+SyncTERM can still request it when a file transfer starts.
++
+Use this setting to avoid a Ctrl-C handling problem in older Synchronet versions.
 
 Force Binary Mode (Telnet, TelnetS, and WebSocket Telnet)::
 Start with binary mode active in both directions. Enable this for systems
