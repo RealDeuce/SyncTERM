@@ -270,7 +270,7 @@
 515144 IGNORE: false positive; ansi rejects reentry while flushing. A full buffer therefore reaches flush_text with flushing clear, which resets tty_length before callbacks and the next append.
 515145 IGNORE: false positive; The 16-bit count is checked against remaining bytes using the record stride and reserve succeeds before iteration.
 515150
-515151
+515151 IGNORE: false positive; convert takes uint8_t. CP437 bytes 128..255 index the 128-entry table at byte minus 128. fill_source reserves five output bytes for a CR and up to four UTF-8 bytes.
 515152
 515153
 515154
