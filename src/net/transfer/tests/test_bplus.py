@@ -60,7 +60,7 @@ def ack(seq):
 
 
 @contextlib.contextmanager
-def transfer(driver, root, *paths, success=True):
+def transfer(driver, root, *paths, success=True, discard_expected=None):
     with socket.socket() as server:
         server.bind(("127.0.0.1", 0))
         server.listen()
@@ -70,6 +70,8 @@ def transfer(driver, root, *paths, success=True):
         env = os.environ.copy()
         if success and not paths:
             env["ST_TRANSFER_RECEIVE_EVENTS"] = "1"
+        if discard_expected:
+            env["ST_TRANSFER_DISCARD_EXPECTED"] = discard_expected
         with subprocess.Popen(args, stderr=subprocess.PIPE, env=env) as proc:
             try:
                 with server.accept()[0] as peer:
@@ -106,6 +108,17 @@ def run(driver, root):
     data = bytes(range(256)) * 22 + b"\x00\x03\x1a"
     source = root / "local.dat"
     source.write_bytes(data)
+    target = root / "keep.bin"
+    target.write_bytes(b"original")
+    with transfer(driver, root, discard_expected=source.name) as peer:
+        peer.sendall(packet(1, b"TDBkeep.bin"))
+        expect(peer, ack(1))
+        for seq, pos in enumerate(range(0, len(data), 512), 2):
+            peer.sendall(packet(seq, b"N" + data[pos:pos + 512]))
+            expect(peer, ack(seq))
+        peer.sendall(packet(seq + 1, b"TC"))
+        expect(peer, ack(seq + 1))
+    assert target.read_bytes() == b"original"
     for method in (None, 0, 1, 2, 3):
         with transfer(driver, root) as peer:
             seq, frame = negotiate(peer, method)

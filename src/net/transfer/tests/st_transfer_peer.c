@@ -65,6 +65,8 @@ main(int argc, char **argv)
 	config.kermit_reliable = getenv("ST_KERMIT_RELIABLE") && atoi(getenv("ST_KERMIT_RELIABLE"));
 	config.receive_events  = !config.upload && getenv("ST_TRANSFER_RECEIVE_EVENTS") != NULL;
 	config.overwrite       = config.receive_events;
+	const char *expected   = getenv("ST_TRANSFER_DISCARD_EXPECTED");
+	config.discard         = expected != NULL;
 	if (config.upload) {
 		config.paths      = (const char *const *)(argv + 5);
 		config.path_count = (size_t)argc - 5;
@@ -76,6 +78,7 @@ main(int argc, char **argv)
 	uint8_t        received[100000];
 	size_t         received_size  = 0;
 	bool           receiving_file = false;
+	bool           received_file  = false;
 	uint64_t       start = 0, now = 0;
 	st_time_monotonic_ms(&start);
 	while (status == 0) {
@@ -121,8 +124,8 @@ main(int argc, char **argv)
 			else {
 				char  path[2048];
 				FILE *file = NULL;
-				snprintf(path, sizeof(path), "%s/%s", config.directory, event.filename);
-				if (!event.success || fs_open(&file, path, "rb") != 0) {
+				snprintf(path, sizeof(path), "%s/%s", config.directory, expected ? expected : event.filename);
+				if (!receiving_file || !event.success || fs_open(&file, path, "rb") != 0) {
 					status = IO_ERROR_IO;
 					break;
 				}
@@ -140,10 +143,11 @@ main(int argc, char **argv)
 					status = IO_ERROR_IO;
 				fclose(file);
 				receiving_file = false;
+				received_file  = true;
 			}
 		}
 		if (done) {
-			if (receiving_file)
+			if (receiving_file || (config.discard && !received_file))
 				status = IO_ERROR_INVALID_FORMAT;
 			break;
 		}

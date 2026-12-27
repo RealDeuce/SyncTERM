@@ -406,16 +406,12 @@ download(struct bplus *b, const char *name)
 	if (status != 0)
 		return fail(b, 'A', status > 0 ? IO_ERROR_CANCELLED : status);
 	FILE *file = NULL;
-	if (t->config.discard) {
-		file = tmpfile();
-		if (file == NULL)
-			status = IO_ERROR_IO;
-	}
-	else
+	if (!t->config.discard) {
 		status = fs_open(&file, path, "wb");
-	if (status != 0) {
-		free(path);
-		return fail(b, 'I', status);
+		if (status != 0) {
+			free(path);
+			return fail(b, 'I', status);
+		}
 	}
 	begin_file(b, path, 0);
 	int64_t offset = 0;
@@ -434,7 +430,8 @@ download(struct bplus *b, const char *name)
 			status = fail(b, 'N', IO_ERROR_PROTOCOL);
 			break;
 		}
-		if (offset > INT64_MAX - (int64_t)p.size || fwrite(p.body, 1, p.size, file) != p.size) {
+		if (offset > INT64_MAX - (int64_t)p.size
+		    || (file != NULL && fwrite(p.body, 1, p.size, file) != p.size)) {
 			status = IO_ERROR_IO;
 			break;
 		}
@@ -444,7 +441,7 @@ download(struct bplus *b, const char *name)
 		st_transfer_progress(t, offset, 0);
 	}
 	/* Commit the close before telling the host its last packet succeeded. */
-	if (fclose(file) != 0 && status == 0)
+	if (file != NULL && fclose(file) != 0 && status == 0)
 		status = IO_ERROR_IO;
 	if (status == 0) {
 		/* A final RS may share the input queue with terminal output.
