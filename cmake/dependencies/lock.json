@@ -3,11 +3,11 @@
   "provenance": "Upstream release archives; initial checksums from Homebrew formula metadata or upstream release metadata. ADLMIDI tag archive hash verified locally.",
   "dependencies": {
     "DEUCESSH": {
-      "version": "223cdb9b23d8632fa3a265b72bce9812bda7c068",
-      "url": "https://github.com/RealDeuce/DeuceSSH/archive/223cdb9b23d8632fa3a265b72bce9812bda7c068.tar.gz",
-      "sha256": "c31f48c56cc75177bee2a35e3b4ef89953b66e8f6ff2e684f5ba56189d75a559",
+      "version": "1.1.0",
+      "url": "https://github.com/RealDeuce/DeuceSSH/archive/refs/tags/1.1.0.tar.gz",
+      "sha256": "6f786ac36c683b425166b760addd8cc8edbc6422d39fc479cec0d86df0868825",
       "license": "BSD-2-Clause",
-      "provenance": "GitHub commit archive verified against git archive for early access to AES-256-GCM and key exchange aliases."
+      "provenance": "GitHub release source archive verified against commit 98f8f733785a82e2d48ca04f065a55459160d2f3."
     },
     "LIBRE": {
       "version": "67457b832874e19eb35c648b2e159f4f5ca523a9",
