@@ -66,10 +66,13 @@ def run(executable):
                 for _ in range(4):
                     client.key("up")
                 client.key("enter")
-                client.wait_text("Force-3 CRC: Off")
+                off = client.wait_text("Force-3 CRC: Off")
                 client.key("end")
-                client.key("enter")
-                client.wait_text("Force-3 CRC: On")
+                for state in ("On", "Off", "On"):
+                    client.key("enter")
+                    frame = client.wait_text("Force-3 CRC: " + state)
+                    # Only the toggle value should change in the menu text.
+                    assert frame.text.replace("Force-3 CRC: On ", "Force-3 CRC: Off") == off.text, frame.lines
                 client.key("up")
                 client.key("up")
                 client.key("enter")

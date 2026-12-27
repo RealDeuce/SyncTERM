@@ -87,7 +87,8 @@ class TransferFlow {
     var selected = 0
     Screen.checked_(Screen.modalRun(Fn.new {
       while (true) {
-        var check = force3 ? "Force-3 CRC: On" : "Force-3 CRC: Off"
+        // The longest label sets the picker width. Keep both states three cells wide.
+        var check = "Force-3 CRC: " + (force3 ? "On " : "Off")
         selected = ListPicker.pickWithSelection("Kermit Mode", kermitHelp, labels + [check], selected)
         if (selected != rows.count) break
         force3 = !force3
