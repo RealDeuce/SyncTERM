@@ -19,7 +19,7 @@
 514872 IGNORE: false positive; The voice time constant is uint8_t. Subtracting it from 256u produces a divisor in 1..256.
 514873 IGNORE: false positive; copy_page passes null pixels only for two nonvisual pages, where both src and dst are backed by page arrays.
 514874 IGNORE: intentional; PortAudio symbols resolved. The process retains the native loader reference even on a probe or Pa_Initialize failure.
-514875
+514875 IGNORE: false positive; only fs_directory_create_file passes create=true to directory_file and it rejects a null parent. Trusted full-path reads never enter creation cleanup.
 514876 IGNORE: false positive; The rounding carry loop checks index greater than zero immediately before decrementing and indexing the same digit.
 514877 IGNORE: false positive; low_word returns a signed 16-bit value. Dividing the first factor by ten bounds the product by 3276 times 32768, within int.
 514878 IGNORE: intentional; The reported curses setup exits follow required symbol resolution. Only failed symbol resolution releases the library.
