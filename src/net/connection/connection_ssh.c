@@ -35,6 +35,7 @@ struct window_probe {
 	size_t             pending;
 	struct st_deadline flush;
 	atomic_bool        received;
+	bool               unsupported_challenge;
 };
 
 struct ssh_transport {
@@ -602,6 +603,14 @@ release_auth_responses(void *context)
 	free(responses);
 }
 
+static bool
+password_question(const uint8_t *text, size_t size)
+{
+	if (size == 10 && text[9] == ' ')
+		--size;
+	return size == 9 && (!memcmp(text, "Password:", 9) || !memcmp(text, "password:", 9));
+}
+
 static int
 keyboard_interactive(const uint8_t *name, size_t name_size, const uint8_t *instruction, size_t instruction_size,
     uint32_t count, const uint8_t **prompts, const size_t *prompt_sizes, const bool *echo,
@@ -612,6 +621,12 @@ keyboard_interactive(const uint8_t *name, size_t name_size, const uint8_t *instr
 	(void)name;
 	(void)name_size;
 	if (count != 0) {
+		/* The menu worker can only answer one hidden password question. */
+		if (t->probe && (count != 1 || echo[0] || t->used_saved_password
+		                || !password_question(prompts[0], prompt_sizes[0]))) {
+			t->probe->unsupported_challenge = true;
+			return DSSH_ERROR_REJECTED;
+		}
 		responses = calloc(1, sizeof(*responses));
 		if (responses == NULL)
 			return DSSH_ERROR_ALLOC;
@@ -632,8 +647,8 @@ keyboard_interactive(const uint8_t *name, size_t name_size, const uint8_t *instr
 		int  status;
 		(void)snprintf(question, sizeof(question), "%.*s",
 		    (int)(prompt_sizes[i] < 1000 ? prompt_sizes[i] : 1000), prompts[i]);
-		if (count == 1 && !echo[i] && !t->used_saved_password && t->profile->password[0] != '\0'
-		    && prompt_sizes[i] == 10 && memcmp(prompts[i], "Password: ", 10) == 0) {
+		if (t->probe || (count == 1 && !echo[i] && !t->used_saved_password && t->profile->password[0] != '\0'
+		                && prompt_sizes[i] == 10 && memcmp(prompts[i], "Password: ", 10) == 0)) {
 			answer                 = strdup(t->profile->password);
 			t->used_saved_password = true;
 		}
@@ -713,6 +728,22 @@ authenticate(struct ssh_transport *t)
 	if (status < 0 || t->profile->connection_type == ST_CONNECTION_SSH_NO_AUTH) {
 		free(username);
 		return status < 0 ? ssh_error(status) : IO_ERROR_PERMISSION_DENIED;
+	}
+	if (t->probe) {
+		/* Use the advertised method once, even with an empty Guest
+		 * password. A directory test never offers the user's key. */
+		if (auth_method(methods, "password"))
+			status = dssh_auth_password(t->session, username, t->profile->password, NULL, NULL);
+		else if (auth_method(methods, "keyboard-interactive"))
+			status = dssh_auth_keyboard_interactive(t->session, username, keyboard_interactive, t);
+		else {
+			free(username);
+			return IO_ERROR_NOT_SUPPORTED;
+		}
+		free(username);
+		if (status == DSSH_AUTH_PARTIAL || t->probe->unsupported_challenge)
+			return IO_ERROR_NOT_SUPPORTED;
+		return status > 0 ? IO_ERROR_PERMISSION_DENIED : ssh_error(status);
 	}
 	if (client_algorithm && auth_method(methods, "publickey"))
 		status = auth_methods(t,
@@ -1193,14 +1224,9 @@ connect_ssh(st_connection_t **result, const struct st_profile *profile,
 	if (status == 0) {
 		phase  = ST_CONNECTION_SETUP_AUTHENTICATING;
 		detail = "SSH authentication failed";
-		if (t->probe) {
-			/* A test login is a single explicit password attempt, even
-			 * for Guest with an empty password. Never offer an identity. */
-			status = dssh_auth_password(t->session, profile->username, profile->password, NULL, NULL);
-			status = status > 0 ? IO_ERROR_PERMISSION_DENIED : ssh_error(status);
-		}
-		else
-			status = authenticate(t);
+		status = authenticate(t);
+		if (t->probe && status == IO_ERROR_NOT_SUPPORTED)
+			detail = "Autodetect only supports single-password SSH authentication";
 	}
 	if (status == 0) {
 		memcpy(t->identity.ssh_fingerprint, t->fingerprint, 32);
@@ -1212,10 +1238,11 @@ connect_ssh(st_connection_t **result, const struct st_profile *profile,
 			t->ui_hooks = *hooks;
 		t->hooks = &t->ui_hooks;
 		atomic_store(&t->setup_complete, true);
+		phase  = ST_CONNECTION_SETUP_NEGOTIATING;
+		detail = "SSH session startup failed";
 		status = ssh_error(dssh_session_start(t->session));
 	}
 	if (status == 0) {
-		phase  = ST_CONNECTION_SETUP_NEGOTIATING;
 		detail = "SSH PTY/shell setup failed";
 		status = dssh_chan_params_init(&params, DSSH_CHAN_SHELL);
 		if (status == 0)
@@ -1254,14 +1281,16 @@ connect_ssh(st_connection_t **result, const struct st_profile *profile,
 	if (t->probe) {
 		if (atomic_load(&t->probe->received))
 			status = 0;
-		else if (!status)
+		else if (!status) {
+			detail = "SSH receive window test failed";
 			status = observe_window(t);
+		}
 		if (t->cancelled)
 			status = IO_ERROR_CANCELLED;
 		if (!status)
 			*early_data = atomic_load(&t->probe->received);
 		ssh_destroy(t);
-		return status;
+		return status ? st_connection_fail(error, status, phase, detail) : 0;
 	}
 	if (status != 0) {
 		bool cancelled = t->cancelled;
@@ -1301,10 +1330,10 @@ st_connection_connect_ssh(st_connection_t **result, const struct st_profile *pro
 
 int
 st_connection_probe_ssh(const struct st_profile *profile, const struct st_connection_hooks *hooks,
-    bool *early_data)
+    bool *early_data, struct st_connection_error *error)
 {
 	const struct st_screen_geometry current = {80, 25, 640, 400};
 	if (!early_data || !profile || !profile->username[0] || !profile->port)
 		return IO_ERROR_INVALID_ARGUMENT;
-	return connect_ssh(NULL, profile, &current, hooks, NULL, early_data);
+	return connect_ssh(NULL, profile, &current, hooks, error, early_data);
 }

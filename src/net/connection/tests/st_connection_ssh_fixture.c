@@ -34,7 +34,7 @@ int                st_connection_sftp_fixture(dssh_session session, dssh_channel
 static const char *mode;
 static const char *authorized_line;
 static unsigned    auth_round, password_attempts;
-static bool        key_offered;
+static bool        key_offered, methods_requested;
 
 static int
 io(uint8_t *data, size_t size, dssh_session session, bool sending)
@@ -83,6 +83,7 @@ terminate(dssh_session session, void *context)
 static int
 auth_none(const uint8_t *user, size_t size, void *context)
 {
+	methods_requested = true;
 	(void)user;
 	(void)size;
 	(void)context;
@@ -94,6 +95,9 @@ auth_password(const uint8_t *user, size_t user_size, const uint8_t *password, si
     struct dssh_bytes_result *change, void *context)
 {
 	(void)change;
+	if (!strcmp(mode, "keyboard-window")
+	    || (!strcmp(mode, "window-password") && (!methods_requested || key_offered)))
+		return DSSH_AUTH_DISCONNECT;
 	if (strcmp(mode, "window") == 0)
 		return !key_offered && user_size == 5 && !memcmp(user, "Guest", 5) && password_size == 0
 		    ? DSSH_AUTH_SUCCESS : DSSH_AUTH_DISCONNECT;
@@ -369,7 +373,7 @@ main(int argc, char **argv)
 	}
 	if (strcmp(mode, "banner") == 0)
 		CHECK(dssh_auth_set_banner(session, "Fixture banner", "en") == 0);
-	auth.methods_str = !strcmp(mode, "window") ? "publickey,password"
+	auth.methods_str = !strncmp(mode, "window", 6) ? "publickey,password"
 	                   : strncmp(mode, "publickey", 9) == 0  ? "publickey"
 	                   : strncmp(mode, "keyboard", 8) == 0 ? "keyboard-interactive"
 	                                                       : "password";
@@ -385,7 +389,7 @@ main(int argc, char **argv)
 	channel = dssh_chan_accept(session, &accept_callbacks, 10000);
 	CHECK(channel != NULL);
 	CHECK(send_text(channel, "hello") == 0);
-	if (!strcmp(mode, "window")) {
+	if (!strncmp(mode, "window", 6) || !strcmp(mode, "keyboard-window")) {
 		/* The queued greeting must never acquire receive credit. */
 		struct timespec delay = {2, 0};
 		(void)st_thread_sleep(&delay, NULL);

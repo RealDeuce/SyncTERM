@@ -442,6 +442,11 @@ run(const char *fixture, unsigned test, int log_level)
 		    : test == 27                             ? "publickey-reject"
 		    : test == 28                             ? "gcm"
 		    : test == 31                             ? "window"
+		    : test == 33                             ? "keyboard-window"
+		    : test == 34                             ? "window-password"
+		    : test == 36                             ? "keyboard-multi"
+		    : test == 37                             ? "publickey"
+		    : test == 38                             ? "partial"
 		    : test == 30                             ? "publickey-rsa"
 		    : test == 29                             ? "gcm-openssh"
 		                                             : "password",
@@ -469,16 +474,26 @@ run(const char *fixture, unsigned test, int log_level)
 	profile.hide_popups        = test == 15;
 	profile.protocol_log_level = log_level;
 	profile.port               = (uint16_t)strtoul(port, NULL, 10);
-	if (test >= 3 && test <= 5) {
+	if ((test >= 3 && test <= 5) || test == 35) {
 		memset(profile.ssh_fingerprint, 0xa5, 32);
 		profile.ssh_fingerprint_size = 32;
 	}
-	if (test == 31 || test == 32) {
+	if (test >= 31) {
 		bool early = true;
-		strcpy(profile.username, "Guest");
-		profile.password[0] = '\0';
-		int status          = st_connection_probe_ssh(&profile, &hooks, &early);
-		CHECK(test == 31 ? status == 0 && !early : status == IO_ERROR_PERMISSION_DENIED && early);
+		if (test == 31 || test == 32) {
+			strcpy(profile.username, "Guest");
+			profile.password[0] = '\0';
+		}
+		hooks.choice = NULL;
+		int status   = st_connection_probe_ssh(&profile, &hooks, &early, &error);
+		if (test == 31 || test == 33 || test == 34)
+			CHECK(status == 0 && !early);
+		else {
+			CHECK(status == (test >= 36 ? IO_ERROR_NOT_SUPPORTED : IO_ERROR_PERMISSION_DENIED) && early);
+			CHECK(error.phase == (test == 35 ? ST_CONNECTION_SETUP_NEGOTIATING
+			                                 : ST_CONNECTION_SETUP_AUTHENTICATING));
+			CHECK(strstr(error.detail, test == 35 ? "host key" : "authentication") != NULL);
+		}
 		CHECK(!ui.prompts && !ui.choices);
 		CHECK(waitpid(child, &child_status, 0) == child && WIFEXITED(child_status)
 		      && WEXITSTATUS(child_status) == 0);
@@ -596,8 +611,9 @@ main(int argc, char **argv)
 		return 0;
 	}
 	if (argc == 3 && !strcmp(argv[2], "window")) {
-		CHECK(run(argv[1], 31, ST_PROFILE_LOG_DEBUG) == 0);
-		return run(argv[1], 32, ST_PROFILE_LOG_DEBUG);
+		for (unsigned test = 31; test <= 38; ++test)
+			CHECK(run(argv[1], test, ST_PROFILE_LOG_DEBUG) == 0);
+		return 0;
 	}
 	if (argc == 3) {
 		CHECK(strcmp(argv[2], "bulk") == 0);

@@ -2104,13 +2104,14 @@ fn_menu_connection_types(WrenVM *vm)
 /* One worker per menu host. Only the menu thread touches the VM and
  * joins the worker, either on completion or during host teardown. */
 struct directory_probe {
-	st_thread_t             thread;
-	atomic_bool             cancelled, done;
-	struct st_profile       profile;
-	const char             *key_file;
-	enum st_connection_type type;
-	bool                    workaround;
-	int                     status;
+	st_thread_t                thread;
+	atomic_bool                cancelled, done;
+	struct st_profile          profile;
+	struct st_connection_error error;
+	const char                *key_file;
+	enum st_connection_type    type;
+	bool                       workaround;
+	int                        status;
 };
 
 static enum st_connection_setup_action
@@ -2129,7 +2130,8 @@ run_probe(void *context)
 	    .setup_context                         = probe,
 	    .ssh_key_file                          = probe->key_file};
 	if (probe->type == ST_CONNECTION_SSH)
-		probe->status = st_connection_probe_ssh(&probe->profile, &hooks, &probe->workaround);
+		probe->status =
+		    st_connection_probe_ssh(&probe->profile, &hooks, &probe->workaround, &probe->error);
 	else
 		probe->status = st_connection_detect(&probe->profile, &hooks, &probe->type, &probe->workaround);
 	st_crypto_clear(probe->profile.password, sizeof(probe->profile.password));
@@ -2227,7 +2229,8 @@ fn_probe_poll(WrenVM *vm)
 	}
 	int status = atomic_load(&probe->cancelled) ? IO_ERROR_CANCELLED : probe->status;
 	if (status)
-		menu_error(vm, status, 0, "Autodetect could not finish.");
+		menu_error(vm, status, 0,
+		    probe->error.detail[0] ? probe->error.detail : "Autodetect could not finish.");
 	else {
 		wrenEnsureSlots(vm, 2);
 		wrenSetSlotNewList(vm, 0);

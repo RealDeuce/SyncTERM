@@ -129,7 +129,7 @@ struct st_connection_error {
 int st_connection_detect(const struct st_profile *profile, const struct st_connection_hooks *hooks,
     enum st_connection_type *type, bool *force_binary);
 int st_connection_probe_ssh(const struct st_profile *profile, const struct st_connection_hooks *hooks,
-    bool *early_data);
+    bool *early_data, struct st_connection_error *error);
 
 /*
  * Result is unchanged on failure. Profile, shell environment, and the hooks

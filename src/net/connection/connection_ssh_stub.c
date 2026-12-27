@@ -25,10 +25,11 @@ st_connection_connect_ssh(st_connection_t **result, const struct st_profile *pro
 
 int
 st_connection_probe_ssh(const struct st_profile *profile, const struct st_connection_hooks *hooks,
-    bool *early_data)
+    bool *early_data, struct st_connection_error *error)
 {
 	(void)profile;
 	(void)hooks;
 	(void)early_data;
-	return IO_ERROR_NOT_SUPPORTED;
+	return st_connection_fail(error, IO_ERROR_NOT_SUPPORTED, ST_CONNECTION_SETUP_NONE,
+	    "SSH requires a cryptographic provider");
 }

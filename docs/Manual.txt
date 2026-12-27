@@ -831,8 +831,10 @@ if either direction lacks a positive reply. An explicit refusal by the BBS
 still takes effect on a normal call.
 +
 For SSH, you can open a second connection for a test login. The username
-defaults to `Guest` and the password is empty. The test never offers a
-public key or saves the test credentials. SyncTERM requests a shell and
+defaults to `Guest` and the password is empty. SyncTERM checks which login
+methods the server offers. It can send a password directly or answer one
+hidden keyboard-interactive password prompt. The test never offers a public
+key or saves the test credentials. SyncTERM requests a shell and
 keeps the receive window closed for three seconds. Data arriving before
 the window opens indicates that Accept Early Data is needed. Skipping
 the test or failing to log in leaves that setting unchanged.
