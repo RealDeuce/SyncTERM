@@ -1527,9 +1527,11 @@ def autodetect(executable, reports):
                         client.wait_for(lambda s: "Detecting protocol" not in s.text and "Telnet" in s.text)
                         continue
                     peer.sendall(b"SSH-2.0-fixture\r\n")
+                    peer.shutdown(socket.SHUT_WR)
                     client.wait_text("SSH detected")
                 client.text("n")
                 client.wait_text("Use SSH")
+                client.wait_text("Allow AES128-CBC unchanged")
                 client.text("y")
                 frame = client.wait_for(lambda s: "Accept Early Data" in s.text and "Confirm" not in s.text
                                         and "SSH" in s.text)

@@ -123,13 +123,21 @@ struct st_connection_error {
 	bool                           presented;
 };
 
+struct st_connection_detection {
+	enum st_connection_type type;
+	bool                    force_binary;
+	bool                    ssh_cipher_known;
+	bool                    ssh_allow_aes128_cbc;
+	uint8_t                 ssh_fingerprint[32]; /* Test login only, valid when ssh_cipher_known. */
+};
+
 /* One-time directory checks. Each closes its own connection and leaves
- * outputs untouched on failure. The SSH check uses only the supplied
- * test username and password, including a zero-length password. */
+ * outputs untouched on failure. Only a saved login offers the client
+ * key. A manual test sends even a zero-length password. */
 int st_connection_detect(const struct st_profile *profile, const struct st_connection_hooks *hooks,
-    enum st_connection_type *type, bool *force_binary);
+    struct st_connection_detection *detection);
 int st_connection_probe_ssh(const struct st_profile *profile, const struct st_connection_hooks *hooks,
-    bool *early_data, struct st_connection_error *error);
+    bool use_saved_login, bool *early_data, struct st_connection_error *error);
 
 /*
  * Result is unchanged on failure. Profile, shell environment, and the hooks

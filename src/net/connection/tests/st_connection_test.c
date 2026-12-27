@@ -449,6 +449,8 @@ detection_server(void *arg)
 	const struct timespec delay = {.tv_nsec = 30000000};
 	(void)st_thread_sleep(&delay, NULL);
 	CHECK(socket_send(client, test->greeting + length - 1, 1) == 1);
+	if (test->expected == ST_CONNECTION_SSH)
+		return socket_close(client); /* Identification only, no cipher selection. */
 	if (test->reactive) {
 		const uint8_t will[] = {255, 251, 0}, ack[] = {255, 253, 0};
 		uint8_t       command[3];
@@ -493,22 +495,22 @@ test_detection(void)
 	st_profile_init(&profile);
 	strcpy(profile.address, "127.0.0.1");
 	CHECK(socket_runtime_init() == 0);
-	enum st_connection_type type  = ST_CONNECTION_UNKNOWN;
-	bool                    force = false;
+	struct st_connection_detection detection = {0};
 	for (size_t i = 0; i < sizeof(cases) / sizeof(cases[0]); ++i) {
 		struct detection_case *test = &cases[i];
 		st_thread_t            thread;
 		int                    result;
 		CHECK(!create_listener(&test->server, &profile.port));
 		CHECK(st_thread_create(&thread, detection_server, test) == ST_THREAD_SUCCESS);
-		CHECK(st_connection_detect(&profile, NULL, &type, &force) == 0);
+		CHECK(st_connection_detect(&profile, NULL, &detection) == 0);
 		CHECK(st_thread_join(thread, &result) == ST_THREAD_SUCCESS && result == 0);
-		CHECK(type == test->expected && force == test->force);
+		CHECK(detection.type == test->expected && detection.force_binary == test->force);
+		CHECK(!detection.ssh_cipher_known);
 		CHECK(!socket_close(test->server.listener));
 	}
 	struct st_connection_hooks hooks = {.setup = cancel_setup};
-	CHECK(st_connection_detect(&profile, &hooks, &type, &force) == IO_ERROR_CANCELLED);
-	CHECK(type == ST_CONNECTION_TELNET && force);
+	CHECK(st_connection_detect(&profile, &hooks, &detection) == IO_ERROR_CANCELLED);
+	CHECK(detection.type == ST_CONNECTION_TELNET && detection.force_binary);
 	CHECK(socket_runtime_cleanup() == 0);
 	st_profile_dispose(&profile);
 	return 0;

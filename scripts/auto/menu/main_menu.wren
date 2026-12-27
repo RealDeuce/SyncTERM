@@ -1088,7 +1088,7 @@ class MainMenuApp {
     bbs.profile.addr = address
     if (detect) {
       var draft = BbsEditor.draft_(bbs)
-      if (!BbsEditor.autodetect(_app, draft, selectedPort) || !BbsEditor.update_(_app, bbs, draft, false)) {
+      if (!BbsEditor.autodetect(_app, draft, selectedPort, null) || !BbsEditor.update_(_app, bbs, draft, false)) {
         bbs.delete()
         refresh_(preferred)
         return

@@ -95,7 +95,10 @@ auth_password(const uint8_t *user, size_t user_size, const uint8_t *password, si
     struct dssh_bytes_result *change, void *context)
 {
 	(void)change;
-	if (!strcmp(mode, "keyboard-window")
+	if (!strncmp(mode, "cipher-", 7))
+		++password_attempts;
+	if (!strcmp(mode, "keyboard-window") || !strcmp(mode, "window-key")
+	    || (!strcmp(mode, "window-fallback") && !key_offered)
 	    || (!strcmp(mode, "window-password") && (!methods_requested || key_offered)))
 		return DSSH_AUTH_DISCONNECT;
 	if (strcmp(mode, "window") == 0)
@@ -141,7 +144,7 @@ auth_publickey(const uint8_t *user, size_t user_size, const char *algorithm, con
 	    || !st_base64_encode(encoded, sizeof(encoded), blob, blob_size))
 		return DSSH_AUTH_FAILURE;
 	return strncmp(authorized_line + offset, encoded, length) == 0
-	        && authorized_line[offset + length] == (rsa ? '\0' : ' ')
+	        && authorized_line[offset + length] == (rsa || !strcmp(mode, "window-key") ? '\0' : ' ')
 		   ? DSSH_AUTH_SUCCESS
 		   : DSSH_AUTH_FAILURE;
 }
@@ -322,7 +325,11 @@ main(int argc, char **argv)
 	CHECK((weak ? dssh_register_rsa_sha2_256() : dssh_register_ssh_ed25519()) == 0);
 	if (strcmp(mode, "publickey-rsa") == 0)
 		CHECK(dssh_register_rsa_sha2_256() == 0);
-	CHECK(dssh_register_aes256_ctr() == 0);
+	bool cipher_probe = !strncmp(mode, "cipher-", 7);
+	if (cipher_probe)
+		CHECK(dssh_register_aes128_cbc() == 0);
+	if (strcmp(mode, "cipher-cbc") != 0)
+		CHECK(dssh_register_aes256_ctr() == 0);
 	CHECK(dssh_register_hmac_sha2_256() == 0);
 	CHECK(dssh_register_none_comp() == 0);
 	CHECK((weak ? dssh_rsa_sha2_256_generate_key(1024) : dssh_ed25519_generate_key()) == 0);
@@ -378,6 +385,8 @@ main(int argc, char **argv)
 	                   : strncmp(mode, "keyboard", 8) == 0 ? "keyboard-interactive"
 	                                                       : "password";
 	status           = dssh_auth_server(session, &auth, NULL, NULL);
+	if (cipher_probe)
+		CHECK(!methods_requested && !key_offered && !password_attempts && status != 0);
 	if (status != 0) {
 		dssh_session_cleanup(session);
 		close(descriptor);

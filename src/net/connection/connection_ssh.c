@@ -35,10 +35,18 @@ struct window_probe {
 	size_t             pending;
 	struct st_deadline flush;
 	atomic_bool        received;
-	bool               unsupported_challenge;
+	bool               unsupported_challenge, use_saved_login;
+};
+
+struct cipher_probe {
+	struct st_connection_stream *stream;
+	const uint8_t               *prefix;
+	size_t                       remaining;
+	struct st_deadline           deadline;
 };
 
 struct ssh_transport {
+	struct cipher_probe              *cipher; /* Borrowed during the greeting handshake only. */
 	struct window_probe               *probe;
 	struct st_connection_stream       stream;
 	dssh_session                      session;
@@ -266,6 +274,13 @@ ssh_io(uint8_t *data, size_t size, dssh_session session, void *context, bool sen
 	struct ssh_transport *t     = context;
 	uint64_t              start = 0, now;
 	size_t                done  = 0;
+	struct st_connection_stream *stream = t->cipher ? t->cipher->stream : &t->stream;
+	if (!sending && t->cipher && t->cipher->remaining) {
+		done = t->cipher->remaining < size ? t->cipher->remaining : size;
+		memcpy(data, t->cipher->prefix, done);
+		t->cipher->prefix += done;
+		t->cipher->remaining -= done;
+	}
 	(void)st_time_monotonic_ms(&start);
 	while (done < size) {
 		ssize_t n;
@@ -276,11 +291,14 @@ ssh_io(uint8_t *data, size_t size, dssh_session session, void *context, bool sen
 				t->cancelled = true;
 				return DSSH_ERROR_TERMINATED;
 			}
+			int64_t remaining;
+			if (t->cipher && (st_deadline_remaining_ms(&t->cipher->deadline, &remaining) || !remaining))
+				return DSSH_ERROR_TIMEOUT;
 			if (st_time_monotonic_ms(&now) == 0 && now - start >= 60000)
 				return DSSH_ERROR_TIMEOUT;
 		}
-		n = sending ? st_connection_stream_write(&t->stream, data + done, size - done, 100)
-		            : st_connection_stream_read(&t->stream, data + done, size - done, 100);
+		n = sending ? st_connection_stream_write(stream, data + done, size - done, 100)
+		            : st_connection_stream_read(stream, data + done, size - done, 100);
 		if (n == IO_ERROR_WOULD_BLOCK || n == IO_ERROR_TIMED_OUT)
 			continue;
 		if (n <= 0)
@@ -321,7 +339,7 @@ ssh_terminated(dssh_session session, void *context)
 {
 	struct ssh_transport *t = context;
 	(void)session;
-	st_connection_stream_interrupt(&t->stream);
+	st_connection_stream_interrupt(t->cipher ? t->cipher->stream : &t->stream);
 }
 
 static int confirm_hostkey(struct ssh_transport *t);
@@ -729,9 +747,17 @@ authenticate(struct ssh_transport *t)
 		free(username);
 		return status < 0 ? ssh_error(status) : IO_ERROR_PERMISSION_DENIED;
 	}
-	if (t->probe) {
-		/* Use the advertised method once, even with an empty Guest
-		 * password. A directory test never offers the user's key. */
+	if ((!t->probe || t->probe->use_saved_login) && client_algorithm && auth_method(methods, "publickey"))
+		status = auth_methods(t,
+		    dssh_auth_publickey(t->session, username, client_algorithm, DSSH_AUTH_PUBLICKEY_PROBE_FIRST),
+		    methods, sizeof(methods), true);
+	if (t->probe && status > 0) {
+		/* Never retry or submit an empty password for a key-only entry.
+		 * The manual Guest login explicitly requests an empty password. */
+		if (t->probe->use_saved_login && !t->profile->password[0]) {
+			free(username);
+			return IO_ERROR_PERMISSION_DENIED;
+		}
 		if (auth_method(methods, "password"))
 			status = dssh_auth_password(t->session, username, t->profile->password, NULL, NULL);
 		else if (auth_method(methods, "keyboard-interactive"))
@@ -745,10 +771,6 @@ authenticate(struct ssh_transport *t)
 			return IO_ERROR_NOT_SUPPORTED;
 		return status > 0 ? IO_ERROR_PERMISSION_DENIED : ssh_error(status);
 	}
-	if (client_algorithm && auth_method(methods, "publickey"))
-		status = auth_methods(t,
-		    dssh_auth_publickey(t->session, username, client_algorithm, DSSH_AUTH_PUBLICKEY_PROBE_FIRST),
-		    methods, sizeof(methods), true);
 	if (status > 0 && auth_method(methods, "password")) {
 		password = strdup(t->profile->password);
 		if (password == NULL) {
@@ -1123,9 +1145,81 @@ open_shell(struct ssh_transport *t, const struct dssh_chan_params *params)
 }
 
 static int
+ssh_handshake(struct ssh_transport *t)
+{
+	const struct st_connection_hooks *hooks   = t->hooks;
+	const struct st_profile          *profile = t->profile;
+	t->session = dssh_session_init(true, 0);
+	if (t->session == NULL)
+		return IO_ERROR_OUT_OF_MEMORY;
+	int status = dssh_session_set_timeout(t->session, t->cipher ? 5000 : 60000);
+	if (status == 0)
+		status = dssh_session_set_cbdata(t->session, t, t, t, t);
+	if (status == 0)
+		status = dssh_session_set_hostkey_verify_cb(t->session, verify_hostkey, t);
+	if (status == 0)
+		status = dssh_session_set_terminate_cb(t->session, ssh_terminated, t);
+	if (status == 0)
+		status = dssh_session_set_banner_cb(t->session, auth_banner, t);
+	if (status == 0)
+		status = dssh_session_set_debug_cb(t->session, debug_message, t);
+	if (status == 0)
+		status = dssh_session_set_log_cb(t->session, ssh_diagnostic, t);
+	if (status == 0)
+		status = dssh_session_set_log_level(t->session,
+		    hooks != NULL && hooks->live_log_level                ? DSSH_LOG_DEBUG
+		    : profile->protocol_log_level <= ST_PROFILE_LOG_ERROR ? DSSH_LOG_ERROR
+		    : profile->protocol_log_level < ST_PROFILE_LOG_DEBUG  ? DSSH_LOG_WARNING
+		                                                          : DSSH_LOG_DEBUG);
+	if (status == 0 && !t->cipher && !profile->ssh_allow_aes128_cbc) {
+		static const char *const allowed[] = {"AEAD_AES_256_GCM", "aes256-gcm@openssh.com", "aes256-ctr"};
+		status = dssh_session_set_enc_filter(t->session, allowed, sizeof(allowed) / sizeof(allowed[0]));
+	}
+	if (status == 0)
+		status = dssh_transport_handshake(t->session);
+	return ssh_error(status);
+}
+
+int
+st_connection_detect_ssh_cipher(struct st_connection_stream *stream, const struct st_profile *profile,
+    const uint8_t *prefix, size_t size, struct st_connection_detection *result)
+{
+	/* Negotiation uses the normal registration order, with aes128-cbc
+	 * last. Never prompt for or store a host key during detection. */
+	struct st_connection_hooks hooks = stream->hooks;
+	hooks.choice                     = NULL;
+	hooks.remember_hostkey           = NULL;
+	struct cipher_probe cipher = {.stream = stream, .prefix = prefix, .remaining = size};
+	struct ssh_transport t = {.cipher = &cipher, .profile = profile, .hooks = &hooks, .hide_popups = true};
+	atomic_init(&t.setup_complete, false);
+	atomic_init(&t.hostkey_verified, false);
+	int status = initialize_algorithms(hooks.ssh_key_file);
+	if (!status)
+		status = st_deadline_start(&cipher.deadline, 5000);
+	if (!status)
+		status = ssh_handshake(&t);
+	if (!status)
+		status = confirm_hostkey(&t);
+	if (!status) {
+		const char *tx = dssh_transport_get_enc_name(t.session, DSSH_CLIENT_TO_SERVER);
+		const char *rx = dssh_transport_get_enc_name(t.session, DSSH_SERVER_TO_CLIENT);
+		if (!tx || !rx)
+			status = IO_ERROR_PROTOCOL;
+		else {
+			result->ssh_allow_aes128_cbc = !strcmp(tx, "aes128-cbc") || !strcmp(rx, "aes128-cbc");
+			memcpy(result->ssh_fingerprint, t.fingerprint, sizeof(result->ssh_fingerprint));
+			result->ssh_cipher_known = true;
+		}
+	}
+	if (t.session)
+		dssh_session_cleanup(t.session);
+	return t.cancelled ? IO_ERROR_CANCELLED : status;
+}
+
+static int
 connect_ssh(st_connection_t **result, const struct st_profile *profile,
     const struct st_screen_geometry *current, const struct st_connection_hooks *hooks,
-    struct st_connection_error *error, bool *early_data)
+    struct st_connection_error *error, bool *early_data, bool use_saved_login)
 {
 	struct ssh_transport          *t;
 	struct st_screen_geometry      geometry;
@@ -1167,6 +1261,7 @@ connect_ssh(st_connection_t **result, const struct st_profile *profile,
 			ssh_destroy(t);
 			return IO_ERROR_OUT_OF_MEMORY;
 		}
+		t->probe->use_saved_login = use_saved_login;
 		atomic_init(&t->probe->received, false);
 	}
 	atomic_init(&t->setup_complete, false);
@@ -1181,37 +1276,7 @@ connect_ssh(st_connection_t **result, const struct st_profile *profile,
 		ssh_destroy(t);
 		return status;
 	}
-	t->session = dssh_session_init(true, 0);
-	if (t->session == NULL) {
-		ssh_destroy(t);
-		return IO_ERROR_OUT_OF_MEMORY;
-	}
-	status = dssh_session_set_timeout(t->session, 60000);
-	if (status == 0)
-		status = dssh_session_set_cbdata(t->session, t, t, t, t);
-	if (status == 0)
-		status = dssh_session_set_hostkey_verify_cb(t->session, verify_hostkey, t);
-	if (status == 0)
-		status = dssh_session_set_terminate_cb(t->session, ssh_terminated, t);
-	if (status == 0)
-		status = dssh_session_set_banner_cb(t->session, auth_banner, t);
-	if (status == 0)
-		status = dssh_session_set_debug_cb(t->session, debug_message, t);
-	if (status == 0)
-		status = dssh_session_set_log_cb(t->session, ssh_diagnostic, t);
-	if (status == 0)
-		status = dssh_session_set_log_level(t->session,
-		    hooks != NULL && hooks->live_log_level                ? DSSH_LOG_DEBUG
-		    : profile->protocol_log_level <= ST_PROFILE_LOG_ERROR ? DSSH_LOG_ERROR
-		    : profile->protocol_log_level < ST_PROFILE_LOG_DEBUG  ? DSSH_LOG_WARNING
-		                                                          : DSSH_LOG_DEBUG);
-	if (status == 0 && !profile->ssh_allow_aes128_cbc) {
-		static const char *const allowed[] = {"AEAD_AES_256_GCM", "aes256-gcm@openssh.com", "aes256-ctr"};
-		status = dssh_session_set_enc_filter(t->session, allowed, sizeof(allowed) / sizeof(allowed[0]));
-	}
-	if (status == 0)
-		status = dssh_transport_handshake(t->session);
-	status = ssh_error(status);
+	status = ssh_handshake(t);
 	if (status == 0) {
 		detail       = "SSH host key was not accepted";
 		status       = confirm_hostkey(t);
@@ -1226,7 +1291,7 @@ connect_ssh(st_connection_t **result, const struct st_profile *profile,
 		detail = "SSH authentication failed";
 		status = authenticate(t);
 		if (t->probe && status == IO_ERROR_NOT_SUPPORTED)
-			detail = "Autodetect only supports single-password SSH authentication";
+			detail = "SSH authentication requires a method unavailable in Autodetect";
 	}
 	if (status == 0) {
 		memcpy(t->identity.ssh_fingerprint, t->fingerprint, 32);
@@ -1325,15 +1390,15 @@ st_connection_connect_ssh(st_connection_t **result, const struct st_profile *pro
     const struct st_screen_geometry *current, const struct st_connection_hooks *hooks,
     struct st_connection_error *error)
 {
-	return connect_ssh(result, profile, current, hooks, error, NULL);
+	return connect_ssh(result, profile, current, hooks, error, NULL, false);
 }
 
 int
 st_connection_probe_ssh(const struct st_profile *profile, const struct st_connection_hooks *hooks,
-    bool *early_data, struct st_connection_error *error)
+    bool use_saved_login, bool *early_data, struct st_connection_error *error)
 {
 	const struct st_screen_geometry current = {80, 25, 640, 400};
 	if (!early_data || !profile || !profile->username[0] || !profile->port)
 		return IO_ERROR_INVALID_ARGUMENT;
-	return connect_ssh(NULL, profile, &current, hooks, error, early_data);
+	return connect_ssh(NULL, profile, &current, hooks, error, early_data, use_saved_login);
 }

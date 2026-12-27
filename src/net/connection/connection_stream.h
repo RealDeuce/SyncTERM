@@ -21,6 +21,10 @@ struct st_connection_stream {
 	char                       error_title[64];
 };
 
+/* Borrow the greeting connection for a handshake without authentication. */
+int st_connection_detect_ssh_cipher(struct st_connection_stream *stream, const struct st_profile *profile,
+    const uint8_t *prefix, size_t size, struct st_connection_detection *result);
+
 int     st_connection_stream_open(struct st_connection_stream *stream, const struct st_profile *profile,
     bool encrypted, const struct st_tls_client_options *tls_options, const struct st_connection_hooks *hooks,
     struct st_connection_error *error);

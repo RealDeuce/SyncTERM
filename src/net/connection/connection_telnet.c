@@ -113,16 +113,17 @@ greeting_byte(struct greeting *g, uint8_t byte)
 
 int
 st_connection_detect(const struct st_profile *profile, const struct st_connection_hooks *hooks,
-    enum st_connection_type *type, bool *force_binary)
+    struct st_connection_detection *detection)
 {
-	if (!profile || !profile->address[0] || !profile->port || !type || !force_binary)
+	if (!profile || !profile->address[0] || !profile->port || !detection)
 		return IO_ERROR_INVALID_ARGUMENT;
 	struct st_connection_stream stream;
 	int                         status = st_connection_stream_open(&stream, profile, false, NULL, hooks, NULL);
 	if (status)
 		return status;
-	struct greeting    greeting = {.type = ST_CONNECTION_RAW};
-	struct st_deadline deadline;
+	struct st_connection_detection result   = {0};
+	struct greeting                greeting = {.type = ST_CONNECTION_RAW};
+	struct st_deadline             deadline;
 	status = st_deadline_start(&deadline, 1500);
 	while (!status) {
 		if (st_connection_cancelled(hooks, ST_CONNECTION_SETUP_DISCOVERING)) {
@@ -145,16 +146,33 @@ st_connection_detect(const struct st_profile *profile, const struct st_connectio
 			greeting.sent_will = true;
 			continue;
 		}
-		uint8_t buffer[4096];
-		ssize_t n = st_connection_stream_read(&stream, buffer, sizeof(buffer), remaining);
+		/* Preserve a split SSH version line and any binary handshake
+		 * bytes coalesced with it for the SSH transport. */
+		uint8_t buffer[sizeof(greeting.line) + 4096];
+		size_t  prefix = greeting.length;
+		memcpy(buffer, greeting.line, prefix);
+		ssize_t n = st_connection_stream_read(&stream, buffer + prefix, sizeof(buffer) - prefix, remaining);
 		if (n == IO_ERROR_WOULD_BLOCK || n == IO_ERROR_TIMED_OUT)
 			continue;
 		if (n <= 0) {
 			status = n < 0 ? (int)n : IO_ERROR_CONNECTION_RESET;
 			break;
 		}
-		for (ssize_t i = 0; i < n && greeting.type != ST_CONNECTION_SSH; ++i)
+		size_t end = prefix + (size_t)n, line_start = 0;
+		for (size_t i = prefix; i < end; ++i) {
 			greeting_byte(&greeting, buffer[i]);
+			if (greeting.type == ST_CONNECTION_SSH) {
+				/* A banner identifies SSH even if key exchange is
+				 * unavailable or the host key cannot be verified. */
+				int cipher = st_connection_detect_ssh_cipher(&stream, profile, buffer + line_start,
+				    end - line_start, &result);
+				if (cipher == IO_ERROR_CANCELLED)
+					status = cipher;
+				break;
+			}
+			if (buffer[i] == '\n')
+				line_start = i + 1;
+		}
 		if (greeting.type == ST_CONNECTION_SSH)
 			break;
 		if (greeting.type == ST_CONNECTION_TELNET && !greeting.sent_do) {
@@ -171,8 +189,9 @@ st_connection_detect(const struct st_profile *profile, const struct st_connectio
 	}
 	st_connection_stream_close(&stream);
 	if (!status) {
-		*type         = greeting.type;
-		*force_binary = greeting.sent_do && (greeting.local != TN_DO || greeting.remote != TN_WILL);
+		result.type         = greeting.type;
+		result.force_binary = greeting.sent_do && (greeting.local != TN_DO || greeting.remote != TN_WILL);
+		*detection          = result;
 	}
 	return status;
 }

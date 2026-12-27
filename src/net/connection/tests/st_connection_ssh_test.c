@@ -412,6 +412,8 @@ run(const char *fixture, unsigned test, int log_level)
 	struct st_connection_error      error      = {0};
 	st_connection_t                *connection = NULL;
 	static const uint8_t            keys[]     = {'x', 3, 255, '\r', '\n'};
+	char                           *authorized = test == 42 ? st_connection_ssh_public_key() : NULL;
+	CHECK(test != 42 || authorized != NULL);
 	CHECK(pipe(pipefd) == 0);
 	child = fork();
 	CHECK(child >= 0);
@@ -447,12 +449,17 @@ run(const char *fixture, unsigned test, int log_level)
 		    : test == 36                             ? "keyboard-multi"
 		    : test == 37                             ? "publickey"
 		    : test == 38                             ? "partial"
+		    : test == 39 || test == 41               ? "cipher-cbc"
+		    : test == 40                             ? "cipher-both"
+		    : test == 42                             ? "window-key"
+		    : test == 43                             ? "window-fallback"
 		    : test == 30                             ? "publickey-rsa"
 		    : test == 29                             ? "gcm-openssh"
 		                                             : "password",
-		    test == 30 ? original_rsa : NULL, (char *)NULL);
+		    test == 30 ? original_rsa : authorized, (char *)NULL);
 		_exit(127);
 	}
+	free(authorized);
 	fixture_child = child;
 	close(pipefd[1]);
 	for (;;) {
@@ -474,9 +481,25 @@ run(const char *fixture, unsigned test, int log_level)
 	profile.hide_popups        = test == 15;
 	profile.protocol_log_level = log_level;
 	profile.port               = (uint16_t)strtoul(port, NULL, 10);
-	if ((test >= 3 && test <= 5) || test == 35) {
+	if ((test >= 3 && test <= 5) || test == 35 || test == 41) {
 		memset(profile.ssh_fingerprint, 0xa5, 32);
 		profile.ssh_fingerprint_size = 32;
+	}
+	if (test >= 39 && test <= 41) {
+		struct st_connection_detection detection;
+		profile.ssh_allow_aes128_cbc = test == 40;
+		CHECK(st_connection_detect(&profile, &hooks, &detection) == 0);
+		CHECK(detection.type == ST_CONNECTION_SSH && !detection.force_binary);
+		CHECK(detection.ssh_cipher_known == (test != 41));
+		CHECK(detection.ssh_allow_aes128_cbc == (test == 39));
+		const uint8_t empty[32] = {0};
+		CHECK((memcmp(detection.ssh_fingerprint, empty, sizeof(empty)) != 0) == (test != 41));
+		CHECK(!ui.prompts && !ui.choices && !ui.saves);
+		CHECK(waitpid(child, &child_status, 0) == child && WIFEXITED(child_status)
+		      && WEXITSTATUS(child_status) == 0);
+		fixture_child = 0;
+		st_profile_dispose(&profile);
+		return 0;
 	}
 	if (test >= 31) {
 		bool early = true;
@@ -484,9 +507,11 @@ run(const char *fixture, unsigned test, int log_level)
 			strcpy(profile.username, "Guest");
 			profile.password[0] = '\0';
 		}
+		if (test == 42)
+			profile.password[0] = '\0';
 		hooks.choice = NULL;
-		int status   = st_connection_probe_ssh(&profile, &hooks, &early, &error);
-		if (test == 31 || test == 33 || test == 34)
+		int status   = st_connection_probe_ssh(&profile, &hooks, test >= 42, &early, &error);
+		if (test == 31 || test == 33 || test == 34 || test >= 42)
 			CHECK(status == 0 && !early);
 		else {
 			CHECK(status == (test >= 36 ? IO_ERROR_NOT_SUPPORTED : IO_ERROR_PERMISSION_DENIED) && early);
@@ -611,8 +636,10 @@ main(int argc, char **argv)
 		return 0;
 	}
 	if (argc == 3 && !strcmp(argv[2], "window")) {
-		for (unsigned test = 31; test <= 38; ++test)
+		for (unsigned test = 31; test <= 43; ++test) {
+			fprintf(stderr, "SSH probe fixture %u\n", test);
 			CHECK(run(argv[1], test, ST_PROFILE_LOG_DEBUG) == 0);
+		}
 		return 0;
 	}
 	if (argc == 3) {

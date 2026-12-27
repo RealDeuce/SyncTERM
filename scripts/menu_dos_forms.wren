@@ -584,6 +584,10 @@ class DosForms {
   }
 
   static entryFields_(app, profile, draft, defaults, page) {
+    return entryFields_(app, profile, draft, defaults, page, null)
+  }
+
+  static entryFields_(app, profile, draft, defaults, page, savedSsh) {
     var fields = []
     var keys = {"Name": "name", "Connection Type": "connType", "VoIP.ms route": "voipMsRoute",
         "Address Family": "addressFamily", "Flow Control": "flowControl",
@@ -598,7 +602,7 @@ class DosForms {
         "Password Manager": "passwordManager", "Door Detection": "disabledDoorDetection",
         "Custom Screen Mode": "customScreenMode", "Amiga Font": "amigaFont",
         "Wren Scripts": "wrenScripts", "Palette": "palette"}
-    var rows = BbsEditor.rows_(app, profile, draft, defaults)
+    var rows = BbsEditor.rows_(app, profile, draft, defaults, savedSsh)
     if (page == 2) {
       rows = rows.where {|row| row[3][0] != "Log Configuration" }.toList
       rows.add(BbsEditor.textRow_(app, draft, "logFile", "Log File", Menu.maxPathLength, false))
@@ -657,10 +661,11 @@ class DosForms {
     var baseline = BbsEditor.draft_(original)
     if (name != null) draft["name"] = name
     if (isNew && !(original is DirectoryEntry)) draft["sortOrder"] = 2147483647
+    var savedSsh = isNew || defaults ? null : BbsEditor.savedSsh_(original)
     var savedEntry = original
     var pane = DosFormPane.new(app, defaults ? "New Connection Defaults" : isNew ? "New Directory Entry" : "Edit Directory Entry",
         entryPages_(defaults),
-        Fn.new {|page| entryFields_(app, profile, draft, defaults, page) }, Fn.new {
+        Fn.new {|page| entryFields_(app, profile, draft, defaults, page, savedSsh) }, Fn.new {
       if (!defaults && draft["addr"].count == 0) {
         Alert.show(app, "Address Required", "Enter an address, phone number, device, or command on the Connection page.")
         return false

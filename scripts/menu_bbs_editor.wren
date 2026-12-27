@@ -341,8 +341,8 @@ class BbsEditor {
         current, connectionTypeHelp_())
   }
 
-  static probe_(app, p, user, password) {
-    var error = Menu.probeStart_(p, user, password)
+  static probe_(app, p, user, password, saved) {
+    var error = Menu.probeStart_(p, user, password, saved)
     if (error != null) return error
     var message = user == null ? "Detecting protocol" : "Testing SSH window"
     app.pushModal(PopStatus.show("%(message) (Esc cancels)"))
@@ -356,33 +356,78 @@ class BbsEditor {
     return result
   }
 
-  static testSsh_(app, p) {
-    var help = "# SSH Test Login\n\nOpen a second connection and request a shell. " +
-        "SyncTERM checks for data while the receive window stays closed for three seconds. " +
-        "The test sends only the username and password entered here, even if the password is empty. " +
-        "These values are discarded after the test."
-    if (!Confirm.show(app, "SSH detected. Test Accept Early Data with a one-time login?", help)) return null
+  // Classic updates the working entry between dialogs. Keep the original
+  // login separate so edits cannot redirect it to a different endpoint.
+  static savedSsh_(entry) {
+    if (!(entry is DirectoryEntry) || entry.readOnly) return null
+    var saved = entry.profile
+    if (saved.connType != ConnType.ssh || saved.user == "") return null
+    return saved.copy()
+  }
+
+  static canUseSshLogin_(saved, draft, endpoint) {
+    return saved != null && saved.user == draft["user"] &&
+        saved.addr == endpoint.addr && saved.port == endpoint.port &&
+        saved.addressFamily == endpoint.addressFamily && saved.sshFingerprint == endpoint.sshFingerprint &&
+        saved.passwordRef == draft["passwordRef"] && saved.password == draft["password"]
+  }
+
+  static sshLogin_(app, saved, name, help) {
+    if (saved != null) {
+      var choice = MenuUi.choice(app, "SSH Test Login",
+          ["Guest or enter credentials", "Use saved SSH login (%(saved.user))"], 0, help)
+      if (choice == null) return null
+      if (choice == 1) {
+        var password = saved.password
+        if (saved.passwordRef != "") {
+          var reply = PasswordManager.request_(1, saved, false, saved.passwordRef, "", name)
+          if (reply is Error) {
+            if (reply.code != IOErr.cancelled) Alert.show(app, "SSH Test Login", reply.message)
+            return null
+          }
+          password = reply[0]
+        }
+        return [saved.user, password, true]
+      }
+    }
     var user = MenuUi.promptBytes(app, "SSH Test Login", "Username", "Guest", 30, false, help)
     if (user == null || user == "") return null
     var password = MenuUi.promptBytes(app, "SSH Test Login", "Password", "", 128, true, help)
     if (password == null) return null
-    var result = probe_(app, p, user, password)
+    return [user, password, false]
+  }
+
+  static testSsh_(app, p, saved, name, cipher) {
+    var help = "# SSH Test Login\n\nOpen a second connection and request a shell. " +
+        "SyncTERM checks for data while the receive window stays closed for three seconds. " +
+        "Guest and manual logins send only the values entered here, including an empty password. " +
+        "Choose Use saved SSH login to try your SSH key and the entry's local or linked login password. " +
+        "The test does not save credentials."
+    var message = "SSH detected. "
+    if (cipher == true) message = message + "This server requires legacy AES128-CBC. "
+    if (!Confirm.show(app, message + "Test Accept Early Data with a one-time login?", help)) return null
+    var login = sshLogin_(app, saved, name, help)
+    if (login == null || Host.exitRequested_) return null
+    var result = probe_(app, p, login[0], login[1], login[2])
     if (result is Error) {
       if (result.code != IOErr.cancelled) Alert.show(app, "SSH Test Login", result.message +
           " Accept Early Data is unchanged.")
       return null
     }
-    return result[1]
+    return result
   }
 
-  static applyDetection_(d, port, type, flag) {
+  static applyDetection_(d, port, type, flag, cipher) {
     changeConnection_(d, type)
     d["port"] = port
     if (type == ConnType.telnet) d["telnetForceBinary"] = flag
-    if (type == ConnType.ssh && flag != null) d["sshAcceptEarlyData"] = flag
+    if (type == ConnType.ssh) {
+      if (flag != null) d["sshAcceptEarlyData"] = flag
+      if (cipher != null) d["sshAllowAes128Cbc"] = cipher
+    }
   }
 
-  static autodetect(app, d, port) {
+  static autodetect(app, d, port, saved) {
     var address = d["addr"]
     if (address == "") address = MenuUi.promptBytes(app, "Autodetect", "Address", "", 64, false, addressHelp_())
     if (address == null || address == "") return false
@@ -396,24 +441,32 @@ class BbsEditor {
     p.addressFamily = d["addressFamily"]
     p.sshFingerprint = d["sshFingerprint"]
     p.sshAllowAes128Cbc = d["sshAllowAes128Cbc"]
-    var result = probe_(app, p, null, null)
+    var result = probe_(app, p, null, null, false)
     if (result is Error) {
       if (result.code != IOErr.cancelled) Alert.show(app, "Autodetect", result.message)
       return false
     }
     var type = result[0]
     var flag = result[1]
+    var cipher = result[2]
     var message = "No SSH or Telnet negotiation detected. Use Raw TCP?"
     if (type == ConnType.telnet) {
       message = "Use Telnet with Force Binary Mode " + (flag ? "on?" : "off?")
     } else if (type == ConnType.ssh) {
-      flag = testSsh_(app, p)
-      message = "Use SSH and leave Accept Early Data unchanged?"
-      if (flag != null) message = "Use SSH with Accept Early Data " + (flag ? "on?" : "off?")
+      if (cipher == null || !canUseSshLogin_(saved, d, p)) saved = null
+      if (cipher != null) {
+        // Bind the second connection to the first without pinning the draft.
+        p.sshFingerprint = result[3]
+        p.sshAllowAes128Cbc = cipher
+      }
+      flag = testSsh_(app, p, saved, d["name"], cipher)
+      var aes = cipher == null ? "unchanged" : (cipher ? "on" : "off")
+      var early = flag == null ? "unchanged" : (flag ? "on" : "off")
+      message = "Use SSH with Allow AES128-CBC %(aes) and Accept Early Data %(early)?"
     }
     if (Host.exitRequested_ || !Confirm.show(app, message)) return false
     d["addr"] = address
-    applyDetection_(d, port, type, flag)
+    applyDetection_(d, port, type, flag, cipher)
     return true
   }
 
@@ -426,7 +479,7 @@ class BbsEditor {
   }
 
   static editNavigable(app, bbs, isDefaults, isNew, selected) {
-    var editor = build_(app, bbs, isDefaults, false, selected)
+    var editor = build_(app, bbs, isDefaults, isNew, false, selected)
     app.modal(editor[0])
     var saved = finish_(editor[1], bbs, isNew)
     return [saved, saved ? editor[1]["navigate"] : 0,
@@ -443,7 +496,7 @@ class BbsEditor {
 
   static editStandalone_(bbs, isDefaults, isNew, atExit) {
     var app = App.new()
-    var editor = build_(app, bbs, isDefaults, true, 0)
+    var editor = build_(app, bbs, isDefaults, isNew, true, 0)
     editor[0].atExit = atExit
     app.pushModal(editor[0])
     app.runSync()
@@ -455,12 +508,13 @@ class BbsEditor {
     return state["saved"]
   }
 
-  static build_(app, bbs, isDefaults, standalone, initialSelected) {
+  static build_(app, bbs, isDefaults, isNew, standalone, initialSelected) {
     var draft = draft_(bbs)
     // Classic edits the defaults in place, so remember the configured value.
     if (isDefaults) draft["defaultNoStatus"] = draft["noStatus"]
     var state = {"saved": false, "navigate": 0,
         "selected": initialSelected}
+    if (!isNew && !isDefaults) state["savedSsh"] = savedSsh_(bbs)
     var pane = EditorPane.new()
     if (app is App && !app.menuPanels) pane.followMenu_(app.modalTop)
     pane.title = "Edit Directory Entry"
@@ -548,7 +602,7 @@ class BbsEditor {
     rebuild = Fn.new {
       var selected = state["selected"]
       var label = rows.isEmpty ? null : rows[selected][3][0]
-      rows = menuRows_(rows_(app, bbs, draft, defaults), group)
+      rows = menuRows_(rows_(app, bbs, draft, defaults, state["savedSsh"]), group)
       pane.helpText = editorHelp_(pane.title, rows, group == null, defaults)
       var labels = rows.map {|row|
         if (group == null && opensMenu_(row) && row[3][5] != "") return row[0] + "  >"
@@ -1038,7 +1092,7 @@ class BbsEditor {
 
   static connectionTypeHelp_() {
     return "# Connection Type\n\n" +
-        "Autodetect\n:  Test the selected port once for Raw, Telnet or SSH. Check Telnet binary mode or optionally log in to test SSH early data. Only available for individual entries.\n" +
+        "Autodetect\n:  Test the selected port once for Raw, Telnet or SSH. Check Telnet binary mode or SSH cipher requirements. Optionally log in to test SSH early data. Only available for individual entries.\n" +
         "RLogin\n:  Auto-login using the RLogin protocol\n" +
         "RLogin Reversed\n:  RLogin with reversed username and password parameters\n" +
         "Telnet\n:  Connect using Telnet\n" +
@@ -1890,7 +1944,9 @@ class BbsEditor {
     }
   }
 
-  static rows_(app, b, d, defaults) {
+  static rows_(app, b, d, defaults) { rows_(app, b, d, defaults, null) }
+
+  static rows_(app, b, d, defaults, savedSsh) {
     // Preserve field order for the Retro tabs. Classic uses the last slot
     // to group the visible fields, omitting empty submenus.
     var rows = []
@@ -1920,7 +1976,7 @@ class BbsEditor {
     add.call(null, row_("Connection Type", name, types, Fn.new {
       var value = MenuUi.choice(app, "Connection Type", types, d["connType"], connectionTypeHelp_())
       if (value == ConnType.unknown) {
-        autodetect(app, d, null)
+        autodetect(app, d, null, savedSsh)
       } else if (value != null) {
         changeConnection_(d, value)
       }

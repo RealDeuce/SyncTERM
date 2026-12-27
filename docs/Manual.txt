@@ -830,14 +830,24 @@ For Telnet, SyncTERM checks both directions and suggests Force Binary Mode
 if either direction lacks a positive reply. An explicit refusal by the BBS
 still takes effect on a normal call.
 +
-For SSH, you can open a second connection for a test login. The username
-defaults to `Guest` and the password is empty. SyncTERM checks which login
-methods the server offers. It can send a password directly or answer one
-hidden keyboard-interactive password prompt. The test never offers a public
-key or saves the test credentials. SyncTERM requests a shell and
-keeps the receive window closed for three seconds. Data arriving before
-the window opens indicates that Accept Early Data is needed. Skipping
-the test or failing to log in leaves that setting unchanged.
+For SSH, SyncTERM checks the cipher in each direction before logging in.
+It suggests enabling Allow AES128-CBC only if the server needs that legacy
+cipher. An incomplete handshake leaves the setting unchanged.
++
+To test Accept Early Data, SyncTERM offers to open a second connection
+and request a shell. The default username is `Guest` with an empty
+password. You can enter a different username and password for this test.
+Manual logins never offer an SSH key or save what you type.
++
+When editing an existing SSH entry, choose *Use saved SSH login* to
+try your SSH key and the entry's local or linked login password. This
+choice requires a successful handshake and matching connection and login
+details. SyncTERM checks that the host key matches the first connection
+and leaves the separate system password alone.
++
+SyncTERM keeps the receive window closed for three seconds. Data arriving
+before the window opens indicates that Accept Early Data is needed.
+Skipping the test or failing to log in leaves that setting unchanged.
 +
 Review the result before applying it. The entry keeps the selected port
 and the detected connection type. Normal calls do not repeat the checks.

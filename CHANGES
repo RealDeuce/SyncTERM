@@ -20,7 +20,8 @@ Add OpenGL scaling with adjustable RetroArch Slang presets, five bundled
     retro display effects and optional automatic monitor bezels
 Add a libretro core for running SyncTERM in RetroArch
 Autodetect Raw TCP, Telnet or SSH when configuring a dialing list entry
-    and check for Telnet binary mode and SSH early data workarounds
+    and check for Telnet binary mode, SSH AES128-CBC and early data
+    compatibility settings
 Add Telnet over WebSocket and Secure WebSocket
 Dial phone numbers and SIP addresses with D-Modem using a SIP account
     configured in Program Settings. Set the modem initialization command

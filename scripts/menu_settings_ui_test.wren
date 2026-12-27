@@ -563,18 +563,56 @@ class SettingsMenuTest {
         "cancelling port selection leaves the entry alone")
     check_(!BbsEditor.connectionChoices_(true).any {|r| r[1] == "Autodetect" },
         "autodetect cannot be saved as a default")
-    BbsEditor.applyDetection_(d, 9923, ConnType.telnet, true)
+    d["sshAllowAes128Cbc"] = true
+    BbsEditor.applyDetection_(d, 9923, ConnType.telnet, true, null)
     check_(d["connType"] == ConnType.telnet && d["port"] == 9923 &&
         d["telnetForceBinary"], "nonstandard Telnet port and forced binary")
-    BbsEditor.applyDetection_(d, 9923, ConnType.telnet, false)
+    BbsEditor.applyDetection_(d, 9923, ConnType.telnet, false, null)
     check_(!d["telnetForceBinary"], "successful negotiation clears force")
-    BbsEditor.applyDetection_(d, 2222, ConnType.ssh, null)
+    check_(d["sshAllowAes128Cbc"], "Telnet leaves SSH settings alone")
+    BbsEditor.applyDetection_(d, 2222, ConnType.ssh, null, null)
+    check_(d["sshAllowAes128Cbc"], "inconclusive handshake keeps cipher setting")
+    BbsEditor.applyDetection_(d, 2222, ConnType.ssh, null, false)
+    check_(!d["sshAllowAes128Cbc"], "modern cipher clears legacy support without login")
     check_(d["sshAcceptEarlyData"] && d["port"] == 2222 &&
         d["user"] == "Regular" && d["password"] == "saved", "skipped SSH test")
-    BbsEditor.applyDetection_(d, 2222, ConnType.ssh, false)
+    BbsEditor.applyDetection_(d, 2222, ConnType.ssh, false, true)
+    check_(d["sshAllowAes128Cbc"], "legacy cipher required")
     check_(!d["sshAcceptEarlyData"], "compliant SSH server")
-    BbsEditor.applyDetection_(d, 2222, ConnType.ssh, true)
+    BbsEditor.applyDetection_(d, 2222, ConnType.ssh, true, false)
     check_(d["sshAcceptEarlyData"], "early SSH data")
+
+    var entry = Menu.create("SSH Login Test")
+    var saved = entry.profile
+    saved.addr = "localhost"
+    saved.port = 2202
+    saved.connType = ConnType.ssh
+    saved.user = "Regular"
+    saved.password = "local"
+    saved.syspass = "other"
+    var endpoint = saved.copy()
+    var snapshot = BbsEditor.savedSsh_(entry)
+    var draft = BbsEditor.draft_(entry)
+    check_(BbsEditor.canUseSshLogin_(snapshot, draft, endpoint), "matching SSH endpoint")
+    var login = BbsEditor.sshLogin_(SettingsTestApp.new([row_("Use saved")]), snapshot, entry.name, "Help")
+    check_(login[0] == "Regular" && login[1] == "local" && login[2], "selected saved login")
+    login = BbsEditor.sshLogin_(SettingsTestApp.new([row_("Guest"), answer_("Guest"), answer_("")]), snapshot, entry.name, "Help")
+    check_(login[0] == "Guest" && login[1] == "" && !login[2], "Guest never uses saved credentials")
+    check_(BbsEditor.sshLogin_(SettingsTestApp.new([cancel_]), snapshot, entry.name, "Help") == null, "cancel login choice")
+    endpoint.port = 2203
+    check_(!BbsEditor.canUseSshLogin_(snapshot, draft, endpoint), "different SSH port")
+    endpoint.port = 2202
+    endpoint.addr = "other"
+    saved.addr = "other"
+    check_(!BbsEditor.canUseSshLogin_(snapshot, draft, endpoint), "different SSH host")
+    endpoint.addr = "localhost"
+    draft["user"] = "Another"
+    check_(!BbsEditor.canUseSshLogin_(snapshot, draft, endpoint), "different SSH account")
+    snapshot.passwordRef = "stale"
+    var linked = SettingsTestApp.new([row_("Use saved")])
+    check_(BbsEditor.sshLogin_(linked, snapshot, entry.name, "Help") == null && linked.alerts == 1,
+        "a stale login link must not fall back to a local or system password")
+    check_((entry.delete() == null), "discard SSH login fixture")
   }
   static testAddressFamily_() {
     check_(Menu.defaults.addressFamily == AddressFamily.unspec,
