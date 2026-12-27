@@ -7,6 +7,7 @@
 #include "controller_internal.h"
 #include "st_controller_config.h"
 #if ST_CONTROLLER_DARWIN_HID
+ #include <CoreFoundation/CFRunLoop.h>
  #include <hidapi_darwin.h>
 #endif
 
@@ -54,6 +55,9 @@ pad_hid_init(struct st_controllers *hub)
 	if (hid.init() != 0)
 		return false;
 #if ST_CONTROLLER_DARWIN_HID
+	/* HIDAPI schedules its manager on the calling thread's run loop.
+	 * A session worker can exit before hid_exit() unschedules the manager. */
+	hub->hid_run_loop = CFRetain(CFRunLoopGetCurrent());
 	hid.darwin_set_open_exclusive(0);
 #endif
 	return true;
@@ -185,4 +189,8 @@ pad_hid_close(struct st_controllers *hub)
 		close_interface(d);
 	}
 	hid.exit();
+#if ST_CONTROLLER_DARWIN_HID
+	CFRelease(hub->hid_run_loop);
+	hub->hid_run_loop = NULL;
+#endif
 }

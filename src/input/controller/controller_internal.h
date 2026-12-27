@@ -47,6 +47,7 @@ struct st_controllers {
 	char                    *directory;
 	const struct pad_driver *driver;
 	void                    *interfaces;
+	const void              *hid_run_loop;
 	struct usb_provider     *usb;
 	struct evdev_provider   *evdev;
 	bool                     initialized, hid_ready;
