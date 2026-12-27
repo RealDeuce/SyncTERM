@@ -49,6 +49,12 @@ exits the guest and returns to the terminal. Safe mode disables execution.
 |`Z:\APP` |Embedded LI-TERM runtime files, read-only, on DOS PATH |Same
 |===
 
+Separate SyncTERM processes can map the same directories. With the pinned
+libdosbox, DOS programs can share existing files using DOS sharing modes
+and record locks on filesystems that support byte-range locking. On POSIX,
+these locks are advisory. Wait for the guests to exit before installing
+packages, replacing files or moving directories on a shared drive.
+
 == Notation
 
 `ESC` means byte `0x1B`, `CSI` means `ESC [` unless stated otherwise, `CR`

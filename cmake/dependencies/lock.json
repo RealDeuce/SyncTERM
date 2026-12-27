@@ -24,9 +24,9 @@
       "provenance": "RealDeuce/D-Modem botan3 branch with embedded audio monitoring and selectable libre crypto provider."
     },
     "LIBDOSBOX": {
-      "version": "cfbdcdcc3a82215e798da3e6634eab898dbf0f52",
-      "url": "https://gitlab.synchro.net/Deuce/libdosbox/-/archive/cfbdcdcc3a82215e798da3e6634eab898dbf0f52/libdosbox-cfbdcdcc3a82215e798da3e6634eab898dbf0f52.tar.gz",
-      "sha256": "be2534f183ac085c7aa026ca135eea973c68d4499e9d9bd9b21be1e84b0e92c4",
+      "version": "178eff986cf9a74adb758ba41e48952470f1d028",
+      "url": "https://gitlab.synchro.net/Deuce/libdosbox/-/archive/178eff986cf9a74adb758ba41e48952470f1d028/libdosbox-178eff986cf9a74adb758ba41e48952470f1d028.tar.gz",
+      "sha256": "cff9d1bd15017ef400ddfaafe4b59fee46747772afa3c921ba383cc7ec369a9d",
       "license": "GPL-2.0-or-later"
     },
     "LIBRASHADER": {

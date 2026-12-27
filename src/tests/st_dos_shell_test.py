@@ -4,8 +4,8 @@ import re
 import sys
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "tools/testing"))
-from syncterm_control import ALT
-from syncterm_fixture import click_text, fixture, listener, receive, write_script
+from syncterm_control import ALT, CONTROL
+from syncterm_fixture import application, click_text, fixture, listener, receive, write_script
 
 
 def prepare(root):
@@ -104,13 +104,52 @@ def check_dot_width(client, dots):
     client.wait_for(lambda f: f.metadata["columns"] == 1 and not ready(f))
 
 
+def open_shell(client):
+    click_text(client, client.wait_text("DOS Shell"), "DOS Shell")
+    frame = client.capture()
+    if "DOS Shell" in frame.text:
+        click_text(client, frame, "DOS Shell")
+    client.wait_for(lambda f: f.metadata["columns"] == 1 and len(set(f.primary)) > 1)
+
+
+def prepare_shared_drive(root):
+    drive = root / "dosbox-x"
+    drive.mkdir()
+    # Keep the reservation beyond EOF so both guests can report in byte zero.
+    (drive / "SHARE.DAT").write_bytes(b"?")
+    (drive / "PROBE.COM").write_bytes(b"\xeb\x0cSHARE.DAT\0YN" + bytes.fromhex(
+        "ba0201 b8423d cd21 7229"       # open read/write, deny none, return on error
+        "89c3 b90100 31d2 31f6 bf0100"  # BX = handle, CX:DX = offset 65536, SI:DI = length 1
+        "b8005c cd21 ba0c01 7308"        # lock record, report Y on success
+        "83f821 750e ba0d01"             # report N only for DOS lock violation (21h)
+        "b90100 b440 cd21"               # write one byte at offset zero
+        "30e4 cd16 c3"))                 # keep the handle open until a key or host abort
+
+
+def probe_lock(client, root, expected):
+    client.text("probe")
+    client.key("enter")
+    client.wait_for(lambda _: (root / "dosbox-x/SHARE.DAT").read_bytes() == expected)
+
+
+with fixture(Path(sys.argv[1]), reports=sys.argv[2], prepare=prepare_shared_drive) as (holder, root):
+    open_shell(holder)
+    probe_lock(holder, root, b"Y")
+    with application(Path(sys.argv[1]), root, reports=sys.argv[2]) as peer:
+        open_shell(peer)
+        probe_lock(peer, root, b"N")
+        holder.key("escape", modifiers=CONTROL)
+        holder.wait_text("Directory: Name")
+        # Both SyncTERM processes are still running. Only the first guest has stopped.
+        peer.text(" ")  # Let the unsuccessful probe return to the DOS prompt.
+        probe_lock(peer, root, b"Y")
+        peer.key("escape", modifiers=CONTROL)
+        peer.wait_text("Directory: Name")
+
+
 with fixture(Path(sys.argv[1]), reports=sys.argv[2], settings="ScrollBackLines=20\n", prepare=prepare) as (client, root):
     for launch in range(2):
-        click_text(client, client.wait_text("DOS Shell"), "DOS Shell")
-        frame = client.capture()
-        if "DOS Shell" in frame.text:
-            click_text(client, frame, "DOS Shell")
-        client.wait_for(lambda f: f.metadata["columns"] == 1 and len(set(f.primary)) > 1)
+        open_shell(client)
         if launch == 0:
             client.text("lines")
             client.key("enter")
