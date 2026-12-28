@@ -470,8 +470,11 @@ check_gl_scaler(st_console_t *console, Display *display, Window window, Visual *
 			CHECK(st_console_set_aspect_ratio(console, w, h) == 0);
 		XResizeWindow(display, window, w, h);
 		XSync(display, False);
-		CHECK(wait_window_pixel(display, window, (int)w, (int)h, 5, 7,
-			  visual_pixel(visual, expected->pixels[7 * w + 5]))
+		/* X can report the new geometry before GL repaints. The right
+		 * edge of the gradient moves on every resize, whereas (5,7)
+		 * has the same colour at both 391 and 448 pixels. */
+		CHECK(wait_window_pixel(display, window, (int)w, (int)h, (int)w - 1, 0,
+			  visual_pixel(visual, expected->pixels[w - 1]))
 		      == 0);
 		XImage *image = XGetImage(display, window, 0, 0, w, h, AllPlanes, ZPixmap);
 		CHECK(image != NULL);

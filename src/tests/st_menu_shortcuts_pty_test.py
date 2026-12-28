@@ -104,7 +104,6 @@ MainMenu.registerCommand(121, Mod.control, "Ctrl-Y", "Capture selection", Fn.new
             wait("Directory: Name")
             if connections:
                 up = b"\x1bOA" if backend == "c" else b"\x1b[A"
-                down = b"\x1bOB" if backend == "c" else b"\x1b[B"
 
                 def dial(label):
                     send(b"\r")
@@ -126,7 +125,9 @@ MainMenu.registerCommand(121, Mod.control, "Ctrl-Y", "Capture selection", Fn.new
                 def show_connections():
                     send(b"\x13")
                     wait("Connections")
-                    send(down + b"\r")
+                    # Wrap past Exit and Disconnect to Connections. The
+                    # commands above it vary with the session capabilities.
+                    send(up * 3 + b"\r")
                     wait("New connection...")
 
                 first = dial("PTY-FIRST~")

@@ -174,7 +174,9 @@ def menu_build(executable, root, reports):
         # This confirmation has no topic. F1 must leave it ready to accept Y.
         client.key("f1")
         client.text("y")
-        client.wait_text("menu-build-1.zip")
+        # A long temporary directory can wrap the filename inside the alert.
+        alert = client.wait_for(lambda s: "Build Package ZIP" in s.text and "[ OK ]" in s.text)
+        assert "menu-build-1.zip" in "".join(line.strip(" ░║") for line in alert.lines), alert.text
         client.key("enter")
         client.wait_text("Check for Updates")
     with zipfile.ZipFile(downloads / "menu-build-1.zip") as archive:

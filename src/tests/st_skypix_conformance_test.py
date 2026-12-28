@@ -581,6 +581,7 @@ def run_editor_preferences(executable,reports):
     entries="[Editor]\nConnectionType=Raw\nAddress=example.invalid\nGraphics=SkyPix (Kick 3.1)\n"
     with fixture(executable,entries=entries,settings="AudioModes=0\n",reports=reports) as (client,root):
         client.wait_text("Editor");client.key("f2")
+        click_text(client,client.wait_text("Edit Directory Entry"),"Display")
         screen=client.wait_text("Pearl.font 8")
         click_text(client,screen,"Font")
         client.wait_text("Amiga Font")
@@ -593,7 +594,9 @@ def run_editor_preferences(executable,reports):
         click_text(client,screen,"Screen Mode")
         client.wait_text("Enter Select");client.key("end");client.wait_text("Amiga 640x400");client.key("enter")
         client.wait_text("Ruby.font 12");client.key("escape")
-        client.wait_text("Directory: Name")
+        client.wait_for(lambda s: "Edit Directory Entry" in s.text and "Screen Mode" not in s.text)
+        client.key("escape")
+        client.wait_for(lambda s: "Directory: Name" in s.text and "Edit Directory Entry" not in s.text)
         saved=(root/"syncterm.lst").read_text()
         assert "AmigaFont=Ruby.font" in saved and "AmigaFontSize=12" in saved,saved
         assert "Encoding=UTF-8" in saved and "ScreenMode=Amiga640x400" in saved,saved

@@ -16,6 +16,8 @@ if sys.argv[1] == '--worker':
     root = Path(sys.argv[2])
     guard = root / 'guard'
     marker = root / f'{os.getpid()}.active'
+    expected = int((root / 'expected').read_text())
+    ready = root / 'ready'
 
     def lock():
         deadline = time.monotonic() + 30
@@ -35,14 +37,26 @@ if sys.argv[1] == '--worker':
         maximum = root / 'maximum'
         previous = int(maximum.read_text()) if maximum.exists() else 0
         maximum.write_text(str(max(count, previous)))
+        if count >= expected:
+            ready.touch()
     finally:
         guard.rmdir()
-    time.sleep(0.3)
-    lock()
     try:
-        marker.unlink()
+        # Keep the first workers active until the full budget is observed.
+        # On a busy host even starting another interpreter can take over 300 ms.
+        deadline = time.monotonic() + 30
+        while not ready.exists():
+            if time.monotonic() >= deadline:
+                raise RuntimeError(f'Expected {expected} concurrent workers, observed {maximum.read_text()}')
+            time.sleep(0.01)
+        # Leave time for any workers over the limit to register as well.
+        time.sleep(0.3)
     finally:
-        guard.rmdir()
+        lock()
+        try:
+            marker.unlink()
+        finally:
+            guard.rmdir()
     if len(sys.argv) > 3:
         Path(sys.argv[3]).touch()
     sys.exit(0)
@@ -129,6 +143,8 @@ def check(label, generator, outer_jobs, jobs, expected, shared=True, make=None,
         shutil.rmtree(workers)
     workers.mkdir()
     (workers / 'maximum').write_text('0')
+    if expected is not None:
+        (workers / 'expected').write_text(str(expected))
     env = dict(environment)
     if jobs is not None:
         env['CMAKE_BUILD_PARALLEL_LEVEL'] = jobs
@@ -191,6 +207,7 @@ def check_foreign(backend, generator, shared, jobs, expected):
     directory.mkdir()
     workers = directory / 'workers'
     workers.mkdir()
+    (workers / 'expected').write_text(str(expected))
     child = directory / 'child'
     child.mkdir()
     # A CMake-generated child gives the foreign recipe a real Make/Ninja build.

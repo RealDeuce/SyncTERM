@@ -9,6 +9,7 @@
 #include "../syncterm.c"
 #undef st_application_run
 
+#include "cterm.h"
 #include "filesystem.h"
 
 #define CHECK(expression)                                                                                \
@@ -24,24 +25,37 @@ check_session_log(void)
 {
 	struct st_profile profile;
 	st_profile_init(&profile);
-	struct connection_ui ui       = {.profile = &profile};
-	char                *snapshot = NULL, *next = NULL;
+	struct connection_ui ui = {
+	    .profile            = &profile,
+	    .protocol_log_level = profile.protocol_log_level,
+	    .cterm_log_level    = profile.cterm_log_level,
+	};
+	/* CTerm filters before invoking the session's diagnostic callback. */
+	struct cterminal terminal = {
+	    .api_live_log_level     = &ui.cterm_log_level,
+	    .api_diagnostic         = connection_cterm_log,
+	    .api_diagnostic_context = &ui,
+	};
+	char *snapshot = NULL, *next = NULL;
 	CHECK(st_mutex_init(&ui.log_mutex, ST_MUTEX_PLAIN) == ST_THREAD_SUCCESS);
 	CHECK(connection_log_snapshot(&ui, &snapshot) == 0 && snapshot[0] == '\0');
 	free(snapshot);
 	connection_log(&ui, ST_CONNECTION_LOG_INFO, "SSH", "hidden");
-	connection_cterm_log(&ui, ST_CTERM_LOG_DEBUG, "hidden");
+	cterm_log(&terminal, ST_CTERM_LOG_DEBUG, "hidden");
 	CHECK(ui.log_size == 0 && ui.log_file == NULL);
 	connection_log(&ui, ST_CONNECTION_LOG_ERROR, "SSH", "protocol fixture");
-	connection_cterm_log(&ui, ST_CTERM_LOG_ERROR, "CTerm fixture");
+	cterm_log(&terminal, ST_CTERM_LOG_ERROR, "CTerm fixture");
 	connection_transfer_log(&ui, ST_PROFILE_LOG_INFO, "**literal** `code` \\path");
 	CHECK(connection_log_snapshot(&ui, &snapshot) == 0);
 	CHECK(strstr(snapshot, "SSH Error: protocol fixture\n") != NULL);
 	CHECK(strstr(snapshot, "CTerm Error: CTerm fixture\n") != NULL);
 	CHECK(strstr(snapshot, "Transfer Info: **literal** `code` \\path\n") != NULL);
-	connection_cterm_log(&ui, ST_CTERM_LOG_ERROR, "next\033record");
+	connection_set_log_levels(&ui, ST_PROFILE_LOG_INFO, ST_PROFILE_LOG_DEBUG);
+	connection_log(&ui, ST_CONNECTION_LOG_INFO, "SSH", "visible");
+	cterm_log(&terminal, ST_CTERM_LOG_DEBUG, "next\033record");
 	CHECK(connection_log_snapshot(&ui, &next) == 0);
-	CHECK(strstr(next, "next?record") != NULL && strstr(snapshot, "next?record") == NULL);
+	CHECK(strstr(next, "SSH Info: visible\n") != NULL);
+	CHECK(strstr(next, "CTerm Debug: next?record\n") != NULL && strstr(snapshot, "next?record") == NULL);
 	free(snapshot);
 	free(next);
 	/* A full buffer must keep complete recent records and accept new ones. */
