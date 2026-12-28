@@ -46,6 +46,23 @@ uint32_t               st_controllers_wait_ms(const struct st_controllers *);
 void                   st_controllers_poll(struct st_controllers *, st_controller_emit, void *);
 void                   st_controllers_forget_listener(struct st_controllers *);
 
+/* Menu polling leaves the connected listener's inventory intact. */
+enum st_pad_menu_action {
+	ST_PAD_MENU_NONE,
+	ST_PAD_MENU_UP,
+	ST_PAD_MENU_DOWN,
+	ST_PAD_MENU_LEFT,
+	ST_PAD_MENU_RIGHT,
+	ST_PAD_MENU_PAGE_UP,
+	ST_PAD_MENU_PAGE_DOWN,
+	ST_PAD_MENU_ACCEPT,
+	ST_PAD_MENU_BACK,
+	ST_PAD_MENU_HELP,
+	ST_PAD_MENU_EDIT,
+	ST_PAD_MENU_TAB
+};
+enum st_pad_menu_action st_controllers_menu(struct st_controllers *, uint64_t now_ms);
+
 size_t                          st_controller_target_count(void);
 const struct st_control_target *st_controller_target(size_t index);
 struct st_pad                  *st_controller_first(struct st_controllers *);

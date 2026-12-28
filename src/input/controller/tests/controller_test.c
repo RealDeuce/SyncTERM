@@ -302,9 +302,89 @@ ports(void)
 	return 0;
 }
 
+static int
+menu_hat(void)
+{
+	struct st_controllers *hub = pad_create(NULL, NULL, NULL);
+	struct pad_collections set = {0};
+	CHECK(hub && pad_attach_collections(hub, &set, descriptor, sizeof descriptor, 10, 20, "Hat"));
+	struct st_pad *pad = set.pads[0];
+	int            up  = st_controller_hat_button(pad, 3, 0);
+	CHECK(up >= 0 && st_controller_bind(hub, pad, (size_t)up, pad_target(1, 544), false, false) == 0);
+	uint8_t sample[] = {3, 0, 128, 0};
+	pad_report(pad, sample, sizeof sample, true);
+	CHECK(st_controllers_menu(hub, 0) == ST_PAD_MENU_UP);
+	/* The hat and the button derived from it count as one press. */
+	CHECK(st_controllers_menu(hub, 1) == ST_PAD_MENU_NONE);
+	sample[3] = 6;
+	pad_report(pad, sample, sizeof sample, true);
+	CHECK(st_controllers_menu(hub, 10) == ST_PAD_MENU_LEFT);
+	pad_detach_collections(&set);
+	CHECK(st_controllers_menu(hub, 500) == ST_PAD_MENU_NONE);
+	st_controllers_destroy(hub);
+	return 0;
+}
+
+static int
+menu_controls(void)
+{
+	struct st_controllers *hub = st_controllers_create(NULL, next_port);
+	CHECK(hub);
+	next_sample = (struct st_port_sample) {.present = true, .analog = true};
+	pending     = true;
+	CHECK(st_controllers_menu(hub, 0) == ST_PAD_MENU_NONE);
+
+	const enum st_pad_menu_action buttons[] = {ST_PAD_MENU_ACCEPT, ST_PAD_MENU_EDIT, ST_PAD_MENU_TAB,
+	    ST_PAD_MENU_NONE, ST_PAD_MENU_UP, ST_PAD_MENU_DOWN, ST_PAD_MENU_LEFT, ST_PAD_MENU_RIGHT,
+	    ST_PAD_MENU_BACK, ST_PAD_MENU_HELP, ST_PAD_MENU_PAGE_UP, ST_PAD_MENU_PAGE_DOWN};
+
+	for (size_t i = 0; i < sizeof buttons / sizeof buttons[0]; ++i) {
+		next_sample.buttons = 1u << i;
+		pending             = true;
+		CHECK(st_controllers_menu(hub, 100) == buttons[i]);
+		CHECK(st_controllers_menu(hub, 200) == ST_PAD_MENU_NONE);
+		next_sample.buttons = 0;
+		pending             = true;
+		CHECK(st_controllers_menu(hub, 210) == ST_PAD_MENU_NONE);
+	}
+	next_sample.sticks[1] = 9000;
+	pending               = true;
+	CHECK(st_controllers_menu(hub, 300) == ST_PAD_MENU_NONE);
+	next_sample.sticks[1] = INT16_MAX;
+	pending               = true;
+	CHECK(st_controllers_menu(hub, 310) == ST_PAD_MENU_DOWN);
+	CHECK(st_controllers_menu(hub, 500) == ST_PAD_MENU_NONE);
+	CHECK(st_controllers_menu(hub, 810) == ST_PAD_MENU_DOWN);
+	CHECK(st_controllers_menu(hub, 811) == ST_PAD_MENU_NONE);
+	next_sample.sticks[1] = 0;
+	next_sample.buttons   = 1;
+	pending               = true;
+	CHECK(st_controllers_menu(hub, 910) == ST_PAD_MENU_ACCEPT);
+	CHECK(st_controllers_menu(hub, 2000) == ST_PAD_MENU_NONE);
+	/* A menu must not consume the session's initial inventory or hand
+	 * the still pressed activation button to the BBS. */
+	struct events out = {0};
+	st_controllers_poll(hub, record, &out);
+	CHECK(out.count == 46 && out.records[0].record == ST_PAD_ADD);
+	CHECK(out.records[23].code == 304 && out.records[23].value == 0);
+	next_sample.buttons = 0;
+	pending             = true;
+	st_controllers_poll(hub, record, &out);
+	next_sample.buttons = 1;
+	pending             = true;
+	st_controllers_poll(hub, record, &out);
+	CHECK(out.count == 48 && out.records[46].code == 304 && out.records[46].value == 1);
+	CHECK(st_controllers_menu(hub, 3000) == ST_PAD_MENU_NONE);
+	next_sample.present = false;
+	pending             = true;
+	CHECK(st_controllers_menu(hub, 4000) == ST_PAD_MENU_NONE);
+	st_controllers_destroy(hub);
+	return 0;
+}
+
 int
 main(void)
 {
 	return scaling() || mapping() || composite() || repeated_vendor_usage() || button_array() || xusb()
-	       || provider_lifetime() || ports();
+	       || provider_lifetime() || ports() || menu_hat() || menu_controls();
 }

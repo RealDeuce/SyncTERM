@@ -12,7 +12,7 @@ struct pad_field {
 	int64_t              first_selector;
 	bool                 selected, signed_selector;
 	int64_t              minimum, maximum, raw, baseline;
-	bool                 known, inverted;
+	bool                 known, inverted, menu_held;
 	int                  target;
 };
 
@@ -22,9 +22,14 @@ struct pad_value {
 };
 
 struct st_pad {
-	struct st_pad    *next;
+	struct st_pad          *next;
+	struct st_controllers  *hub;
+	unsigned                menu_down;
+	enum st_pad_menu_action repeat;
+	uint64_t                repeat_at;
+
 	uint32_t          id, announced;
-	bool              removed, remapped, numbered, dirty;
+	bool              removed, remapped, numbered, dirty, menu_dirty;
 	unsigned          device_class, source, port, generation;
 	uint16_t          payload_bytes[256];
 	char              name[128], profile[96];
@@ -43,6 +48,10 @@ struct st_controllers *pad_create(const char *, st_port_next, const struct pad_d
 
 struct st_controllers {
 	struct st_pad           *pads;
+	bool                     menu_poll;
+	uint64_t                 menu_now;
+	enum st_pad_menu_action  menu_actions[32];
+	size_t                   menu_count;
 	uint32_t                 next_id;
 	char                    *directory;
 	const struct pad_driver *driver;

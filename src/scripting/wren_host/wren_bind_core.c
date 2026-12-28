@@ -18,6 +18,7 @@
 #include "st_connection.h"
 #include "st_console.h"
 #include "st_console_test.h"
+#include "st_controller.h"
 #include "st_cterm.h"
 #include "st_emoji_catalog.h"
 #include "st_emoji_locale.h"
@@ -1187,8 +1188,36 @@ queue_console_event(struct st_wren_context *context, const struct st_console_eve
 	return 0;
 }
 
+bool
+st_wren_menu_key(struct st_wren_context *context, struct st_wren_input_record *record)
+{
+	static const uint16_t codes[] = {
+	    [ST_PAD_MENU_UP]        = ST_CONSOLE_KEY_UP,
+	    [ST_PAD_MENU_DOWN]      = ST_CONSOLE_KEY_DOWN,
+	    [ST_PAD_MENU_LEFT]      = ST_CONSOLE_KEY_LEFT,
+	    [ST_PAD_MENU_RIGHT]     = ST_CONSOLE_KEY_RIGHT,
+	    [ST_PAD_MENU_PAGE_UP]   = ST_CONSOLE_KEY_PAGE_UP,
+	    [ST_PAD_MENU_PAGE_DOWN] = ST_CONSOLE_KEY_PAGE_DOWN,
+	    [ST_PAD_MENU_ACCEPT]    = 13,
+	    [ST_PAD_MENU_BACK]      = 27,
+	    [ST_PAD_MENU_HELP]      = ST_CONSOLE_KEY_F1,
+	    [ST_PAD_MENU_EDIT]      = ST_CONSOLE_KEY_F2,
+	    [ST_PAD_MENU_TAB]       = 9,
+	};
+	struct st_controllers *hub = context->host->config.controllers;
+	uint64_t               now;
+	if (!hub || context->menu_unfocused || !st_console_owner_foreground() || st_time_monotonic_ms(&now))
+		return false;
+	enum st_pad_menu_action action = st_controllers_menu(hub, now);
+	if (action == ST_PAD_MENU_NONE)
+		return false;
+	*record = native_key_record(
+	    &(struct st_console_event) {.type = ST_CONSOLE_EVENT_KEY_CODE, .data.key.code = codes[action]});
+	return true;
+}
+
 static bool
-next_input_event(WrenVM *vm, bool wait, int64_t timeout_ms, bool at_exit, bool wake_on_resize)
+next_input_event(WrenVM *vm, bool wait, int64_t timeout_ms, bool at_exit, bool widget)
 {
 	struct st_wren_host        *host    = st_wren_host_from_vm(vm);
 	struct st_wren_context     *context = st_wren_context_from_vm(vm);
@@ -1251,11 +1280,23 @@ next_input_event(WrenVM *vm, bool wait, int64_t timeout_ms, bool at_exit, bool w
 			make_input_event(vm, 0, &record);
 			return true;
 		}
+		/* Only App's widget wait translates gamepad input. Raw input waits
+		 * used during controller identification and preview stay independent. */
+		uint32_t interval = service ? 20 : UINT32_MAX;
+		if (widget && !context->menu_unfocused && st_console_owner_foreground()) {
+			if (st_wren_menu_key(context, &record)) {
+				make_input_event(vm, 0, &record);
+				return true;
+			}
+			uint32_t poll = st_controllers_wait_ms(host->config.controllers);
+			if (poll < interval)
+				interval = poll;
+		}
 		struct timespec        service_deadline;
 		const struct timespec *event_deadline  = deadline_pointer;
 		bool                   service_timeout = false;
-		if (wait && service) {
-			status = st_time_utc_deadline_after_ms(&service_deadline, 20);
+		if (wait && interval != UINT32_MAX) {
+			status = st_time_utc_deadline_after_ms(&service_deadline, interval);
 			if (status != 0) {
 				st_wren_abort(vm, "input service deadline failed");
 				return false;
@@ -1288,10 +1329,16 @@ next_input_event(WrenVM *vm, bool wait, int64_t timeout_ms, bool at_exit, bool w
 			host->exit_requested = true;
 			continue;
 		}
+		if (event.type == ST_CONSOLE_EVENT_FOCUS) {
+			context->menu_unfocused = !event.data.focus.focused;
+			if (widget && st_console_owner_foreground())
+				st_controllers_poll(host->config.controllers, NULL, NULL);
+			continue;
+		}
 		if (event.type == ST_CONSOLE_EVENT_RESIZE) {
 			st_wren_host_external_screen_resize(host, context->console, event.data.resize.columns,
 			    event.data.resize.rows);
-			if (wake_on_resize) {
+			if (widget) {
 				wrenSetSlotNull(vm, 0);
 				return false;
 			}

@@ -204,6 +204,7 @@ struct st_wren_context {
 	struct st_wren_font_state     fonts;
 	uint64_t                      mouse_events;
 	uint32_t                      mouse_buttons;
+	bool                          menu_unfocused;
 	struct st_term_event_result  *dispatch_mouse;
 	struct st_wren_mouse_gesture  mouse_gestures[5];
 	struct st_wren_input_record  *pending_input;
@@ -530,6 +531,7 @@ int      st_wren_mouse_drag_select(struct st_wren_context *context, bool rectang
 int      st_wren_input_context_init(WrenVM *vm);
 void     st_wren_input_context_dispose(WrenVM *vm);
 int      st_wren_input_dispatch(WrenVM *vm, const struct st_wren_input_record *event, bool *consumed);
+bool     st_wren_menu_key(struct st_wren_context *, struct st_wren_input_record *);
 int      st_wren_input_dispatch_console_event(WrenVM *vm, const struct st_console_event *event, bool *consumed);
 #define ST_WREN_NAMED_KEY_BASE UINT32_C(0x110000)
 #define ST_WREN_QUIT_KEY       UINT32_C(0x120000)

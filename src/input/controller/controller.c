@@ -132,7 +132,10 @@ pad_value(struct st_pad *pad, size_t index, int64_t raw)
 	struct pad_field *f = &pad->fields[index];
 	if (f->known && raw == f->raw)
 		return;
-	pad->dirty = true;
+	/* A menu observes each report without acknowledging it on behalf
+	 * of the paused session. */
+	pad->dirty      = true;
+	pad->menu_dirty = true;
 	bool known = f->known;
 	f->raw     = raw;
 	f->known   = true;
@@ -194,6 +197,114 @@ pad_value(struct st_pad *pad, size_t index, int64_t raw)
 	}
 }
 
+static enum st_pad_menu_action
+menu_button(unsigned code)
+{
+	switch (code) {
+		case 304:
+			return ST_PAD_MENU_ACCEPT;
+		case 305:
+			return ST_PAD_MENU_BACK;
+		case 307:
+			return ST_PAD_MENU_HELP;
+		case 308:
+			return ST_PAD_MENU_EDIT;
+		case 310:
+			return ST_PAD_MENU_PAGE_UP;
+		case 311:
+			return ST_PAD_MENU_PAGE_DOWN;
+		case 314:
+			return ST_PAD_MENU_TAB;
+		case 544:
+			return ST_PAD_MENU_UP;
+		case 545:
+			return ST_PAD_MENU_DOWN;
+		case 546:
+			return ST_PAD_MENU_LEFT;
+		case 547:
+			return ST_PAD_MENU_RIGHT;
+		default:
+			return ST_PAD_MENU_NONE;
+	}
+}
+
+static void
+queue_action(struct st_controllers *hub, enum st_pad_menu_action action)
+{
+	if (hub->menu_count < sizeof hub->menu_actions / sizeof hub->menu_actions[0])
+		hub->menu_actions[hub->menu_count++] = action;
+}
+
+/* Observe complete reports, including a press and release in one provider
+ * poll. Coalesce overlapping hat and D-pad mappings into one direction. */
+static void
+menu_report(struct st_pad *pad)
+{
+	struct st_controllers *hub  = pad->hub;
+	unsigned               down = 0;
+	int                    x = 0, y = 0;
+	for (size_t i = 0; i < pad->count; ++i) {
+		struct pad_field *f = &pad->fields[i];
+		if (!f->known || f->target < 0) {
+			f->menu_held = false;
+			continue;
+		}
+		const struct st_control_target *t    = &targets[f->target];
+		unsigned                        bits = 0;
+		if (t->kind == ST_BUTTON && pad_scale(f, ST_BUTTON)) {
+			enum st_pad_menu_action action = menu_button(t->code);
+			if (action != ST_PAD_MENU_NONE)
+				bits = 1u << action;
+			/* Start has no second action inside a menu. */
+			if (t->code == 315) {
+				f->menu_held |= hub->menu_poll;
+				continue;
+			}
+		}
+		else if (t->kind == ST_HAT && t->code == 16) {
+			int dir = pad_hat_direction(f);
+			int h = pad_hat_axis(dir, 0), v = pad_hat_axis(dir, 1);
+			if (h)
+				bits |= 1u << (h < 0 ? ST_PAD_MENU_LEFT : ST_PAD_MENU_RIGHT);
+			if (v)
+				bits |= 1u << (v < 0 ? ST_PAD_MENU_UP : ST_PAD_MENU_DOWN);
+		}
+		else if (t->kind == ST_STICK && t->code <= 1) {
+			int value = pad_scale(f, ST_STICK);
+			/* Hysteresis keeps a resting or slightly wavering stick quiet. */
+			if (abs(value) >= (f->menu_held ? 10000 : 16000)) {
+				if (t->code == 0)
+					x = value;
+				else
+					y = value;
+			}
+			else
+				value = 0;
+			f->menu_held = value && (hub->menu_poll || f->menu_held);
+			continue;
+		}
+		f->menu_held = bits && (hub->menu_poll || f->menu_held);
+		down |= bits;
+	}
+	if (abs(x) > abs(y))
+		down |= 1u << (x < 0 ? ST_PAD_MENU_LEFT : ST_PAD_MENU_RIGHT);
+	else if (y)
+		down |= 1u << (y < 0 ? ST_PAD_MENU_UP : ST_PAD_MENU_DOWN);
+	unsigned pressed = down & ~pad->menu_down;
+	pad->menu_down   = down;
+	if (!hub->menu_poll || !(down & (1u << pad->repeat)))
+		pad->repeat = ST_PAD_MENU_NONE;
+	if (!hub->menu_poll)
+		return;
+	for (enum st_pad_menu_action a = ST_PAD_MENU_UP; a <= ST_PAD_MENU_TAB; ++a) {
+		if (!(pressed & (1u << a)))
+			continue;
+		queue_action(hub, a);
+		pad->repeat    = a <= ST_PAD_MENU_PAGE_DOWN ? a : ST_PAD_MENU_NONE;
+		pad->repeat_at = hub->menu_now + 400;
+	}
+}
+
 static void
 publish_value(struct st_pad *pad, size_t index, struct st_controller_event *event, bool known, int value,
     st_controller_emit emit, void *ctx, bool *changed)
@@ -212,6 +323,10 @@ publish_value(struct st_pad *pad, size_t index, struct st_controller_event *even
 void
 pad_publish(struct st_pad *pad, st_controller_emit emit, void *ctx)
 {
+	if (pad->hub && !pad->removed && pad->menu_dirty) {
+		pad->menu_dirty = false;
+		menu_report(pad);
+	}
 	if (!emit)
 		return;
 	struct st_controller_event event = {.device = pad->id};
@@ -253,8 +368,10 @@ pad_publish(struct st_pad *pad, st_controller_emit emit, void *ctx)
 				else {
 					int value = target->kind != ST_HAT ? pad_scale(f, target->kind)
 					                                   : pad_hat_axis(direction, j);
-					publish_value(pad, 2 * (size_t)f->target + j, &event, f->known, value,
-					    emit, ctx, &changed);
+					/* A local activation must be released before it can
+					 * reach a newly opened or resumed session. */
+					publish_value(pad, 2 * (size_t)f->target + j, &event, f->known,
+					    f->menu_held ? 0 : value, emit, ctx, &changed);
 				}
 			}
 		}
@@ -274,6 +391,7 @@ pad_attach(struct st_controllers *hub, struct st_pad *pad)
 	if (!pad->reported)
 		return false;
 	pad->id             = hub->next_id++;
+	pad->hub            = hub;
 	pad->capture_target = -1;
 	pad->actuation      = -1;
 	if (st_controller_fields(pad))
@@ -353,6 +471,8 @@ st_controllers_available(struct st_controllers *hub)
 uint32_t
 st_controllers_wait_ms(const struct st_controllers *hub)
 {
+	if (hub && hub->menu_count)
+		return 0;
 	if (!hub || (!hub->ports && !hub->driver))
 		return UINT32_MAX;
 	if (hub->pads || hub->ports || !hub->next_scan)
@@ -420,6 +540,8 @@ st_controllers_poll(struct st_controllers *hub, st_controller_emit emit, void *c
 {
 	if (!hub)
 		return;
+	if (!hub->menu_poll)
+		hub->menu_count = 0;
 	if (st_controllers_available(hub) && hub->driver)
 		hub->driver->poll(hub, emit, ctx);
 	if (hub->ports) {
@@ -430,6 +552,12 @@ st_controllers_poll(struct st_controllers *hub, st_controller_emit emit, void *c
 	for (struct st_pad **p = &hub->pads; *p;) {
 		struct st_pad *pad = *p;
 		pad_publish(pad, emit, ctx);
+		if (!hub->menu_poll)
+			pad->repeat = ST_PAD_MENU_NONE;
+		else if (!pad->removed && pad->repeat != ST_PAD_MENU_NONE && hub->menu_now >= pad->repeat_at) {
+			queue_action(hub, pad->repeat);
+			pad->repeat_at = hub->menu_now + 100;
+		}
 		if (pad->removed && !pad->announced) {
 			*p = pad->next;
 			free_pad(pad);
@@ -437,6 +565,25 @@ st_controllers_poll(struct st_controllers *hub, st_controller_emit emit, void *c
 		else
 			p = &pad->next;
 	}
+}
+
+enum st_pad_menu_action
+st_controllers_menu(struct st_controllers *hub, uint64_t now_ms)
+{
+	if (!hub)
+		return ST_PAD_MENU_NONE;
+	if (!hub->menu_count) {
+		hub->menu_now  = now_ms;
+		hub->menu_poll = true;
+		st_controllers_poll(hub, NULL, NULL);
+		hub->menu_poll = false;
+	}
+	if (!hub->menu_count)
+		return ST_PAD_MENU_NONE;
+	enum st_pad_menu_action action = hub->menu_actions[0];
+	--hub->menu_count;
+	memmove(hub->menu_actions, hub->menu_actions + 1, hub->menu_count * sizeof hub->menu_actions[0]);
+	return action;
 }
 
 void

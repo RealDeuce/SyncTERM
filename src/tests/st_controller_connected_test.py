@@ -21,6 +21,10 @@ DESCRIPTOR = bytes.fromhex("""
 HOOK = '''
 import "syncterm" for Hook, Conn
 Hook.onController {|e|
+  if (e["type"] == 1 && e["code"] == 315 && e["value"] == 1) {
+    Conn.sendBytes("start")
+    return true
+  }
   if (e["type"] == 3 && e["code"] == 0 && e["value"] == -32768) {
     Conn.sendBytes("left")
     return true
@@ -55,6 +59,108 @@ def device(n, sample=None, *, mapped=False):
 
 def report(client, slot, button=0, axis=128, hat=8, up=0):
     client.request(7, bytes([2, slot, 1, button, axis, hat, up]))
+
+
+def xusb(client, buttons=0, x=0, y=0):
+    client.request(7, bytes([2, 0, 0, 20]) + buttons.to_bytes(2, "little") + bytes(2)
+                   + x.to_bytes(2, "little", signed=True) + y.to_bytes(2, "little", signed=True) + bytes(10))
+
+
+def press(client, buttons):
+    xusb(client, buttons)
+    xusb(client)
+
+
+def xusb_caps():
+    caps = [(3, code, 65535, 65534) for code in (0, 1, 3, 4)]
+    caps.extend((3, code, 0, 65534) for code in (2, 5))
+    caps.extend((1, code, 0, 1) for code in
+                (544, 545, 546, 547, 315, 314, 317, 318, 310, 311, 304, 305, 308, 307, 316))
+    return caps
+
+
+def neutral_inventory(device_id):
+    caps = xusb_caps()
+    return records((1, device_id, 2, 3), *((2, device_id, *cap) for cap in caps),
+                   *((3, device_id, t, code, 0) for t, code, _, _ in caps), (4, device_id))
+
+
+def navigation(executable, reports):
+    with fixture(executable, entries="[Retro pad]\nAddress=test.invalid\n",
+                 settings="MainUI=Retro\n", reports=reports) as (client, _):
+        client.wait_text("Directory:")
+        client.request(7, bytes([5, 0]))
+        xusb(client)
+        for buttons in (0x20, 8, 8, 0x1000):  # Select, Right, Right, South
+            press(client, buttons)
+        client.wait_text("Edit Directory Entry")
+        press(client, 0x2000)
+        client.wait_text("Directory:")
+
+    with listener() as server:
+        entries = (f"[Local pad]\nConnectionType=Raw\nAddress=127.0.0.1\nPort={server.getsockname()[1]}\n"
+                   "Encoding=UTF-8\nScreenMode=80x25\nGraphics=None\nHidePopups=true\n")
+        with fixture(executable, entries=entries, reports=reports) as (client, _):
+            client.wait_text("Local pad")
+            client.request(7, bytes([5, 0]))
+            xusb(client)
+            press(client, 0x4000)  # West edits the highlighted entry.
+            client.wait_text("Edit Directory Entry")
+            press(client, 0x2000)
+            client.wait_for(lambda s: "Edit Directory Entry" not in s.text)
+            xusb(client, x=26000)
+            xusb(client)
+            for _ in range(3):
+                press(client, 2)
+            press(client, 8)
+            client.wait_text("Colour Emoji")
+            press(client, 4)
+            client.wait_for(lambda s: "Appearance" in s.text and "Colour Emoji" not in s.text)
+            press(client, 4)
+            press(client, 0x1000)
+            with server.accept()[0] as peer:
+                peer.settimeout(5)
+                peer.sendall(b"\x1b[?1004hPAD-READY")
+                client.wait_text("PAD-READY")
+                # A held button sampled on focus return isn't a new press.
+                client.focus(False)
+                exact(peer, b"\x1b[O")
+                xusb(client, 0x10)
+                client.focus(True)
+                exact(peer, b"\x1b[I")
+                peer.sendall(b"\x1b[?1004l\x1b[=6$p")
+                exact(peer, b"\x1b[=6;2$y")
+                xusb(client)
+                press(client, 0x10)
+                client.wait_text("SyncTERM Online Menu")
+                for _ in range(3):
+                    press(client, 2)
+                press(client, 8)
+                client.wait_text("Send Login")
+                press(client, 4)
+                client.wait_for(lambda s: "SyncTERM Online Menu" in s.text and "Send Login" not in s.text)
+                press(client, 0x2000)
+                client.wait_for(lambda s: "PAD-READY" in s.text and "SyncTERM Online Menu" not in s.text)
+                peer.sendall(b"\x1b[=6h")
+                exact(peer, neutral_inventory(1) + records((6,)))
+                press(client, 0x10)
+                exact(peer, records((3, 1, 1, 315, 1), (4, 1), (3, 1, 1, 315, 0), (4, 1)))
+                # The keyboard can still open the local UI while reporting.
+                client.command_key(44)
+                client.wait_text("SyncTERM Online Menu")
+                exact(peer, records((5, 1)))
+                xusb(client, 0x2000)  # Hold Back through the handoff.
+                exact(peer, neutral_inventory(2))
+                xusb(client)
+                press(client, 0x2000)
+                exact(peer, records((3, 2, 1, 305, 1), (4, 2), (3, 2, 1, 305, 0), (4, 2)))
+                peer.sendall(b"\x1b[=6l\x1b[=6$p")
+                exact(peer, b"\x1b[=6;2$y")
+                press(client, 0x10)
+                client.wait_text("SyncTERM Online Menu")
+                press(client, 0x2000)
+                client.wait_for(lambda s: "SyncTERM Online Menu" not in s.text)
+                peer.shutdown(socket.SHUT_RDWR)
 
 
 def connected(executable, encoding, reports):
@@ -105,10 +211,7 @@ def connected(executable, encoding, reports):
                 exact(peer, records((5,7)))
 
                 client.request(7, bytes([5, 0]))
-                caps = [(3, code, 65535, 65534) for code in (0, 1, 3, 4)]
-                caps.extend((3, code, 0, 65534) for code in (2, 5))
-                caps.extend((1, code, 0, 1) for code in
-                            (544, 545, 546, 547, 315, 314, 317, 318, 310, 311, 304, 305, 308, 307, 316))
+                caps = xusb_caps()
                 exact(peer, records((1,9,2,3), *((2,9,*cap) for cap in caps), (4,9)))
                 neutral = bytes([2,0,0,20]) + bytes(18)
                 client.request(7, neutral)
@@ -124,6 +227,11 @@ def connected(executable, encoding, reports):
                 peer.sendall(b"\x1bc\x1b[=6$p")
                 exact(peer, b"\x1b[=6;2$y")
                 # The local hook receives input after the remote mode is reset.
+                client.request(7, bytes([5, 0]))
+                xusb(client)
+                press(client, 0x10)
+                exact(peer, b"start")
+                client.request(7, b"\x03\x00")
                 client.request(7, b"\x01\x02" + DESCRIPTOR)
                 report(client, 2, axis=0)
                 exact(peer, b"left")
@@ -206,16 +314,18 @@ def mapper(executable, reports):
         client.wait_text("Move Action pad south")
         client.key("escape")
         client.wait_for(lambda s: any("Button 7" in row and "Action pad south" in row for row in s.text.splitlines()))
-        report(client, 0, axis=0)
+        # Return the stick to neutral between assignments. A full tilt
+        # before capture starts navigates the menu.
+        report(client, 0)
         scroll_to(client, "Left trigger button")
         client.wait_text("Choose control for Left trigger button")
-        report(client, 0, button=2, axis=128)
+        report(client, 0, button=2, axis=255)
         client.wait_for(lambda s: any("Button 2" in row and "Left trigger button" in row for row in s.lines))
-        report(client, 0, axis=0)
+        report(client, 0)
         scroll_to(client, "Left trigger axis")
         client.wait_text("Choose control for Left trigger axis")
         # Button 2 precedes the axis in the very same report.
-        report(client, 0, button=2, axis=128)
+        report(client, 0, button=2, axis=255)
         client.wait_for(lambda s: any("X axis" in row and "Left trigger axis" in row for row in s.lines))
         scroll_to(client, "D-pad down")
         client.wait_text("Choose control for D-pad down")
@@ -306,6 +416,7 @@ def mapper(executable, reports):
 if __name__ == "__main__":
     with tempfile.TemporaryDirectory(prefix="syncterm-controller-tests-") as diagnostics:
         if sys.argv[2] == "mapper":
+            navigation(sys.argv[1], diagnostics)
             mapper(sys.argv[1], diagnostics)
         else:
             connected(sys.argv[1], sys.argv[2], diagnostics)

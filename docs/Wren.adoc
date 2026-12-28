@@ -1773,8 +1773,10 @@ wire-byte replacement, or `onInput` for Unicode text replacement.
   and `"value"` (decoded button, axis, or hat value). Return true to consume.
   A neutral transition clears a previously delivered held value. Reporting
   to the BBS can be disabled while local scripts observe controllers.
-  Registering the first controller hook starts polling for the focused session.
-  Removing the last hook releases its request for polling.
+  Controller hooks request polling for the focused session. The built-in
+  Online Menu also requests polling for Start. A hook that consumes Start
+  prevents the default menu action. Remote gamepad reporting and active
+  DDO F/X joystick input also take priority over that action.
 | C1
 
 | `Hook.onPhysicalKey { \|ev\| ... }`
@@ -8615,6 +8617,14 @@ queue resumes the fiber.  Inbound bytes flow normally,
 the VM on `Input.next()` instead; use it from contexts where
 doterm can't dispatch back into the App, e.g. the Wren console
 (whose REPL itself runs inside a `Hook.onKey`).
+
+Synchronous widget waits and connected input claims during
+`Screen.modalRun` accept mapped gamepad controls as named key events.
+The D-pad, first hat and left stick generate arrow keys, the shoulders
+generate Page Up and Page Down, and Select generates Tab. South, east,
+west and north generate Enter, Escape, F2 and F1 respectively.
+Raw `Input.next()` and `Input.poll()` calls remain independent of menu
+navigation so controller assignment and preview can read physical controls.
 
 `runSync()` dispatches each key or mouse event in a child fiber.  A
 runtime abort from a synchronous handler therefore does not unwind the

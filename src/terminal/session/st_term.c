@@ -111,7 +111,7 @@ struct st_term_session {
 	bool                   remote_closed;
 	bool                   history_finalized;
 	bool                   auxiliary_active;
-	bool                   unfocused, controller_hook, controller_refresh;
+	bool                   unfocused, controller_hook, controller_menu, controller_refresh;
 	struct st_cterm_pads   pads;
 	bool                   suspended;
 	bool                   mouse_disabled;
@@ -3146,7 +3146,15 @@ controller_input_owned(const st_term_session_t *session)
 static bool
 controller_subscribed(const st_term_session_t *session)
 {
-	return session->pads.enabled || session->controller_hook || st_ddofx_joystick_active(&session->ddofx);
+	return session->pads.enabled || session->controller_hook || session->controller_menu
+	       || st_ddofx_joystick_active(&session->ddofx);
+}
+
+bool
+st_term_session_local_start(const st_term_session_t *session)
+{
+	return session && session->controller_menu && controller_input_owned(session) && !session->pads.enabled
+	       && !session->pads.paused && !st_ddofx_joystick_active(&session->ddofx);
 }
 
 static void
@@ -3159,9 +3167,10 @@ static void
 sample_controllers(void *context)
 {
 	st_term_session_t *session = context;
-	/* A subscribed session already maintains filtered state. Never call into
-	 * Wren from the parser, or bypass a hook by delivering its pending values. */
-	if (!controller_input_owned(session) || controller_subscribed(session))
+	/* Never bypass a script or joystick consumer from the parser. The
+	 * local Start shortcut alone needs no filtering on remote enable. */
+	if (!controller_input_owned(session) || session->controller_hook
+	    || st_ddofx_joystick_active(&session->ddofx))
 		return;
 	st_controllers_poll(session->config.controllers, NULL, NULL);
 	st_controllers_poll(session->config.controllers, controller_snapshot_event, session);
@@ -3665,6 +3674,13 @@ st_term_session_set_controller_hook(st_term_session_t *session, bool active)
 {
 	if (session)
 		session->controller_hook = active;
+}
+
+void
+st_term_session_set_controller_menu(st_term_session_t *session, bool active)
+{
+	if (session)
+		session->controller_menu = active;
 }
 
 void

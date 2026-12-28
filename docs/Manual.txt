@@ -398,6 +398,21 @@ at the top left, bottom right, top right and bottom left. The next menu
 starts the pattern again in the centre. Lists for choosing a single value,
 input prompts, confirmations and help open in the centre at every level.
 
+Gamepad controls::
+Use the D-pad, first directional hat or left stick to move. Hold a
+direction to repeat. Right opens a submenu marked `>` and Left goes back.
+The shoulder buttons move up or down a page.
++
+The bottom face button selects (Enter), the right button goes back
+(Escape), the left button edits (F2) and the top button opens help (F1).
+Select or Back acts as Tab. In Retro forms, use it to switch between
+the tabs, fields and Save/Cancel.
++
+Start opens the Online Menu when connected unless the BBS is using
+the gamepad. When a local menu is open, the gamepad controls the menu.
+Use Controller Mapping to assign buttons that SyncTERM doesn't recognize.
+For RetroPads, set the assignments in the libretro frontend.
+
 Mouse controls::
 
 	Right-click:::
@@ -1558,7 +1573,8 @@ Esc on the first screen saves your changes.
 
 Controller Mapping::
 The action pad is the four-button diamond. *Action pad south* is its lowest
-button. Select a BBS input and press the physical
+button. Assignments also apply to menu navigation. Select a BBS input,
+release the menu controls and wait for the prompt before pressing the
 button you want to use. Its name appears beside the BBS input. To start with
 a physical control, choose *Press a control to assign*, move it, and pick
 what it should send. *Browse physical controls* lets you select it by name.

@@ -225,6 +225,23 @@ test_controller_demand(void)
 	before = controller_polls;
 	CHECK(st_term_session_service(session, &disposition, &finished) == 0 && !finished);
 	CHECK(controller_polls == before);
+	st_term_session_set_controller_menu(session, true);
+	CHECK(st_term_session_service(session, &disposition, &finished) == 0 && !finished);
+	CHECK(controller_polls > before && st_term_session_local_start(session));
+	st_term_session_set_suspended(session, true);
+	CHECK(!st_term_session_local_start(session));
+	st_term_session_set_suspended(session, false);
+	/* Ignore a held Start while resampling controls on return. */
+	CHECK(!st_term_session_local_start(session));
+	CHECK(st_term_session_service(session, &disposition, &finished) == 0 && !finished);
+	CHECK(st_term_session_local_start(session));
+	before = controller_polls;
+	CHECK(st_cterm_write(term, "\x1b[=6h", 5, &used) == 0 && used == 5);
+	CHECK(controller_polls > before && !st_term_session_local_start(session));
+	CHECK(st_cterm_write(term, "\x1b[=6l", 5, &used) == 0 && used == 5);
+	CHECK(st_term_session_local_start(session));
+	st_term_session_set_controller_menu(session, false);
+	CHECK(!st_term_session_local_start(session));
 	st_term_session_destroy(&session);
 	CHECK(st_connection_close(connection) == 0);
 	st_controllers_destroy(hub);

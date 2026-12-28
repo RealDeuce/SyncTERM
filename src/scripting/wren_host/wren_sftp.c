@@ -16,6 +16,7 @@
 #include "regexp.h"
 #include "sftp.h"
 #include "st_connection.h"
+#include "st_controller.h"
 #include "st_crypto.h"
 #include "st_event.h"
 #include "st_profile.h"
@@ -1886,6 +1887,10 @@ st_wren_connected_create(st_wren_connected_t **result, const struct st_wren_conn
 		return status;
 	}
 	st_wren_interpret_launch_script(connected->vm);
+	/* The installed Online Menu can use Start after user controller hooks. */
+	if (config->host->config.controllers && wrenHasModule(connected->vm, "online_menu")
+	    && wrenHasVariable(connected->vm, "online_menu", "OnlineMenu"))
+		st_term_session_set_controller_menu(config->session, true);
 	*result = connected;
 	if (connected->context.cterm != NULL) {
 		connected->context.poll_next   = connected->host->poll_contexts;
@@ -2237,6 +2242,11 @@ st_wren_connected_event_hook(void *context, const struct st_console_event *event
 	st_wren_connected_t *connected = *(st_wren_connected_t **)context;
 	if (connected == NULL)
 		return 0;
+	if (event->type == ST_CONSOLE_EVENT_FOCUS) {
+		connected->context.menu_unfocused = !event->data.focus.focused;
+		if (connected->context.cterm_suspended && st_console_owner_foreground())
+			st_controllers_poll(connected->host->config.controllers, NULL, NULL);
+	}
 	if (event->type == ST_CONSOLE_EVENT_CONTROLLER) {
 		const struct st_controller_event *e = &event->data.controller;
 		if (e->record != ST_PAD_VALUE)
@@ -2265,6 +2275,16 @@ st_wren_connected_event_hook(void *context, const struct st_console_event *event
 				result->consumed = true;
 				break;
 			}
+		}
+		if (!result->consumed && !connected->context.claim_top && e->type == 1 && e->code == 315
+		    && e->value == 1 && st_term_session_local_start(connected->context.session)) {
+			WrenHandle *run = wrenMakeCallHandle(vm, "run()");
+			if (!run)
+				return IO_ERROR_OUT_OF_MEMORY;
+			wrenEnsureSlots(vm, 1);
+			wrenGetVariable(vm, "online_menu", "OnlineMenu", 0);
+			result->consumed = connected_call(connected, run) == WREN_RESULT_SUCCESS;
+			wrenReleaseHandle(vm, run);
 		}
 		return 0;
 	}
@@ -2394,6 +2414,7 @@ st_wren_connected_destroy(st_wren_connected_t *connected)
 		(void)run_hooks(connected, 3);
 	if (connected->controller_hooks)
 		st_term_session_set_controller_hook(connected->context.session, false);
+	st_term_session_set_controller_menu(connected->context.session, false);
 	while (connected->hooks != NULL) {
 		struct connected_hook *next = connected->hooks->next;
 		free_regex_hook(connected->hooks);
@@ -2534,6 +2555,13 @@ fire_interval_hooks(st_wren_connected_t *connected, uint64_t now)
 	return status;
 }
 
+static bool
+menu_controller_active(const struct st_wren_connected *connected)
+{
+	return connected->context.cterm_suspended && connected->context.claim_top
+	       && !connected->context.menu_unfocused && st_console_owner_foreground();
+}
+
 uint32_t
 st_wren_connected_wait_ms(st_wren_connected_t *connected, uint32_t limit)
 {
@@ -2542,6 +2570,11 @@ st_wren_connected_wait_ms(st_wren_connected_t *connected, uint32_t limit)
 		return 0;
 	if (connected->context.pit_request)
 		return 0;
+	if (menu_controller_active(connected)) {
+		uint32_t poll = st_controllers_wait_ms(connected->host->config.controllers);
+		if (poll < limit)
+			limit = poll;
+	}
 	if (limit > 1 && connected->context.send_head != NULL)
 		limit = 1;
 	for (struct pending_timer *timer = connected->timers; timer != NULL; timer = timer->next) {
@@ -2583,6 +2616,17 @@ st_wren_connected_pump(st_wren_connected_t *connected, uint32_t timeout_ms)
 	status = st_wren_send_pump(&connected->context);
 	if (status != 0)
 		return status;
+	if (menu_controller_active(connected)) {
+		struct st_wren_input_record record;
+		bool                        consumed = false;
+		/* Dispatch to local claims only. An unclaimed menu key must never
+		 * fall through to the connected key hooks or the wire. */
+		if (st_wren_menu_key(&connected->context, &record)) {
+			status = st_wren_input_dispatch(connected->vm, &record, &consumed);
+			if (status)
+				return status;
+		}
+	}
 	timeout_ms = st_wren_connected_wait_ms(connected, timeout_ms);
 	if (connected->provider.poll != NULL) {
 		/* Drain a bounded batch without replacing poll's readiness result

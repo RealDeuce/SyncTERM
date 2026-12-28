@@ -31,7 +31,8 @@ apply(struct st_pad *pad, const unsigned char *rows)
 		pad->fields[i].target   = decode(rows + 4 * i);
 		pad->fields[i].inverted = rows[4 * i + 3] != 0;
 	}
-	pad->remapped = true;
+	pad->remapped   = true;
+	pad->menu_dirty = true;
 	return true;
 }
 
