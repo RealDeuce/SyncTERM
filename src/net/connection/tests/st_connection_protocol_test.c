@@ -260,6 +260,55 @@ telnet_status(struct fixture *f)
 }
 
 static int
+telnet_environ(struct fixture *f)
+{
+	/* Ignore SEND until DO, decline the reverse direction and answer DO once. */
+	static const uint8_t enable[] = {255, 250, 39, 1, 255, 240, 255, 251, 39, 255, 253, 39, 255, 253, 39};
+	static const uint8_t replies[] = {255, 254, 39, 255, 251, 39};
+	CHECK(fragment(f, enable, sizeof(enable)) == 0);
+	CHECK(expect(f, replies, sizeof(replies)) == 0);
+
+	/* Synchronet asks for all well-known variables with an unnamed VAR. */
+	static const uint8_t well_known[] = {255, 250, 39, 1, 0, 255, 240};
+	static const char user[] = "\xff\xfa\x27\0\0USER\1Test User\xff\xf0";
+	CHECK(fragment(f, well_known, sizeof(well_known)) == 0);
+	CHECK(expect(f, user, sizeof(user) - 1) == 0);
+
+	/* Bare SEND includes both classes. Named requests retain order, type,
+	 * duplicates and undefined names, including quoted delimiters. */
+	static const uint8_t all[] = {255, 250, 39, 1, 255, 240};
+	static const char environment[] = "\xff\xfa\x27\0\0USER\1Test User\3TERM\1syncterm"
+	    "\3COLUMNS\1" "80" "\3LINES\1" "24" "\3CHARSET\1CP437\3TERM_PROGRAM\1SyncTERM"
+	    "\3CLIENT_NAME\1SyncTERM\3TERMINAL_TYPE\1syncterm\xff\xf0";
+	CHECK(write_exact(f, all, sizeof(all)) == 0);
+	CHECK(expect(f, environment, sizeof(environment) - 1) == 0);
+	static const char named[] = "\xff\xfa\x27\1\3TERM\0USER\0DISPLAY\0SYSTEMTYPE\3PASSWORD"
+	    "\3A\2\0B\xff\xff\0CHARSET\0USER\xff\xf0";
+	static const char values[] = "\xff\xfa\x27\0\3TERM\1syncterm\0USER\1Test User\0DISPLAY\0SYSTEMTYPE"
+	    "\3PASSWORD\3A\2\0B\xff\xff\0CHARSET\1CP437\0USER\1Test User\xff\xf0";
+	CHECK(fragment(f, named, sizeof(named) - 1) == 0);
+	CHECK(expect(f, values, sizeof(values) - 1) == 0);
+
+	/* Invalid SENDs must not leak a partial answer or break the next request. */
+	static const char invalid[] = "\xff\xfa\x27\1USER\xff\xf0\xff\xfa\x27\1\0USER\2\xff\xf0"
+	    "\xff\xfa\x27\1\0USER\1X\xff\xf0\xff\xfa\x27\0\0USER\xff\xf0";
+	static const uint8_t oversized[270] = {255, 250, 39, 1, [268] = 255, [269] = 240};
+	/* A short sequence of repeated wildcards can overflow the reply alone. */
+	uint8_t repeated[38] = {255, 250, 39, 1, [36] = 255, [37] = 240};
+	memset(repeated + 4, 3, 32);
+	CHECK(write_exact(f, repeated, sizeof(repeated)) == 0);
+	CHECK(write_exact(f, invalid, sizeof(invalid) - 1) == 0);
+	CHECK(write_exact(f, oversized, sizeof(oversized)) == 0);
+	CHECK(write_exact(f, well_known, sizeof(well_known)) == 0);
+	CHECK(expect(f, user, sizeof(user) - 1) == 0);
+	static const uint8_t stop[] = {255, 254, 39, 255, 250, 39, 1, 0, 255, 240};
+	static const uint8_t wont[] = {255, 252, 39};
+	CHECK(write_exact(f, stop, sizeof(stop)) == 0);
+	CHECK(expect(f, wont, sizeof(wont)) == 0);
+	return 0;
+}
+
+static int
 telnet_server(struct fixture *f)
 {
 	static const uint8_t negotiation[] = {
@@ -328,10 +377,15 @@ telnet_server(struct fixture *f)
 	CHECK(expect(f, "x\r\ny", 4) == 0);
 	CHECK(fragment(f, negotiation, sizeof(negotiation)) == 0);
 	CHECK(expect(f, replies, sizeof(replies)) == 0);
+	CHECK(telnet_environ(f) == 0);
 	CHECK(telnet_status(f) == 0);
 	CHECK(fragment(f, incoming, sizeof(incoming)) == 0);
 	CHECK(expect(f, resized, sizeof(resized)) == 0);
 	CHECK(expect(f, outgoing, sizeof(outgoing)) == 0);
+	static const char query[] = "\xff\xfd\x27\xff\xfa\x27\1\0LINES\3COLUMNS\xff\xf0";
+	static const char dimensions[] = "\xff\xfb\x27\xff\xfa\x27\0\0LINES\1" "511" "\3COLUMNS\1" "255" "\xff\xf0";
+	CHECK(write_exact(f, query, sizeof(query) - 1) == 0);
+	CHECK(expect(f, dimensions, sizeof(dimensions) - 1) == 0);
 	CHECK(write_exact(f, "Z", 1) == 0);
 	return 0;
 }
@@ -376,6 +430,12 @@ nvt_server(struct fixture *f)
 	CHECK(socket_wait(f->socket, SOCKET_WAIT_READABLE, 50, &events) == IO_ERROR_TIMED_OUT);
 	CHECK(fragment(f, trigger, sizeof(trigger)) == 0);
 	CHECK(expect(f, initial, sizeof(initial)) == 0);
+	static const char request[] = "\xff\xfd\x27\xff\xfa\x27\1\0USER\3CHARSET\xff\xf0";
+	/* U+00E9 and U+00A0 become CP437 bytes 130 and 255 before quoting. */
+	static const char reply[] = "\xff\xfb\x27\xff\xfa\x27\0\0USER\1A\x82\2\1\2\2\2\3\xff\xff"
+	    "B\3CHARSET\1CP437\xff\xf0";
+	CHECK(write_exact(f, request, sizeof(request) - 1) == 0);
+	CHECK(expect(f, reply, sizeof(reply) - 1) == 0);
 	CHECK(fragment(f, "A\r\0B", 4) == 0);
 	CHECK(expect(f, "x\r\ny", 4) == 0);
 	static const uint8_t binary[]  = {255, 255, 0, '\r', 0, '\n', '\r', 0, 0, 255, 255};
@@ -791,6 +851,8 @@ run(enum protocol type)
 		if (type != MQTT_SYSTEM_PROMPT && type != MQTT_CANCEL)
 			strcpy(profile.system_password, "System");
 	}
+	else if (type == NVT)
+		strcpy(profile.username, "A\xc3\xa9\1\2\3\xc2\xa0" "B");
 	else
 		strcpy(profile.username, "Test User");
 	strcpy(profile.ghost_program, "program");

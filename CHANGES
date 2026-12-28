@@ -94,6 +94,8 @@ Show screen mode, encoding and font changes when selecting graphics
 Add per-BBS initial local echo and Telnet echo negotiation
 Add Force Binary Mode for Telnet BBSs that send binary data without confirming it
 Support Telnet STATUS (RFC 859) so servers can query negotiated options
+Let Telnet servers request the BBS username and terminal details through
+    NEW-ENVIRON (RFC 1572)
 Allow modem entries to override the global serial-port baud rate
 Allow automatic Multi-Punter downloads to be disabled per entry
 Support out-of-band data in RLogin modes

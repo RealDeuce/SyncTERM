@@ -1,6 +1,7 @@
 /* Incremental Telnet framing shared by TCP and TLS sessions.
  * Copyright (c) 2026 Stephen Hurd
  * SPDX-License-Identifier: BSD-2-Clause */
+#include <inttypes.h>
 #include <stdbool.h>
 #include <stdint.h>
 #include <stdio.h>
@@ -9,9 +10,11 @@
 
 #include "connection_stream.h"
 #include "connection_websocket.h"
+#include "st_codepage.h"
 #include "st_connection_config.h"
 #include "st_http.h"
 #include "st_time.h"
+#include "st_utf8.h"
 
 enum {
 	TN_SE   = 240,
@@ -24,12 +27,13 @@ enum {
 };
 
 enum {
-	TN_BINARY = 0,
-	TN_ECHO   = 1,
-	TN_SGA    = 3,
-	TN_STATUS = 5,
-	TN_TYPE   = 24,
-	TN_NAWS   = 31
+	TN_BINARY      = 0,
+	TN_ECHO        = 1,
+	TN_SGA         = 3,
+	TN_STATUS      = 5,
+	TN_TYPE        = 24,
+	TN_NAWS        = 31,
+	TN_NEW_ENVIRON = 39
 };
 
 /* Allow an SSH identification line after introductory text. Telnet
@@ -352,6 +356,16 @@ enum {
 	TN_SEND = 1
 };
 
+enum {
+	ENV_VAR     = 0,
+	ENV_VALUE   = 1,
+	ENV_ESC     = 2,
+	ENV_USERVAR = 3
+};
+
+/* Leave room for framing and a doubled IAC at every position. */
+#define TN_SUB_REPLY_MAX ((ST_CONNECTION_ATOMIC_SEND_MAX - 4) / 2)
+
 /* Ordered control tags. A report carries two option masks in one queue slot. */
 enum {
 	CONTROL_START = 1,
@@ -360,9 +374,10 @@ enum {
 	CONTROL_REPORT = 0x80
 };
 
-static const uint8_t options[] = {TN_BINARY, TN_ECHO, TN_SGA, TN_STATUS, TN_TYPE, TN_NAWS};
+static const uint8_t options[] = {TN_BINARY, TN_ECHO, TN_SGA, TN_STATUS, TN_TYPE, TN_NAWS, TN_NEW_ENVIRON};
 _Static_assert(sizeof(options) <= 7, "local option mask must fit below CONTROL_REPORT");
-_Static_assert(4 * sizeof(options) <= ST_PROFILE_TERMINAL_NAME_MAX, "STATUS must fit subnegotiation");
+_Static_assert(2 + 4 * sizeof(options) <= TN_SUB_REPLY_MAX, "STATUS must fit subnegotiation");
+_Static_assert(2 + ST_PROFILE_TERMINAL_NAME_MAX <= TN_SUB_REPLY_MAX, "Terminal type must fit subnegotiation");
 
 enum q_state {
 	Q_NO,
@@ -391,7 +406,9 @@ struct telnet_transport {
 	struct q_option             local[256], remote[256];
 	struct st_screen_geometry   geometry;
 	char                        terminal[ST_PROFILE_TERMINAL_NAME_MAX + 1];
-	uint8_t                     command, sub[128];
+	char                        username[ST_PROFILE_USER_MAX + 1];
+	const char                 *charset;
+	uint8_t                     command, sub[256];
 	size_t                      sub_size;
 
 	enum {
@@ -416,13 +433,14 @@ update_binary_mode(struct telnet_transport *t)
 static void
 log_command(struct telnet_transport *t, const char *direction, uint8_t cmd, uint8_t option)
 {
-	const char *name = option == TN_BINARY ? "Binary Transmission"
-	                   : option == TN_ECHO   ? "Echo"
-	                   : option == TN_SGA    ? "Suppress Go Ahead"
-	                   : option == TN_STATUS ? "Status"
-	                   : option == TN_TYPE   ? "Terminal Type"
-	                   : option == TN_NAWS   ? "Negotiate About Window Size"
-	                                         : NULL;
+	const char *name = option == TN_BINARY      ? "Binary Transmission"
+	                   : option == TN_ECHO        ? "Echo"
+	                   : option == TN_SGA         ? "Suppress Go Ahead"
+	                   : option == TN_STATUS      ? "Status"
+	                   : option == TN_TYPE        ? "Terminal Type"
+	                   : option == TN_NAWS        ? "Negotiate About Window Size"
+	                   : option == TN_NEW_ENVIRON ? "NEW-ENVIRON"
+	                                              : NULL;
 	char        unknown[32];
 	if (name == NULL) {
 		(void)snprintf(unknown, sizeof(unknown), "Unknown option %u", option);
@@ -498,7 +516,7 @@ initial_state(struct telnet_transport *t)
 static int
 subnegotiation(struct telnet_transport *t, const uint8_t *bytes, size_t size)
 {
-	uint8_t packet[2 * (ST_PROFILE_TERMINAL_NAME_MAX + 2) + 4];
+	uint8_t packet[2 * TN_SUB_REPLY_MAX + 4];
 	size_t  used = 0;
 	ssize_t n;
 
@@ -535,7 +553,8 @@ negotiate(struct telnet_transport *t, uint8_t cmd, uint8_t option)
 	bool             local    = cmd == TN_DO || cmd == TN_DONT;
 	bool             positive = cmd == TN_DO || cmd == TN_WILL;
 	struct q_option *q        = local ? &t->local[option] : &t->remote[option];
-	bool supported   = memchr(options, option, sizeof(options)) != NULL && !(local && option == TN_ECHO);
+	bool supported   = memchr(options, option, sizeof(options)) != NULL
+	                   && (local ? option != TN_ECHO : option != TN_NEW_ENVIRON);
 	bool was_enabled = enabled(q);
 	int  status      = 0;
 
@@ -670,6 +689,127 @@ peer_status(struct telnet_transport *t)
 	}
 }
 
+/* Profile text is UTF-8. Omit a name that cannot be sent intact in the
+ * session's encoding. A partial name could select a different account. */
+static void
+set_environment(struct telnet_transport *t, const struct st_profile *profile)
+{
+	int encoding = st_profile_effective_encoding(profile);
+	t->charset = st_profile_encoding_name(encoding);
+	const char *name = profile->username;
+	const char *end = memchr(name, '\0', sizeof(profile->username));
+	if (!end)
+		return;
+	size_t length = (size_t)(end - name);
+	if (encoding == ST_PROFILE_ENCODING_UTF8) {
+		memcpy(t->username, name, length + 1);
+		return;
+	}
+	size_t used = 0;
+	while (length) {
+		uint32_t scalar;
+		size_t consumed;
+		uint8_t byte;
+		if (st_utf8_decode_one(&scalar, &consumed, name, length) != 0
+		    || !st_codepage_from_unicode(&byte, (enum st_codepage)encoding, scalar) || !byte) {
+			t->username[0] = '\0';
+			return;
+		}
+		t->username[used++] = (char)byte;
+		name += consumed;
+		length -= consumed;
+	}
+	t->username[used] = '\0';
+}
+
+/* RFC 1572. Keep names in wire form so an undefined name can be returned
+ * verbatim, including quoted delimiters. Telnet IAC quoting is separate. */
+static bool
+append_variable(uint8_t *bytes, size_t *used, uint8_t type, const uint8_t *name, size_t length, const char *value)
+{
+	if (1 + length > TN_SUB_REPLY_MAX - *used)
+		return false;
+	bytes[(*used)++] = type;
+	memcpy(bytes + *used, name, length);
+	*used += length;
+	if (!value)
+		return true;
+	if (1 + 2 * strlen(value) > TN_SUB_REPLY_MAX - *used)
+		return false;
+	bytes[(*used)++] = ENV_VALUE;
+	for (; *value; ++value) {
+		uint8_t byte = (uint8_t)*value;
+		if (byte <= ENV_USERVAR)
+			bytes[(*used)++] = ENV_ESC;
+		bytes[(*used)++] = byte;
+	}
+	return true;
+}
+
+static int
+send_environment(struct telnet_transport *t)
+{
+	char columns[11], lines[11];
+	(void)snprintf(columns, sizeof(columns), "%" PRIu32, t->geometry.columns);
+	(void)snprintf(lines, sizeof(lines), "%" PRIu32, t->geometry.rows);
+	/* Only advertise session data. Never look up names in the process environment. */
+	const struct {
+		uint8_t type;
+		const char *name, *value;
+	} variables[] = {
+	    {ENV_VAR, "USER", t->username[0] ? t->username : NULL},
+	    {ENV_USERVAR, "TERM", t->terminal},
+	    {ENV_USERVAR, "COLUMNS", columns},
+	    {ENV_USERVAR, "LINES", lines},
+	    {ENV_USERVAR, "CHARSET", t->charset},
+	    {ENV_USERVAR, "TERM_PROGRAM", "SyncTERM"},
+	    {ENV_USERVAR, "CLIENT_NAME", "SyncTERM"},
+	    {ENV_USERVAR, "TERMINAL_TYPE", t->terminal},
+	};
+	static const uint8_t defaults[] = {ENV_VAR, ENV_USERVAR};
+	const uint8_t *request = t->sub + 2;
+	size_t size = t->sub_size - 2;
+	if (!size) {
+		request = defaults;
+		size = sizeof(defaults);
+	}
+	uint8_t bytes[TN_SUB_REPLY_MAX] = {TN_NEW_ENVIRON, TN_IS};
+	size_t used = 2;
+	for (size_t i = 0; i < size;) {
+		uint8_t type = request[i++];
+		if (type != ENV_VAR && type != ENV_USERVAR)
+			return 0;
+		size_t start = i;
+		while (i < size && request[i] != ENV_VAR && request[i] != ENV_USERVAR) {
+			if (request[i] == ENV_VALUE)
+				return 0;
+			if (request[i] == ENV_ESC && ++i == size)
+				return 0;
+			++i;
+		}
+		size_t length = i - start;
+		const char *value = NULL;
+		for (size_t j = 0; j < sizeof(variables) / sizeof(*variables); ++j) {
+			const char *name = variables[j].name;
+			if (!length) {
+				if (type == variables[j].type && variables[j].value
+				    && !append_variable(bytes, &used, type, (const uint8_t *)name, strlen(name),
+				        variables[j].value))
+					return 0;
+			}
+			/* Some servers use VAR for all explicitly named requests. */
+			else if ((type == variables[j].type || type == ENV_VAR)
+			    && length == strlen(name) && !memcmp(request + start, name, length)) {
+				value = variables[j].value;
+				break;
+			}
+		}
+		if (length && !append_variable(bytes, &used, type, request + start, length, value))
+			return 0;
+	}
+	return subnegotiation(t, bytes, used);
+}
+
 static int
 finish_sub(struct telnet_transport *t, uint8_t *output, size_t *used)
 {
@@ -679,6 +819,8 @@ finish_sub(struct telnet_transport *t, uint8_t *output, size_t *used)
 
 	if (t->sub_overflow || t->sub_size < 2)
 		return 0;
+	if (t->sub[0] == TN_NEW_ENVIRON && t->sub[1] == TN_SEND && enabled(&t->local[TN_NEW_ENVIRON]))
+		return send_environment(t);
 	if (t->sub[0] == TN_STATUS) {
 		if (t->sub[1] == TN_IS && enabled(&t->remote[TN_STATUS]))
 			peer_status(t);
@@ -999,6 +1141,7 @@ st_connection_connect_telnet(st_connection_t **result, const struct st_profile *
 	t->want_peer_echo = !profile->local_echo;
 	t->defer_echo = t->deferred && hooks && hooks->peer_echo;
 	strcpy(t->terminal, st_connection_terminal_name(profile));
+	set_environment(t, profile);
 	status = st_connection_profile_geometry(profile, current, &t->geometry);
 	if (status == 0)
 		status = st_connection_stream_open(&t->stream, profile, encrypted, NULL, hooks, error);

@@ -690,6 +690,18 @@ A server can request a report of the options in effect in each direction.
 If the server offers to report its own options, SyncTERM requests a
 report and logs the reported WILL and DO settings at the Info level.
 The report does not change the negotiated settings.
++
+On all Telnet transports, a server that negotiates NEW-ENVIRON (RFC 1572)
+can request the entry's Username as `USER`. SyncTERM omits the name if
+it is blank or cannot be represented in the connection's character set.
+If the BBS goes straight to the password prompt, use kbd:[Alt+K] to send
+just the password. SyncTERM never sends passwords through NEW-ENVIRON.
++
+Servers can also request the terminal name (TERM or TERMINAL_TYPE),
+current text dimensions (COLUMNS and LINES), the profile's effective
+encoding (CHARSET) and the client name (TERM_PROGRAM or CLIENT_NAME).
+SyncTERM takes these values from the session and never forwards the
+computer's environment.
 
 Raw::
 A raw 8-bit clean TCP connection.  This is often what retro BBSs
@@ -890,7 +902,8 @@ The password to send on kbd:[Alt+L].
 
 Username::
 The user name to send.  Used by SSH, RLogin, and GHost.
-For other protocols, send when kbd:[Alt+L] is pressed.
+Telnet servers can request it through NEW-ENVIRON. On Telnet and other
+protocols without automatic login, kbd:[Alt+L] sends it as well.
 
 Password::
 The password to send.

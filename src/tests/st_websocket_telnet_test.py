@@ -111,6 +111,8 @@ class MainMenu {{
       Fiber.abort("Unexpected WebSocket profile: %(p.connType) %(p.webSocketTarget)")
     }}
 {trust}
+    p.encoding = {255 if cert else 0}
+    p.user = "Web 雪"
     return p
   }}
   static offerSave(profile, name) {{
@@ -255,11 +257,17 @@ def session(args, server, cli=False, tls=None, cert=None, host="127.0.0.1",
             assert pong and b"key\x00\xff\xff" in wire, wire
             assert b"\xff\xfb\x1f" in wire and b"\xff\xfa\x1f" in wire, wire
             assert b"\xff\xfa\x18\x00" in wire, wire
-            # Subnegotiation can cross WebSocket message boundaries. Only
-            # STATUS, terminal type and window size have been acknowledged.
+            # The CLI profile has no login name. The menu profile's name
+            # is representable in UTF-8 (WSS) but not in CP437 (WS).
+            peer.sendall(server_frame(2, b"\xff\xfd\x27\xff\xfa\x27\x01\x00US") +
+                         server_frame(2, b"ER\xff\xf0\xff\xfa\x27\x01\x00\xff\xf0"))
+            value = "\x01Web 雪".encode() if cert else b""
+            expected = b"\xff\xfb\x27\xff\xfa\x27\x00\x00USER" + value + b"\xff\xf0"
+            expected += b"\xff\xfa\x27\x00" + (b"\x00USER" + value if value else b"") + b"\xff\xf0"
+            # STATUS must include the local NEW-ENVIRON option.
             peer.sendall(server_frame(2, bytes.fromhex("ff fd 05 ff fa 05 01 ff")) +
                          server_frame(2, b"\xf0"))
-            expected = bytes.fromhex("ff fb 05 ff fa 05 00 fb 05 fb 18 fb 1f ff f0")
+            expected += bytes.fromhex("ff fb 05 ff fa 05 00 fb 05 fb 18 fb 1f fb 27 ff f0")
             report = bytearray()
             while len(report) < len(expected):
                 opcode, payload = client_frame(peer)
