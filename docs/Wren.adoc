@@ -918,8 +918,8 @@ The currently embedded scripts are:
   File Transfers, Terminal, Audio and Logs & Capture group related
   commands. F1 explains the highlighted option first, followed by the other
   visible options and navigation keys. Enter or Right Arrow opens a submenu marked `>` as a
-  modal pane at the top left. Esc reactivates the parent with the previous
-  selection. Enter cycles terminal modes in place and updates the
+  modal pane at the top left. Left Arrow or Esc reactivates the parent
+  with the previous selection. Enter cycles terminal modes in place and updates the
   highlighted row. Changes to Thieves' Guild take effect after screen
   restoration because disabling it can restore the BBS text screen.
   View Combined Session Log opens the same viewer as Alt+V. Disconnect and

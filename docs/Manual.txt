@@ -435,6 +435,13 @@ Keyboard Controls::
 	kbd:[Escape]:::
 	Exit the current menu.
 
+	kbd:[→]:::
+	Open the highlighted submenu marked `>`.
+
+	kbd:[←]:::
+	Return to the parent menu. If the arrow keys adjust a value,
+	use kbd:[Escape] to go back.
+
 	kbd:[Backspace]::: An alias for kbd:[Escape].
 
 	kbd:[Ctrl+C]::: An alias for kbd:[Escape].
@@ -2052,8 +2059,8 @@ Press kbd:[Alt+Z] (kbd:[Cmd+Z] on macOS) or kbd:[Ctrl+S] in ANSI and
 Curses modes. The right column shows available shortcuts and marks
 submenus with `>`. Press kbd:[Enter] to select an item or kbd:[→] to
 open a highlighted submenu. The main menu dims behind the submenu.
-Press kbd:[Esc] to return to the previous selection. Available actions
-depend on the connection.
+Press kbd:[←] or kbd:[Esc] to return to the previous selection.
+Available actions depend on the connection.
 
 Scrollback, Insert Emoji... and Paste::
 View scrollback, send an emoji on a UTF-8 connection, or paste clipboard

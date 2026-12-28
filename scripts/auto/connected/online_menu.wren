@@ -366,7 +366,7 @@ class OnlineMenu {
     help = help + items.join()
     if (title == "Logs & Capture") help = help + LogHelp.live + "\n\n" + LogHelp.levels + "\n\n"
     if (title == "Terminal") help = help + "Press Enter repeatedly to cycle a mode. The row shows the current value.\n\n"
-    return help + "Enter selects an item. Right Arrow opens a submenu. Esc goes back."
+    return help + "Enter selects an item. Right Arrow opens a submenu. Left Arrow returns to the parent menu. Esc goes back."
   }
 
   show_(title, rows, depth) {

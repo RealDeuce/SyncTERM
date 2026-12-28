@@ -65,7 +65,7 @@ class EditorPane is Pane {
         _onOpen.call()
         return true
       }
-      if (event.shortcut_ == Key.escape || (_group && event.shortcut_ == Key.left)) {
+      if (event.shortcut_ == Key.escape) {
         triggerClose_()
         return true
       }

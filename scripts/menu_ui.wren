@@ -502,10 +502,6 @@ class CascadingMenuList is ListView {
     if (key.shortcut_ == Key.right && _submenus.contains(selectedItem)) {
       return super.handleKey_(KeyEvent.new(Key.enter))
     }
-    if (key.shortcut_ == Key.left && parent.menuDepth_ > 0) {
-      parent.triggerClose_()
-      return true
-    }
     return super.handleKey_(key)
   }
 }
@@ -975,6 +971,8 @@ class MenuUi {
     }
     pane = CommandPane.new(cancel, commands, onCommand)
     pane.panelMode = app is App && app.menuPanels
+    // Preview browsers stay centred but can be opened as submenus.
+    if (app is App && !pane.panelMode) pane.followMenu_(app.modalTop)
     pane.title = title
     pane.focused = true
     pane.onClose = cancel

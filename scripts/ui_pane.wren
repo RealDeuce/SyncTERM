@@ -31,7 +31,7 @@
 
 import "ui_widget" for Widget, Container, Rect
 import "ui_draw"   for Painter
-import "syncterm"  for MouseEvent, Mouse, Screen
+import "syncterm"  for Key, KeyEvent, MouseEvent, Mouse, Screen
 
 class Pane is Container {
   // UIFC-style defaults: control frame, title in its own bar
@@ -353,6 +353,11 @@ class Pane is Container {
   // `this` for clicks inside our bounds that don't land on a child,
   // so the App routes those clicks here.
   handle(ev) {
+    // Navigation starts at depth zero. Value pickers have no menu depth.
+    if (_menuDepth != null && _menuDepth > 0 && ev is KeyEvent && ev.shortcut_ == Key.left) {
+      triggerClose_()
+      return true
+    }
     if (ev is MouseEvent && ev.event == Mouse.button1Click) {
       if (bounds != null) {
         var sx = ev.startX - bounds.x

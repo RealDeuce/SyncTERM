@@ -138,13 +138,13 @@ def choose(client, text):
 
 def scroll_to(client, label):
     client.key("home")
-    for _ in range(48):
-        shot = client.capture()
-        if label in shot.text:
-            click_text(client, shot, label)
-            return
-        client.key("down")
-    raise AssertionError(f"Missing {label!r} in controller inputs")
+    shot = client.wait_text("Action pad south")
+    while label not in shot.text:
+        # Wait for the highlight or viewport to move before using row
+        # coordinates. A pending scroll can otherwise shift the click.
+        client.key("page_down")
+        shot = client.wait_for(lambda s: s.cells != shot.cells)
+    click_text(client, shot, label)
 
 
 def mapper(executable, reports):
@@ -267,6 +267,21 @@ def mapper(executable, reports):
             enter(second)
             shot = second.wait_text("Action pad south")
             assert any("Button 7" in row and "Action pad south" in row for row in shot.text.splitlines())
+            second.key("left")
+            second.wait_for(lambda s: "Controller Mapping" in s.text and "Action pad south" not in s.text)
+            second.request(7, b"\x01\x01" + DESCRIPTOR)
+            second.key("right")
+            second.wait_text("Choose a controller")
+            second.key("down")
+            second.key("enter")
+            second.wait_text("BBS inputs - #2")
+            second.key("left")
+            second.wait_for(lambda s: "Choose a controller" in s.text and "BBS inputs" not in s.text)
+            second.key("enter")
+            second.wait_text("BBS inputs - #2")
+            second.key("left")
+            second.key("left")
+            second.wait_for(lambda s: "Controller Mapping" in s.text and "Choose a controller" not in s.text)
 
     with fixture(executable, settings="MainUI=Retro\n", reports=reports) as (client, _):
         client.wait_text("Directory:")

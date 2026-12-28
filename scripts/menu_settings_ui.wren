@@ -1058,6 +1058,7 @@ class SettingsMenu {
   }
 
   static controllerMapping(app) {
+    var device = null
     while (true) {
       var devices = Menu.controllers
       if (devices == null || devices.count == 0) {
@@ -1067,13 +1068,15 @@ class SettingsMenu {
         Alert.show(app, "Controller Mapping", message, help)
         return
       }
-      var device = devices[0][0]
-      if (devices.count > 1) {
-        device = MenuUi.choice(app, "Choose a controller", devices, device, controllerHelp())
-        if (device == null) return
+      if (devices.count == 1) {
+        controllerInputs_(app, devices[0][0], devices[0][1])
+        return
       }
-      controllerInputs_(app, device, MenuUi.rowName(devices, device))
-      if (devices.count == 1) return
+      device = MenuUi.menu(app, "Choose a controller", devices, device,
+          controllerHelp(), Fn.new {|id|
+        controllerInputs_(app, id, MenuUi.rowName(devices, id))
+      })
+      if (device == null) return
     }
   }
 

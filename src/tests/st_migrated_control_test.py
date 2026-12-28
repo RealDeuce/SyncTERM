@@ -1259,6 +1259,7 @@ def online_menu_at_width(executable, reports, columns, left):
         check(menu, "Wren Console", "Ctrl+`")
         menu = check_help("scrolled", "SyncTERM Online Menu")
         active = exit_colours(menu)
+        client.key("left")  # The root has no parent.
         client.key("right")  # Scrollback is a command and must stay closed.
         for group, items in (("Login", [("Send Login", "L"), ("Send Password", "K")]),
                              ("File Transfers", [("Upload", "U"), ("Download", "D")]),
@@ -1280,6 +1281,7 @@ def online_menu_at_width(executable, reports, columns, left):
                 rates = client.wait_text("115200")
                 check_centered_choice(rates, "Output Rate")
                 assert "300" in rates.text, rates.text
+                client.key("left")  # A value picker is not a submenu.
                 client.key("end")
                 client.key("enter")
                 sub = client.wait_for(lambda f: "115200" not in f.text and "Font Setup" in f.text)
@@ -1299,9 +1301,10 @@ def online_menu_at_width(executable, reports, columns, left):
             if group == "Terminal":
                 check(reopened, "Operation Overkill ][", "OOTerm1")
             client.key("right")  # Do not activate the first command inside it.
-            client.key("escape")
+            client.key("left")
             menu = client.wait_for(lambda f: "SyncTERM Online Menu" in f.text and items[0][0] not in f.text)
-        client.key("enter")  # Esc left Audio highlighted.
+            assert exit_colours(menu) == active
+        client.key("enter")  # Left kept Audio highlighted.
         client.wait_text("Audio Channels")
         client.key("escape")
         menu = client.wait_for(lambda f: "SyncTERM Online Menu" in f.text and "Audio Channels" not in f.text)
@@ -1657,6 +1660,13 @@ def bbs_setters(executable, reports):
             assert "Palette" not in frame.text and "Login & Passwords" in frame.text, frame.text
             for label in ("Display", "Terminal", "File Transfers", "Log Configuration", "Wren Scripts"):
                 assert any(label in line and "> ║" in line for line in frame.lines), frame.text
+            for label, marker in (("Log Configuration", "Append Log File"), ("Wren Scripts", "Enter Add")):
+                client.key("home")
+                client.text(label)
+                client.key("right")
+                client.wait_text(marker)
+                client.key("left")
+                client.wait_for(lambda s: "Edit Directory Entry" in s.text and marker not in s.text)
             client.key("home")
             client.text("Display")
             client.key("right")
@@ -2302,11 +2312,15 @@ def settings_ui(executable, reports):
         assert frame.lines[5][6:].startswith("Themes"), frame.text
         for label in ("Classic Theme Colours", "Font Management", "Amiga Font Management"):
             assert label in frame.text, frame.text
+        client.key("right")  # Themes opens a preview browser.
+        client.wait_text("F6 Online")
+        client.key("left")
+        frame = client.wait_for(lambda s: "Colour Emoji" in s.text and "F6 Online" not in s.text)
         click_text(client, frame, "Colour Emoji")
         frame = client.wait_for(lambda s: any("Colour Emoji" in row and "Yes" in row for row in s.lines))
         click_text(client, frame, "Classic Theme Colours")
         check_lower_menu(client.wait_text("Frame Colour"))
-        client.key("escape")
+        client.key("left")
         client.wait_for(lambda s: "Colour Emoji" in s.text and "Frame Colour" not in s.text)
         client.key("left")
         frame = client.wait_for(lambda s: "Appearance" in s.text and "Colour Emoji" not in s.text)
@@ -2371,6 +2385,10 @@ def settings_ui(executable, reports):
         assert "Classic Theme Colours" not in frame.text and "Colour Emoji" not in frame.text, frame.text
         assert any("Custom Screen Mode" in row and "> ║" in row for row in frame.lines), frame.text
         click_text(client, frame, "Custom Screen Mode")
+        check_lower_menu(client.wait_text("Aspect Ratio Width"))
+        client.key("left")
+        client.wait_for(lambda s: "Startup Screen Mode" in s.text and "Aspect Ratio Width" not in s.text)
+        client.key("right")  # The parent should still highlight Custom Screen Mode.
         check_lower_menu(client.wait_text("Aspect Ratio Width"))
         client.key("escape")
         client.wait_for(lambda s: "Startup Screen Mode" in s.text and "Aspect Ratio Width" not in s.text)
