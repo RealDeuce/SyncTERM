@@ -8,6 +8,7 @@
 #include <errno.h>
 #include <limits.h>
 #include <math.h>
+#include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -32,6 +33,7 @@ enum cterm_error_operation {
 	CTERM_ERROR_RESET,
 	CTERM_ERROR_MUSICOMM,
 	CTERM_ERROR_THIEVES_GUILD,
+	CTERM_ERROR_GRAPHICS_MODE,
 	CTERM_ERROR_PIT,
 };
 
@@ -220,6 +222,7 @@ push_cterm_error(WrenVM *vm, int code, enum cterm_error_operation operation, siz
 	    operation == CTERM_ERROR_WRITE      ? "write"
 	    : operation == CTERM_ERROR_KEY      ? "sendKey"
 	    : operation == CTERM_ERROR_THIEVES_GUILD ? "setThievesGuild"
+	    : operation == CTERM_ERROR_GRAPHICS_MODE ? "setGraphicsMode_"
 	    : operation == CTERM_ERROR_PIT ? "startPit"
 	    : operation == CTERM_ERROR_MUSICOMM ? "startMusicomm"
 	                                        : "reset",
@@ -1135,6 +1138,34 @@ cterm_number_list(WrenVM *vm, const double *values, size_t count)
 	}
 }
 
+static void
+fn_cterm_graphics_choices(WrenVM *vm)
+{
+	unsigned choices = st_term_session_graphics_choices(st_wren_context_from_vm(vm)->session);
+	double   modes[ST_GRAPHICS_DDOFX_20 + 1] = {ST_GRAPHICS_NONE};
+	size_t   count = 1;
+	for (unsigned i = ST_GRAPHICS_RIP_1; i <= ST_GRAPHICS_DDOFX_20; ++i)
+		if (choices & (1u << i))
+			modes[count++] = i;
+	cterm_number_list(vm, modes, count);
+}
+
+static void
+fn_cterm_set_graphics_mode(WrenVM *vm)
+{
+	uint64_t mode;
+	if (!st_wren_number_u64(vm, 1, &mode) || mode > ST_GRAPHICS_DDOFX_20) {
+		st_wren_abort(vm, "Invalid graphics mode");
+		return;
+	}
+	int status = st_term_session_set_graphics_mode(st_wren_context_from_vm(vm)->session,
+	    (enum st_graphics_mode)mode);
+	if (status)
+		push_cterm_error(vm, status, CTERM_ERROR_GRAPHICS_MODE, 0, false);
+	else
+		wrenSetSlotNull(vm, 0);
+}
+
 static bool
 font_integer(WrenVM *vm, int slot, int64_t maximum, int64_t *value)
 {
@@ -1975,6 +2006,8 @@ static const struct session_binding bindings[] = {
     {"CTerm",      "started",             fn_cterm_started             },
     {"CTerm",      "skypix",              fn_cterm_skypix              },
     {"CTerm",      "graphicsMode",        fn_cterm_graphics_mode       },
+    {"CTerm",      "graphicsChoices_",    fn_cterm_graphics_choices    },
+    {"CTerm",      "setGraphicsMode_(_)", fn_cterm_set_graphics_mode   },
     {"CTerm",      "extAttr",             fn_cterm_ext_attr            },
     {"CTerm",      "lastColumnFlag",      fn_cterm_last_column_flag    },
     {"CTerm",      "keyboardLocked",      fn_cterm_keyboard_locked     },

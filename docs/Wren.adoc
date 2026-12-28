@@ -920,8 +920,8 @@ The currently embedded scripts are:
   visible options and navigation keys. Enter or Right Arrow opens a submenu marked `>` as a
   modal pane at the top left. Left Arrow or Esc reactivates the parent
   with the previous selection. Enter cycles terminal modes in place and updates the
-  highlighted row. Changes to Thieves' Guild take effect after screen
-  restoration because disabling it can restore the BBS text screen.
+  highlighted row. Graphics Mode and Thieves' Guild changes take effect
+  after screen restoration because either can replace the displayed page.
   View Combined Session Log opens the same viewer as Alt+V. Disconnect and
   Exit call `Conn.endSession` directly without a separate confirmation.
 
@@ -6455,8 +6455,9 @@ also available. UTF-8 can be selected while retaining ST glyphs. IGS and RIP
 enter the same pre-ANSI receive stage. Ordinary bytes continue to the
 selected base emulation.
 `Profile.graphics` stores the entry's initial engine. `CTerm.graphicsMode`
-reports the engine active on the connection, including changes negotiated
-with the graphics APCs in link:cterm.adoc[the terminal protocol reference].
+reports the engine active on the connection, including changes made in
+the Online Menu or negotiated with the graphics APCs in
+link:cterm.adoc[the terminal protocol reference].
 
 Selecting BIG presets `ScreenMode.ega80x25` (640x350), CP437 and the original
 IBM console font. `ScreenMode.cga80x25` (640x200) and `ScreenMode.c80x30`

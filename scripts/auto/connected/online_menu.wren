@@ -232,6 +232,15 @@ class OnlineMenu {
       rows.insert(1, ["Output Rate", "", outputRate_(),
           "Slow down text for ANSI animations. Unlimited displays it as it arrives."])
     }
+    var choices = CTerm.graphicsChoices_
+    if (choices.count > 1) {
+      var names = ["Off", "RIP v1", "RIP v3", "SkyPix 1.3", "SkyPix 3.1", "IGS 2.21", "BIG 1.03", "DDO F/X 2.0"]
+      var help = "Choose a compatible graphics mode for this connection. Changes take effect when the Online Menu closes. " +
+          "To switch modes, choose Off, close the menu and reopen it to select another mode."
+      var setting = OnlineSetting.new(choices.map {|id| names[id] }.toList, choices.indexOf(CTerm.graphicsMode),
+          help, Fn.new {|index| _graphicsMode = choices[index] })
+      rows.add(["Graphics Mode", "", setting, help])
+    }
     if (!textTerminal && CTerm.emulation == Emulation.ansiBbs) {
       if (CTerm.pitActive_) {
         rows.add(["Stop The PIT! Terminal", "Ctrl+Esc", Fn.new { CTerm.stopPit_() },
@@ -422,8 +431,16 @@ class OnlineMenu {
     Screen.checked_(Screen.modalRun(Fn.new {
       show_("SyncTERM Online Menu", entries_(), 0)
     }))
-    // Disabling Thieves' Guild can restore the BBS text screen. Do this
-    // after the menu restores its snapshot of the door graphics.
+    // Both settings can replace the displayed page. Restore the menu's
+    // snapshot before applying either change.
+    if (_graphicsMode != null && _graphicsMode != CTerm.graphicsMode) {
+      var result = CTerm.setGraphicsMode_(_graphicsMode)
+      if (result is Error && Conn.connected) {
+        Screen.checked_(Screen.modalRun(Fn.new {
+          Alert.runStandalone(App.new(), "Graphics Mode", result.toString)
+        }))
+      }
+    }
     if (_guildEnabled != null && _guildEnabled != CTerm.thievesGuild) {
       Screen.checked_(CTerm.setThievesGuild(_guildEnabled))
     }

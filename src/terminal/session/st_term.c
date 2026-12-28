@@ -1095,10 +1095,17 @@ session_apc_final(st_term_session_t *session)
 	return st_term_session_cterm(session)->emulation == CTERM_EMULATION_ATARIST_VT52 ? CTERM_VT52_APC_FINAL : '_';
 }
 
-static bool
-graphics_apc_allows(char final, enum st_graphics_mode engine)
+static unsigned
+graphics_apc_engines(st_term_session_t *session)
 {
-	return final != CTERM_VT52_APC_FINAL || engine == ST_GRAPHICS_IGS_221;
+	switch (st_term_session_cterm(session)->emulation) {
+		case CTERM_EMULATION_ANSI_BBS:
+			return (1u << (ST_GRAPHICS_DDOFX_20 + 1)) - (1u << ST_GRAPHICS_RIP_1);
+		case CTERM_EMULATION_ATARIST_VT52:
+			return 1u << ST_GRAPHICS_IGS_221;
+		default:
+			return 0;
+	}
 }
 
 static unsigned
@@ -1158,13 +1165,13 @@ session_apc(void *context, const char *text, size_t size)
 		return;
 	}
 	if (size == sizeof("SyncTERM:Q;Graphics") - 1 && !memcmp(text, "SyncTERM:Q;Graphics", size)) {
-		unsigned modes = compatible_engines(session);
+		unsigned modes = compatible_engines(session) & graphics_apc_engines(session);
 		char     final = session_apc_final(session);
 		char     reply[64];
 		size_t   used = (size_t)snprintf(reply, sizeof(reply), "\x1b%cSyncTERM:Graphics;%d",
 		      final, session->config.graphics_mode);
 		for (unsigned i = 1; i <= ST_GRAPHICS_DDOFX_20; ++i)
-			if ((modes & (1u << i)) && graphics_apc_allows(final, i)) {
+			if (modes & (1u << i)) {
 				reply[used++] = ';';
 				reply[used++] = (char)('0' + i);
 			}
@@ -1474,21 +1481,60 @@ change_engine(st_term_session_t *s, enum st_graphics_mode mode)
 	return 0;
 }
 
+unsigned
+st_term_session_graphics_choices(st_term_session_t *session)
+{
+	if (!session || st_term_session_wire_owned(session) || st_term_session_transfer_active(session))
+		return 0;
+	enum st_graphics_mode active = session->config.graphics_mode;
+	/* An active engine can be turned off even if the geometry changed. */
+	return graphics_apc_engines(session) & (active == ST_GRAPHICS_NONE ? compatible_engines(session) : 1u << active);
+}
+
+static int
+set_graphics_enabled(st_term_session_t *session, enum st_graphics_mode engine, bool enable)
+{
+	enum st_graphics_mode active = session->config.graphics_mode;
+	if (engine < ST_GRAPHICS_RIP_1 || engine > ST_GRAPHICS_DDOFX_20
+	    || !(graphics_apc_engines(session) & (1u << engine)))
+		return IO_ERROR_NOT_SUPPORTED;
+	if ((active == engine) == enable)
+		return 0;
+	if ((enable && active != ST_GRAPHICS_NONE) || st_term_session_transfer_active(session))
+		return IO_ERROR_BUSY;
+	if (enable && !(compatible_engines(session) & (1u << engine)))
+		return IO_ERROR_NOT_SUPPORTED;
+	/* A local selection can fall between bytes of a UTF-8 character.
+	 * Retire it with the old page, as the APC introducer would. */
+	int status = finish_wire_character(session);
+	if (status)
+		return status;
+	return change_engine(session, enable ? engine : ST_GRAPHICS_NONE);
+}
+
+int
+st_term_session_set_graphics_mode(st_term_session_t *session, enum st_graphics_mode mode)
+{
+	if (!session)
+		return IO_ERROR_NOT_CONNECTED;
+	/* A local caller must not replace a parser on its own call stack or
+	 * change the page under a saved modal screen or another wire owner. */
+	if (session->input_dispatching || session->suspended || st_term_session_wire_owned(session))
+		return IO_ERROR_BUSY;
+	if (mode == session->config.graphics_mode)
+		return 0;
+	if (mode == ST_GRAPHICS_NONE)
+		return set_graphics_enabled(session, session->config.graphics_mode, false);
+	return set_graphics_enabled(session, mode, true);
+}
+
 static void
 apply_graphics_request(st_term_session_t *session)
 {
 	enum st_graphics_mode engine = session->requested_engine;
-	enum st_graphics_mode active = session->config.graphics_mode;
 	char                  final  = session_apc_final(session);
-	bool                  ok     = true;
 	session->requested_engine    = ST_GRAPHICS_NONE;
-	if (!graphics_apc_allows(final, engine))
-		ok = false;
-	else if (session->enable_engine && active != engine)
-		ok = active == ST_GRAPHICS_NONE && !st_term_session_transfer_active(session)
-		     && (compatible_engines(session) & (1u << engine)) && change_engine(session, engine) == 0;
-	else if (!session->enable_engine && active == engine)
-		ok = !st_term_session_transfer_active(session) && change_engine(session, ST_GRAPHICS_NONE) == 0;
+	bool ok = set_graphics_enabled(session, engine, session->enable_engine) == 0;
 	char reply[48];
 	int  length = snprintf(reply, sizeof(reply), "\x1b%cSyncTERM:Graphics;Result;%d;%d\x1b\\",
 	     final, session->config.graphics_mode, ok);

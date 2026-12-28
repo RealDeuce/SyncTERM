@@ -1363,6 +1363,8 @@ class CTerm {
   foreign static startMusicomm()
   foreign static started
   foreign static graphicsMode
+  foreign static graphicsChoices_
+  foreign static setGraphicsMode_(mode)
   foreign static turboLoad
   foreign static skypix
   // Save the cterm area (status bar excluded) as IBM-CGA / BinaryText

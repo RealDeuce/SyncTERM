@@ -2100,6 +2100,16 @@ For *Operation Overkill ][*, each press cycles through Off, OOTerm,
 OOTerm1 and OOTerm2. The row stays highlighted and shows the new value.
 Press kbd:[Esc] to go back with your changes.
 
+Graphics Mode:::
+Choose a graphics mode for this connection only. The list depends on the
+current terminal emulation and display. ANSI-BBS can offer RIP, SkyPix,
+BIG and DDO F/X. Atari ST VT52 offers IGS. The change takes effect when
+you close the Online Menu. To switch from one engine to another, choose
+*Off*, close the menu, then reopen it and select the new mode.
++
+RIP, SkyPix, IGS and BIG start a fresh page and move the old page into
+scrollback. DDO F/X keeps the existing text screen.
+
 Start The PIT! Terminal:::
 On bitmap displays in ANSI-BBS sessions, SyncTERM recognizes the graphics
 invitation from The PIT! and starts its built-in terminal automatically.

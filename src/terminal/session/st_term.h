@@ -187,8 +187,12 @@ enum st_screen_mode st_term_profile_screen_mode(const struct st_profile *);
 int                 st_term_session_create(st_term_session_t **result, const struct st_term_config *config);
 void                st_term_session_destroy(st_term_session_t **session);
 enum st_graphics_mode st_term_session_graphics_mode(const st_term_session_t *session);
-/* Borrowed active parser. Remote output can replace the engine or its text
- * window. Reacquire after each pump. Bracket local writes below. */
+/* Bit per engine that can be toggled locally. Disable the active engine
+ * with ST_GRAPHICS_NONE before enabling another. */
+unsigned st_term_session_graphics_choices(st_term_session_t *session);
+int st_term_session_set_graphics_mode(st_term_session_t *session, enum st_graphics_mode mode);
+/* Borrowed active parser. Reacquire after each pump or local graphics
+ * change. Bracket local writes below. */
 st_cterm_t *st_term_session_cterm(st_term_session_t *session);
 /* Borrowed until the next pump. History is recorded in the physical display grid. */
 st_cterm_t *st_term_session_history_terminal(st_term_session_t *session);

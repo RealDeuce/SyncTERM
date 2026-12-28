@@ -108,7 +108,8 @@ Add status line selection, host writes and DECRQSS queries
 Add support for Prestel cursor-on mode
 Implement RIP_COPY_REGION (1G) with RIPv1 alignment and overlap handling
 Let BBSs select screen modes with the ScreenMode APC
-Add support for querying and switching graphics engines
+Add graphics engine queries and switching via APC and a Graphics Mode picker
+    in the Online Menu
 Add scaling, mirroring and clipping to graphics APC draws
 Add APC audio playback and mixing with sequential or shuffled ambient
     playlists on channel 16 (CTerm 2.2)

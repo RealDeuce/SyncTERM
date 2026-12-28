@@ -668,10 +668,14 @@ check_musicomm_ownership(st_term_session_t *session, st_connection_t *connection
         };
 	CHECK(st_term_session_reserve_transfer(session, true) == 0);
 	CHECK(st_term_session_start_musicomm(session) == IO_ERROR_BUSY);
+	CHECK(st_term_session_set_graphics_mode(session, ST_GRAPHICS_DDOFX_20) == IO_ERROR_BUSY);
 	CHECK(st_term_session_reserve_transfer(session, false) == 0);
 	CHECK(st_term_session_claim_wire(session, keys) == 0);
 	CHECK(st_term_session_start_musicomm(session) == IO_ERROR_BUSY);
+	CHECK(st_term_session_set_graphics_mode(session, ST_GRAPHICS_DDOFX_20) == IO_ERROR_BUSY);
 	CHECK(st_term_session_release_wire(session, keys));
+	CHECK(st_term_session_graphics_mode(session) == ST_GRAPHICS_NONE);
+	CHECK(st_term_session_set_graphics_mode(session, ST_GRAPHICS_TURBO56K) == IO_ERROR_NOT_SUPPORTED);
 	for (size_t i = 0; i < sizeof(keys) / sizeof(keys[0]); ++i) {
 		bool original = i % 2 != 0;
 		CHECK(st_connection_set_binary_mode(connection, original) == 0);
