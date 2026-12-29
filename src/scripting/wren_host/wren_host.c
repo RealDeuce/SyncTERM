@@ -2044,13 +2044,18 @@ format_web_progress(char *result, size_t size, const struct st_bbs_web_refresh_i
 	(void)snprintf(result, size, "%-*.*s", WEB_PROGRESS_ROW_WIDTH, WEB_PROGRESS_ROW_WIDTH, content);
 }
 
-static void
+static bool
 show_web_progress(const struct st_bbs_web_refresh_item *items, size_t count, void *context)
 {
-	struct web_progress_ui *ui = context;
+	struct web_progress_ui *ui   = context;
+	struct st_wren_host    *host = ui->host;
+
+	if (st_console_take_escape(host->config.console) || st_console_close_pending(host->config.console)
+	    || (host->config.stopping && host->config.stopping()))
+		return false;
 
 	if (ui->disabled)
-		return;
+		return true;
 	if (ui->text == NULL) {
 		ui->text  = calloc(count, sizeof(ui->text[0]));
 		ui->lines = calloc(count, sizeof(ui->lines[0]));
@@ -2061,23 +2066,34 @@ show_web_progress(const struct st_bbs_web_refresh_item *items, size_t count, voi
 			ui->lines    = NULL;
 			ui->text     = NULL;
 			ui->disabled = true;
-			return;
+			return true;
 		}
 	}
 	for (size_t i = 0; i < count; ++i) {
 		format_web_progress(ui->text[i], sizeof(ui->text[i]), &items[i]);
 		ui->lines[i] = ui->text[i];
 	}
-	if (!menu_status(ui->host, "Web Cache Update", ui->lines, count)) {
+	if (!menu_status(ui->host, "Web Cache Update (Esc to cancel)", ui->lines, count)) {
 		menu_status_clear(ui->host);
 		(void)st_console_snapshot_restore(ui->host->config.console, ui->snapshot, NULL);
 		st_console_snapshot_destroy(ui->snapshot);
 		ui->snapshot = NULL;
 		ui->visible  = false;
 		ui->disabled = true;
-		return;
+		return true;
 	}
 	ui->visible = true;
+	return true;
+}
+
+int
+st_wren_refresh_web_list(struct st_wren_host *host, size_t index)
+{
+	/* The calling menu script owns the status pane. Poll for cancellation
+	 * without re-entering its VM from the foreign method. */
+	struct web_progress_ui ui = {.host = host, .disabled = true};
+
+	return st_bbs_list_refresh_web_at(host->bbs_list, index, show_web_progress, &ui, &host->cancelled_web);
 }
 
 int
@@ -2089,9 +2105,12 @@ st_wren_host_refresh_web_lists(st_wren_host_t *public_host)
 
 	if (host == NULL)
 		return IO_ERROR_INVALID_ARGUMENT;
-	status = st_bbs_web_cache_refresh(host->config.paths, show_web_progress, &ui);
-	if (ui.visible)
+	status = st_bbs_web_cache_refresh(host->config.paths, show_web_progress, &ui, &host->cancelled_web);
+	if (ui.visible) {
 		menu_status_clear(host);
+		/* Escape may have arrived while rendering the final progress frame. */
+		(void)st_console_take_escape(host->config.console);
+	}
 	if (ui.snapshot != NULL) {
 		(void)st_console_snapshot_restore(host->config.console, ui.snapshot, NULL);
 		st_console_snapshot_destroy(ui.snapshot);
@@ -2368,6 +2387,7 @@ st_wren_host_destroy(st_wren_host_t *host)
 	(void)st_wren_host_status(host, NULL, NULL);
 	st_secret_finish(&host->secret_job, NULL);
 	st_wren_probe_dispose(host);
+	st_bbs_web_finish(&host->cancelled_web);
 	forget_tls_observation(host, NULL);
 	if (host->hyperlink_root_registered) {
 		st_hyperlink_registry_unregister_root(host->config.hyperlinks, mark_host_hyperlinks, host);

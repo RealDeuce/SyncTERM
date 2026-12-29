@@ -14,6 +14,7 @@
 #include "socket.h"
 #include "st_app_paths.h"
 #include "st_bbs_list.h"
+#include "st_file_lock.h"
 #include "st_settings.h"
 #include "st_threads.h"
 #include "st_time.h"
@@ -184,7 +185,7 @@ start_server(struct server *server, struct server_group *group, const char *resp
 	return st_thread_create(thread, server_thread, server) == ST_THREAD_SUCCESS ? 0 : IO_ERROR_IO;
 }
 
-static void
+static bool
 capture_progress(const struct st_bbs_web_refresh_item *items, size_t count, void *context)
 {
 	struct progress_capture *capture = context;
@@ -204,6 +205,15 @@ capture_progress(const struct st_bbs_web_refresh_item *items, size_t count, void
 		(void)st_condition_broadcast(&group->changed);
 		(void)st_mutex_unlock(&group->mutex);
 	}
+	return true;
+}
+
+static bool
+cancel_pending(const struct st_bbs_web_refresh_item *items, size_t count, void *context)
+{
+	bool *pending = context;
+	*pending = count == 1 && items[0].state == ST_BBS_WEB_REFRESH_PENDING;
+	return false;
 }
 
 static void
@@ -245,7 +255,7 @@ run_pair(const struct st_app_paths *paths, const char *first_body, const char *s
 	CHECK(st_settings_web_download_set(1, "Two", urls[1]) == 0);
 	memset(capture, 0, sizeof(*capture));
 	capture->release_group = &group;
-	status                 = st_bbs_web_cache_refresh(paths, capture_progress, capture);
+	status                 = st_bbs_web_cache_refresh(paths, capture_progress, capture, NULL);
 	capture->release_group = NULL;
 	CHECK(st_thread_join(threads[0], &thread_result) == ST_THREAD_SUCCESS);
 	CHECK(thread_result == 0);
@@ -306,7 +316,7 @@ main(void)
 	paths.download_directory     = ST_BBS_WEB_TEST_DIRECTORY;
 	st_settings_init(&st_settings);
 	memset(&capture, 0, sizeof(capture));
-	CHECK(st_bbs_web_cache_refresh(&paths, capture_progress, &capture) == 0);
+	CHECK(st_bbs_web_cache_refresh(&paths, capture_progress, &capture, NULL) == 0);
 	CHECK(capture.calls == 0);
 	CHECK(st_settings_web_download_append("One", "http://invalid/") == 0);
 	CHECK(st_settings_web_download_append("Two", "http://invalid/") == 0);
@@ -328,12 +338,28 @@ main(void)
 	CHECK(st_settings_web_download_set(0, "One", "http://127.0.0.1:1/unreachable") == 0);
 	(void)snprintf(url, sizeof(url), "http://127.0.0.1:%u/manual", (unsigned)port);
 	CHECK(st_settings_web_download_set(1, "Two", url) == 0);
-	CHECK(st_bbs_list_refresh_web_at(list, 1, NULL, NULL) == 0);
+	CHECK(st_bbs_list_refresh_web_at(list, 1, NULL, NULL, NULL) == 0);
 	CHECK(st_bbs_list_find(list, "Manual") != NULL);
 	CHECK(st_thread_join(thread, &thread_result) == ST_THREAD_SUCCESS);
 	CHECK(thread_result == 0 && !group.barrier_failed);
 	server_group_dispose(&group);
+	/* Hold the cache lock so the caller must return before the worker can
+	 * make progress. Settings can then disappear before the worker exits. */
+	struct st_bbs_web_batch *cancelled = NULL;
+	st_file_lock_t          *lock      = NULL;
+	bool                     pending   = false;
+	char                     metadata[sizeof(system_cache) + 32];
+
+	(void)snprintf(metadata, sizeof(metadata), "%s/Two.cacheinfo", system_cache);
+	CHECK(st_file_lock_acquire(&lock, metadata, true) == 0);
+	status = st_bbs_list_refresh_web_at(list, 1, cancel_pending, &pending, &cancelled);
+	CHECK(status == IO_ERROR_CANCELLED && pending && cancelled != NULL);
+	CHECK(st_bbs_list_find(list, "Manual") != NULL);
 	st_bbs_list_close(list);
+	CHECK(st_settings_web_download_remove(1) == 0);
+	st_file_lock_release(lock);
+	st_bbs_web_finish(&cancelled);
+	CHECK(cancelled == NULL);
 	CHECK(socket_runtime_cleanup() == 0);
 	st_settings_dispose(&st_settings);
 

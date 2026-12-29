@@ -315,6 +315,7 @@ struct st_wren_host {
 	bool                             exit_requested;
 	bool                             selected_valid;
 	bool                             web_lists_dirty;
+	struct st_bbs_web_batch         *cancelled_web;
 	bool                             fonts_dirty;
 	bool                             hyperlink_root_registered;
 	struct surface_storage          *surface_storage;
@@ -351,6 +352,7 @@ st_wren_host_directory(struct st_wren_host *host)
 /* Observe native modal events before UI draining/translation consumes them. */
 void                    st_wren_observe_prompt_input(struct st_wren_host *host, st_console_t *console,
     const struct st_console_event *event);
+int                     st_wren_refresh_web_list(struct st_wren_host *host, size_t index);
 void                    st_wren_probe_dispose(struct st_wren_host *host);
 struct st_wren_host    *st_wren_host_from_vm(WrenVM *vm);
 struct st_wren_context *st_wren_context_from_vm(WrenVM *vm);

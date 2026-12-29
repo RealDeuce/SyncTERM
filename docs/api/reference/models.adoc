@@ -693,9 +693,10 @@ int st_bbs_list_rewrite_encryption_current_password(st_bbs_list_t *,
 int st_bbs_list_refresh_web(st_bbs_list_t *, st_webget_progress_fn,
     void *progress_context);
 int st_bbs_list_refresh_web_at(st_bbs_list_t *, size_t index,
-    st_webget_progress_fn, void *progress_context);
+    st_bbs_web_refresh_progress_fn, void *progress_context, struct st_bbs_web_batch **cancelled);
 int st_bbs_web_cache_refresh(const struct st_app_paths *,
-    st_bbs_web_refresh_progress_fn, void *progress_context);
+    st_bbs_web_refresh_progress_fn, void *progress_context, struct st_bbs_web_batch **cancelled);
+void st_bbs_web_finish(struct st_bbs_web_batch **cancelled);
 int st_bbs_sort_field_normalize(int field);
 const char *st_bbs_sort_field_name(int field);
 bool st_bbs_sort_field_reversed(int field);
@@ -775,12 +776,19 @@ result reports secondary cache maintenance separately from committed success.
 | st_bbs_list_rewrite_encryption_current_password(list, options)
 | Rewrites using the secret retained by the opened encrypted list.
 
-| st_bbs_list_refresh_web(list, progress, progress_context), st_bbs_list_refresh_web_at(list, index, progress, progress_context)
-| Refresh all or one configured web source and rebuild the combined view;
-progress callback runs on the caller.
+| st_bbs_list_refresh_web(list, progress, progress_context)
+| Refresh all configured web sources sequentially and rebuild the combined view.
 
-| st_bbs_web_cache_refresh(paths, progress, context)
-| Startup cache-only refresh which does not open a personal directory.
+| st_bbs_list_refresh_web_at(list, index, progress, context, cancelled), st_bbs_web_cache_refresh(paths, progress, context, cancelled)
+| Refresh one named source and rebuild the combined view, or refresh all
+startup caches without opening the personal directory. The caller receives
+borrowed progress snapshots and can return false to cancel unfinished work.
+Pass the address of an initially null batch pointer to defer joining cancelled
+workers. Passing NULL joins them before return.
+
+| st_bbs_web_finish(cancelled)
+| Join and release deferred workers at shutdown. Later refreshes using the
+same pointer also release completed batches.
 
 | st_bbs_sort_field_normalize(field), st_bbs_sort_field_name(field), st_bbs_sort_field_reversed(field)
 | Normalize persisted aliases and query display/direction policy. Encoding

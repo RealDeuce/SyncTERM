@@ -607,6 +607,8 @@ connect_transport(struct transport *transport, const struct st_http_endpoint *ur
 	status = tcp_client_connect(&transport->socket, NULL, url->host, url->port, &options);
 	if (status < 0)
 		return status;
+	if (request->socket_changed != NULL)
+		request->socket_changed(transport->socket, request->progress_context);
 	transport->timeout_ms = request->io_timeout_ms;
 	if (encrypted) {
 		struct st_tls_client_options tls = {.server_name = url->host,
@@ -626,8 +628,10 @@ connect_transport(struct transport *transport, const struct st_http_endpoint *ur
 }
 
 static void
-close_transport(struct transport *transport)
+close_transport(struct transport *transport, const struct st_webget_request *request)
 {
+	if (request->socket_changed != NULL && socket_handle_is_valid(transport->socket))
+		request->socket_changed(SOCKET_HANDLE_INVALID, request->progress_context);
 	if (transport->tls != NULL)
 		st_tls_close(transport->tls);
 	else if (socket_handle_is_valid(transport->socket))
@@ -802,7 +806,7 @@ st_webget_query(const struct st_webget_request *request, const char *query, char
 		status = read_body(&reader, &response, (struct body_sink){.memory = body}, capacity - 1, request, &total);
 	if (!status && memchr(body, 0, (size_t)total))
 		status = IO_ERROR_PROTOCOL;
-	close_transport(&transport);
+	close_transport(&transport, request);
 	(void)socket_runtime_cleanup();
 done:
 	body[status ? 0 : (size_t)total] = 0;
@@ -936,7 +940,7 @@ request_url:
 		redirect = next;
 		effective = redirect;
 		++redirects;
-		close_transport(&transport);
+		close_transport(&transport, request);
 		st_http_endpoint_dispose(&url);
 		clear_response(&response);
 		reader = (struct st_http_reader) {0};
@@ -1075,7 +1079,7 @@ request_url:
 cleanup:
 	if (output != NULL)
 		(void)fclose(output);
-	close_transport(&transport);
+	close_transport(&transport, request);
 	if (runtime)
 		(void)socket_runtime_cleanup();
 	if (status < 0) {

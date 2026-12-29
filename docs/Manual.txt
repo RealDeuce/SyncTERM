@@ -1707,7 +1707,12 @@ The path to load the personal dialing directory from.
 
 Web Lists::
 Add web lists which SyncTERM will synchronize with an http:// or https://
-URI at each program startup. Web lists are added as system lists, which
+URI at each program startup. Press Esc during the update to stop waiting
+for unfinished lists. SyncTERM keeps completed updates and uses any cached
+copies of the remaining lists. When adding a list, Esc cancels the download
+and leaves the list out of your settings.
++
+Web lists are added as system lists, which
 means credentials and paths will come from the Default Connection
 Settings, and they will be copied into your personal list if you use or
 modify them. Note that the web client will only do GET requests, and only

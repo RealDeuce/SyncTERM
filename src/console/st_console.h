@@ -622,6 +622,8 @@ struct st_console_shortcut {
 };
 void st_console_display_set_shortcuts(st_console_display_t *, struct st_console_shortcut *, size_t);
 bool st_console_close_pending(st_console_t *);
+/* Consume queued Escape presses, leaving all other events in order. */
+bool st_console_take_escape(st_console_t *console);
 void st_console_set_owner_hooks(const struct st_console_owner_hooks *);
 /* Pair calls on the owner thread around a wait on independently synchronized
  * state. Other owners can run until the matching false call returns. */

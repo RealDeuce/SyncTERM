@@ -4773,9 +4773,7 @@ fn_menu_add_web_list(WrenVM *vm)
 			added_index = (size_t)index;
 	}
 	if (status == 0)
-		status = host->bbs_list == NULL
-		             ? IO_ERROR_INVALID_ARGUMENT
-		             : st_bbs_list_refresh_web_at(host->bbs_list, added_index, NULL, NULL);
+		status = st_wren_refresh_web_list(host, added_index);
 	if (status != 0 && inserted)
 		(void)st_settings_web_download_remove(added_index);
 	if (status == 0) {
@@ -4842,9 +4840,7 @@ fn_menu_refresh_web_list(WrenVM *vm)
 
 	if (!slot_integer(vm, 1, 0, (int64_t)st_settings_web_download_count() - 1, &index))
 		return;
-	int status = host->bbs_list == NULL
-	                 ? IO_ERROR_INVALID_ARGUMENT
-	                 : st_bbs_list_refresh_web_at(host->bbs_list, (size_t)index, NULL, NULL);
+	int status = st_wren_refresh_web_list(host, (size_t)index);
 	menu_result(vm, status, true, "The web list could not be refreshed.");
 }
 

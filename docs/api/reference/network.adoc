@@ -319,7 +319,11 @@ an unverified token substring as a path.
 `maximum_size == 0` selects `ST_WEBGET_DEFAULT_MAX_SIZE`.  The progress
 callback receives phase and byte counts and returns false to cancel.  The
 validation callback receives the completed temporary path and returns zero
-only when it is safe to install.
+only when it is safe to install. The optional `socket_changed` callback
+receives the connected socket and the progress context, then
+`SOCKET_HANDLE_INVALID` before close. A caller may synchronize with these
+notifications to interrupt blocked I/O with `socket_shutdown`. Webget retains
+ownership of the socket.
 
 [source,c]
 ----

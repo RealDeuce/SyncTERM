@@ -2247,7 +2247,74 @@ def menu_error(executable, reports):
         assert process.returncode != 0 and b"cannot initialize the menu" in process.stderr, process.stderr
 
 
+def cancel_web_lists(executable, reports):
+    cached = b"[Cached BBS]\nAddress=cached.example\n"
+
+    def prepare(root):
+        cache = root / "cache" / "syncterm-system-cache"
+        cache.mkdir(parents=True)
+        (cache / "Slow.lst").write_bytes(cached)
+
+    with listener() as slow, listener() as fast:
+        settings = (f"[WebLists]\nSlow=http://127.0.0.1:{slow.getsockname()[1]}/list\n"
+                    f"Fast=http://127.0.0.1:{fast.getsockname()[1]}/list\n")
+        with fixture(executable, settings=settings, prepare=prepare, reports=reports) as (client, root):
+            with slow.accept()[0] as stalled, fast.accept()[0] as ready:
+                receive(stalled, b"\r\n\r\n")
+                receive(ready, b"\r\n\r\n")
+                stalled.sendall(b"HTTP/1.1 200 OK\r\nContent-Length: 1024\r\n\r\n[Partial]\n")
+                body = b"[Updated BBS]\nAddress=updated.example\n"
+                ready.sendall(f"HTTP/1.1 200 OK\r\nContent-Length: {len(body)}\r\n\r\n".encode() + body)
+                frame = client.wait_for(lambda s: "Reading response" in s.text and "Done" in s.text,
+                                        timeout=3)
+                assert "Esc to cancel" in frame.text, frame.text
+                client.key("escape")
+                frame = client.wait_for(lambda s: "Cached BBS" in s.text and "Updated BBS" in s.text,
+                                        timeout=3)
+                # Enter a submenu to catch Escape leaking through after the first directory frame.
+                click_text(client, frame, "Program Settings")
+                click_text(client, client.capture(), "Program Settings")
+                client.wait_text("Directory & Passwords", timeout=3)
+                stalled.settimeout(2)
+                with contextlib.suppress(ConnectionResetError):
+                    assert stalled.recv(1) == b""
+                cache = root / "cache" / "syncterm-system-cache"
+                assert (cache / "Slow.lst").read_bytes() == cached
+                assert not (cache / "Slow.new").exists()
+
+    # A close request must still reach the application after interrupting the wait.
+    with listener() as server:
+        settings = f"[WebLists]\nClose=http://127.0.0.1:{server.getsockname()[1]}/list\n"
+        with fixture(executable, settings=settings, reports=reports) as (client, root):
+            with server.accept()[0] as peer:
+                receive(peer, b"\r\n\r\n")
+                client.wait_text("Reading headers", timeout=3)
+                client.event(7)
+                assert client.process.wait(timeout=3) == 0
+
+
+def cancel_web_add(executable, reports):
+    with listener() as server:
+        def prepare(root):
+            install_suite(root, f'''
+import "syncterm" for IOErr
+import "syncterm_menu" for Menu
+if (Menu.load(null) != null) Fiber.abort("load fixture")
+var error = Menu.addWebList("Slow", "http://127.0.0.1:{server.getsockname()[1]}/list", 0)
+if (error == null || error.code != IOErr.cancelled) Fiber.abort("expected cancellation")
+if (Menu.webListsDirty || Menu.webLists.count != 0) Fiber.abort("cancelled addition persisted")
+''', "cancel-add")
+
+        with fixture(executable, prepare=prepare, reports=reports) as (client, root):
+            with server.accept()[0] as peer:
+                receive(peer, b"\r\n\r\n")
+                client.text("\x1b")
+                client.wait_text("TEST-COMPLETE cancel-add", timeout=3)
+
+
 def web_list(executable, reports):
+    cancel_web_lists(executable, reports)
+    cancel_web_add(executable, reports)
     with listener() as server:
         errors = []
         def serve():

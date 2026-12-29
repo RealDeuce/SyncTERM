@@ -1941,13 +1941,13 @@ class SettingsMenu {
           var uri = MenuUi.prompt(app, "Add Web List", "URI", initialUri,
               1024, false, webListUriHelp_())
           if (uri == null || uri.count == 0) return
-          app.popStatus("Fetching web list")
+          app.popStatus("Fetching web list (Esc to cancel)")
           var error = Menu.addWebList(name, uri, index)
           app.popStatus(null)
           if (error == null) {
             changed = true
             selected = index
-          } else {
+          } else if (error.code != IOErr.cancelled) {
             Alert.show(app, "Web List", error.message)
           }
         } else if (command == "delete") {

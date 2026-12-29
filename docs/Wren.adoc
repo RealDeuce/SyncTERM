@@ -6193,6 +6193,12 @@ reports whether the in-memory list has unpersisted edits.
   Returns `null` on success or an MenuError.
 |===
 
+Pressing Escape during the startup web cache update cancels pending downloads.
+Completed updates and existing cached lists remain available. During
+`addWebList` or `refreshWebList`, Escape cancels a pending fetch and returns a
+`MenuError` with `code == IOErr.cancelled`. A cancelled addition leaves the
+configuration and its dirty flag unchanged.
+
 In safe mode, add, update, and delete still update the running configuration,
 and add still performs its initial fetch.  `saveWebLists()` returns IOErr.readOnly
 without writing `syncterm.ini`, so those changes last only for the current

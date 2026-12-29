@@ -8,6 +8,7 @@
 #ifndef ST_BBS_LIST_H_
 #define ST_BBS_LIST_H_
 
+#include <stdbool.h>
 #include <stddef.h>
 #include <stdint.h>
 
@@ -81,8 +82,10 @@ struct st_bbs_web_refresh_item {
 	enum st_webget_outcome        outcome;
 };
 
-/* The callback runs on the calling thread with an immutable snapshot. */
-typedef void (
+struct st_bbs_web_batch;
+/* Called on the caller's thread with an immutable snapshot. Return false to
+ * cancel unfinished downloads. The snapshot is valid only during the call. */
+typedef bool (
     *st_bbs_web_refresh_progress_fn)(const struct st_bbs_web_refresh_item *items, size_t count, void *context);
 
 /* Password bytes are copied and cleared when the list is closed. */
@@ -157,12 +160,16 @@ int st_bbs_list_rewrite_encryption_current_password(st_bbs_list_t *list,
 
 /* Refreshes the URL-backed system and named lists configured in settings. */
 int st_bbs_list_refresh_web(st_bbs_list_t *list, st_webget_progress_fn progress, void *progress_context);
-/* Refreshes one configured named web list and rebuilds the combined view. */
-int st_bbs_list_refresh_web_at(st_bbs_list_t *list, size_t index, st_webget_progress_fn progress,
-    void *progress_context);
+/* Both batch operations accept a caller-owned, initially NULL list of
+ * cancelled batches. Later refreshes reap completed workers. Finish the
+ * list at shutdown. Passing NULL instead joins all workers before return.
+ * Refreshing one named list also rebuilds the combined view on success. */
+int st_bbs_list_refresh_web_at(st_bbs_list_t *list, size_t index, st_bbs_web_refresh_progress_fn progress,
+    void *progress_context, struct st_bbs_web_batch **cancelled);
 /* Refreshes configured cache files without opening the personal directory. */
 int st_bbs_web_cache_refresh(const struct st_app_paths *paths, st_bbs_web_refresh_progress_fn progress,
-    void *progress_context);
+    void *progress_context, struct st_bbs_web_batch **cancelled);
+void st_bbs_web_finish(struct st_bbs_web_batch **cancelled);
 
 enum st_bbs_sort_field {
 	ST_BBS_SORT_NONE               = 0,

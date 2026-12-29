@@ -45,6 +45,8 @@ struct fake_state {
 	size_t repeated_close_calls;
 	size_t tls_open_calls;
 	size_t tls_close_calls;
+	size_t socket_changes;
+	bool   bad_socket_lifetime;
 };
 
 static struct fake_state fake;
@@ -191,6 +193,16 @@ st_tls_close(st_tls_session_t *session)
 		fake.tls_close_calls++;
 }
 
+static void
+observe_socket(socket_handle_t socket, void *context)
+{
+	(void)context;
+	if (fake.raw_close_calls || fake.tls_close_calls ||
+	    socket != (fake.socket_changes == 0 ? FAKE_SOCKET : SOCKET_HANDLE_INVALID))
+		fake.bad_socket_lifetime = true;
+	fake.socket_changes++;
+}
+
 static bool
 cancel_at_phase(const struct st_webget_progress *progress, void *context)
 {
@@ -225,10 +237,13 @@ run_request(const char *key, enum st_webget_phase cancel_phase)
 	    .io_timeout_ms      = 1000,
 	    .progress           = cancel_at_phase,
 	    .progress_context   = &cancel_phase,
+	    .socket_changed     = observe_socket,
 	};
 	struct st_webget_result result;
 
-	return st_webget(&result, &request);
+	int status = st_webget(&result, &request);
+	CHECK(fake.socket_changes == 2 && !fake.bad_socket_lifetime);
+	return status;
 }
 
 int

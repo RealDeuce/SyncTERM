@@ -155,7 +155,7 @@ target_link_libraries(st_bbs_list_faultable PUBLIC st_profile st_list_crypto
 	add_test(NAME bbs_cache_safety COMMAND st_bbs_cache_safety_test)
 
 	add_executable(st_bbs_web_test tests/st_bbs_web_test.c)
-	target_link_libraries(st_bbs_web_test PRIVATE st_bbs_list st_settings
+	target_link_libraries(st_bbs_web_test PRIVATE st_bbs_list st_settings st_file_lock
 		st_time syncterm_filesystem syncterm_socket syncterm_threads)
 	target_compile_definitions(st_bbs_web_test PRIVATE
 		ST_BBS_WEB_TEST_DIRECTORY="${CMAKE_CURRENT_BINARY_DIR}/web-test")

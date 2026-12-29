@@ -15,6 +15,7 @@ On macOS, copy settings, dialing lists and the SSH key from Preferences
 Warn about duplicate personal BBS names and preserve hidden entries when
     editing, renaming or deleting the visible entry
 Report the line and byte position of invalid UTF-8 in dialing lists
+Press Esc to cancel pending web list downloads and use cached copies
 Add INI colour themes with preview and selection in SyncTERM Settings
 Add OpenGL scaling with adjustable RetroArch Slang presets, five bundled
     retro display effects and optional automatic monitor bezels

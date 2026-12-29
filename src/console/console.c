@@ -4880,6 +4880,38 @@ again:
 }
 
 bool
+st_console_take_escape(st_console_t *console)
+{
+	if (!console)
+		return false;
+#if ST_CONSOLE_TEST
+	if (st_console_owner_foreground())
+		st_console_test_service(console->display);
+#endif
+	if (st_mutex_lock(&console->event_mutex) != ST_THREAD_SUCCESS)
+		return false;
+	size_t kept = 0;
+	for (size_t i = 0; i < console->event_count; ++i) {
+		const struct st_console_event *event =
+		    &console->events[(console->event_head + i) % console->event_capacity];
+		if ((event->type == ST_CONSOLE_EVENT_KEY_CODE && event->data.key.code == 27)
+		    || (event->type == ST_CONSOLE_EVENT_TEXT && event->data.text.codepoint == 27))
+			continue;
+		if (kept != i)
+			console->events[(console->event_head + kept) % console->event_capacity] = *event;
+		++kept;
+	}
+	size_t removed = console->event_count - kept;
+	console->event_count = kept;
+	(void)st_mutex_unlock(&console->event_mutex);
+#if ST_CONSOLE_TEST
+	for (size_t i = 0; i < removed; ++i)
+		st_console_test_event_read(console->display);
+#endif
+	return removed != 0;
+}
+
+bool
 st_console_close_pending(st_console_t *console)
 {
 	if (!console)

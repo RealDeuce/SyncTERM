@@ -706,6 +706,7 @@ int st_console_post_event(st_console_t *console,
  */
 int st_console_display_post_event(st_console_display_t *display,
 	const struct st_console_event *event);
+bool st_console_take_escape(st_console_t *console);
 int st_console_event_try(st_console_t *console,
 	struct st_console_event *event);
 int st_console_event_wait(st_console_t *console,
@@ -985,6 +986,10 @@ originating console/dimensions.
 
 | st_console_event_try(console, event), st_console_event_wait(console, event), st_console_event_timedwait(console, event, deadline)
 | Dequeue by polling, indefinite wait, or absolute deadline.
+
+| st_console_take_escape(console)
+| Consume queued Escape key and text events, preserving all other events in
+order. Returns true if it consumed at least one Escape.
 
 | st_console_events_clear(console)
 | Drops queued events without changing held physical-key state.

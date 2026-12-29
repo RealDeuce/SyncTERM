@@ -296,7 +296,7 @@ src/config/bbs_list/st_bbs_list.h	field:st_bbs_web_refresh_item.total	73	uint64_
 src/config/bbs_list/st_bbs_list.h	field:st_bbs_web_refresh_item.total_known	74	bool	bbs.refresh-detail
 src/config/bbs_list/st_bbs_list.h	field:st_bbs_web_refresh_item.status	75	int	bbs.refresh-detail
 src/config/bbs_list/st_bbs_list.h	field:st_bbs_web_refresh_item.outcome	76	enum st_webget_outcome	bbs.refresh-detail
-src/config/bbs_list/st_bbs_list.h	callback:st_bbs_web_refresh_progress_fn	80	void (*)(const struct st_bbs_web_refresh_item *, size_t, void *)	bbs.refresh-detail
+src/config/bbs_list/st_bbs_list.h	callback:st_bbs_web_refresh_progress_fn	89	bool (*)(const struct st_bbs_web_refresh_item *, size_t, void *)	bbs.refresh-detail
 src/config/bbs_list/st_bbs_list.h	function:st_bbs_list_open	85	int (st_bbs_list_t **, const struct st_app_paths *, const void *, size_t)	bbs.transaction-owner
 src/config/bbs_list/st_bbs_list.h	function:st_bbs_list_open_replacement	89	int (st_bbs_list_t **, const st_bbs_list_t *, const struct st_app_paths *, const struct st_settings *)	bbs.transaction-owner
 src/config/bbs_list/st_bbs_list.h	function:st_bbs_list_open_detailed	96	int (st_bbs_list_t **, const struct st_app_paths *, const struct st_settings *, const st_bbs_list_t *, const void *, size_t, struct st_bbs_parse_error *)	bbs.transaction-owner
@@ -318,8 +318,9 @@ src/config/bbs_list/st_bbs_list.h	function:st_bbs_list_record_connection	132	int
 src/config/bbs_list/st_bbs_list.h	function:st_bbs_list_rewrite_encryption	143	int (st_bbs_list_t *, const struct st_list_crypto_options *, const void *, size_t)	bbs.mutation-status
 src/config/bbs_list/st_bbs_list.h	function:st_bbs_list_rewrite_encryption_current_password	147	int (st_bbs_list_t *, const struct st_list_crypto_options *)	bbs.mutation-status
 src/config/bbs_list/st_bbs_list.h	function:st_bbs_list_refresh_web	151	int (st_bbs_list_t *, st_webget_progress_fn, void *)	bbs.workflow
-src/config/bbs_list/st_bbs_list.h	function:st_bbs_list_refresh_web_at	154	int (st_bbs_list_t *, size_t, st_webget_progress_fn, void *)	bbs.workflow
-src/config/bbs_list/st_bbs_list.h	function:st_bbs_web_cache_refresh	157	int (const struct st_app_paths *, st_bbs_web_refresh_progress_fn, void *)	bbs.workflow
+src/config/bbs_list/st_bbs_list.h	function:st_bbs_list_refresh_web_at	167	int (st_bbs_list_t *, size_t, st_bbs_web_refresh_progress_fn, void *, struct st_bbs_web_batch **)	bbs.workflow
+src/config/bbs_list/st_bbs_list.h	function:st_bbs_web_cache_refresh	170	int (const struct st_app_paths *, st_bbs_web_refresh_progress_fn, void *, struct st_bbs_web_batch **)	bbs.workflow
+src/config/bbs_list/st_bbs_list.h	function:st_bbs_web_finish	172	void (struct st_bbs_web_batch **)	bbs.refresh-detail
 src/config/bbs_list/st_bbs_list.h	enum:ST_BBS_SORT_NONE	161	st_bbs_sort_field	bbs.workflow
 src/config/bbs_list/st_bbs_list.h	enum:ST_BBS_SORT_NAME	162	st_bbs_sort_field	bbs.workflow
 src/config/bbs_list/st_bbs_list.h	enum:ST_BBS_SORT_ADDED	163	st_bbs_sort_field	bbs.workflow
@@ -1411,6 +1412,7 @@ src/console/st_console.h	function:st_console_snapshot_restore	720	int (st_consol
 src/console/st_console.h	function:st_console_snapshot_destroy	722	void (st_console_snapshot_t *)	console.operations
 src/console/st_console.h	function:st_console_post_event	731	int (st_console_t *, const struct st_console_event *)	console.owner
 src/console/st_console.h	function:st_console_display_post_event	736	int (st_console_display_t *, const struct st_console_event *)	console.owner
+src/console/st_console.h	function:st_console_take_escape	626	bool (st_console_t *)	console.input-events
 src/console/st_console.h	function:st_console_event_try	738	int (st_console_t *, struct st_console_event *)	console.input-events
 src/console/st_console.h	function:st_console_event_wait	740	int (st_console_t *, struct st_console_event *)	console.input-events
 src/console/st_console.h	function:st_console_event_timedwait	742	int (st_console_t *, struct st_console_event *, const struct timespec *)	console.input-events
@@ -1964,6 +1966,7 @@ src/net/webget/st_webget.h	field:st_webget_request.progress_context	50	void *	we
 src/net/webget/st_webget.h	field:st_webget_request.validate	51	st_webget_validate_fn	webget.workflow
 src/net/webget/st_webget.h	field:st_webget_request.validate_context	52	void *	webget.workflow
 src/net/webget/st_webget.h	field:st_webget_request.tls_options	53	const struct st_tls_client_options *	webget.workflow
+src/net/webget/st_webget.h	field:st_webget_request.socket_changed	57	void (*)(socket_handle_t, void *)	webget.workflow
 src/net/webget/st_webget.h	enum:ST_WEBGET_DOWNLOADED	57	st_webget_outcome	webget.workflow
 src/net/webget/st_webget.h	enum:ST_WEBGET_NOT_MODIFIED	58	st_webget_outcome	webget.workflow
 src/net/webget/st_webget.h	enum:ST_WEBGET_FRESH_CACHE	59	st_webget_outcome	webget.workflow

@@ -52,6 +52,9 @@ struct st_webget_request {
 	const struct st_tls_client_options *tls_options;
 	unsigned int maximum_redirects; /* zero keeps direct-only behavior */
 	bool revalidate;                /* bypass freshness, retain validators */
+	/* Borrowed until the matching SOCKET_HANDLE_INVALID notification before
+	 * close. A cancelling caller may shut down the socket to wake blocked I/O. */
+	void (*socket_changed)(socket_handle_t socket, void *progress_context);
 };
 
 enum st_webget_outcome {
