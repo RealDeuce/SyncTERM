@@ -49,16 +49,18 @@ class SettingsMenu {
 
   static groups { ["Appearance", "Information"] }
 
+  // [action, label, opens a navigation menu]. The last field controls
+  // both the marker and Right Arrow in the docked and modal lists.
   static rows(connected) {
-    var rows = [[1, "Default Connection Settings"], [4, "Program Settings"]]
-    if (!connected) rows.add([2, "Current Screen Mode"])
-    if (!groupRows_("Appearance", connected).isEmpty) rows.add(["Appearance", "Appearance"])
+    var rows = [[1, "Default Connection Settings", true], [4, "Program Settings", true]]
+    if (!connected) rows.add([2, "Current Screen Mode", false])
+    if (!groupRows_("Appearance", connected).isEmpty) rows.add(["Appearance", "Appearance", true])
     if (!connected) {
-      rows.add([13, "Password Manager"])
-      rows.add([12, "Package Manager"])
-      if (Menu.dosShellAvailable) rows.add([11, "DOS Shell"])
+      rows.add([13, "Password Manager", !Host.safeMode])
+      rows.add([12, "Package Manager", true])
+      if (Menu.dosShellAvailable) rows.add([11, "DOS Shell", false])
     }
-    if (!groupRows_("Information", connected).isEmpty) rows.add(["Information", "Information"])
+    if (!groupRows_("Information", connected).isEmpty) rows.add(["Information", "Information", true])
     return rows
   }
 
@@ -123,10 +125,11 @@ class SettingsMenu {
     var changed = false
     var selected = 0
     var view = CascadingMenuList.new()
-    view.submenus.addAll(groups)
+    var options = rows(connected)
+    for (row in options) if (row[2]) view.submenus.add(row[1])
     while (true) {
       var picked = MenuUi.menu(app, "SyncTERM Settings",
-          rows(connected), selected, helpText(connected), Fn.new {|value|
+          options, selected, helpText(connected), Fn.new {|value|
         selected = value
         if (runAction(app, value, connected)) changed = true
       }, view)

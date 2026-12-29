@@ -1352,8 +1352,10 @@ Exit scrollback mode
 
 === SyncTERM Settings
 
-In Classic, press Enter to open a setting. Right Arrow also opens a
-submenu marked `>`. Press Escape or Left Arrow to return from a submenu.
+In Classic, press Enter to open a setting. Right Arrow opens a submenu
+marked `>`. On an unmarked item, such as Current Screen Mode or DOS Shell,
+Right Arrow moves back to the directory. Press Escape or Left Arrow to
+return from a submenu.
 
 Default Connection Settings::
 Set the default values for a new directory

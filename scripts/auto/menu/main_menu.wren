@@ -303,15 +303,14 @@ class SettingsList is MainList {
         onSwitchPane, null, null)
   }
 
-  searchTextFor_(item) { item }
+  searchTextFor_(row) { row[1] }
 
-  formatItem(item, width) {
-    if (SettingsMenu.groups.contains(item)) return MenuUi.submenuLabel(item, width)
-    return item
+  formatItem(row, width) {
+    return row[2] ? MenuUi.submenuLabel(row[1], width) : row[1]
   }
 
   handle(event) {
-    if (event is KeyEvent && event.shortcut_ == Key.right && SettingsMenu.groups.contains(selectedItem)) {
+    if (event is KeyEvent && event.shortcut_ == Key.right && selectedItem != null && selectedItem[2]) {
       return super.handle(KeyEvent.new(Key.enter))
     }
     return super.handle(event)
@@ -464,12 +463,8 @@ class MainMenuApp {
 
     _settingsList = SettingsList.new(Fn.new { focusSettings_() },
         Fn.new { focusComment_(-1) }, Fn.new { focusDirectory_() })
-    var settingLabels = []
-    for (row in _settingRows) settingLabels.add(row[1])
-    _settingsList.items = settingLabels
-    _settingsList.onSelect = Fn.new {|index, item|
-      settingsAction_(_settingRows[index][0])
-    }
+    _settingsList.items = _settingRows
+    _settingsList.onSelect = Fn.new {|index, row| settingsAction_(row[0]) }
     _settings.add(_settingsList)
 
     _consoleIndicator = ConsoleIndicator.new()
@@ -776,8 +771,10 @@ class MainMenuApp {
     _consoleIndicator.bounds = Rect.new(width, 1, 1, 1)
     _footer.bounds = Rect.new(1, height - 1, width, 2)
 
-    var settingW = (longest_(_settingRows) + 5).max(21)
     var settingH = (_settingRows.count + 4).min(height - 5)
+    // Frame, list insets, a space and the submenu marker.
+    var settingW = (longest_(_settingRows) + 6).max(21)
+    if (settingH < _settingRows.count + 4) settingW = settingW + 1
     var titleW = _directory.title.bytes.count + 4
     var labels = []
     for (bbs in _entries) labels.add(bbs.name)

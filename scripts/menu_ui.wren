@@ -508,7 +508,13 @@ class CascadingMenuList is ListView {
 
 class MenuUi {
   static submenuLabel(name, width) {
-    return name + (" " * (width - name.count - 1).max(0)) + ">"
+    if (width <= 0) return ""
+    var columns = Screen.checked_(Screen.textWidth(name, 0))
+    if (columns >= width) {
+      name = Popup.fitPrefix_(name, width - 2, 0)
+      columns = Screen.checked_(Screen.textWidth(name, 0))
+    }
+    return name + (" " * (width - columns - 1)) + ">"
   }
 
   static settingsLine(label, value) {
@@ -842,6 +848,9 @@ class MenuUi {
       var label = row is List ? row[1] : row
       labels.add(label)
       var labelWidth = Screen.checked_(Screen.textWidth(label, 0)) + 4
+      if (viewState is CascadingMenuList && viewState.submenus.contains(label)) {
+        labelWidth = labelWidth + 2
+      }
       if (labelWidth > longest) longest = labelWidth
     }
     var w = longest.max(24).max(minimumWidth).min(size[0] - 4)

@@ -677,7 +677,18 @@ class SettingsMenuTest {
     var names = SettingsMenu.rows(true).map {|row| row[1] }.toList
     check_(names.join(",") == "Default Connection Settings,Program Settings,Appearance,Information",
         "connected settings groups")
-    var connected = SettingsTestApp.new([row_("Appearance"), Fn.new {|pane|
+    var connected = SettingsTestApp.new([Fn.new {|pane|
+      var list = list_(pane)
+      for (label in names) {
+        var text = list.formatItem(label, list.innerWidth)
+        check_(text.startsWith(label + " ") && text.endsWith(">") && text.count == list.innerWidth,
+            "connected settings marker for %(label)")
+        var narrow = list.formatItem(label, 16)
+        check_(narrow.count == 16 && narrow.endsWith(" >"), "narrow settings marker for %(label)")
+      }
+      list.selected = list.items.indexOf("Appearance")
+      list.handle(KeyEvent.new(Key.right))
+    }, Fn.new {|pane|
       check_(!pane.helpText.contains("Amiga Font Management") && pane.helpText.contains("Themes"),
           "connected appearance help")
       check_(!list_(pane).items.contains("Amiga Font Management"), "connected appearance restrictions")

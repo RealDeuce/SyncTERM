@@ -2368,10 +2368,17 @@ if (Menu.deleteWebList(0) != null || Menu.webLists.count != 0 || Menu.saveWebLis
 def settings_ui(executable, reports):
     with fixture(executable, settings="ColorEmoji=false\n", reports=reports) as (client, root):
         frame = client.wait_text("Appearance")
-        for label in ("Appearance", "Information"):
-            assert any(label in row and "> ║" in row for row in frame.lines), frame.text
+        for label in ("Default Connection Settings", "Program Settings", "Appearance",
+                      "Password Manager", "Package Manager", "Information"):
+            assert any(re.search(re.escape(label) + r" +> ║", row) for row in frame.lines), frame.text
+        for label in ("Current Screen Mode", "DOS Shell"):
+            assert not any(label in row and "> ║" in row for row in frame.lines), frame.text
         for label in ("Web Lists", "List Encryption", "Font Management", "Themes", "Licenses"):
             assert label not in frame.text, frame.text
+        client.key("tab", SHIFT)
+        client.text("Current Screen Mode")
+        client.key("right")
+        client.wait_text("F2 Edit Item")  # Unmarked rows switch back to the directory.
         client.key("tab", SHIFT)
         client.text("Appearance")
         client.key("right")
@@ -2403,7 +2410,10 @@ def settings_ui(executable, reports):
         client.wait_text("Appearance")
         client.grid_resize(40, 25)
         frame = client.wait_for(lambda s: s.metadata["columns"] == 40)
-        assert any("Appearance" in row and "> ║" in row for row in frame.lines), frame.text
+        for label in ("Default Connection Settings", "Appearance", "Package Manager"):
+            assert any(label in row and "> ║" in row for row in frame.lines), frame.text
+        # Safe mode replaces the password menu with a read-only notice.
+        assert not any("Password Manager" in row and "> ║" in row for row in frame.lines), frame.text
         client.key("tab", SHIFT)
         client.text("Appearance")
         client.key("enter")
@@ -2413,9 +2423,21 @@ def settings_ui(executable, reports):
         client.key("escape")
 
     with fixture(executable, reports=reports) as (client, root):
+        client.wait_text("Password Manager")
+        client.key("tab", SHIFT)
+        client.text("Password Manager")
+        client.key("right")
+        client.wait_text("Manage Entry")
+        client.key("escape")
+        client.wait_for(lambda s: "Manage Entry" not in s.text and "Package Manager" in s.text)
+        client.key("down")
+        client.key("right")
+        client.wait_text("Build ZIP")
+
+    with fixture(executable, reports=reports) as (client, root):
         frame = client.wait_text("Default Connection Settings")
         click_text(client, frame, "Default Connection Settings")
-        click_text(client, client.capture(), "Default Connection Settings")
+        client.key("right")
         frame = client.wait_text("Login & Passwords")
         assert any("Connection Options" in line and "> ║" in line for line in frame.lines), frame.text
         assert "Wren Scripts" not in frame.text and "Address Family" not in frame.text, frame.text
@@ -2438,9 +2460,10 @@ def settings_ui(executable, reports):
         client.wait_for(lambda f: "Directory: Name" in f.text and "Login & Passwords" not in f.text)
 
     with fixture(executable, reports=reports) as (client, root):
-        frame = client.wait_text("Program Settings")
-        click_text(client, frame, "Program Settings")
-        click_text(client, client.capture(), "Program Settings")
+        client.wait_text("Program Settings")
+        client.key("tab", SHIFT)
+        client.key("down")
+        client.key("right")
         frame = client.wait_text("Main Interface")
         for group in ("Display", "Audio", "Terminal & Input", "Modem", "Directory & Passwords", "TLS Security"):
             assert any(group in row and "> ║" in row for row in frame.lines), frame.text

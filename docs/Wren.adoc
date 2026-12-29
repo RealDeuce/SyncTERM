@@ -1369,7 +1369,9 @@ Details and the outer Font Management list both support Insert, Delete, and
 the blank add row.
 Adding a web list skips its initial fetch when no cache path is available but
 records the configuration; explicit refresh reports the missing cache.
-Left and Right move directly between the directory and settings panes.
+In Classic, Left and Right move between the directory and settings panes.
+On a Settings row marked `>`, Right opens the highlighted menu just like
+Enter. Direct actions and individual value pickers have no marker.
 Leaving the comment field by mouse, pane navigation, or application exit
 commits the accepted edit before focus moves.  The entry editor reselects its
 highlighted field after `[` and `]` move between entries.  Program Settings
