@@ -40,6 +40,7 @@ class Pane is Container {
   construct new() {
     super()
     _menuDepth   = null
+    _hasMenuParent = false
     _title       = null
     _frameKind   = "control"
     _titleAsBar  = true
@@ -218,10 +219,19 @@ class Pane is Container {
   // Classic cascading menus opt in at depth zero. Coordinate values
   // are one-based. Leave room below the frame for its shadow and footer.
   menuDepth_ { _menuDepth }
-  menuDepth_=(depth) { _menuDepth = depth }
+  menuDepth_=(depth) {
+    _menuDepth = depth
+    _hasMenuParent = depth != null && depth > 0
+  }
 
   followMenu_(owner) {
-    _menuDepth = owner is Pane && owner.menuDepth_ != null ? owner.menuDepth_ + 1 : 0
+    menuDepth_ = owner is Pane && owner.menuDepth_ != null ? owner.menuDepth_ + 1 : 0
+    // A docked menu is a navigation parent even though it is outside
+    // the modal stack and doesn't advance the placement cycle.
+    if (owner is Container && !(owner is Pane)) {
+      var docked = owner.focusedChild
+      _hasMenuParent = docked is Pane && docked.menuDepth_ != null
+    }
   }
 
   menuBounds_(width, height) {
@@ -353,8 +363,7 @@ class Pane is Container {
   // `this` for clicks inside our bounds that don't land on a child,
   // so the App routes those clicks here.
   handle(ev) {
-    // Navigation starts at depth zero. Value pickers have no menu depth.
-    if (_menuDepth != null && _menuDepth > 0 && ev is KeyEvent && ev.shortcut_ == Key.left) {
+    if (_hasMenuParent && ev is KeyEvent && ev.shortcut_ == Key.left) {
       triggerClose_()
       return true
     }

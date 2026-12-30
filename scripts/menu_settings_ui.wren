@@ -74,7 +74,7 @@ class SettingsMenu {
       text = text + Help.option_(row[1], description)
     }
     if (!connected) text = text + Help.option_("Alt-B", "View scrollback of the last session")
-    return text + "Enter opens an item. Right Arrow opens a submenu marked >."
+    return text + "Enter opens an item. Right Arrow opens a submenu marked >. Left Arrow returns from a submenu."
   }
 
   static group_(app, title, connected, onComment) {
@@ -1555,7 +1555,8 @@ class SettingsMenu {
       }
       help = help + "Enter selects an item. Right Arrow opens a submenu marked >. "
       if (title == "Program Settings") {
-        help = help + (Host.safeMode ? "Safe mode keeps changes in memory." : "Accepted changes update the running configuration. Esc saves them when you leave Program Settings.")
+        help = help + "Esc or Left Arrow returns to SyncTERM Settings. "
+        help = help + (Host.safeMode ? "Safe mode keeps changes in memory." : "Accepted changes update the running configuration and are saved when you leave Program Settings.")
       } else {
         help = help + "Esc or Left Arrow returns to Program Settings."
       }

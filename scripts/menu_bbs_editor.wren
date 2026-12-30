@@ -975,7 +975,8 @@ class BbsEditor {
       text = text + Help.option_(label, descriptions[label])
     }
     if (main) {
-      text = text + "Enter edits a field or opens a submenu marked >. Right Arrow also opens a submenu. Esc saves when you leave this editor.\n\n"
+      text = text + "Enter edits a field or opens a submenu marked >. Right Arrow also opens a submenu. "
+      text = text + (defaults ? "Esc or Left Arrow returns to SyncTERM Settings." : "Esc saves when you leave this editor.\n\n")
     } else {
       text = text + "Enter edits the selected field. Esc or Left Arrow returns to the main editor. Changes are saved when you leave the main editor."
     }

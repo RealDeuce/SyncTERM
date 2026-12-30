@@ -455,7 +455,11 @@ class MainMenuApp {
 
     _settings = MainPane.new(Fn.new { focusSettings_() })
     _settings.title = "SyncTERM Settings"
-    if (_dos) _settings.focusable = false
+    if (_dos) {
+      _settings.focusable = false
+    } else {
+      _settings.menuDepth_ = 0
+    }
     _settings.helpText = SettingsMenu.helpText(_connected)
     _settings.keyHints = settingsHints_()
     _settings.onClose = Fn.new { exit_(false) }

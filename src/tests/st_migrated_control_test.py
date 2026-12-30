@@ -2382,6 +2382,35 @@ def settings_ui(executable, reports):
                    for row in frame.lines), frame.text
         return frame
 
+    with connection(executable, reports) as (client, root, peer, send):
+        send(b"ONLINE-SETTINGS")
+        client.wait_text("ONLINE-SETTINGS")
+        client.command_key(18)  # Alt-E opens the connected directory.
+        client.wait_text("SyncTERM Settings")
+        client.key("right")
+        client.key("down")
+        client.key("right")
+        client.wait_text("Main Interface")
+        client.key("left")
+        client.wait_for(lambda s: "SyncTERM Settings" in s.text and "Main Interface" not in s.text)
+        client.key("right")  # Settings keeps focus and the Program Settings selection.
+        client.wait_text("Main Interface")
+        client.key("enter")
+        client.wait_text("Retro")
+        client.key("left")  # A value picker has no submenu to leave.
+        client.key("escape")
+        client.wait_for(lambda s: "Main Interface" in s.text and "Retro" not in s.text)
+        client.key("left")
+        client.wait_for(lambda s: "SyncTERM Settings" in s.text and "Main Interface" not in s.text)
+        client.key("left")  # Back in the docked pane, Left switches to the directory.
+        client.key("enter")
+        client.wait_text("Edit Directory Entry")
+        client.key("left")  # The directory editor itself is a navigation root.
+        client.key("escape")
+        client.wait_for(lambda s: "SyncTERM Settings" in s.text and "Edit Directory Entry" not in s.text)
+        client.key("escape")
+        client.wait_for(lambda s: "ONLINE-SETTINGS" in s.text and "SyncTERM Settings" not in s.text)
+
     with fixture(executable, settings="ColorEmoji=false\n", reports=reports) as (client, root):
         frame = client.wait_text("Appearance")
         for label in ("Default Connection Settings", "Program Settings", "Appearance",
@@ -2418,7 +2447,7 @@ def settings_ui(executable, reports):
         frame = client.wait_text("File Locations")
         assert frame.lines[5][6:].startswith("File Locations"), frame.text
         assert "Licenses" in frame.text and "Build Options" in frame.text, frame.text
-        client.key("escape")
+        client.key("left")
         client.wait_for(lambda s: "Information" in s.text and "File Locations" not in s.text)
 
     with fixture(executable, settings="ColorEmoji=true\n", extra=("-S",), reports=reports) as (client, root):
@@ -2444,7 +2473,7 @@ def settings_ui(executable, reports):
         client.text("Password Manager")
         client.key("right")
         client.wait_text("Manage Entry")
-        client.key("escape")
+        client.key("left")
         client.wait_for(lambda s: "Manage Entry" not in s.text and "Package Manager" in s.text)
         client.key("down")
         client.key("right")
@@ -2454,6 +2483,8 @@ def settings_ui(executable, reports):
         click_text(client, frame, "Check at Startup")
         frame = client.wait_for(lambda s: "Check at Startup " + new_value in s.text)
         assert edges(frame, "Check at Startup") == before, frame.text
+        client.key("left")
+        client.wait_for(lambda s: "Build ZIP" not in s.text and "SyncTERM Settings" in s.text)
 
     with fixture(executable, reports=reports) as (client, root):
         frame = client.wait_text("Default Connection Settings")
@@ -2477,7 +2508,7 @@ def settings_ui(executable, reports):
         client.wait_for(lambda f: "Address Family" in f.text and "Happy Eyeballs" not in f.text)
         client.key("escape")
         client.wait_for(lambda f: "Login & Passwords" in f.text and "Address Family" not in f.text)
-        client.key("escape")
+        client.key("left")
         client.wait_for(lambda f: "Directory: Name" in f.text and "Login & Passwords" not in f.text)
 
     with fixture(executable, reports=reports) as (client, root):
@@ -2518,7 +2549,7 @@ def settings_ui(executable, reports):
         backup = root / "settings.backup"
         settings.rename(backup)
         settings.mkdir()
-        client.key("escape")
+        client.key("left")
         client.wait_text("The settings could not be saved.")
         client.key("enter")
         client.wait_text("Prompt to Save")
