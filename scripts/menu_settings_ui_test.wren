@@ -2,7 +2,7 @@
 import "syncterm" for Key, KeyEvent, AddressFamily, ScreenMode, IOErr, ConnType, Screen
 import "syncterm_menu" for Menu, MenuError
 import "menu_settings_ui" for SettingsMenu
-import "menu_theme_editor" for ThemeEditor
+import "menu_theme_editor" for ThemeEditor, ThemeEditorModel
 import "menu_bbs_editor" for BbsEditor
 import "menu_dos_forms" for DosForms
 import "menu_sort_profiles" for SortProfiles
@@ -53,10 +53,27 @@ class SettingsMenuTest {
     Fiber.abort("Missing row: %(label) in %(pane.title)")
   }
   static row_(label) { Fn.new {|pane| select_(pane, label) } }
+  // Repeating menus replace the pane after each action.
+  static stableRows_() {
+    var bounds = null
+    return Fn.new {|label|
+      return Fn.new {|pane|
+        if (bounds == null) bounds = pane.bounds
+        check_(pane.bounds == bounds, "%(pane.title) moved from %(bounds) to %(pane.bounds)")
+        var list = list_(pane)
+        for (item in list.items) {
+          check_(Screen.checked_(Screen.textWidth(item, 0)) <= list.innerWidth,
+              "%(pane.title) clipped %(item)")
+        }
+        if (label != null) select_(pane, label)
+      }
+    }
+  }
   static answer_(value) { Fn.new {|pane| pane.dismissWith_(value) } }
   static cancel_ { Fn.new {|pane| null } }
   static run() {
     testMenuPositions_()
+    testMenuWidths_()
     testProgram_()
     testCustomProfile_()
     testConnectedMenu_()
@@ -105,6 +122,40 @@ class SettingsMenuTest {
     }
     open.call()
     check_(app.remaining == 0 && app.modalStack.isEmpty, "close all nested menus")
+  }
+
+  static testMenuWidths_() {
+    check_(MenuUi.choiceWidth(["abc", [1, "一二"]]) == 4, "measure choice labels in cells")
+    var doors = stableRows_()
+    var app = SettingsTestApp.new([doors.call("The PIT!"), doors.call("The PIT!"), doors.call(null)])
+    var draft = {"disabledDoorDetection": 0}
+    BbsEditor.doorDetectionRow_(app, draft)[1].call()
+    check_(app.remaining == 0 && draft["disabledDoorDetection"] == 0, "toggle door detection twice")
+
+    var sort = stableRows_()
+    var field = Menu.sortFields.reduce {|a, b| a[1].count > b[1].count ? a : b }
+    app = SettingsTestApp.new([sort.call(field[1]), sort.call(null)])
+    var result = SortProfiles.editFields_(app, "A", [field[0]])
+    check_(app.remaining == 0 && result[0][0] == -field[0], "reverse the longest sort field")
+
+    var model = ThemeEditorModel.new(Menu.newThemeDocument())
+    var refresh = Fn.new {|error|
+      check_(error == null, "edit theme value")
+      model.refresh()
+    }
+    model.colorMode = "legacy"
+    model.selectStyle("default")
+    refresh.call(model.document.setStyle("default", 1, 2, 7))
+    var style = stableRows_()
+    app = SettingsTestApp.new([style.call("Legacy Attribute"), row_("Default"), style.call(null)])
+    ThemeEditor.editStyle_(app, model, refresh)
+    check_(app.remaining == 0, "reset legacy attribute")
+
+    model.mode = "glyphs"
+    var glyph = stableRows_()
+    app = SettingsTestApp.new([glyph.call("Codepoint"), row_("Explicit"), answer_("U+1F600"), glyph.call(null)])
+    ThemeEditor.editGlyph_(app, model, refresh)
+    check_(app.remaining == 0 && model.selectedRow[5] == 0x1f600, "select a supplementary glyph")
   }
 
   static testScalerParameters_() {
@@ -188,19 +239,24 @@ class SettingsMenuTest {
     before.tlsClientCert = "client.pem"
     before.tlsClientKey = "client.key"
     check_((before.apply() == null), "prepare TLS file fields")
+    var program = stableRows_()
+    var display = stableRows_()
+    var audio = stableRows_()
     var actions = [
-      row_("Confirm Program Exit"), row_("Prompt to Save"),
+      program.call("Main Interface"), row_("Retro"),
+      program.call("Main Interface"), row_("Classic"),
+      program.call("Confirm Program Exit"), row_("Prompt to Save"),
       row_("Display"),
-      row_("Startup Screen Mode"), row_(Menu.screenModes[3]),
-      row_("Video Output Mode"), row_(Menu.outputModes[0][1]),
-      row_("Default Cursor Style"), row_(Menu.cursorStyles[4]), cancel_,
-      row_("Audio"), row_("Atari ST Key Clicks")
+      display.call("Startup Screen Mode"), row_(Menu.screenModes[3]),
+      display.call("Video Output Mode"), row_(Menu.outputModes[0][1]),
+      display.call("Default Cursor Style"), row_(Menu.cursorStyles[4]), display.call(null),
+      row_("Audio"), audio.call("Atari ST Key Clicks")
     ]
     var audioBefore = Menu.settings.audioModes
     var audioBit = 0
     if (Menu.audioModes.count > 0) {
       audioBit = Menu.audioModes[0][0]
-      actions.add(row_("Audio Output Mode"))
+      actions.add(audio.call("Audio Output Mode"))
       var mark = (audioBefore & audioBit) != 0 ? "[X] " : "[ ] "
       actions.add(row_(mark + Menu.audioModes[0][1]))
       actions.add(cancel_)
@@ -209,12 +265,12 @@ class SettingsMenuTest {
     var midiBit = 0
     if (Menu.midiModes.count > 0) {
       midiBit = Menu.midiModes[0][0]
-      actions.add(row_("MIDI"))
+      actions.add(audio.call("MIDI"))
       var mark = (midiBefore & midiBit) != 0 ? "[X] " : "[ ] "
       actions.add(row_(mark + Menu.midiModes[0][1]))
       actions.add(cancel_)
     }
-    actions.add(cancel_)
+    actions.add(audio.call(null))
     actions.add(row_("Terminal & Input"))
     actions.add(row_("Scrollback Buffer Lines"))
     actions.add(answer_("123"))
@@ -288,17 +344,18 @@ class SettingsMenuTest {
       select_(pane, "Scaling")
     })
     actions.add(row_("Custom Screen Mode"))
+    var custom = stableRows_()
     for (edit in [["Rows", 30], ["Columns", 100]]) {
-      actions.add(row_(edit[0]))
+      actions.add(custom.call(edit[0]))
       actions.add(answer_(edit[1].toString))
     }
-    actions.add(row_("Font Size"))
+    actions.add(custom.call("Font Size"))
     actions.add(row_("8x8"))
     for (edit in [["Aspect Ratio Width", 16], ["Aspect Ratio Height", 9]]) {
-      actions.add(row_(edit[0]))
+      actions.add(custom.call(edit[0]))
       actions.add(answer_(edit[1].toString))
     }
-    actions.add(cancel_)
+    actions.add(custom.call(null))
     actions.add(cancel_)
     actions.add(row_("TLS Security"))
     for (label in ["TLS Client Certificate", "TLS Client Key"]) {
@@ -315,16 +372,18 @@ class SettingsMenuTest {
     var app = SettingsTestApp.new(actions)
     check_(SettingsMenu.program_(app, false), "program editor reports changes")
     check_(app.remaining == 0 && app.alerts == 0, "all program controls accepted")
+    var appearance = stableRows_()
+    var colours = stableRows_()
     actions = [row_("Appearance")]
-    actions.add(row_("Colour Emoji"))
-    actions.add(row_("Classic Theme Colours"))
+    actions.add(appearance.call("Colour Emoji"))
+    actions.add(appearance.call("Classic Theme Colours"))
     for (edit in [["Frame Colour", "Blue"], ["Text Colour", "Green"],
         ["Background Colour", "Cyan"], ["Inverse Colour", "Red"],
         ["Lightbar Colour", "Yellow"], ["Lightbar Background", "Magenta"]]) {
-      actions.add(row_(edit[0]))
+      actions.add(colours.call(edit[0]))
       actions.add(row_(edit[1]))
     }
-    actions.add(cancel_)
+    actions.add(colours.call(null))
     actions.add(row_("Themes"))
     actions.add(row_("Classic Theme"))
     actions.add(Fn.new {|pane|
@@ -635,7 +694,10 @@ class SettingsMenuTest {
       }, Fn.new {|pane|
         check_(pane.helpText.contains("Address Family") && !pane.helpText.contains("Screen Mode"),
             "connection help only lists this group's fields")
+        var bounds = pane.bounds
         select_(pane, "Address Family")
+        check_(pane.bounds == bounds && list_(pane).innerWidth >= 20 + "Happy Eyeballs".count,
+            "connection options fit every address family without moving")
         pane.handle(KeyEvent.new(Key.left))
       }, Fn.new {|pane|
         var items = list_(pane).items
@@ -655,17 +717,20 @@ class SettingsMenuTest {
   static testCTermLog_() {
     var b = Menu.defaults
     var d = BbsEditor.draft_(b)
+    var log = stableRows_()
+    var editLevel = log.call("CTerm Log Level")
     var app = SettingsTestApp.new([
+      editLevel, row_("Emergency"),
       Fn.new {|pane|
         for (example in ["retries", "Telnet", "glyphs", "memory"]) {
           check_(pane.helpText.contains(example), "log configuration help covers %(example)")
         }
-        select_(pane, "CTerm Log Level")
+        editLevel.call(pane)
       }, Fn.new {|pane|
         check_(pane.helpText.contains("Unicode") && pane.helpText.contains("initial level"),
             "saved CTerm level explains diagnostics and scope")
         select_(pane, "Debug")
-      }, cancel_
+      }, log.call(null)
     ])
     BbsEditor.editLog_(app, d, Fn.new { b.ctermLogLevel = d["ctermLogLevel"] })
     check_(app.remaining == 0 && b.ctermLogLevel == 7,

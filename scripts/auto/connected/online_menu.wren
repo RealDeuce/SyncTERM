@@ -46,6 +46,8 @@ class OnlineSetting {
 
   toString { _names[_selected] }
 
+  // Both pickers and inline cycles rebuild the parent after selection.
+  width { _names.reduce(0) {|w, name| w.max(name.count) } }
   names { _names }
   selected { _selected }
   help { _help }
@@ -62,9 +64,6 @@ class OnlineCycle is OnlineSetting {
   }
 
   advance() { select((selected + 1) % names.count) }
-
-  // Reserve the longest value so cycling doesn't resize the pane.
-  width { names.reduce(0) {|w, name| w.max(name.count) } }
 }
 
 class OnlineMenu {
@@ -341,7 +340,7 @@ class OnlineMenu {
       }
       hints.add(hint)
       var cells = hint.count
-      if (row[2] is OnlineCycle) cells = cells + row[2].width - row[2].toString.count
+      if (row[2] is OnlineSetting) cells = cells + row[2].width - row[2].toString.count
       width = width.max(row[0].count + (cells == 0 ? 0 : cells + 2))
     }
     var labels = []

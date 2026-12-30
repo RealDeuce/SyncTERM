@@ -188,12 +188,12 @@ class PackageMenu {
   }
 
   static run(app) {
+    var startup = ["Check at Startup (Off)", "Check at Startup (On)"]
     while (true) {
       var data = call_("registries")
       if (!report_(app, data)) return
-      var setting = data[1] ? "On" : "Off"
       var selected = MenuUi.menu(app, "Package Manager", [
-        "Registries", "Installed Packages", "Check for Updates", "Check at Startup (" + setting + ")", "Build ZIP"
+        "Registries", "Installed Packages", "Check for Updates", startup[data[1] ? 1 : 0], "Build ZIP"
       ], 0, "# Package Manager\n\nBrowse registries to install add-ons. Open Installed Packages to change how scripts start or to uninstall a package.\n\n" +
           "Check for Updates looks for newer versions now. Check at Startup repeats this check when SyncTERM starts.\n\n" +
           "Choose Build ZIP to create a ZIP from a local package.won manifest.", Fn.new {|choice|
@@ -202,7 +202,7 @@ class PackageMenu {
         if (choice == 2) updates_(app)
         if (choice == 3) report_(app, call_("startup", !data[1], null, null))
         if (choice == 4) build_(app)
-      })
+      }, null, MenuUi.choiceWidth(startup) + 4)
       if (selected == null) return
     }
   }

@@ -565,10 +565,7 @@ class DosForms {
     if (kind == "number") return field[7].toString.count.max(field[8].toString.count) + 2
     if (kind == "enum") {
       var width = Screen.checked_(Screen.textWidth(field[2].call().toString, 0))
-      if (field[10] != null) for (choice in field[10]) {
-        var label = choice is List ? choice[1] : choice
-        width = width.max(Screen.checked_(Screen.textWidth(label.toString, 0)))
-      }
+      if (field[10] != null) width = width.max(MenuUi.choiceWidth(field[10]))
       return width + 5
     }
     if (kind == "info") return Screen.checked_(Screen.textWidth(field[2].call().toString, 0))

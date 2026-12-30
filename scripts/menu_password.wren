@@ -65,7 +65,7 @@ class PasswordManager {
         } else {
           editRule_(app, r, index - 1, labels[index - 1])
         }
-      }, view)
+      }, view, MenuUi.settingsWidth(["Minimum 128"]))
       if (selected == null || saved != null) return saved
     }
   }

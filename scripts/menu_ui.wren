@@ -517,6 +517,22 @@ class MenuUi {
     return name + (" " * (width - columns - 1)) + ">"
   }
 
+  // Size a value column from all selectable labels, including the ones
+  // that aren't displayed yet. Keep padding out of the searchable text.
+  static choiceWidth(rows) {
+    var width = 0
+    for (row in rows) {
+      var label = row is List ? row[1] : row
+      width = width.max(Screen.checked_(Screen.textWidth(label.toString, 0)))
+    }
+    return width
+  }
+
+  static settingsWidth(choices) {
+    // Allow one cell each side for the frame and one for the list inset.
+    return settingsLine("", "").count + choiceWidth(choices) + 4
+  }
+
   static settingsLine(label, value) {
     var text = label
     while (text.count < 24) text = text + " "
@@ -769,7 +785,11 @@ class MenuUi {
   }
 
   static menu(app, title, rows, current, helpText, onSelect, viewState) {
-    return choice_(app, title, rows, current, helpText, onSelect, viewState, 0, true)
+    return menu(app, title, rows, current, helpText, onSelect, viewState, 0)
+  }
+
+  static menu(app, title, rows, current, helpText, onSelect, viewState, minimumWidth) {
+    return choice_(app, title, rows, current, helpText, onSelect, viewState, minimumWidth, true)
   }
 
   static choice_(app, title, rows, current, helpText, onSelect, viewState, minimumWidth, navigation) {

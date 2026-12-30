@@ -2366,6 +2366,22 @@ if (Menu.deleteWebList(0) != null || Menu.webLists.count != 0 || Menu.saveWebLis
 
 
 def settings_ui(executable, reports):
+    def edges(frame, label):
+        row = next(row for row in frame.lines if label in row)
+        column = row.index(label)
+        return row.rindex("║", 0, column), row.index("║", column)
+
+    def toggle_emoji(client, frame, value):
+        before = edges(frame, "Colour Emoji")
+        old = "No" if value == "Yes" else "Yes"
+        assert any("Colour Emoji" in row and old in row for row in frame.lines), frame.text
+        click_text(client, frame, "Colour Emoji")
+        frame = client.wait_for(lambda s: any("Colour Emoji" in row and value in row for row in s.lines))
+        assert edges(frame, "Colour Emoji") == before, frame.text
+        assert any("Classic Theme Colours" in row and row[before[1] - 2:].startswith("> ║")
+                   for row in frame.lines), frame.text
+        return frame
+
     with fixture(executable, settings="ColorEmoji=false\n", reports=reports) as (client, root):
         frame = client.wait_text("Appearance")
         for label in ("Default Connection Settings", "Program Settings", "Appearance",
@@ -2390,8 +2406,7 @@ def settings_ui(executable, reports):
         client.wait_text("F6 Online")
         client.key("left")
         frame = client.wait_for(lambda s: "Colour Emoji" in s.text and "F6 Online" not in s.text)
-        click_text(client, frame, "Colour Emoji")
-        frame = client.wait_for(lambda s: any("Colour Emoji" in row and "Yes" in row for row in s.lines))
+        frame = toggle_emoji(client, frame, "Yes")
         click_text(client, frame, "Classic Theme Colours")
         check_lower_menu(client.wait_text("Frame Colour"))
         client.key("left")
@@ -2406,7 +2421,7 @@ def settings_ui(executable, reports):
         client.key("escape")
         client.wait_for(lambda s: "Information" in s.text and "File Locations" not in s.text)
 
-    with fixture(executable, extra=("-S",), reports=reports) as (client, root):
+    with fixture(executable, settings="ColorEmoji=true\n", extra=("-S",), reports=reports) as (client, root):
         client.wait_text("Appearance")
         client.grid_resize(40, 25)
         frame = client.wait_for(lambda s: s.metadata["columns"] == 40)
@@ -2420,6 +2435,7 @@ def settings_ui(executable, reports):
         frame = client.wait_text("Colour Emoji")
         assert frame.lines[5][2:].startswith("Themes"), frame.text
         assert not any(row[2:].startswith("Font Management") for row in frame.lines), frame.text
+        toggle_emoji(client, frame, "No")
         client.key("escape")
 
     with fixture(executable, reports=reports) as (client, root):
@@ -2432,7 +2448,12 @@ def settings_ui(executable, reports):
         client.wait_for(lambda s: "Manage Entry" not in s.text and "Package Manager" in s.text)
         client.key("down")
         client.key("right")
-        client.wait_text("Build ZIP")
+        frame = client.wait_text("Build ZIP")
+        before = edges(frame, "Check at Startup")
+        new_value = "(Off)" if "Check at Startup (On)" in frame.text else "(On)"
+        click_text(client, frame, "Check at Startup")
+        frame = client.wait_for(lambda s: "Check at Startup " + new_value in s.text)
+        assert edges(frame, "Check at Startup") == before, frame.text
 
     with fixture(executable, reports=reports) as (client, root):
         frame = client.wait_text("Default Connection Settings")

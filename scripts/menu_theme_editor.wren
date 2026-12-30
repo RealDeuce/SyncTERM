@@ -1383,10 +1383,11 @@ class ThemeEditor {
         rows.add([field, "%(styleFieldLabel_(field)): " +
             styleValue_(model, row, field)])
       }
+      var widest = model.colorMode == "rgb" ? "Foreground: 0xFFFFFF" : "Legacy Attribute: default"
       var field = MenuUi.menu(app, row[0], rows, fields[0],
           "# Style\n\nChoose a direct field to edit. **Default** removes " +
           "the file override, while **Inherit** explicitly continues the " +
-          "role cascade.")
+          "role cascade.", null, null, widest.count + 4)
       if (field == null) return
       var currentMode = model.directMode(row, field)
       var modes = [[0, "Default"]]
@@ -1447,10 +1448,12 @@ class ThemeEditor {
         [0, "CP437: %(hex_(row[3], 2))"],
         [1, "ASCII: %(row[4]) '%(String.fromCodePoint(row[4]))'"]
       ]
+      // Six hex digits and a quoted glyph up to two cells wide.
+      var widest = model.glyphMode == "codepoint" ? "Codepoint: U+10FFFF '  '" : "Codepoint: U+10FFFF"
       var field = MenuUi.menu(app, row[0], rows, 0,
           "# Glyph\n\nCodepoint is preferred when present, then CP437, " +
           "then the required printable ASCII fallback. Optional values " +
-          "can be restored to fallback behavior.")
+          "can be restored to fallback behavior.", null, null, widest.count + 4)
       if (field == null) return
       var present = (row[2] & (1 << field)) != 0
       var mode = 2

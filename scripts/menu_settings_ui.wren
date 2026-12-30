@@ -83,8 +83,10 @@ class SettingsMenu {
     var view = CascadingMenuList.new()
     // The main screen's Settings pane is docked outside the modal stack.
     if (app.modalStack.isEmpty) view.menuDepth = 1
+    var minimumWidth = 0
     for (row in rows) {
       help = help + Help.option_(row[1], itemHelp(row[0]))
+      if (row[0] == 21) minimumWidth = MenuUi.settingsWidth([yesNo_(true), yesNo_(false)])
       if ([3, 5, 9, 10, 17].contains(row[0])) view.submenus.add(row[1])
     }
     help = help + "Esc or Left Arrow returns to SyncTERM Settings."
@@ -106,7 +108,7 @@ class SettingsMenu {
           runAction(app, value, connected, onComment)
           if (value == 5 && onComment != null) onComment.call(null)
         }
-      }, view)
+      }, view, minimumWidth)
       if (selected != null) continue
       if (!changed || Host.safeMode) return
       // Theme selection can invalidate a snapshot held across menus.
@@ -1000,9 +1002,11 @@ class SettingsMenu {
     }
   }
 
+  static builtinScalers_ { ["SyncTERM Blocky", "Pointy", "Nearest"] + retroScalers }
+
   static pickScaler(app, s) {
     var root = Menu.fileLocations["scalers"].replace("\\", "/")
-    var choices = ["SyncTERM Blocky", "Pointy", "Nearest"] + retroScalers + ["Browse Slang presets…"]
+    var choices = builtinScalers_ + ["Browse Slang presets…"]
     var initial = s.openGLPreset == "" ? 0 : choices.indexOf(s.openGLPreset)
     if (initial < 0) initial = choices.count - 1
     var pick = MenuUi.choice(app, "OpenGL scaler", choices, initial,
@@ -1107,10 +1111,12 @@ class SettingsMenu {
         if (index != null && fields[index][2]) source = "%(source) (inverted)"
         rows.add([target[0], settingsLine_(target[1].split(" (")[0], source)])
       }
+      var sources = fields.map {|field| field[0] + " (inverted)" }.toList
+      sources.add("Unassigned")
       var assigned = null
       selected = MenuUi.menu(app, "BBS inputs - %(name)", rows, selected, controllerHelp(), Fn.new {|target|
         assigned = editControllerInput_(app, device, fields, targets, bindings, target)
-      }, view)
+      }, view, MenuUi.settingsWidth(sources))
       if (selected == null) return
       if (assigned != null && assigned >= 0) selected = assigned
     }
@@ -1347,6 +1353,9 @@ class SettingsMenu {
   }
 
   static sip_(app, s) {
+    var routes = ["Premium", "Value"]
+    var routeLabel = "Rate route      "
+    var minimumWidth = routeLabel.count + MenuUi.choiceWidth(routes) + 4
     var selected = 0
     var view = ChoiceViewState.new()
     while (true) {
@@ -1363,7 +1372,7 @@ class SettingsMenu {
       if (s.sipIsVoipMs) {
         rows.add([5, "API email       %(s.voipMsEmail)"])
         rows.add([6, "API password    " + (s.voipMsPasswordRef_ == "" ? "Prompt" : "Linked")])
-        rows.add([7, "Rate route      " + (s.voipMsValue ? "Value" : "Premium")])
+        rows.add([7, routeLabel + routes[s.voipMsValue ? 1 : 0]])
       }
       var picked = MenuUi.menu(app, "SIP / D-Modem", rows, selected, help, Fn.new {|value|
         selected = value
@@ -1392,7 +1401,7 @@ class SettingsMenu {
             s.voipMsPasswordRef_ = ""
           }
         } else if (value == 7) {
-          var route = MenuUi.choice(app, "Rate route", ["Premium", "Value"], s.voipMsValue ? 1 : 0, voipMsHelp_())
+          var route = MenuUi.choice(app, "Rate route", routes, s.voipMsValue ? 1 : 0, voipMsHelp_())
           if (route != null) s.voipMsValue = route == 1
         } else if (value == 2 || value == 6) {
           sipPassword_(app, s, value == 6)
@@ -1405,7 +1414,7 @@ class SettingsMenu {
               "# D-Modem Init\n\nEnter one AT command, keeping verbose results enabled. The default is ATX3. Individual directory entries can override it.")
           if (next != null) s.dModemInit = next
         }
-      }, view)
+      }, view, minimumWidth)
       if (picked == null) return
     }
   }
@@ -1500,10 +1509,31 @@ class SettingsMenu {
     }
   }
 
+  // Reserve the widest built-in value before the first selection.
+  // Longer user text and filenames still participate in normal layout.
+  static programValueWidth_(title) {
+    if (title == "Program Settings") return MenuUi.choiceWidth(Menu.mainUiChoices)
+    if (title == "Display") {
+      return MenuUi.choiceWidth(Menu.screenModes + Menu.outputModes +
+          Menu.cursorStyles + Menu.scalingModes + builtinScalers_)
+    }
+    if (title == "Audio") {
+      var audio = Menu.audioModes.map {|row| row[1] }.join(", ")
+      var midi = Menu.midiModes.map {|row| row[1] }.join(", ")
+      return MenuUi.choiceWidth(["<None>", audio, midi])
+    }
+    if (title == "Terminal & Input") return 2147483647.toString.count
+    // Serial rates are unsigned 32-bit values displayed with a bps suffix.
+    if (title == "Modem") return "4294967295bps".count
+    if (title == "Directory & Passwords") return MenuUi.choiceWidth(passwordStores)
+    return 0
+  }
+
   static programMenu_(app, state, connected, title, views) {
     var changed = false
     if (!views.containsKey(title)) views[title] = CascadingMenuList.new()
     var view = views[title]
+    var valueWidth = programValueWidth_(title)
     var commands = {}
     if (title == "TLS Security") commands[Key.delete] = ["clear", false]
     while (true) {
@@ -1637,7 +1667,7 @@ class SettingsMenu {
           if (next != null) s.tlsClientKey = next
         }
         if (s.dirty && applySettings_(app, s)) changed = true
-      }, view)
+      }, view, column + valueWidth + 4)
       if (picked == null) return changed
     }
   }
@@ -1665,6 +1695,7 @@ class SettingsMenu {
     var labels = ["Frame Colour", "Text Colour", "Background Colour",
         "Inverse Colour", "Lightbar Colour", "Lightbar Background"]
     var view = ChoiceViewState.new()
+    var minimumWidth = MenuUi.settingsWidth(Menu.colors + Menu.backgroundColors)
     while (true) {
       var rows = [
         [21, settingsLine_(labels[0], Menu.colors[s.frameColor])],
@@ -1682,7 +1713,7 @@ class SettingsMenu {
         selected = value
         editColor_(app, s, value, labels[value - 21])
         if (s.dirty && applySettings_(app, s)) changed = true
-      }, view)
+      }, view, minimumWidth)
       if (picked == null) return changed
     }
   }
@@ -1746,7 +1777,7 @@ class SettingsMenu {
           if (next != null) s.customAspectHeight = next
         }
         if (s.dirty && applySettings_(app, s)) changed = true
-      }, view)
+      }, view, MenuUi.settingsWidth([2147483647]))
       if (picked == null) return changed
     }
   }

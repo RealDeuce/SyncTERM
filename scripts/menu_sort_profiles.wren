@@ -150,6 +150,7 @@ class SortProfiles {
   static editFields_(app, name, order) {
     var selected = 0
     var view = ChoiceViewState.new()
+    var minimumWidth = MenuUi.choiceWidth(Menu.sortFields) + " (reversed)".count + 4
     while (true) {
       var labels = order.map {|field| fieldLabel_(field) }.toList
       labels.add("")
@@ -176,7 +177,7 @@ class SortProfiles {
         } else if (command == "select") {
           order[index] = -order[index]
         }
-      }, view)
+      }, view, minimumWidth)
       if (picked == null) return [order, 0]
       if (navigation != 0) return [order, navigation]
     }

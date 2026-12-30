@@ -93,6 +93,41 @@ class EditorPane is Pane {
   }
 }
 
+// The editor refits after each change, including when rows appear or
+// disappear. Measure the value choices once, before Pane fits the list.
+class EditorList is ListView {
+  construct new() {
+    super()
+    _width = 0
+  }
+
+  setRows(rows, labels) {
+    _width = MenuUi.choiceWidth(labels)
+    for (row in rows) {
+      var field = row[3]
+      var label = field[0]
+      var choices = null
+      if (field.count > 6) {
+        choices = field[6]
+        if (label == "Comm Rate" || label == "Fake Comm Rate") {
+          choices = choices.map {|rate| BbsEditor.rateName_(rate[0], rate[1]) }
+        }
+      } else if (field[1] == "bool") {
+        choices = ["Yes", "No"]
+      } else if (field[4]) {
+        choices = ["********", "<none>"]
+      } else {
+        continue
+      }
+      var width = MenuUi.choiceWidth(choices)
+      _width = _width.max(BbsEditor.line_(label, "").count + width)
+    }
+    items = labels
+  }
+
+  preferredWidth { _width + leftInset_ + rightInset_ }
+}
+
 class ScriptListView is ListView {
   construct new(owner) {
     super()
@@ -579,7 +614,7 @@ class BbsEditor {
   // Keep the parent on the modal stack. Only its close action validates
   // and saves the entry, including changes made across several submenus.
   static populate_(app, pane, bbs, draft, defaults, state, group) {
-    var list = ListView.new()
+    var list = EditorList.new()
     pane.add(list)
     var rows = []
     var positions = {}
@@ -626,7 +661,7 @@ class BbsEditor {
         if (group == null && opensMenu_(row) && row[3][5] != "") return row[0] + "  >"
         return row[0]
       }.toList
-      list.items = labels
+      list.setRows(rows, labels)
       pane.fitContentToScreen()
       if (group == null) {
         // The title, current values and viewport all affect the final width.
@@ -1459,7 +1494,8 @@ class BbsEditor {
       var rows = (0...5).map {|i| [i, line_(labels[i], g[i])] }.toList
       rows.add([5, "Save Mode"])
       rows.add([6, "Use Program Settings"])
-      selected = MenuUi.menu(app, "Custom Screen Mode", rows, selected, help)
+      selected = MenuUi.menu(app, "Custom Screen Mode", rows, selected, help,
+          null, null, line_("", 2147483647).count + 4)
       if (selected == null) return
       if (selected >= 5) {
         if (selected == 5 && (g[0] > 255 || g[1] > 255 || g[2] > 64)) {
@@ -1721,7 +1757,7 @@ class BbsEditor {
     var summary = "Custom"
     if (disabled == 0) summary = "All On"
     if (disabled == DoorDetection.all) summary = "All Off"
-    return row_("Door Detection", summary, Fn.new {
+    return row_("Door Detection", summary, ["All On", "All Off", "Custom"], Fn.new {
       var doors = [[DoorDetection.ooii, "Operation Overkill"], [DoorDetection.pit, "The PIT!"],
                    [DoorDetection.mk, "Metal Knights"], [DoorDetection.lod, "Land of Devastation"]]
       var selected = DoorDetection.ooii
@@ -1732,7 +1768,8 @@ class BbsEditor {
           var enabled = (d["disabledDoorDetection"] & door[0]) == 0
           return [door[0], line_(door[1], enabled ? "On" : "Off")]
         }.toList
-        selected = MenuUi.menu(app, "Door Detection", rows, selected, help)
+        selected = MenuUi.menu(app, "Door Detection", rows, selected, help,
+            null, null, line_("", "Off").count + 4)
         if (selected == null) return
         d["disabledDoorDetection"] = d["disabledDoorDetection"] ^ selected
       }
@@ -1896,6 +1933,7 @@ class BbsEditor {
   static editLog_(app, d, onChange) {
     var selected = 0
     var view = ChoiceViewState.new()
+    var minimumWidth = logLine_("", "").count + MenuUi.choiceWidth(Menu.logLevels) + 4
     while (true) {
       var rows = [
         [0, logLine_("Log Filename", d["logFile"])],
@@ -1932,7 +1970,7 @@ class BbsEditor {
           d["appendLogFile"] = !d["appendLogFile"]
         }
         onChange.call()
-      }, view)
+      }, view, minimumWidth)
       if (picked == null) return
     }
   }
@@ -2056,7 +2094,7 @@ class BbsEditor {
       }))
       add.call("Connection Options", choiceRow_(app, d, "parity", "Parity", Menu.parities))
     } else if (network_(d["connType"])) {
-      add.call("Connection Options", row_("TCP Port", d["port"], Fn.new {
+      add.call("Connection Options", row_("TCP Port", d["port"], [65535], Fn.new {
         var value = MenuUi.integer(app, "TCP Port", "TCP port",
             d["port"], 1, 65535, tcpPortHelp_())
         if (value != null) d["port"] = value
@@ -2088,8 +2126,9 @@ class BbsEditor {
     }
     if (canStore) {
       var linked = d["passwordRef"] != "" || d["systemPasswordRef"] != ""
-      add.call("Login & Passwords", row_("Password Manager", linked ? "System store" : "Manage",
-          Fn.new { passwordDraft_(app, b, d, null) }))
+      var sources = ["Manage", "System store"]
+      add.call("Login & Passwords", row_("Password Manager", sources[linked ? 1 : 0],
+          sources, Fn.new { passwordDraft_(app, b, d, null) }))
     }
     if (ssh_(d["connType"])) {
       add.call("Connection Options", boolRow_(d, "sftpPublicKey", "SFTP Public Key"))
@@ -2106,7 +2145,7 @@ class BbsEditor {
       add.call("Connection Options", boolRow_(d, "deferTelnetNegotiation", "Defer Negotiate"))
     }
     if (tlsTelnet_(d["connType"])) {
-      add.call("TLS Security", row_("Trust Web PKI", yesNo_(d["tlsTrustWebPki"]), Fn.new {
+      add.call("TLS Security", row_("Trust Web PKI", yesNo_(d["tlsTrustWebPki"]), ["Yes", "No"], Fn.new {
         d["tlsTrustWebPki"] = !d["tlsTrustWebPki"]
         if (d["tlsTrustWebPki"]) d["tlsTrustedCert"] = ""
       }))
@@ -2235,7 +2274,7 @@ class BbsEditor {
     var paletteCount = d["palette"].count
     var paletteLabel = "Default"
     if (paletteCount != 0) paletteLabel = "%(paletteCount) custom colors"
-    var paletteRow = row_("Palette", paletteLabel, Fn.new {
+    var paletteRow = row_("Palette", paletteLabel, ["Default", "16 custom colors"], Fn.new {
       editPalette_(app, d, Fn.new { update_(app, b, d, defaults) })
     })
     if (paletteCount != 0) paletteRow[2] = Fn.new { d["palette"] = [] }
