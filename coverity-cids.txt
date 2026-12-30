@@ -273,4 +273,4 @@
 515289 IGNORE: false positive; wait_for_batch copies state under the batch mutex. format_web_progress reads the separate snapshot synchronously before the caller reuses it.
 515290 IGNORE: false positive; refresh_batch sets PENDING before starting the worker for that slot. Earlier workers update only their own rows and wait_for_batch starts after the loop.
 515291 IGNORE: false positive; finish_batch reads status only after a successful join or when no thread started for that row. A failed join sets IO_ERROR_IO and skips the read.
-515292
+515292 IGNORE: false positive; wait_for_batch copies FAILED and its status together under the mutex. format_web_progress reads that caller-owned copy while workers update separate storage.
