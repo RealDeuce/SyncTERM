@@ -51,6 +51,18 @@ foreach(kind STATIC SHARED)
 		"-DPROVIDE=${kind}" "-DCMAKE_INSTALL_PREFIX=${TEST_ROOT}/prefix-${kind}")
 	run("build-${kind}" TRUE "${CMAKE_COMMAND}" --build "${TEST_ROOT}/provide-${kind}" --target install)
 endforeach()
+# Configure only. An empty prefix forces the pinned fallback without fetching it.
+if(NOT CMAKE_HOST_WIN32 AND NOT CMAKE_HOST_APPLE)
+	set(botan "${CMAKE_COMMAND}" -S "${source}" "-DPROJECT_MODULES=${modules}"
+		-DDEPENDENCY_NAME=BOTAN -DSYNCTERM_DEPENDENCY_DOWNLOADS=OFF
+		"-DST_DEP_BOTAN_ARCHIVE=${TEST_ROOT}/unused.tar")
+	run(botan-installed TRUE ${botan} -B "${TEST_ROOT}/botan-installed"
+		-DST_DEP_BOTAN_SOURCE=AUTO "-DST_DEP_BOTAN_ROOT=${TEST_ROOT}/prefix-SHARED" -DEXPECTED=SHARED)
+	run(botan-fallback TRUE ${botan} -B "${TEST_ROOT}/botan-fallback"
+		-DST_DEP_BOTAN_SOURCE=AUTO "-DST_DEP_BOTAN_ROOT=${TEST_ROOT}/empty" -DEXPECTED=STATIC)
+	run(botan-shared TRUE ${botan} -B "${TEST_ROOT}/botan-shared"
+		-DST_DEP_BOTAN_SOURCE=BUNDLED -DST_DEP_BOTAN_LINKAGE=SHARED -DEXPECTED=SHARED)
+endif()
 # The static SDL2 SDK exports its link dependencies as a
 # CMake target. Its Windows headers rename the entry point by default.
 set(sdl_fixture "${TEST_ROOT}/sdl-sdk")

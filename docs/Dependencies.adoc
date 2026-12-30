@@ -14,15 +14,19 @@ macOS and Windows default to native video, PCM and MIDI backends, with static
 third-party decoding and crypto libraries. SDL, PortAudio, FluidSynth and
 libADLMIDI are opt-in there. OS frameworks and system libraries link normally.
 On other platforms, optional third-party libraries load on demand and the
-crypto provider defaults to shared linkage. Set
+installed crypto provider defaults to shared linkage. Set
 `-DSYNCTERM_STATIC_DEPENDENCIES=ON` to prefer static non-crypto libraries.
 Explicit per-library linkage settings take precedence. OS and compiler
 runtime libraries retain their normal linkage.
 
 `CRYPTO_BACKEND` accepts `OpenSSL`, `Botan`, `none`, or an empty automatic
 selection. Automatic selection prefers a usable installed OpenSSL 3, then
-installed Botan 3, then the pinned Botan source build. SyncTERM crypto, TLS
-and a bundled DeuceSSH all consume the same resolved provider target.
+installed Botan 3.13 or newer, then the pinned Botan source build. SyncTERM
+links the pinned Botan statically by default so the executable and libretro
+core can run without the build tree. If you select
+`-DST_DEP_BOTAN_LINKAGE=SHARED`, make the matching Botan runtime available
+to the system loader. SyncTERM crypto, TLS and a bundled DeuceSSH all consume
+the same resolved provider target.
 macOS does not supply a supported OpenSSL development installation.
 
 DeuceSSH comes from an installed package or the upstream release archive.
