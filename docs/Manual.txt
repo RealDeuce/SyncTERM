@@ -2212,20 +2212,24 @@ updated.
 
 === Installing Terminfo Entry
 
-When using *nix software through SyncTERM either locally via the shell
-protocol, or remotely via SSH or as a door on a BBS, it helps immensely
-if the remote has a terminfo entry for SyncTERM installed.  To install
-the terminfo entry, follow the following steps:
+Run `syncterm -T > syncterm.terminfo` to write the terminal descriptions.
+Copy the file to the host where the terminal application runs if necessary.
+On that host, compile the entries for your account with
+`tic -sx -o "$HOME/.terminfo" syncterm.terminfo`.  Repeat after upgrading
+SyncTERM to pick up new capabilities.
 
-1. Write the terminfo entry to a file +
-`syncterm -T > syncterm.terminfo`
-2. Compile the entry and install it +
-`tic -sx syncterm.terminfo` +
-By default, it is only installed for the current user.
+The entries describe the default ANSI-BBS settings.  Use `TERM=syncterm`
+for the basic eight-colour entry.  On a bitmap display, use
+`TERM=syncterm-bitmap` for 256 indexed colours, direct RGB colour,
+palette changes, SGR mouse reports and synchronized updates.
+If an application cannot find the compiled entry, try setting
+`TERMINFO` explicitly for that command, for example
+`env TERMINFO="$HOME/.terminfo" TERM=syncterm-bitmap your-program`.
 
-Once the terminfo entries are installed, you can use them by setting the
-`TERM` environment variable to `syncterm`.  In Bourne shells, this is
-usually accomplished with the command `export TERM=syncterm`.
+For applications that cannot determine the window size, the number in a
+fixed-size entry counts usable rows.  For example, an 80x25 bitmap display
+with a status line uses `syncterm-24-bitmap`.  A 132x25 bitmap display
+with a status line uses `syncterm-24-w-bitmap`.
 
 === MBBS GHost
 

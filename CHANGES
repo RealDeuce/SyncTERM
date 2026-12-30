@@ -103,6 +103,8 @@ Allow automatic Multi-Punter downloads to be disabled per entry
 Support out-of-band data in RLogin modes
 Use portable per-BBS cache keys and rename or delete caches with their entries (#297)
 Rework ANSI parsing and keystroke handling
+Update the syncterm -T terminfo entries for scrolling, text attributes,
+    modified function keys, screen sizes and bitmap colour and mouse support
 Support synchronized ANSI screen updates and text-area resizing
 Add ANSI strikethrough, overline and double underline
 Add status line selection, host writes and DECRQSS queries

@@ -1018,6 +1018,13 @@ if(BUILD_TESTING)
 			unset(_ws_args)
 			unset(_ws_openssl)
 
+			foreach(_entry syncterm syncterm-bitmap)
+				add_test(NAME syncterm_terminfo_${_entry}
+					COMMAND Python3::Interpreter -B ${CMAKE_CURRENT_SOURCE_DIR}/tests/st_terminfo_test.py
+					$<TARGET_FILE:syncterm_app> ${_entry} ${CMAKE_BINARY_DIR}/reports/test-control)
+				set_tests_properties(syncterm_terminfo_${_entry} PROPERTIES
+					SKIP_RETURN_CODE 77 TIMEOUT 60 LABELS "terminal;conformance")
+			endforeach()
 			foreach(_group movement editing margins attributes queries extensions keyboard recovery)
 				foreach(_encoding CP437 UTF-8)
 					add_test(NAME syncterm_conformance_${_group}_${_encoding}

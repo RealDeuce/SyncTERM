@@ -11,38 +11,53 @@
 
 static const char *const parts[] = {
     "\n# terminfo database entry for SyncTERM\n",
-    "# compile with tic -x to get the user-defined capabilities for vim (bracketed pasted)\n",
-    "syncterm|SyncTERM,\n",
-    "\tam,bce,da,ndscr,\n",
-    "\tit#8,colors#8,pairs#64,\n",
-    "\tacsc=}\\234|\\330{\\322+\\020\\,\\021l\\332m\\300k\\277j\\331u\\264t\\303v\\301w\\302q\\304x\\263n\\305`^Da\\260f\\370g\\361~\\371.^Y-^Xh\\261i^U0\\333y\\363z\\362,\n",
+    "# compile with tic -x to include extended capabilities\n",
+    "syncterm|SyncTERM ANSI-BBS,\n",
+    "\tam,bce,mir,msgr,AX,\n",
+    "\tit#8,colors#8,pairs#64,U8#1,\n",
+    "\tacsc=}\\234|\\330{\\343+\\020\\,\\021l\\332m\\300k\\277j\\331u\\264t\\303v\\301w\\302q\\304x\\263n\\305`^Da\\260f\\370g\\361~\\371.^Y-^Xh\\261i^U0\\333y\\363z\\362,\n",
     "\tcbt=\\E[Z,bel=^G,cr=^M,csr=\\E[%i%p1%d;%p2%dr,tbc=\\E[3g,\n",
     "\tmgc=\\E[?69h\\E[s\\E[?69l,clear=\\E[2J,el1=\\E[1K,\n",
     "\tel=\\E[K,ed=\\E[J,hpa=\\E[%i%p1%dG,vpa=\\E[%i%p1%dd,\n",
     "\tcup=\\E[%i%p1%d;%p2%dH,cud1=^J,home=\\E[H,\n",
-    "\tcivis=\\E[?25l,cub1=\\E[D,cnorm=\\E[?25h,cuf1=\\E[C,ll=\\E[255H,cuu1=\\E[A,\n",
-    "\tcvvis=\\E[?25h,dch1=\\E[P,dl1=\\E[M,smam=\\E[?7h,blink=\\E[5m,bold=\\E[1m,\n",
+    "\tcivis=\\E[?25l,cub1=\\E[D,cnorm=\\E[3 q\\E[?25h,cvvis=\\E[1 q\\E[?25h,\n",
+    "\tcuf1=\\E[C,ll=\\E[65535H,cuu1=\\E[A,\n",
+    "\tdch1=\\E[P,dl1=\\E[M,smam=\\E[?7h,blink=\\E[5m,bold=\\E[1m,\n",
     "\tech=\\E[%p1%dX,rmam=\\E[?7l,sgr0=\\E[m,is1=\\Ec,ich1=\\E[@,il1=\\E[L,kbs=^H,\n",
     "\tkcbt=\\E[Z,kdch1=\\177,kcud1=\\E[B,kend=\\E[K,khome=\\E[H,kich1=\\E[@,\n",
     "\tkf1=\\E[11~,kf2=\\E[12~,\n",
     "\tkf3=\\E[13~,kf4=\\E[14~,kf5=\\E[15~,kf6=\\E[17~,kf7=\\E[18~,kf8=\\E[19~,\n",
     "\tkf9=\\E[20~,kf10=\\E[21~,kf11=\\E[23~,kf12=\\E[24~,kcub1=\\E[D,knp=\\E[U,\n",
+    "\tkf13=\\E[11;2~,kf14=\\E[12;2~,kf15=\\E[13;2~,kf16=\\E[14;2~,\n",
+    "\tkf17=\\E[15;2~,kf18=\\E[17;2~,kf19=\\E[18;2~,kf20=\\E[19;2~,\n",
+    "\tkf21=\\E[20;2~,kf22=\\E[21;2~,kf23=\\E[23;2~,kf24=\\E[24;2~,\n",
+    "\tkf25=\\E[11;5~,kf26=\\E[12;5~,kf27=\\E[13;5~,kf28=\\E[14;5~,\n",
+    "\tkf29=\\E[15;5~,kf30=\\E[17;5~,kf31=\\E[18;5~,kf32=\\E[19;5~,\n",
+    "\tkf33=\\E[20;5~,kf34=\\E[21;5~,kf35=\\E[23;5~,kf36=\\E[24;5~,\n",
+    /* Alt-F4 closes the application, so leave kf52 unassigned. */
+    "\tkf49=\\E[11;3~,kf50=\\E[12;3~,kf51=\\E[13;3~,\n",
+    "\tkf53=\\E[15;3~,kf54=\\E[17;3~,kf55=\\E[18;3~,kf56=\\E[19;3~,\n",
+    "\tkf57=\\E[20;3~,kf58=\\E[21;3~,kf59=\\E[23;3~,kf60=\\E[24;3~,\n",
     "\tkpp=\\E[V,kcuf1=\\E[C,kcuu1=\\E[A,nel=^M^J,dch=\\E[%p1%dP,dl=\\E[%p1%dM,\n",
     "\tcud=\\E[%p1%dB,ich=\\E[%p1%d@,indn=\\E[%p1%dS,il=\\E[%p1%dL,cub=\\E[%p1%dD,\n",
     "\tcuf=\\E[%p1%dC,rin=\\E[%p1%dT,cuu=\\E[%p1%dA,rep=%p1%c\\E[%p2%{1}%-%db,\n",
     "\trs1=\\Ec,rc=\\E[u,sc=\\E[s,ind=\\n,ri=\\EM,\n",
-    "\tsgr=\\E[0%?%p1%p6%|%t;1%;%?%p4%|%t;5%;%?%p1%p3%|%t;7%;%?%p7%|%t;8%;m,\n",
+    "\tsmir=\\E[4h,rmir=\\E[4l,rev=\\E[7m,invis=\\E[8m,\n",
+    "\tsgr=\\E[0%?%p1%p6%|%t;1%;%?%p4%t;5%;%?%p1%p3%|%t;7%;%?%p7%t;8%;m,\n",
     "\tsmglp=\\E[?69h\\E[%{1}%p1%+%d;0s\\E[?69l,smgrp=\\E[?69h\\E[0;%{1}%p1%+%ds\\E[?69l,\n",
     "\thts=\\EH,ht=\t,setab=\\E[4%p1%dm,setaf=\\E[3%p1%dm,\n",
-    "\tsmglr=\\E[?69h\\E[%i%p1%d;%p2%ds\\E[?69l,smso=\\E[0;1;7m,rmso=\\E[m,\n",
+    "\tsmglr=\\E[?69h\\E[%i%p1%d;%p2%ds\\E[?69l,smso=\\E[1;7m,rmso=\\E[22;27m,\n",
     "\top=\\E[39;49m,u6=\\E[%i%d;%dR,u7=\\E[6n,\n",
+    "\tu8=\\E[=67;84;101;114;109;%[;0123456789]c,u9=\\E[c,\n",
     "\tsmgtb=\\E[%i%p1%d;%p2%dr,\n",
-    "\tSe=\\E[ q,Ss=\\E[%p1%d q,\n",
+    "\tSe=\\E[3 q,Ss=\\E[%p1%d q,\n",
     "\tBD=\\E[?2004l,BE=\\E[?2004h,PE=\\E[201~,PS=\\E[200~,\n",
     "syncterm-bitmap|SyncTERM in Bitmap Mode,\n",
-    "\tccc,\n",
+    /* setaf/setab take palette indices. RGB would advertise packed values. */
+    "\tccc,Tc,oc=\\E]104\\E\\\\,\n",
+    "\tsetrgbf=\\E[38;2;%p1%d;%p2%d;%p3%dm,setrgbb=\\E[48;2;%p1%d;%p2%d;%p3%dm,\n",
+    "\tkmous=\\E[<,XM=\\E[?1006;1000%?%p1%{1}%=%th%el%;,\n",
     "\tSync=\\E[?2026%?%p1%{1}%=%th%el%;,\n",
-    "\tsmir=\\E[4h,rmir=\\E[4l,\n",
     "\tcolors#256,pairs#65535,\n",
     "\tdim=\\E[2m,norm=\\E[22m,blink2=\\E[6m,\n",
     "\tsmul=\\E[4m,smul2=\\E[21m,rmul=\\E[24m,\n",
@@ -52,112 +67,59 @@ static const char *const parts[] = {
     "\tsetab=\\E[%?%p1%{8}%<%t4%p1%d%e%p1%{16}%<%t10%p1%{8}%-%d%e48;5;%p1%d%;m,\n",
     "\tsetaf=\\E[%?%p1%{8}%<%t3%p1%d%e%p1%{16}%<%t9%p1%{8}%-%d%e38;5;%p1%d%;m,\n",
     "\tuse=syncterm,\n",
-    "syncterm-24|SyncTERM 80x25,\n",
-    "\tlines#24,use=syncterm,\n",
-    "syncterm-25|SyncTERM No Status Line,\n",
-    "\tlines#25,use=syncterm,\n",
-    "syncterm-27|SyncTERM 80x28 With Status,\n",
-    "\tlines#27,use=syncterm,\n",
-    "syncterm-28|SyncTERM 80x28 No Status Line,\n",
-    "\tlines#28,use=syncterm,\n",
-    "syncterm-42|SyncTERM 80x23,\n",
-    "\tlines#42,use=syncterm,\n",
-    "syncterm-43|SyncTERM 80x23 No Status Line,\n",
-    "\tlines#43,use=syncterm,\n",
-    "syncterm-49|SyncTERM 80x50,\n",
-    "\tlines#49,use=syncterm,\n",
-    "syncterm-50|SyncTERM 80x50 No Status Line,\n",
-    "\tlines#50,use=syncterm,\n",
-    "syncterm-59|SyncTERM 80x60,\n",
-    "\tlines#59,use=syncterm,\n",
-    "syncterm-60|SyncTERM 80x60 No Status Line,\n",
-    "\tlines#60,use=syncterm,\n",
-    "syncterm-w|SyncTERM Wide,\n",
-    "\tcols#132,use=syncterm,\n",
-    "syncterm-25-w|SyncTERM No Status Line,\n",
-    "\tcols#132,lines#25,use=syncterm,\n",
-    "syncterm-27-w|SyncTERM 132x28 With Status,\n",
-    "\tcols#132,lines#27,use=syncterm,\n",
-    "syncterm-28-w|SyncTERM 132x28 No Status Line,\n",
-    "\tcols#132,lines#28,use=syncterm,\n",
-    "syncterm-36-w|SyncTERM 132x37,\n",
-    "\tcols#132,lines#36,use=syncterm,\n",
-    "syncterm-37-w|SyncTERM 132x37 No Status Line,\n",
-    "\tcols#132,lines#37,use=syncterm,\n",
-    "syncterm-42-w|SyncTERM 132x23,\n",
-    "\tcols#132,lines#42,use=syncterm,\n",
-    "syncterm-43-w|SyncTERM 132x23 No Status Line,\n",
-    "\tcols#132,lines#43,use=syncterm,\n",
-    "syncterm-49-w|SyncTERM 132x50,\n",
-    "\tcols#132,lines#49,use=syncterm,\n",
-    "syncterm-50-w|SyncTERM 132x50 No Status Line,\n",
-    "\tcols#132,lines#50,use=syncterm,\n",
-    "syncterm-51-w|SyncTERM 132x52,\n",
-    "\tcols#132,lines#51,use=syncterm,\n",
-    "syncterm-52-w|SyncTERM 132x52 No Status Line,\n",
-    "\tcols#132,lines#52,use=syncterm,\n",
-    "syncterm-59-w|SyncTERM 132x60,\n",
-    "\tcols#132,lines#59,use=syncterm,\n",
-    "syncterm-60-w|SyncTERM 132x60 No Status Line,\n",
-    "\tcols#132,lines#60,use=syncterm,\n",
-    "syncterm-24-bitmap|SyncTERM 80x25,\n",
-    "\tlines#24,use=syncterm-bitmap,\n",
-    "syncterm-25-bitmap|SyncTERM No Status Line,\n",
-    "\tlines#25,use=syncterm-bitmap,\n",
-    "syncterm-27-bitmap|SyncTERM 80x28 With Status,\n",
-    "\tlines#27,use=syncterm-bitmap,\n",
-    "syncterm-28-bitmap|SyncTERM 80x28 No Status Line,\n",
-    "\tlines#28,use=syncterm-bitmap,\n",
-    "syncterm-42-bitmap|SyncTERM 80x23,\n",
-    "\tlines#42,use=syncterm-bitmap,\n",
-    "syncterm-43-bitmap|SyncTERM 80x23 No Status Line,\n",
-    "\tlines#43,use=syncterm-bitmap,\n",
-    "syncterm-49-bitmap|SyncTERM 80x50,\n",
-    "\tlines#49,use=syncterm-bitmap,\n",
-    "syncterm-50-bitmap|SyncTERM 80x50 No Status Line,\n",
-    "\tlines#50,use=syncterm-bitmap,\n",
-    "syncterm-59-bitmap|SyncTERM 80x60,\n",
-    "\tlines#59,use=syncterm-bitmap,\n",
-    "syncterm-60-bitmap|SyncTERM 80x60 No Status Line,\n",
-    "\tlines#60,use=syncterm-bitmap,\n",
-    "syncterm-w-bitmap|SyncTERM Wide,\n",
-    "\tcols#132,use=syncterm-bitmap,\n",
-    "syncterm-25-w-bitmap|SyncTERM No Status Line,\n",
-    "\tcols#132,lines#25,use=syncterm-bitmap,\n",
-    "syncterm-27-w-bitmap|SyncTERM 132x28 With Status,\n",
-    "\tcols#132,lines#27,use=syncterm-bitmap,\n",
-    "syncterm-28-w-bitmap|SyncTERM 132x28 No Status Line,\n",
-    "\tcols#132,lines#28,use=syncterm-bitmap,\n",
-    "syncterm-36-w-bitmap|SyncTERM 132x37,\n",
-    "\tcols#132,lines#36,use=syncterm-bitmap,\n",
-    "syncterm-37-w-bitmap|SyncTERM 132x37 No Status Line,\n",
-    "\tcols#132,lines#37,use=syncterm-bitmap,\n",
-    "syncterm-42-w-bitmap|SyncTERM 132x23,\n",
-    "\tcols#132,lines#42,use=syncterm-bitmap,\n",
-    "syncterm-43-w-bitmap|SyncTERM 132x23 No Status Line,\n",
-    "\tcols#132,lines#43,use=syncterm-bitmap,\n",
-    "syncterm-49-w-bitmap|SyncTERM 132x50,\n",
-    "\tcols#132,lines#49,use=syncterm-bitmap,\n",
-    "syncterm-50-w-bitmap|SyncTERM 132x50 No Status Line,\n",
-    "\tcols#132,lines#50,use=syncterm-bitmap,\n",
-    "syncterm-51-w-bitmap|SyncTERM 132x52,\n",
-    "\tcols#132,lines#51,use=syncterm-bitmap,\n",
-    "syncterm-52-w-bitmap|SyncTERM 132x52 No Status Line,\n",
-    "\tcols#132,lines#52,use=syncterm-bitmap,\n",
-    "syncterm-59-w-bitmap|SyncTERM 132x60,\n",
-    "\tcols#132,lines#59,use=syncterm-bitmap,\n",
-    "syncterm-60-w-bitmap|SyncTERM 132x60 No Status Line,\n",
-    "\tcols#132,lines#60,use=syncterm-bitmap,\n",
 };
 
 int
 st_terminfo_write(FILE *stream)
 {
+	static const struct {
+		unsigned columns;
+		unsigned rows;
+	} sizes[] = {
+	    {80,  25},
+	    {80,  28},
+	    {80,  30},
+	    {80,  43},
+	    {80,  50},
+	    {80,  60},
+	    {132, 25},
+	    {132, 28},
+	    {132, 30},
+	    {132, 34},
+	    {132, 37},
+	    {132, 43},
+	    {132, 50},
+	    {132, 52},
+	    {132, 60},
+	};
+
+	static const char *const suffixes[] = {"", "-bitmap"};
+
 	if (stream == NULL)
 		return -1;
 	for (size_t i = 0; i < sizeof(parts) / sizeof(parts[0]); ++i) {
 		if (fputs(parts[i], stream) == EOF)
 			return -1;
+	}
+	for (size_t i = 0; i < sizeof(suffixes) / sizeof(suffixes[0]); ++i) {
+		const char *suffix = suffixes[i];
+		if (fprintf(stream, "syncterm-w%s|SyncTERM Wide,\n\tcols#132,use=syncterm%s,\n", suffix, suffix)
+		    < 0)
+			return -1;
+		/* Fixed-size names count usable lines, excluding any status row. */
+		for (size_t j = 0; j < sizeof(sizes) / sizeof(sizes[0]); ++j) {
+			const char *wide = sizes[j].columns == 132 ? "-w" : "";
+			for (unsigned status = 0; status <= 1; ++status) {
+				unsigned lines = sizes[j].rows - status;
+				if (fprintf(stream,
+					"syncterm-%u%s%s|SyncTERM %ux%u %s Status Line,\n"
+					"\tcols#%u,lines#%u,use=syncterm%s,\n",
+					lines, wide, suffix, sizes[j].columns, sizes[j].rows,
+					status ? "With" : "No", sizes[j].columns, lines, suffix)
+				    < 0)
+					return -1;
+			}
+		}
 	}
 	return 0;
 }
