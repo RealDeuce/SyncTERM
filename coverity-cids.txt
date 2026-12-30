@@ -63,7 +63,6 @@
 514919 IGNORE: false positive; Population is a signed word and the largest growth factor magnitude is 8205. Their product fits int32_t.
 514920 IGNORE: false positive; The 4095-byte limit bounds the prefix and each copy is clipped to the remaining space before updating the length.
 514921 IGNORE: false positive; destroy_engine enters holding the output mutex, releases it around audio_engine_destroy and reacquires it before returning.
-514922 IGNORE: false positive; report_batch copies progress under the batch mutex and passes a detached snapshot to the callback.
 514923 IGNORE: intentional; strtoumax can return a batch count wider than 32-bit size_t. Report unknown instead of truncating it.
 514924 IGNORE: false positive; Empty catalogs stop at lower == count before lookup. A successful nonempty lookup catalog has both arrays allocated.
 514925 IGNORE: intentional; The signed 64-bit audio read count must be capped before passing a 32-bit size to fread or memcpy.
@@ -73,7 +72,6 @@
 514929 IGNORE: false positive; NFD and folding append through scalar_reserve before writing the first item. Empty lists skip all count-controlled accesses.
 514930 IGNORE: false positive; A nonempty directory name loses the trailing slash. The length-byte allocation includes room for the terminator at length minus one.
 514931 IGNORE: false positive; The validated increment is at most 60. The period fits 60000 and the fractional scale is divided by ten before multiplying by a decimal digit.
-514932 IGNORE: false positive; TLS diagnostics run synchronously inside the serialized TLS operation. Setup and teardown have exclusive ownership.
 514933 IGNORE: false positive; The first pass checks both private planes. Any indexed colour sets indexed and failed palette allocation prevents the second pass.
 514934 IGNORE: false positive; NFD and folding append through scalar_reserve before writing the first item. Empty lists skip all count-controlled accesses.
 514935 IGNORE: intentional; The C runtime creates and removes a temporary stream. The application never selects its name or reopens it by path.
@@ -84,7 +82,6 @@
 514940 IGNORE: false positive; The area is a product of two unsigned bytes and can be at most 65025.
 514941 IGNORE: false positive; pad_attach_collections publishes the count only after successful allocation. Failure leaves zero iterations for detach.
 514942 IGNORE: intentional; RIPscrip numeric fields require ASCII zero padding to their encoded width.
-514944 IGNORE: false positive; The wait loop rechecks batch.complete against batch.count under the mutex after each wait and after reporting progress.
 514945 IGNORE: false positive; Input bytes are unsigned and the escape buffer is reset at capacity before the next byte is appended.
 514946 IGNORE: intentional; PortAudio symbols resolved. The process retains the native loader reference even on a probe or Pa_Initialize failure.
 514947 IGNORE: false positive; The caller supplies the buffer extent as size_t. Clamping to SSIZE_MAX only shortens that extent for the signed POSIX I/O result.
@@ -245,7 +242,6 @@
 515119 IGNORE: false positive; The zero-initialized recording only receives a directory through the theme_path callback. A nonnull directory implies a valid callback.
 515120 IGNORE: intentional; RIP3 projects to integral device coordinates before converting those pixels to double for geometry operations.
 515121 IGNORE: intentional; RIP3 projects to integral device coordinates before converting those pixels to double for geometry operations.
-515122 IGNORE: false positive; The wait loop rechecks batch.complete against batch.count under the mutex after each wait and after reporting progress.
 515123 IGNORE: false positive; Both dice are explicitly checked against 1 through 6 before selecting their masks.
 515124 IGNORE: false positive; Only the single player worker changes playing_pcm_file. Its decoder callbacks run synchronously and public readers take the mutex.
 515125 IGNORE: false positive; live is entered by the player worker with the player mutex held. Initial progress and the rendered frame count are reset before releasing it.
@@ -269,9 +265,12 @@
 515143 IGNORE: false positive; mk_summary returns MK_OK only for at most ten players. The display loop runs after that check.
 515144 IGNORE: false positive; ansi rejects reentry while flushing. A full buffer therefore reaches flush_text with flushing clear, which resets tty_length before callbacks and the next append.
 515145 IGNORE: false positive; The 16-bit count is checked against remaining bytes using the record stride and reserve succeeds before iteration.
-515150
 515151 IGNORE: false positive; convert takes uint8_t. CP437 bytes 128..255 index the 128-entry table at byte minus 128. fill_source reserves five output bytes for a CR and up to four UTF-8 bytes.
 515152 IGNORE: false positive; POSIX fstat failure sets errno and io_error_from_errno maps every nonzero value to an error. fs_copy_file then closes the input and returns. Only a successful copy_destination supplies output.
-515153
-515154
 515155 IGNORE: false positive; rip_protocol_supported compares the loop index with the eight-entry rip_protocols array. Only shifts 0..7 execute on either width. QuickB uses a separate constant for bit 31.
+515287
+515288
+515289
+515290
+515291
+515292
