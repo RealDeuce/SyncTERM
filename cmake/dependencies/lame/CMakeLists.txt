@@ -1,7 +1,7 @@
 # Copyright (c) 2026 Stephen Hurd; SPDX-License-Identifier: BSD-2-Clause
 # Library-only adapter for pinned LAME, whose upstream build is Autotools.
 cmake_minimum_required(VERSION 3.22)
-project(SyncTERMLame VERSION 4.0 LANGUAGES C)
+project(SyncTERMLame VERSION 4.1 LANGUAGES C)
 include(CheckIncludeFile)
 include(CheckTypeSize)
 include(CheckCSourceCompiles)

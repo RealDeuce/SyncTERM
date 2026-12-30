@@ -212,13 +212,20 @@ CMake and a native build tool for CMake recipes; Python and Ninja or make for
 Botan (MSVC requires Ninja, including the copy bundled with Visual Studio);
 Perl and make for OpenSSL; make for Autotools recipes; Meson and Ninja for Meson
 recipes. Wayland additionally needs a host `wayland-scanner` and protocol XML
-development data. Cross-compilation must supply the target toolchain/sysroot;
+development data. On systems without native epoll, static Wayland also
+requires the `epoll-shim` development package and its pkg-config file.
+Cross-compilation must supply the target toolchain/sysroot;
 the resolver does not execute target programs during configuration.
 `ST_CONSOLE_WAYLAND_DATA`, `ST_CONSOLE_WAYLAND_PROTOCOL_DATA`, and
 `ST_CONSOLE_WAYLAND_SCANNER` can select those host data directories/tool
 independently of installed or pinned target libraries.
 PulseAudio and PipeWire source builds also require the platform's gettext/intl
 development contract (which may be part of libc).
+
+SyncTERM requires CMake 3.22 or newer. The bundled mpg123 build requires
+CMake 3.27 or newer, including when pulled in by bundled libsndfile.
+With an older CMake, use an installed libmpg123 with
+`ST_DEP_MPG123_SOURCE=INSTALLED`.
 
 Pinned builds use upstream configuration options wherever those options cover
 the required behavior. PipeWire's optional SPA plugins are selected through

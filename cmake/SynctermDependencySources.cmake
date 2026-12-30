@@ -305,6 +305,17 @@ function(syncterm_dependency_source name mode target)
 	if(name MATCHES "^(BOTAN|OPENSSL|ALSA|SDL2|PULSEAUDIO|PIPEWIRE)$")
 		target_link_libraries(${target} INTERFACE ${CMAKE_DL_LIBS})
 	endif()
+	if(name STREQUAL "WAYLAND" AND mode STREQUAL "STATIC")
+		# The client archive includes wayland-os.c, which uses epoll even
+		# when only the client API is linked.
+		syncterm_check_c17_source("#include <sys/epoll.h>
+int main(void) { return epoll_create(1) + epoll_create1(0); }" ST_DEP_WAYLAND_NATIVE_EPOLL)
+		if(NOT ST_DEP_WAYLAND_NATIVE_EPOLL)
+			find_package(PkgConfig REQUIRED)
+			pkg_check_modules(ST_WAYLAND_EPOLL REQUIRED IMPORTED_TARGET GLOBAL epoll-shim)
+			target_link_libraries(${target} INTERFACE "$<LINK_ONLY:PkgConfig::ST_WAYLAND_EPOLL>")
+		endif()
+	endif()
 	if(name STREQUAL "LIBUSB" AND APPLE AND mode STREQUAL "STATIC")
 		target_link_libraries(${target} INTERFACE objc "-Wl,-framework,IOKit" "-Wl,-framework,CoreFoundation" "-Wl,-framework,Security")
 	endif()

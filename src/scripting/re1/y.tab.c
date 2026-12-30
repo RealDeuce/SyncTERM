@@ -1348,17 +1348,6 @@ parse_unanchored(char *s)
 	return reg(Paren, parsed_regexp, nil);   // $0 parens
 }
 
-Regexp *
-parse(char *s)
-{
-	Regexp *r, *dotstar;
-
-	r          = parse_unanchored(s);
-	dotstar    = reg(Star, reg(Dot, nil, nil), nil);
-	dotstar->n = 1;   // non-greedy
-	return reg(Cat, dotstar, r);
-}
-
 void *
 mal(int n)
 {

@@ -305,6 +305,8 @@ function(syncterm_dependency_recipe name)
 		set(package libffi)
 		set(header ffi.h)
 		set(libs ffi)
+		# Static libffi also links into the libretro shared object via Wayland.
+		set(options --enable-pic)
 	elseif(name STREQUAL "EXPAT")
 		set(package expat)
 		set(header expat.h)
