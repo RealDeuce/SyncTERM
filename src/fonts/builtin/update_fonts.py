@@ -77,15 +77,15 @@ def parse_hex(data, height, name):
 
 
 def braille_bitmap(pattern):
-    # Centre each 2x2 dot in its 4x4 square so spacing continues across cells.
+    # Match Unifont's raised dots on 3-pixel centres, leaving inactive dots blank.
     bitmap = bytearray(16)
     for row, (left, right) in enumerate(((1, 4), (2, 5), (3, 6), (7, 8))):
         dots = 0
         if pattern & (1 << (left - 1)):
-            dots |= 0x60
+            dots |= 0x30
         if pattern & (1 << (right - 1)):
             dots |= 0x06
-        bitmap[4 * row + 1] = bitmap[4 * row + 2] = dots
+        bitmap[3 * row + 3] = bitmap[3 * row + 4] = dots
     return bytes(bitmap)
 
 

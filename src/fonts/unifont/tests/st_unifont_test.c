@@ -70,16 +70,16 @@ st_unifont_test_main(void)
 	CHECK(st_console_register_static_font(console, &st_unifont_font, &composite) == 0);
 	CHECK(st_console_register_static_font(console, &st_unscii_16_font, &unscii) == 0);
 	CHECK(composite == 0 && unscii == 1);
-	/* Each raised Braille dot occupies the middle 2x2 pixels of a 4x4 square. */
+	/* Braille dots have one blank pixel between columns and three between cells. */
 	for (uint32_t pattern = 0; pattern < 256; ++pattern) {
 		static const uint8_t left[]       = {1, 2, 4, 64};
 		static const uint8_t right[]      = {8, 16, 32, 128};
 		uint8_t              expected[16] = {0};
 
 		for (size_t row = 0; row < 4; ++row) {
-			uint8_t dots = (pattern & left[row] ? 0x60 : 0) | (pattern & right[row] ? 0x06 : 0);
-			expected[1 + row * 4] = dots;
-			expected[2 + row * 4] = dots;
+			uint8_t dots = (pattern & left[row] ? 0x30 : 0) | (pattern & right[row] ? 0x06 : 0);
+			expected[3 + row * 3] = dots;
+			expected[4 + row * 3] = dots;
 		}
 		CHECK(st_console_font_lookup(console, composite, 0x2800 + pattern, &glyph_font, &composite_glyph,
 			  &columns) == 0);

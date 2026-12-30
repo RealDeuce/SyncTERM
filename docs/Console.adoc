@@ -424,8 +424,9 @@ maps.  The Font Management screen filters them by the sizes actually present:
 
 For 8x8 modes, font zero is UNSCII 8x8.  For 8x16 modes, the default build
 uses SyncTERM Unicode, derived from GNU Unifont with UNSCII overlaid on
-matching glyphs except for Braille. SyncTERM draws raised Braille dots as
-evenly spaced 2x2 squares and leaves inactive positions blank.
+matching glyphs except for Braille. SyncTERM leaves inactive dots blank
+and spaces raised dots closer together within each character than between
+characters.
 Disabling `SYNCTERM_ENABLE_UNIFONT` uses UNSCII 8x16 alone.
 SyncTERM Unicode is distributed under SIL OFL 1.1. Its copyright notices and
 full license are available under SyncTERM Settings > Information > Licenses; see also

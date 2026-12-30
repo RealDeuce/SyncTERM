@@ -4,8 +4,12 @@
 `unifont_all-18.0.01.hex.gz` distribution, including its supplementary-plane
 and private-use glyphs. UNSCII 8x16 glyphs take precedence on duplicates
 except for Braille Patterns (U+2800–U+28FF). SyncTERM generates these
-glyphs with a 2x2 dot centred in each active 4x4 square. Inactive squares
-are blank, and dot spacing stays uniform across character boundaries.
+glyphs with Unifont's raised dot positions and leaves inactive dots blank.
+The 2x2 dots are 3 pixels apart centre to centre in both directions within
+a cell. The nearest dot columns of adjacent cells are 5 pixels apart.
+This approximates the [embossed paper proportions documented by the Braille
+Authority of North America](https://www.brailleauthority.org/size-and-spacing-braille-characters)
+at an 8-pixel character width, with a fourth row for eight-dot Braille.
 
 Before the overlay, SyncTERM applies the CP437-compatible box drawing
 overrides described in `../builtin/UPSTREAM.md`. These retain their
