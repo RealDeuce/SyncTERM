@@ -170,6 +170,7 @@ def panels(executable, reports):
             line = next(line for line in shot.lines if label in line)
             left = line.index("[", line.index(label) + len(label))
             assert line.index("]", left) - left + 1 == 12, line
+        Path(reports).mkdir(parents=True, exist_ok=True)
         shot.save_image(Path(reports) / "settings-book.ppm")
         # A draft survives tab switches and nested resource editors.
         click_text(client, shot, "2000")
