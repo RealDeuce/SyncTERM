@@ -805,7 +805,7 @@ class SettingsMenuTest {
     var emoji = seen["SyncTERM Emoji (SIL OFL 1.1)"]
     check_(emoji.contains("Copyright 2013 Google LLC") &&
         emoji.contains("Copyright 2022 Google Inc.") &&
-        emoji.contains("Noto Color Emoji 2.051") &&
+        emoji.contains("Noto Color Emoji 2.057") &&
         emoji.endsWith("OTHER DEALINGS IN THE FONT SOFTWARE.\n"),
         "emoji notice retains both source copyrights and complete OFL")
     var hasFont = false

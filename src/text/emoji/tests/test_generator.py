@@ -23,6 +23,20 @@ class GeneratorTests(unittest.TestCase):
         self.assertEqual(catalog.family('🧑🏻\u200d🫯\u200d🧑🏽', canonical), '🤼')
         self.assertNotEqual(catalog.family('🏳️\u200d⚧️', canonical), '🏳')
 
+    def test_unicode_18_artwork(self):
+        names = dict(catalog.names(catalog.ROOT))
+        canonical = {catalog.plain(text): text for text in names}
+        coverage = json.loads((catalog.ROOT / catalog.MANIFEST).read_text())
+        colour = set(coverage['color_only'])
+        self.assertEqual(names['🛙'], 'lighthouse')
+        self.assertIn('1F6D9', colour)
+        for thumb in ('🫹', '🫺'):
+            for tone in ('', '🏻', '🏼', '🏽', '🏾', '🏿'):
+                text = thumb + tone
+                self.assertIn(text, names)
+                self.assertEqual(catalog.family(text, canonical), thumb)
+                self.assertIn(' '.join(f'{ord(cp):X}' for cp in text), colour)
+
     def test_new_supported_entry_is_included(self):
         coverage = {'sequences': ['1F600', '1F603'], 'color_only': ['1F603']}
         with patch.object(catalog, 'names', return_value=[('😀', 'first'), ('😃', 'new face'), ('😄', 'not rendered')]):

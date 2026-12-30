@@ -1,7 +1,7 @@
 # SyncTERM Unicode font data
 
 `generated/st_unifont_data.c` uses every codepoint in GNU Unifont’s combined
-`unifont_all-18.0.01.hex.gz` distribution, including its supplementary-plane
+`unifont_all-18.0.02.hex.gz` distribution, including its supplementary-plane
 and private-use glyphs. UNSCII 8x16 glyphs take precedence on duplicates
 except for Braille Patterns (U+2800–U+28FF). SyncTERM generates these
 glyphs with Unifont's raised dot positions and leaves inactive dots blank.
@@ -16,17 +16,17 @@ overrides described in `../builtin/UPSTREAM.md`. These retain their
 BSD-2-Clause copyright notice; the original CP437 font remains unchanged.
 The modified font's primary name is **SyncTERM Unicode**.
 
-GNU Unifont 18.0.01 offers the GNU GPL version 2 or later with the GNU font
+GNU Unifont 18.0.02 offers the GNU GPL version 2 or later with the GNU font
 embedding exception, or the SIL Open Font License 1.1. SyncTERM selects the
 **SIL OFL 1.1** option for this modified font. The UNSCII overlay uses its
 upstream public-domain option; see `../builtin/LICENSE.UNSCII`.
 
 `LICENSE.OFL-1.1` contains the font name, modification description, upstream
 copyright notice, and full OFL text. The copyright notice comes from the
-COPYRIGHT property of `font/precompiled/unifont-18.0.01.bdf.gz` in the
-upstream 18.0.01 source archive. The OFL text comes from that archive's
+COPYRIGHT property of `font/precompiled/unifont-18.0.02.bdf.gz` in the
+upstream 18.0.02 source archive. The OFL text comes from that archive's
 `OFL-1.1.txt` (line endings and trailing whitespace normalized). Source archive:
-<https://unifoundry.com/pub/unifont/unifont-18.0.01/unifont-18.0.01.tar.gz>.
+<https://unifoundry.com/pub/unifont/unifont-18.0.02/unifont-18.0.02.tar.gz>.
 See also <https://unifoundry.com/unifont/index.html> for upstream terms.
 
 The font notice and full license are embedded in executables built with

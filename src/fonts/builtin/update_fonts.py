@@ -14,12 +14,12 @@ import urllib.request
 from box_drawing import match_cp437
 
 
-UNIFONT_VERSION = "18.0.01"
+UNIFONT_VERSION = "18.0.02"
 SOURCES = {
     "unifont": (
         f"https://www.unifoundry.com/pub/unifont/unifont-{UNIFONT_VERSION}/"
         f"font-builds/unifont_all-{UNIFONT_VERSION}.hex.gz",
-        "14c96e497466a82e46cf20032ce510e186bdc8658c9158e2290f452cda9bc498",
+        "cc1e389bb3a473f7b0edca4356e5b04db5d96a997140898e35d88a49c5a4f476",
         f"unifont_all-{UNIFONT_VERSION}.hex.gz",
     ),
     "unscii16": (

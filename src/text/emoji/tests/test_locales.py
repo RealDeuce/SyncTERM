@@ -60,6 +60,8 @@ class LocaleTests(unittest.TestCase):
     def test_names_keywords_sequences_and_parents(self):
         fr = self.data['locales']['fr']
         self.assertEqual(fr['🕹'][0], 'manette de jeu')
+        self.assertEqual(fr['🛙'][0], 'phare')
+        self.assertIn('peau légèrement mate', fr['🫹🏽'][0])
         self.assertIn('miauler', fr['🐈'][1])
         self.assertIn('peau légèrement mate', fr['🤷🏽\u200d♂'][0])
         self.assertIn('Canada', fr['🇨🇦'][0])

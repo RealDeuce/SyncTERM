@@ -48,7 +48,7 @@ covered(const struct st_console_font *font, const struct st_emoji_entry *entry)
 int
 st_emoji_catalog_test_main(void)
 {
-	CHECK(st_emoji_entry_count == 3944);
+	CHECK(st_emoji_entry_count == 3963);
 	size_t                        color_only = 0;
 	const struct st_console_font *fonts[]    = {&st_emoji_8_font, &st_emoji_14_font, &st_emoji_16_font};
 	for (size_t i = 0; i < st_emoji_entry_count; i++) {
@@ -72,7 +72,7 @@ st_emoji_catalog_test_main(void)
 		for (size_t f = 0; f < 3; f++)
 			CHECK(covered(fonts[f], entry));
 	}
-	CHECK(color_only == 155);
+	CHECK(color_only == 174);
 	CHECK(st_emoji_find("not emoji") == st_emoji_entry_count);
 	return 0;
 }

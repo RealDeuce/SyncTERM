@@ -43,7 +43,7 @@ bitmap control backend without opening a window or enabling physical audio.
 
 `generated/st_emoji_data.c` contains **SyncTERM Emoji**, rasterized from the
 monochrome Noto Emoji 3.002 variable font at weight 700 and the colour
-Noto Color Emoji 2.051 bitmap font, under SIL OFL 1.1.
+Noto Color Emoji 2.057 bitmap font, under SIL OFL 1.1.
 The copyright notice and full license are in `LICENSE.NOTO-EMOJI` and are
 always included in **SyncTERM Settings > Information > Licenses**, including builds with
 Unifont disabled. Original SyncTERM code retains its existing BSD license.
@@ -52,9 +52,9 @@ The source is pinned to google/fonts commit
 `8b0a1d0f5983c89bc2b93f1b5fb55f9e252744b5`, file
 `ofl/notoemoji/NotoEmoji[wght].ttf`, SHA-256
 `de6c18832938afc99caf132b39d6a30a19bac7f2e812e28db2535b4608d27551`.
-The colour source is `googlefonts/noto-emoji`, tag `v2.051`, file
-`fonts/NotoColorEmoji.ttf`, SHA-256
-`72a635cb3d2f3524c51620cdde406b217204e8a6a06c6a096ff8ed4b5fd6e27b`.
+The colour source is `googlefonts/noto-emoji`, tag `v2026-09-24-unicode18_0`, file
+`2D/fonts/NotoColorEmoji.ttf`, SHA-256
+`15671215ab769fdc7162a045d56fd7d7e477c51b04e6b3c761d914d8fdd6cc44`.
 It is available locally on many systems as `NotoColorEmoji.ttf`.
 `update_emoji.py` shapes the Unicode 18 emoji repertoire with HarfBuzz and
 includes sequences resolving to a single supported source glyph, including

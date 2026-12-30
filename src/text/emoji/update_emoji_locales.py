@@ -14,12 +14,12 @@ import zipfile
 
 import update_emoji_catalog as catalog
 
-VERSION = "49"
+VERSION = "49.1"
 URL = f"https://unicode.org/Public/cldr/{VERSION}/core.zip"
-ARCHIVE_SHA256 = "78403d8d6fb1fed6e208bf9001bf5be00bb5abfd9f8110dae062bf49309d6a89"
-LICENSE_SHA256 = "65eb33419e22a297550a811b5b535f5e532f9a7e0114b516c0ea18afd53c3804"
+ARCHIVE_SHA256 = "948c19a20b6d5c2856b6f4ee9bed2754503f7d0e49af3293873f451aee17a90a"
+LICENSE_SHA256 = "3c1daa06f24f8df995f571c2c26010f7d6e334c8d9cfdb153050b66896eff91a"
 # Pin the uncompressed JSON so gzip implementations cannot affect the check.
-SOURCE_SHA256 = "70122165a96b81b6d3bc8fc3d9f2208a2ff9a513f2c3bd881ca95a0ae6f21cb6"
+SOURCE_SHA256 = "445ab17f7ad93ca99236f8d543d9593f1679e5fa807d3061838079e9430eaf78"
 SOURCE = f"src/text/emoji/data/cldr-{VERSION}-emoji.json.gz"
 OUTPUT = "src/text/emoji/generated/st_emoji_locale_data.c"
 LICENSE = "src/text/emoji/LICENSE.CLDR"

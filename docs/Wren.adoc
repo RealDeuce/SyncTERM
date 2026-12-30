@@ -9242,7 +9242,7 @@ English names and keywords are also searchable. Each `EmojiEntry` exposes
 `text`, localized `name`, `keywords` (a List of localized and English search
 keywords, with duplicates removed), and `variants`. Language preferences are
 discovered once on first metadata lookup for a host, shared by its menu/picker VMs.
-Bundled CLDR 49 annotations and derived annotations supply names for joined,
+Bundled CLDR 49.1 annotations and derived annotations supply names for joined,
 gender, skin-tone, and flag sequences. Locale aliases, likely scripts, and
 CLDR parent locales resolve regional/script preferences; missing fields fall
 through later preferences, then English. The lookup never changes the process

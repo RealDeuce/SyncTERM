@@ -41,7 +41,7 @@ produce the same catalog. The vendored Unicode input retains its pinned bytes.
 
 ## Localized names and search
 
-CLDR 49 provides the localized short names (`type="tts"`) and search keywords
+CLDR 49.1 provides the localized short names (`type="tts"`) and search keywords
 from both `common/annotations` and `common/annotationsDerived`. The latter
 includes gender, tone, joined, and flag sequences. Variation selectors are
 removed only for annotation lookup; inserted emoji retain their original bytes.
@@ -51,12 +51,12 @@ inherited fields; missing names and keywords inherit independently. Later
 language preferences and then English supply missing fields. English Unicode
 names and CLDR names/keywords remain searchable in every language.
 
-The upstream archive is `https://unicode.org/Public/cldr/49/core.zip`, SHA-256
-`78403d8d6fb1fed6e208bf9001bf5be00bb5abfd9f8110dae062bf49309d6a89`.
-`data/cldr-49-emoji.json.gz` is a filtered snapshot for the pinned Unicode
+The upstream archive is `https://unicode.org/Public/cldr/49.1/core.zip`, SHA-256
+`948c19a20b6d5c2856b6f4ee9bed2754503f7d0e49af3293873f451aee17a90a`.
+`data/cldr-49.1-emoji.json.gz` is a filtered snapshot for the pinned Unicode
 emoji inventory, including locales with only partial overrides. Its
 **uncompressed** JSON SHA-256 is
-`70122165a96b81b6d3bc8fc3d9f2208a2ff9a513f2c3bd881ca95a0ae6f21cb6`.
+`445ab17f7ad93ca99236f8d543d9593f1679e5fa807d3061838079e9430eaf78`.
 Compression headers and zlib versions do not affect that input check.
 `LICENSE.CLDR` retains the archive's exact notice; its Unicode License v3
 applies to these data. It is included in the in-program Licenses viewer.

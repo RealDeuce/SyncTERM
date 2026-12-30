@@ -276,6 +276,10 @@ app.runSync()
 var colour = COLOUR
 var entries = Emoji.entries
 if (entries.any {|e| e.text == "🪉" } != colour) Fiber.abort("colour-only base")
+if (entries.any {|e| e.text == "🛙" } != colour) Fiber.abort("lighthouse")
+var thumb = entries.where {|e| e.text == "🫹" }.toList
+if (thumb.count != (colour ? 1 : 0)) Fiber.abort("leftwards thumb sign")
+if (colour && !thumb[0].variants.any {|e| e.text == "🫹🏽" }) Fiber.abort("thumb skin tone")
 var bunny = entries.where {|e| e.text == "👯" }.toList[0]
 if (bunny.variants.any {|e| e.text == "👩🏽‍🐰‍👩🏻" } != colour) Fiber.abort("colour-only variant")
 if (Emoji.recent.map {|e| e.text }.join() != (colour ? "🧑🏽‍🩰😀" : "😀")) Fiber.abort("filtered recents")
@@ -477,6 +481,14 @@ def localized(executable, reports):
         terminal.input('🕹️'.encode())
         client.command_key(25)
         client.wait_text('Insert Emoji')
+        # A French substring search for "phare" would also match "gyrophare".
+        client.text('LIGHTHOUSE')
+        frame = client.wait_text('phare')
+        check_footer(frame, False, 'phare')
+        client.key('enter')
+        terminal.input('🛙'.encode())
+        client.command_key(25)
+        client.wait_text('Insert Emoji')
         client.text('GRINNING FACE')
         client.wait_text('visage avec large sourire')
         client.key('enter')
@@ -523,7 +535,7 @@ def check_revision_blank(frame, x, y):
 def presentation(executable, reports):
     # Fixed expected presentation widths, independent of the font merger.
     emoji = ['☺️', '☹️', '☠️', '❤️', '☝️', '🕴️', '🕷️', '🛖', '♨️', '🏎️', '✈️',
-             '☀️', '☁️', '🌩️', '⛈️', '☂️', '☔', '⚡', '☄️', '💰', '☃️', '⏱️']
+             '☀️', '☁️', '🌩️', '⛈️', '☂️', '☔', '⚡', '☄️', '💰', '☃️', '⏱️', '🛙']
     text = ['☺︎', '☹︎', '❤︎', '☀︎']
     payload = ''.join(s + '|' for s in emoji + text).encode()
     for height in (8, 14, 16):
@@ -587,8 +599,8 @@ def presentation(executable, reports):
 
 
 def aspect(executable, reports):
-    # Pinned Noto Color Emoji 2.051 u1F600 has a 117x112 alpha-ink crop
-    # (9,7)-(126,119) in its 136x128 CBDT image. These extents are calculated
+    # Pinned Noto Color Emoji 2.057 u1F600 has a 118x112 alpha-ink crop
+    # (9,8)-(127,120) in its 136x128 CBDT image. These extents are calculated
     # from that source ratio, cell margins, and 6:5 projection, independently
     # of the generator and emulator. Observe each result in one capture.
     expected = {8: ((8, 8), (10, 8)), 14: ((13, 12), (14, 11)),

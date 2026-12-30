@@ -134,7 +134,9 @@ st_unifont_test_main(void)
 	static const struct {
 		uint32_t codepoint;
 		uint8_t  columns;
-	} supplementary[] = {{0x20000, 2}, {0x30000, 2}, {0xe0100, 2}, {0xf0000, 1}};
+	} supplementary[] = {
+		{0x18e00, 2}, {0x1dff0, 1}, {0x20000, 2}, {0x30000, 2}, {0x3fc3d, 2}, {0xe0100, 2}, {0xf0000, 1}
+	};
 	for (size_t i = 0; i < sizeof(supplementary) / sizeof(supplementary[0]); ++i) {
 		CHECK(st_console_font_lookup(console, composite, supplementary[i].codepoint, &glyph_font,
 			  &composite_glyph, &columns) == 0);
