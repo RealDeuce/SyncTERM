@@ -13,20 +13,19 @@ available at runtime.
 macOS and Windows default to native video, PCM and MIDI backends, with static
 third-party decoding and crypto libraries. SDL, PortAudio, FluidSynth and
 libADLMIDI are opt-in there. OS frameworks and system libraries link normally.
-On other platforms, optional third-party libraries load on demand and the
+On other platforms, optional installed libraries load on demand and the
 installed crypto provider defaults to shared linkage. Set
 `-DSYNCTERM_STATIC_DEPENDENCIES=ON` to prefer static non-crypto libraries.
-Explicit per-library linkage settings take precedence. OS and compiler
-runtime libraries retain their normal linkage.
+SyncTERM links bundled libraries statically by default, including libraries
+built as prerequisites and automatic source fallbacks. To build a shared
+copy, set `-DST_DEP_<NAME>_LINKAGE=SHARED` and make the matching runtime
+available to the loader on the destination system. OS and compiler runtime
+libraries retain their normal linkage.
 
 `CRYPTO_BACKEND` accepts `OpenSSL`, `Botan`, `none`, or an empty automatic
 selection. Automatic selection prefers a usable installed OpenSSL 3, then
 installed Botan 3.13 or newer, then the pinned Botan source build. SyncTERM
-links the pinned Botan statically by default so the executable and libretro
-core can run without the build tree. If you select
-`-DST_DEP_BOTAN_LINKAGE=SHARED`, make the matching Botan runtime available
-to the system loader. SyncTERM crypto, TLS and a bundled DeuceSSH all consume
-the same resolved provider target.
+crypto, TLS and a bundled DeuceSSH all consume the same resolved provider target.
 macOS does not supply a supported OpenSSL development installation.
 
 DeuceSSH comes from an installed package or the upstream release archive.
@@ -125,16 +124,16 @@ is unset, configuration seeds it from the legacy `ST_DDOFX_LIBZIP` setting
 if present.
 
 For each library name below, `ST_DEP_<NAME>_LINKAGE` accepts `AUTO`, `STATIC`,
-`SHARED`, or `RUNTIME`. `RUNTIME` is supported by adapters with runtime loading;
-crypto requires `STATIC` or `SHARED`. `AUTO` follows the platform policy above.
+`SHARED`, or `RUNTIME`. `AUTO` follows the source and platform policy above.
+Only adapters with runtime loading support `RUNTIME`. Crypto providers require
+static or shared linkage.
 `ST_DEP_<NAME>_SOURCE` accepts `AUTO`, `INSTALLED`, or `BUNDLED`. `AUTO` first
 checks installed headers and libraries, falling back to pinned sources when
 the feature or dependency is required. `INSTALLED` prevents a source fallback;
 `BUNDLED` always builds the pinned source. Explicit selections are enforced.
-Pinned builds require `STATIC` or `SHARED`; `RUNTIME` uses installed development
-headers and the system loader's library search. A static/shared library can
-require a shared transitive link closure even when SyncTERM's own adapter for
-that prerequisite uses runtime loading; the report records that closure too.
+`RUNTIME` requires installed development headers and uses the system loader's
+library search. If another library needs to link directly to that prerequisite,
+the configuration report also lists the linkage used by that library.
 The old MIDI feature values `STATIC` and `RUNTIME` now belong on the dependency
 linkage option, rather than the feature enablement switch.
 
@@ -147,11 +146,11 @@ Transitive libraries have the same controls: `ZLIB`, `FLAC`, `OGG`, `VORBIS`, `O
 `XEXT`, `XAU`, `XDMCP`, `XORGPROTO`, `XTRANS`, `PTHREAD_STUBS`, and the
 FluidSynth build-time header dependency `GCEM`.
 Only libraries applicable to the selected backend/platform need to be built.
-Pinned PipeWire supports shared builds with its matching client modules and
-SPA plugins. A static PipeWire core alone cannot replace that modular runtime;
-automatic pinned static builds are rejected. An explicitly installed static
-package must provide its complete module/link contract. This restriction does
-not affect the default runtime-loaded backend.
+Bundled PipeWire requires `-DST_DEP_PIPEWIRE_LINKAGE=SHARED` because the
+client library and its modules must share state. Configuration fails if a
+bundled build would select static linkage. An installed static package must
+provide its complete module and link dependencies. The default runtime-loaded
+backend uses the installed PipeWire library.
 
 `ST_DEP_<NAME>_ROOT` chooses a preferred installed prefix.
 `ST_DEP_<NAME>_INCLUDE_DIR` and `ST_DEP_<NAME>_LIBRARIES` specify exact headers
@@ -171,7 +170,7 @@ statically and building just its FLAC dependency from pinned sources:
 ----
 cmake -S . -B build \
   -DST_DEP_SNDFILE_LINKAGE=STATIC \
-  -DST_DEP_FLAC_LINKAGE=STATIC -DST_DEP_FLAC_SOURCE=BUNDLED
+  -DST_DEP_FLAC_SOURCE=BUNDLED
 cmake --build build
 ctest --test-dir build --output-on-failure
 ----

@@ -62,6 +62,30 @@ if(NOT CMAKE_HOST_WIN32 AND NOT CMAKE_HOST_APPLE)
 		-DST_DEP_BOTAN_SOURCE=AUTO "-DST_DEP_BOTAN_ROOT=${TEST_ROOT}/empty" -DEXPECTED=STATIC)
 	run(botan-shared TRUE ${botan} -B "${TEST_ROOT}/botan-shared"
 		-DST_DEP_BOTAN_SOURCE=BUNDLED -DST_DEP_BOTAN_LINKAGE=SHARED -DEXPECTED=SHARED)
+
+	# Probe both missing headers and a runtime SDK with no linkable shared library.
+	set(sdl "${CMAKE_COMMAND}" -S "${source}" "-DPROJECT_MODULES=${modules}"
+		-DDEPENDENCY_NAME=SDL2 -DSYNCTERM_DEPENDENCY_DOWNLOADS=OFF
+		"-DST_DEP_SDL2_ARCHIVE=${TEST_ROOT}/unused.tar")
+	run(sdl-fallback TRUE ${sdl} -B "${TEST_ROOT}/sdl-fallback" -DEXERCISE_BUNDLED_LINK=ON
+		-DST_DEP_SDL2_SOURCE=AUTO "-DST_DEP_SDL2_ROOT=${TEST_ROOT}/empty" -DEXPECTED=STATIC)
+	run(sdl-link-first TRUE ${sdl} -B "${TEST_ROOT}/sdl-link-first" -DLINK_FIRST=ON
+		-DST_DEP_SDL2_SOURCE=AUTO "-DST_DEP_SDL2_ROOT=${TEST_ROOT}/empty" -DEXPECTED=STATIC)
+	run(sdl-transitive TRUE ${sdl} -B "${TEST_ROOT}/sdl-transitive" -DEXERCISE_BUNDLED_LINK=ON
+		-DST_DEP_SDL2_SOURCE=AUTO "-DST_DEP_SDL2_ROOT=${TEST_ROOT}/prefix-STATIC" -DEXPECTED=RUNTIME)
+	run(sdl-runtime FALSE ${sdl} -B "${TEST_ROOT}/sdl-runtime"
+		-DST_DEP_SDL2_SOURCE=BUNDLED -DST_DEP_SDL2_LINKAGE=RUNTIME -DEXPECTED=RUNTIME)
+	file(READ "${TEST_ROOT}/sdl-runtime.err" error)
+	if(NOT error MATCHES "RUNTIME needs installed development headers")
+		message(FATAL_ERROR "Expected rejection of bundled RUNTIME linkage")
+	endif()
+	run(pipewire-auto FALSE "${CMAKE_COMMAND}" -S "${source}" -B "${TEST_ROOT}/pipewire-auto"
+		"-DPROJECT_MODULES=${modules}" -DDEPENDENCY_NAME=PIPEWIRE -DST_DEP_PIPEWIRE_SOURCE=BUNDLED
+		-DSYNCTERM_DEPENDENCY_DOWNLOADS=OFF)
+	file(READ "${TEST_ROOT}/pipewire-auto.err" error)
+	if(NOT error MATCHES "Pinned PipeWire requires SHARED")
+		message(FATAL_ERROR "Bundled PipeWire must require explicit shared linkage")
+	endif()
 endif()
 # The static SDL2 SDK exports its link dependencies as a
 # CMake target. Its Windows headers rename the entry point by default.
