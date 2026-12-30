@@ -270,7 +270,7 @@
 515155 IGNORE: false positive; rip_protocol_supported compares the loop index with the eight-entry rip_protocols array. Only shifts 0..7 execute on either width. QuickB uses a separate constant for bit 31.
 515287 IGNORE: false positive; refresh_batch sets the socket before starting that worker. Other workers only update their own sockets. Cancellation scans the array under the mutex after setup.
 515288 IGNORE: false positive; refresh_batch assigns IO_ERROR_IN_PROGRESS before creating the corresponding worker. Other workers never access that slot and progress reporting starts after setup.
-515289
+515289 IGNORE: false positive; wait_for_batch copies state under the batch mutex. format_web_progress reads the separate snapshot synchronously before the caller reuses it.
 515290
 515291
 515292
