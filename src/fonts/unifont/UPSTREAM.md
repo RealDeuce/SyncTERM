@@ -3,8 +3,10 @@
 `generated/st_unifont_data.c` uses every codepoint in GNU Unifont’s combined
 `unifont_all-18.0.01.hex.gz` distribution, including its supplementary-plane
 and private-use glyphs. UNSCII 8x16 glyphs take precedence on duplicates
-except for Braille Patterns (U+2800–U+28FF), where Unifont keeps the
-individual dots visually distinct.
+except for Braille Patterns (U+2800–U+28FF). SyncTERM generates these
+glyphs with a 2x2 dot centred in each active 4x4 square. Inactive squares
+are blank, and dot spacing stays uniform across character boundaries.
+
 Before the overlay, SyncTERM applies the CP437-compatible box drawing
 overrides described in `../builtin/UPSTREAM.md`. These retain their
 BSD-2-Clause copyright notice; the original CP437 font remains unchanged.

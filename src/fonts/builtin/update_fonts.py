@@ -76,6 +76,19 @@ def parse_hex(data, height, name):
     return result
 
 
+def braille_bitmap(pattern):
+    # Centre each 2x2 dot in its 4x4 square so spacing continues across cells.
+    bitmap = bytearray(16)
+    for row, (left, right) in enumerate(((1, 4), (2, 5), (3, 6), (7, 8))):
+        dots = 0
+        if pattern & (1 << (left - 1)):
+            dots |= 0x60
+        if pattern & (1 << (right - 1)):
+            dots |= 0x06
+        bitmap[4 * row + 1] = bitmap[4 * row + 2] = dots
+    return bytes(bitmap)
+
+
 def byte_array(out, name, data):
     out.write(f"static const uint8_t {name}[] = {{\n")
     for offset in range(0, len(data), 12):
@@ -165,9 +178,9 @@ def main():
     match_cp437(unscii8, args.root, 8)
     match_cp437(unscii16, args.root, 16)
     composite = dict(unifont)
-    # Keep Unifont's separate Braille dots. UNSCII fills entire octants.
-    composite.update((cp, bitmap) for cp, bitmap in unscii16.items()
-                     if not 0x2800 <= cp <= 0x28ff)
+    composite.update(unscii16)
+    for pattern in range(256):
+        composite[0x2800 + pattern] = braille_bitmap(pattern)
     generated = args.root / "src/fonts/builtin" / "generated"
     generated.mkdir(parents=True, exist_ok=True)
     write_font(generated / "st_unscii_8.c", "st_unscii_8_font", unscii8, 8,
@@ -181,7 +194,7 @@ def main():
     write_font(generated / "st_unifont_data.c", "st_unifont_font",
                composite, 16,
                f"SyncTERM Unicode: GNU Unifont {UNIFONT_VERSION} modified in 2026 with an "
-               "UNSCII overlay; see src/fonts/unifont/LICENSE.OFL-1.1",
+               "UNSCII overlay and generated Braille; see src/fonts/unifont/LICENSE.OFL-1.1",
                "st_unifont.h", "OFL-1.1")
 
     # Keep picker names, variants and actual glyph coverage in step.
