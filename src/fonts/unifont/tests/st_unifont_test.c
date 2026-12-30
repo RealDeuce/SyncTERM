@@ -70,12 +70,30 @@ st_unifont_test_main(void)
 	CHECK(st_console_register_static_font(console, &st_unifont_font, &composite) == 0);
 	CHECK(st_console_register_static_font(console, &st_unscii_16_font, &unscii) == 0);
 	CHECK(composite == 0 && unscii == 1);
-	/* Every overlay entry, including wide glyphs, must retain UNSCII's
-	 * exact bitmap and width in the composite.
-	 */
+	/* Preserve Unifont's separate dots throughout the Braille block. */
+	for (uint32_t pattern = 0; pattern < 256; ++pattern) {
+		static const uint8_t left[]       = {1, 2, 4, 64};
+		static const uint8_t right[]      = {8, 16, 32, 128};
+		uint8_t              expected[16] = {0};
+
+		/* Inactive dots occupy one pixel, active dots a 2x2 square. */
+		for (size_t row = 0; row < 4; ++row) {
+			uint8_t dots = (pattern & left[row] ? 0x30 : 0) | (pattern & right[row] ? 0x06 : 0);
+			expected[3 + row * 3] = 0x22 | dots;
+			expected[4 + row * 3] = dots;
+		}
+		CHECK(st_console_font_lookup(console, composite, 0x2800 + pattern, &glyph_font, &composite_glyph,
+			  &columns) == 0);
+		CHECK(glyph_font == composite && columns == 1);
+		CHECK(memcmp(glyph_bitmap(&st_unifont_font, composite_glyph), expected, sizeof(expected)) == 0);
+	}
+	/* Every other overlay entry retains UNSCII's exact bitmap and width. */
 	for (size_t i = 0; i < st_unscii_16_font.mapping_count; ++i) {
 		const struct st_console_font_mapping *entry = &st_unscii_16_font.mapping[i];
 		bool                                  wide  = entry->glyph >= st_unscii_16_font.glyph_count;
+
+		if (entry->codepoint >= 0x2800 && entry->codepoint <= 0x28ff)
+			continue;
 		CHECK(st_console_font_lookup(console, composite, entry->codepoint, &glyph_font, &composite_glyph,
 			  &columns)
 		      == 0);

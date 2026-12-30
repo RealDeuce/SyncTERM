@@ -165,7 +165,9 @@ def main():
     match_cp437(unscii8, args.root, 8)
     match_cp437(unscii16, args.root, 16)
     composite = dict(unifont)
-    composite.update(unscii16)
+    # Keep Unifont's separate Braille dots. UNSCII fills entire octants.
+    composite.update((cp, bitmap) for cp, bitmap in unscii16.items()
+                     if not 0x2800 <= cp <= 0x28ff)
     generated = args.root / "src/fonts/builtin" / "generated"
     generated.mkdir(parents=True, exist_ok=True)
     write_font(generated / "st_unscii_8.c", "st_unscii_8_font", unscii8, 8,
