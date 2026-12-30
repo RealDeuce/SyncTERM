@@ -1,7 +1,7 @@
 # YM3812 synthesis from MIT Opal
 
 Source: [RealBitdancer/opal](https://github.com/RealBitdancer/opal), revision
-`5903c7e06783927f9568d4d0c27da0834464aa5f` (upstream API version 3.0.0).
+`a2df1db22b10181076b7ddbdb2dbdfb4f68ed657` (upstream API version 4.0.0).
 This is a YM3812-only C17 adaptation of its MIT core/header, not an OPL3
 compatibility-mode wrapper. The original MIT license is in `LICENSE.OPAL`.
 `PUBLIC_DOMAIN_PROOF.txt` retains the original Shayde/Reality resampler
@@ -12,8 +12,8 @@ not imported. The full MIT notice is embedded in Settings > Information > Licens
 
 Original source SHA-256:
 
-- `src/opal.c`: `1dd7746e55e494cba8b9056c4082d7bf8f79e17f7f3b4233f2346daec3892a59`
-- `include/opal/opal.h`: `97c0ca8dba56d6052c8b7b182c170ba262c0739d713491f1a3032d3487e4cffb`
+- `src/opal.c`: `ee5d278fad58801ce40c133e1ae1b447919ef86f95b18ea4f0d450a2117de234`
+- `include/opal/opal.h`: `1722d7107073ebcd5bff28965e5c1f4f20ac8478cfde53a139418d3c933c9b23`
 - `LICENSE`: `27753122feca2389e6e26e2dd1b321cf7a3ca793e5d2918f19a1297ccb7611e4`
 
 The retained operator/envelope/phase/LFO/rhythm/ROM arithmetic and linear
@@ -22,6 +22,11 @@ reduction removes the second bank, extra channels/operators, four-operator
 algorithms/pairing, extra waveforms, NEW mode, stereo/panning, OPL3 output
 skew, visualizer routing metadata and buffered-write API. Upstream style
 is retained around the adapted synthesis code.
+
+The 4.0.0 update applies note select and tremolo depth changes on the next
+native sample. The YM3812 already advances noise 18 times per sample.
+YMF262 register aliases and second-bank write behavior remain outside this
+adaptation.
 
 New code authored for SyncTERM implements YM3812 waveform-write acceptance,
 timer1 CSM key ownership, the checked native API and mono wide-sum output.

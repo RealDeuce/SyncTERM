@@ -268,13 +268,6 @@ channelKey(struct st_opl2 *self, const OpalChannel *chan, unsigned slotCount, un
 }
 
 static void
-channelLatchKeyScale(const struct st_opl2 *self, OpalChannel *chan)
-{
-	unsigned noteBit            = ((unsigned)chan->fNumber >> (self->noteSelect ? 8 : 9)) & 1u;
-	chan->latchedKeyScaleNumber = (uint8_t)(2u * chan->block + noteBit);
-}
-
-static void
 channelWriteFrequency(struct st_opl2 *self, unsigned ch, bool high, uint8_t val)
 {
 	OpalChannel *chan = &self->chan[ch];
@@ -287,7 +280,6 @@ channelWriteFrequency(struct st_opl2 *self, unsigned ch, bool high, uint8_t val)
 		chan->fNumber = (uint16_t)((chan->fNumber & 0x300u) | val);
 	}
 
-	channelLatchKeyScale(self, chan);
 	if (high) {
 		channelKey(self, chan, 2u, (val >> 5) & 1u);
 	}
@@ -336,9 +328,18 @@ operatorWrite(const struct st_opl2 *self, OpalOperator *op, unsigned group, uint
 }
 
 static void
+opalRefreshTremolo(struct st_opl2 *self)
+{
+	unsigned position  = self->tremoloPosition;
+	unsigned triangle  = position < OPAL_TREMOLO_PEAK ? position : OPAL_TREMOLO_STEPS - position;
+	self->tremoloLevel = (uint8_t)(triangle >> (self->tremoloDepth ? 2 : 4));
+}
+
+static void
 opalWriteRhythm(struct st_opl2 *self, uint8_t val)
 {
 	self->tremoloDepth = (uint8_t)(val >> 7);
+	opalRefreshTremolo(self);
 	self->vibratoDepth = (uint8_t)((val >> 6) & 1u);
 	self->rhythmMode   = (uint8_t)((val >> 5) & 1u);
 
@@ -508,7 +509,7 @@ operatorEnvelopeSpeed(unsigned registerRate, unsigned actualRate, OpalEnvelopeTi
 }
 
 static bool
-operatorEnvelope(OpalOperator *op, const OpalChannel *pitch, OpalEnvelopeTime time)
+operatorEnvelope(OpalOperator *op, unsigned keyScale, OpalEnvelopeTime time)
 {
 	bool     keyActive = op->key != 0;
 	int      stage     = op->envelopeStage;
@@ -526,7 +527,6 @@ operatorEnvelope(OpalOperator *op, const OpalChannel *pitch, OpalEnvelopeTime ti
 		rate = 0;
 	}
 
-	unsigned keyScale    = pitch->latchedKeyScaleNumber;
 	unsigned rateOffset  = op->keyScaleRate ? keyScale : keyScale >> 2;
 	unsigned actualRate  = 4u * rate + rateOffset;
 	bool     instant     = actualRate >= OPAL_RATE_INSTANT;
@@ -692,7 +692,8 @@ operatorTurn(struct st_opl2 *self, unsigned slot, OpalEnvelopeTime time)
 	}
 	op->egOut = (uint16_t)attenuation;
 
-	bool restart = operatorEnvelope(op, pitch, time);
+	unsigned noteBit = ((unsigned)pitch->fNumber >> (self->noteSelect ? 8 : 9)) & 1u;
+	bool     restart = operatorEnvelope(op, 2u * pitch->block + noteBit, time);
 
 	unsigned phase     = (op->phase >> 9) & 0xFFFFu;
 	uint32_t increment = operatorIncrement(self, op, pitch);
@@ -747,10 +748,8 @@ opalCloseSample(struct st_opl2 *self)
 	self->sampleCounter = (uint16_t)(self->sampleCounter + 1u);
 	if ((self->sampleCounter & 63u) == 0) {
 		self->tremoloPosition = (uint8_t)((self->tremoloPosition + 1u) % OPAL_TREMOLO_STEPS);
+		opalRefreshTremolo(self);
 	}
-	unsigned position  = self->tremoloPosition;
-	unsigned triangle  = position < OPAL_TREMOLO_PEAK ? position : OPAL_TREMOLO_STEPS - position;
-	self->tremoloLevel = (uint8_t)(triangle >> (self->tremoloDepth ? 2 : 4));
 
 	if ((self->sampleCounter & 3u) == 0) {
 		opalTickTimer(self, 0);

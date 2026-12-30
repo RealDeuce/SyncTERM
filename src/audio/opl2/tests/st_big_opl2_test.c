@@ -92,6 +92,35 @@ controls(void)
 }
 
 static void
+live_controls(void)
+{
+	struct st_opl2 p;
+	CHECK(st_opl2_init(&p, ST_OPL2_NATIVE_RATE) == 0);
+	write_reg(&p, 0x20, 0x10); /* Full key scale rate. */
+	write_reg(&p, 0x60, 0xd0);
+	write_reg(&p, 0xb0, 0x21); /* Block 0, F-number bit 8 set, bit 9 clear. */
+	tick(&p, 3);
+	CHECK(p.op[0].envelope == 447); /* Rate 52, one eighth of 512 removed. */
+	write_reg(&p, 8, 0x40);
+	tick(&p, 1);
+	CHECK(p.op[0].envelope == 335); /* Rate 53, two eighths of 448 removed. */
+	write_reg(&p, 8, 0);
+	tick(&p, 1);
+	CHECK(p.op[0].envelope == 293);
+
+	CHECK(st_opl2_init(&p, ST_OPL2_NATIVE_RATE) == 0);
+	write_reg(&p, 0x20, 0x80);
+	tick(&p, 64 * 16 + 2);
+	CHECK(p.tremoloPosition == 16 && p.op[0].egOut == 511 + 1);
+	write_reg(&p, 0xbd, 0x80);
+	tick(&p, 1);
+	CHECK(p.op[0].egOut == 511 + 4);
+	write_reg(&p, 0xbd, 0);
+	tick(&p, 1);
+	CHECK(p.op[0].egOut == 511 + 1);
+}
+
+static void
 timers_and_csm(void)
 {
 	struct st_opl2 p;
@@ -262,6 +291,7 @@ int
 main(void)
 {
 	controls();
+	live_controls();
 	timers_and_csm();
 	csm_pcm();
 	polyphonic_headroom();

@@ -48,7 +48,6 @@ struct OpalChannel {
 	uint8_t  opSlot[2];
 	uint16_t fNumber;
 	uint8_t  block;
-	uint8_t  latchedKeyScaleNumber;
 	uint8_t  feedback;
 	uint8_t  connection;
 	uint8_t  algorithm;

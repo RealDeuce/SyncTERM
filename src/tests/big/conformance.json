@@ -4782,14 +4782,14 @@
     "acceptance_scope": "Verified native non-audio implementation satisfies the user-authorized publishing checkpoint. Existing command/foundation status fields retain their stricter whole-goal acceptance gates; this does not complete or redefine the45-entry goal."
   },
   "opl_source_review": {
-    "reviewed_commit": "5903c7e06783927f9568d4d0c27da0834464aa5f",
+    "reviewed_commit": "a2df1db22b10181076b7ddbdb2dbdfb4f68ed657",
     "license": "MIT",
     "source_hashes_sha256": {
       "LICENSE": "27753122feca2389e6e26e2dd1b321cf7a3ca793e5d2918f19a1297ccb7611e4",
-      "README.md": "e74a7fe4656d57e1ce8438c1dde294533b902c4a33fc75520d3396e2424b7c1b",
-      "src/opal.c": "1dd7746e55e494cba8b9056c4082d7bf8f79e17f7f3b4233f2346daec3892a59",
-      "include/opal/opal.h": "97c0ca8dba56d6052c8b7b182c170ba262c0739d713491f1a3032d3487e4cffb",
-      "THIRD_PARTY_LICENSES.md": "6e903a16035fecf6d1b44611925b82d7dd523008efbd39200486dacca642e4fc",
+      "README.md": "36be5b85bd89da234b85e03a0e8f255b472101df1644135bde82b414657d2152",
+      "src/opal.c": "ee5d278fad58801ce40c133e1ae1b447919ef86f95b18ea4f0d450a2117de234",
+      "include/opal/opal.h": "1722d7107073ebcd5bff28965e5c1f4f20ac8478cfde53a139418d3c933c9b23",
+      "THIRD_PARTY_LICENSES.md": "6b97c0a6db9b643fa684840affb524402de03914575b163835c717392dcae37d",
       "PUBLIC_DOMAIN_PROOF.txt": "0838567096038054ff567932f6b6cfd9c22732a2339a5b1a93f3fd42aee8f253"
     },
     "scope": "Import only the MIT Opal core/header as the basis for a bounded C17 YM3812-only adaptation for the resumed implementation goal. Write missing OPL2 behavior as original code; remove OPL3-only functionality. Other emulators may inform behavioral expectations but none of their code may be copied, ported, translated or adapted. Retain applicable MIT notice and original public-domain resampler provenance; exclude player/decoder/miniaudio/demo-music dependencies.",
