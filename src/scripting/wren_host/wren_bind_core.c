@@ -5564,9 +5564,22 @@ emoji_index(WrenVM *vm, size_t *index)
 	return true;
 }
 
-static void
-emoji_add_id(WrenVM *vm, size_t id)
+static bool
+emoji_list_start(WrenVM *vm)
 {
+	bool color = false;
+
+	(void)st_console_get_color_emoji(st_wren_context_from_vm(vm)->console, &color);
+	wrenEnsureSlots(vm, 2);
+	wrenSetSlotNewList(vm, 0);
+	return color;
+}
+
+static void
+emoji_add_id(WrenVM *vm, size_t id, bool color)
+{
+	if (!color && st_emoji_entries[id].color_only)
+		return;
 	wrenSetSlotDouble(vm, 1, (double)id);
 	wrenInsertInList(vm, 0, -1, 1);
 }
@@ -5574,11 +5587,10 @@ emoji_add_id(WrenVM *vm, size_t id)
 static void
 fn_emoji_entries(WrenVM *vm)
 {
-	wrenEnsureSlots(vm, 2);
-	wrenSetSlotNewList(vm, 0);
+	bool color = emoji_list_start(vm);
 	for (size_t i = 0; i < st_emoji_entry_count; i++)
 		if (st_emoji_entries[i].base == i)
-			emoji_add_id(vm, i);
+			emoji_add_id(vm, i, color);
 }
 
 static bool
@@ -5618,10 +5630,9 @@ fn_emoji_search(WrenVM *vm)
 		st_wren_abort(vm, "emoji search failed");
 		return;
 	}
-	wrenEnsureSlots(vm, 2);
-	wrenSetSlotNewList(vm, 0);
+	bool color = emoji_list_start(vm);
 	for (size_t i = 0; i < count; i++)
-		emoji_add_id(vm, ids[i]);
+		emoji_add_id(vm, ids[i], color);
 	free(ids);
 }
 
@@ -5665,23 +5676,21 @@ fn_emoji_variants(WrenVM *vm)
 	size_t id;
 	if (!emoji_index(vm, &id))
 		return;
-	size_t base = st_emoji_entries[id].base;
-	wrenEnsureSlots(vm, 2);
-	wrenSetSlotNewList(vm, 0);
+	size_t base  = st_emoji_entries[id].base;
+	bool   color = emoji_list_start(vm);
 	for (size_t i = 0; i < st_emoji_entry_count; i++)
 		if (st_emoji_entries[i].base == base)
-			emoji_add_id(vm, i);
+			emoji_add_id(vm, i, color);
 }
 
 static void
 fn_emoji_recent(WrenVM *vm)
 {
-	wrenEnsureSlots(vm, 2);
-	wrenSetSlotNewList(vm, 0);
+	bool color = emoji_list_start(vm);
 	for (size_t i = 0; i < st_settings_recent_emoji_count(); i++) {
 		size_t id = st_emoji_find(st_settings_recent_emoji_at(i));
 		if (id < st_emoji_entry_count)
-			emoji_add_id(vm, id);
+			emoji_add_id(vm, id, color);
 	}
 }
 

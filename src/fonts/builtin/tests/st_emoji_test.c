@@ -39,6 +39,8 @@ check_font(uint32_t height, bool fallback)
 	    .cell_width  = 8,
 	    .cell_height = height,
 	};
+	static const char        harp[]      = "\xf0\x9f\xaa\x89";
+	static const char        dancer[]    = "\xf0\x9f\xa7\x91\xf0\x9f\x8f\xbd\xe2\x80\x8d\xf0\x9f\xa9\xb0";
 	static const char *const sequences[] = {
 	    "\xf0\x9f\x98\x80",                 /* grinning face */
 	    "\xf0\x9f\x92\xb0",                 /* money bag, missing from the codepage font */
@@ -48,6 +50,8 @@ check_font(uint32_t height, bool fallback)
 	    "\xf0\x9f\x87\xa8\xf0\x9f\x87\xa6", /* Canada */
 	    "1\xef\xb8\x8f\xe2\x83\xa3",        /* keycap */
 	    "\xe2\x9d\xa4\xef\xb8\x8f",         /* emoji heart */
+	    harp,                               /* colour-only scalar */
+	    dancer,                             /* colour-only cluster */
 	};
 	struct st_console_font      base;
 	struct st_presentation_font font    = {0};
@@ -94,6 +98,13 @@ check_font(uint32_t height, bool fallback)
 		for (size_t byte = 0; byte < emoji_font->wide_glyph_stride; ++byte)
 			visible |= emoji_font->wide_bitmap[offset + byte] != 0;
 		CHECK(visible);
+		if (sequences[i] == harp || sequences[i] == dancer) {
+			size_t box = (emoji_font->wide_fallback_glyph - emoji_font->glyph_count)
+			             * emoji_font->wide_glyph_stride;
+			CHECK(memcmp(emoji_font->wide_bitmap + offset, emoji_font->wide_bitmap + box,
+				  emoji_font->wide_glyph_stride)
+			      == 0);
+		}
 		const struct st_console_color_glyph *color = color_glyph(emoji_font, glyph);
 		CHECK(color != NULL && color->row_stride == 0 && color->size > 2
 		      && color->size <= 16 * height * 4 + 2 && color->tall_rgba != NULL && color->tall_size > 2);

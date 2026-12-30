@@ -301,13 +301,20 @@ create_presentation(struct st_presentation_font *result, const struct st_console
 				bitmap[(size_t)(base->glyph_count + 2 + i) * base->glyph_stride
 				       + (size_t)y * base->row_stride] =
 				    emoji->bitmap[(size_t)i * emoji->glyph_stride + y];
-		for (uint32_t i = 0; i < emoji->wide_glyph_count; ++i)
+		for (uint32_t i = 0; i < emoji->wide_glyph_count; ++i) {
+			uint8_t *target = wide_bitmap + (size_t)(base->wide_glyph_count + 1 + i) * wide_glyph_stride;
+			/* Colour can be toggled while these glyphs are already on screen. */
+			if (emoji->glyph_count + i >= st_emoji_first_color_only) {
+				memcpy(target, wide_bitmap + (size_t)base->wide_glyph_count * wide_glyph_stride,
+				    wide_glyph_stride);
+				continue;
+			}
 			for (uint32_t y = 0; y < base->height; ++y)
-				memcpy(wide_bitmap + (size_t)(base->wide_glyph_count + 1 + i) * wide_glyph_stride
-				           + (size_t)y * wide_row_stride,
+				memcpy(target + (size_t)y * wide_row_stride,
 				    emoji->wide_bitmap + (size_t)i * emoji->wide_glyph_stride
 				        + (size_t)y * emoji->wide_row_stride,
 				    2);
+		}
 	}
 	uint32_t next_narrow = base->glyph_count + 2 + (emoji == NULL ? 0 : emoji->glyph_count);
 	uint32_t next_wide   = base->wide_glyph_count + 1 + (emoji == NULL ? 0 : emoji->wide_glyph_count);

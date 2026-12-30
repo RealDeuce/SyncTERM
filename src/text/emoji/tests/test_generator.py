@@ -19,14 +19,18 @@ class GeneratorTests(unittest.TestCase):
         for value in ('🤷', '🤷🏻', '🤷\u200d♀️', '🤷🏽\u200d♂️'):
             self.assertEqual(catalog.family(value, canonical), '🤷')
         self.assertEqual(catalog.family('🫱🏽\u200d🫲🏻', canonical), '🤝')
+        self.assertEqual(catalog.family('👩🏽\u200d🐰\u200d👩🏻', canonical), '👯')
+        self.assertEqual(catalog.family('🧑🏻\u200d🫯\u200d🧑🏽', canonical), '🤼')
         self.assertNotEqual(catalog.family('🏳️\u200d⚧️', canonical), '🏳')
 
     def test_new_supported_entry_is_included(self):
-        coverage = {'sequences': ['1F600', '1F603']}
+        coverage = {'sequences': ['1F600', '1F603'], 'color_only': ['1F603']}
         with patch.object(catalog, 'names', return_value=[('😀', 'first'), ('😃', 'new face'), ('😄', 'not rendered')]):
             generated = catalog.catalog(catalog.ROOT, coverage)
         self.assertIn('\\x6e\\x65\\x77\\x20\\x66\\x61\\x63\\x65', generated)
-        self.assertNotIn('not rendered', generated)
+        self.assertNotIn('\\xf0\\x9f\\x98\\x84', generated)
+        self.assertIn(', 0, false}', generated)
+        self.assertIn(', 1, true}', generated)
         self.assertEqual(generated.count('\t{'), 2)
 
     def test_pinned_source_and_output(self):

@@ -26,7 +26,7 @@ class SettingsMenu {
     if (value == 10) return "Install and remove Amiga font families for SkyPix. Select the initial font in the BBS entry."
     if (value == 4) return "Configure application behaviour, display, sound, hardware, web lists and directory settings."
     if (value == 17) return "Change borders, text, backgrounds and the selection highlight in the built-in Classic theme."
-    if (value == 21) return "Show emoji in their own colours on graphical displays. Turn off for monochrome glyphs."
+    if (value == 21) return "Show emoji in their own colours on graphical displays. Turning this off hides colour-only emoji from the picker and uses a box for missing glyphs."
     if (value == 5) return "Preview and select the user-interface theme. You can also create, edit, or browse themes online. Escape cancels the preview."
     if (value == 6) return "View the locations of SyncTERM's configuration files, dialing directories, fonts, and other data."
     if (value == 7) return "Check whether this build includes a feature or library before troubleshooting it."
@@ -638,7 +638,7 @@ class SettingsMenu {
   static settingHelp_(title) {
     if (title == "Confirm Program Exit") return "# Confirm Program Exit\n\nAsk for confirmation before quitting SyncTERM."
     if (title == "Prompt to Save") return "# Prompt to Save\n\nOffer to add a temporary connection to the personal directory after disconnecting."
-    if (title == "Colour Emoji") return "# Colour Emoji\n\nDisplay emoji in their own colours on graphical backends. Turn this off for monochrome glyphs."
+    if (title == "Colour Emoji") return "# Colour Emoji\n\n" + itemHelp(21)
     if (title == "Invert Mouse Wheel") return "# Invert Mouse Wheel\n\nReverse the scrolling direction of the mouse wheel."
     if (title == "Atari ST Key Clicks") return "# Atari ST Key Clicks\n\nPlay a click when typing in an Atari ST session."
     if (title == "Scrollback Buffer Lines") return scrollbackHelp_()

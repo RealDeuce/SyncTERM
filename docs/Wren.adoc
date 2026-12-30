@@ -5595,7 +5595,8 @@ Font Management and List Encryption. List Encryption also requires
 | `confirmClose`, `promptSave`, `invertWheel`, `colorEmoji`
 | Bool program options. `colorEmoji` defaults to true and enables intrinsic
   emoji colours in graphical output. Disabling it uses monochrome artwork
-  without changing sequence matching or cell widths.
+  or the wide missing-glyph box when no monochrome glyph exists. Sequence
+  matching and cell widths stay the same.
 
 | `requireSystemPasswords`, `preferSystemPasswords`
 | Both are Bool and default to false. Requiring system storage prevents
@@ -9254,6 +9255,10 @@ It uses the screen dimensions with a one-cell margin on each side, reflowing
 the emoji grid and preserving the selected entry when the screen is resized.
 
 `Emoji.recent` returns up to 32 exact entries, newest first.
+When the VM's console has colour emoji disabled, `Emoji.entries`,
+`Emoji.search(query)`, `EmojiEntry.variants` and `Emoji.recent` omit entries
+that have only colour artwork in the bundled emoji banks. Filtering leaves
+the saved recents intact.
 `Emoji.recordUse(entry)` promotes an entry in session recents, then persists the
 merged recent list. It returns `null` or a `FileError`, replacing the former error
 String in v2. `code` preserves the exact native `IOErr` reason; `errno` is zero

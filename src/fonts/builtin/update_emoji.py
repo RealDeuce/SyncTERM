@@ -253,14 +253,23 @@ def write_source(path, entries, font, color_source):
         # Share identical source glyphs and presentation widths. The
         # mappings remain separate so each sequence round-trips intact.
         keys = sorted(set((glyph, columns, color) for _, columns, glyph, color in entries),
-                      key=lambda key: (key[1], key[0], -1 if key[2] is None else key[2]))
+                      key=lambda key: (key[1], key[0] is None, key[0], -1 if key[2] is None else key[2]))
         ids = {key: index for index, key in enumerate(keys)}
         narrow = sum(columns == 1 for _, columns, _ in keys)
-        representatives = {(glyph, columns): text for text, columns, glyph, _ in entries}
+        # Only emoji presentation (two cells) may rely on colour alone. Keep
+        # those IDs at the end so all three banks share one coverage boundary.
+        if any(glyph is None and columns != 2 for glyph, columns, _ in keys):
+            raise ValueError("Colour-only emoji must be wide")
+        first_color_only = sum(glyph is not None for glyph, _, _ in keys)
+        out.write(f"const uint32_t st_emoji_first_color_only = {first_color_only};\n\n")
+        representatives = {(glyph, columns): text for text, columns, glyph, _ in entries
+                           if glyph is not None}
         for height in (8, 14, 16):
             mono = {(glyph, columns): raster(font, representatives[glyph, columns], columns * 8, height)
                     for glyph, columns in representatives}
-            bitmaps = [mono[glyph, columns] for glyph, columns, _ in keys]
+            # Presentation fonts fill these slots with their wide missing glyph.
+            bitmaps = [mono[glyph, columns] if glyph is not None else bytes(2 * height)
+                       for glyph, columns, _ in keys]
             fonts.byte_array(out, f"emoji_{height}_narrow", b"".join(bitmaps[:narrow]))
             fonts.byte_array(out, f"emoji_{height}_wide", b"".join(bitmaps[narrow:]))
             # Colour glyphs can share pixels even when their monochrome
@@ -348,13 +357,13 @@ def main():
         entries = []
         for text, columns in sorted(repertoire(args.source_dir).items()):
             glyph = shaper.glyph(text)
-            if glyph is not None:
-                eligible = (in_ranges(ord(text), defaults) if len(text) == 1 else
-                            text in official if text.endswith("\ufe0f") and len(text) == 2 else
-                            "\ufe0e" not in text)
-                color = color_shaper.glyph(text) if eligible else None
-                if color is not None and color_source.getGlyphOrder()[color] not in color_source["CBDT"].strikeData[0]:
-                    color = None
+            eligible = (in_ranges(ord(text), defaults) if len(text) == 1 else
+                        text in official if text.endswith("\ufe0f") and len(text) == 2 else
+                        "\ufe0e" not in text)
+            color = color_shaper.glyph(text) if eligible else None
+            if color is not None and color_source.getGlyphOrder()[color] not in color_source["CBDT"].strikeData[0]:
+                color = None
+            if glyph is not None or color is not None:
                 entries.append((text, columns, glyph, color))
         path = args.root / "src/fonts/builtin/generated/st_emoji_data.c"
         path.parent.mkdir(parents=True, exist_ok=True)

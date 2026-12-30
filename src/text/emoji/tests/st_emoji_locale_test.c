@@ -41,6 +41,7 @@ test_names(void)
 	    {"fr-CA",              "😀", "visage avec large sourire"},
 	    {"fr-CA",              "🕹️",  "manette de jeu"           },
 	    {"fr-FR",              "💰", "sac plein d’argent"       },
+	    {"fr-FR",              "🪉", "harpe"                    },
 	    {"de-DE-u-ca-gregory", "💰", "Geldsack"                 },
 	    {"ja-JP",              "🐈", "ネコ"                     },
 	    {"zh-TW",              "🐈", "貓"                       },

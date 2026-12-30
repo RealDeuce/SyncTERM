@@ -76,8 +76,12 @@ before projection into pixels, so short cells can use more horizontal detail.
 Both versions use the transparent-background ARGB RLL format described below;
 identical encoded artwork shares storage across glyphs and aspect variants. Colour
 is attached to default emoji presentation, official VS16 sequences, and
-supported multi-character emoji; VS15 and default text presentation remain
-monochrome. Every glyph retains a monochrome bitmap for the runtime setting.
+supported multi-character emoji. VS15 and default text presentation remain
+monochrome. Either font can supply a complete emoji. Wide glyphs available
+only in colour start at `st_emoji_first_color_only` in all three banks.
+The presentation font fills their reserved monochrome slots with the wide
+missing-glyph box, retaining native monochrome artwork when available.
+Toggling colour redraws existing cells without remapping their text.
 Presentation mappings keep separate glyph IDs wherever colour differs.
 Ordinary builds consume the checked-in C arrays and need no font libraries
 or network access. To regenerate, install fontTools, Pillow with RAQM support and a
@@ -93,8 +97,8 @@ Use `--font /path/to/NotoEmoji.ttf` for a matching local font and
 are checked against the pinned SHA-256 values. The generated raster output
 can also depend on the Pillow, FreeType, and HarfBuzz versions used; normal
 builds do not rerasterize it.
-The checked-in data was generated with Pillow 12.3.0, FreeType 2.14.3,
-RAQM 0.11.0, and HarfBuzz 14.6.0.
+The checked-in data was generated with Pillow 13.0.0, FreeType 2.14.3,
+RAQM 0.11.0, and HarfBuzz 15.2.0.
 
 The emoji rasterizer also refreshes the picker coverage manifest and catalog.
 All font and Unicode update scripts check that the picker remains consistent;

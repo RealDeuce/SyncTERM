@@ -11,14 +11,17 @@ viewer. SyncTERM's generator and catalog API use BSD-2-Clause.
 `update_emoji_catalog.py` intersects those canonical sequences with the actual
 shared single-scalar and cluster mappings in the three bundled emoji banks.
 It excludes standalone components, qualification aliases, and unsupported
-sequences. It retains selectors, joiners, and skin tones in inserted strings.
+sequences. The coverage manifest records which mappings require colour.
+The picker filters those entries from browsing, search, variants and recents
+when colour emoji are disabled. It retains selectors, joiners, and skin tones
+in inserted strings.
 Unifont/UNSCII/codepage fonts still take their normal rendering precedence;
 picker eligibility does not depend on which font happens to be selected.
 
 The catalog retains Unicode source order. Tone and gender variants share a
 representative, using a canonical neutral form when available. The generator
-explicitly handles irregular families such as handshakes and holding hands;
-unknown families remain separate rather than being dropped.
+explicitly handles irregular families such as handshakes, holding hands, bunny
+ears and wrestling. Unknown families remain separate.
 
 Run from a complete checkout:
 

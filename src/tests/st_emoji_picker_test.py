@@ -269,6 +269,39 @@ app.runSync()
         client.key('escape')
         client.wait_text('TEST-COMPLETE emoji')
 
+    # Seed both kinds of recents and check every route into the picker.
+    for colour in (False, True):
+        settings = f"AudioModes=0\nColorEmoji={str(colour).lower()}\n[RecentEmoji]\n1=🧑🏽‍🩰\n2=😀\n"
+        checks = """
+var colour = COLOUR
+var entries = Emoji.entries
+if (entries.any {|e| e.text == "🪉" } != colour) Fiber.abort("colour-only base")
+var bunny = entries.where {|e| e.text == "👯" }.toList[0]
+if (bunny.variants.any {|e| e.text == "👩🏽‍🐰‍👩🏻" } != colour) Fiber.abort("colour-only variant")
+if (Emoji.recent.map {|e| e.text }.join() != (colour ? "🧑🏽‍🩰😀" : "😀")) Fiber.abort("filtered recents")
+""".replace('COLOUR', str(colour).lower())
+        def prepare_colour(root):
+            install_suite(root, source.replace('var app = App.new()', checks + 'var app = App.new()'), 'emoji')
+        with fixture(executable, settings=settings, prepare=prepare_colour, reports=reports) as (client, root):
+            client.wait_text('Emoji input fixture')
+            client.command_key(25)
+            client.wait_text('Insert Emoji')
+            client.text('ballet dancer')
+            if colour:
+                client.wait_text('Search results')
+                client.key('enter')
+                client.wait_text('a🧑🏽‍🩰b')
+            else:
+                client.wait_text('No matching emoji')
+                client.key(21, 2)
+                client.text('grinning face')
+                client.wait_text('Search results')
+                client.key('enter')
+                client.wait_text('a😀b')
+                assert '🧑🏽‍🩰' in (root / 'syncterm.ini').read_text(encoding='utf-8')
+            client.key('escape')
+            client.wait_text('TEST-COMPLETE emoji')
+
     # Recording recents fails after the selected text was inserted once.
     def prepare_recents_failure(root):
         instrumented = source.replace('Emoji, Host', 'Emoji, Host, Console, Mod')
@@ -513,6 +546,23 @@ def presentation(executable, reports):
                         assert frame.cell_text(cell_at(frame, x + columns, 0)) == '|', sequence
                         x += columns + 1
                     assert frame.application['cterm.x'] == x + 1
+                # The joined dancer has no native or Noto monochrome outline.
+                frame = terminal.exchange('🧑🏽‍🩰|'.encode(), reset=True)
+                assert frame.cell_text(cell_at(frame, 0, 0)) == '🧑🏽‍🩰'
+                assert cell_at(frame, 1, 0).flags & (1 << 19)
+                assert frame.cell_text(cell_at(frame, 2, 0)) == '|'
+                assert frame.application['cterm.x'] == 4
+                cell = cell_at(frame, 0, 0)
+                pixels = [frame.primary[y * frame.metadata['plane_width'] + x]
+                          for y in range(height) for x in range(16)]
+                if colour:
+                    assert len(set(pixels)) > 2
+                else:
+                    for y in range(height):
+                        diagonal = 1 + 13 * (y - 1) // (height - 2)
+                        for x in range(16):
+                            ink = y in (0, height - 1) or x in (0, 15, diagonal, 15 - diagonal)
+                            assert pixels[y * 16 + x] == (cell.foreground if ink else cell.background)
                 style = b'\x1b[38;2;12;34;56;48;2;45;67;89m'
                 for glyph in ('☺️', '1️⃣'):
                     frame = terminal.exchange(b'\x1b[1;79HZA\x1b[1;80H' + style + (glyph + 'B').encode(), reset=True)

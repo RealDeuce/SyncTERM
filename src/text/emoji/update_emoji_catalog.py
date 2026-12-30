@@ -24,11 +24,16 @@ def font_coverage(root):
         raise ValueError("Picker coverage requires shared 8/14/16 emoji mappings; review the picker")
     singles = text.split("emoji_mapping[] = {", 1)[1].split("};", 1)[0]
     clusters = text.split("emoji_clusters[] = {", 1)[1].split("};", 1)[0]
-    sequences = {chr(int(cp, 16)) for cp in re.findall(r"UINT32_C\(0x([0-9a-f]+)\)", singles)}
-    for escaped in re.findall(r'\{"([^\"]+)"', clusters):
-        sequences.add(bytes(int(x, 16) for x in re.findall(r"\\x([0-9a-f]{2})", escaped)).decode("utf-8"))
+    first = int(re.search(r"st_emoji_first_color_only = (\d+);", text)[1])
+    glyphs = {chr(int(cp, 16)): int(glyph) for cp, glyph in
+              re.findall(r"UINT32_C\(0x([0-9a-f]+)\), (\d+)", singles)}
+    for escaped, glyph in re.findall(r'\{"([^"]+)", \d+, (\d+)\}', clusters):
+        sequence = bytes(int(x, 16) for x in re.findall(r"\\x([0-9a-f]{2})", escaped)).decode("utf-8")
+        glyphs[sequence] = int(glyph)
+    sequences = {" ".join(f"{ord(cp):X}" for cp in s): glyphs[s] for s in sorted(glyphs)}
     return {"unicode_version": VERSION, "font_sha256": hashlib.sha256(data).hexdigest(),
-            "sequences": [" ".join(f"{ord(cp):X}" for cp in s) for s in sorted(sequences)]}
+            "sequences": list(sequences),
+            "color_only": [s for s, glyph in sequences.items() if glyph >= first]}
 
 
 def names(root):
@@ -59,7 +64,8 @@ def family(text, canonical):
     irregular = {"🫱\u200d🫲": "🤝", "🧑\u200d❤\u200d🧑": "💑",
                  "🧑\u200d❤\u200d💋\u200d🧑": "💏", "🤴": "🫅", "👸": "🫅",
                  "🤰": "🫄", "🫃": "🫄", "🎅": "🧑\u200d🎄", "🤶": "🧑\u200d🎄",
-                 "👫": "🧑\u200d🤝\u200d🧑", "👬": "🧑\u200d🤝\u200d🧑", "👭": "🧑\u200d🤝\u200d🧑"}
+                 "👫": "🧑\u200d🤝\u200d🧑", "👬": "🧑\u200d🤝\u200d🧑", "👭": "🧑\u200d🤝\u200d🧑",
+                 "🧑\u200d🐰\u200d🧑": "👯", "🧑\u200d🫯\u200d🧑": "🤼"}
     candidate = irregular.get(candidate, candidate)
     if candidate in canonical:
         return candidate
@@ -72,6 +78,7 @@ def catalog(root, coverage):
     all_names = names(root)
     canonical = {plain(text): text for text, _ in all_names}
     supported = {"".join(chr(int(cp, 16)) for cp in s.split()) for s in coverage["sequences"]}
+    color_only = {"".join(chr(int(cp, 16)) for cp in s.split()) for s in coverage["color_only"]}
     entries = [(text, name) for text, name in all_names if text in supported]
     if not entries:
         raise ValueError("No renderable picker emoji")
@@ -86,7 +93,10 @@ def catalog(root, coverage):
     for text, name in entries:
         escaped = "".join(f"\\x{byte:02x}" for byte in text.encode("utf-8"))
         escaped_name = "".join(f"\\x{byte:02x}" for byte in name.encode("utf-8"))
-        out.append(f'\t{{"{escaped}", "{escaped_name}", {representatives[family(text, canonical)]}}},')
+        base = representatives[family(text, canonical)]
+        if entries[base][0] in color_only and text not in color_only:
+            raise ValueError(f"Monochrome variant has a colour-only base: {text!r}")
+        out.append(f'\t{{"{escaped}", "{escaped_name}", {base}, {str(text in color_only).lower()}}},')
     out += ["};", "const size_t st_emoji_entry_count = sizeof(st_emoji_entries) / sizeof(st_emoji_entries[0]);", ""]
     return "\n".join(out)
 
