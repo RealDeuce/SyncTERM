@@ -26,10 +26,10 @@ Add Telnet over WebSocket and Secure WebSocket
 Dial phone numbers and SIP addresses with D-Modem using a SIP account
 Set the D-Modem initialization command and VoIP.ms route per BBS
 Add options for modem sound during dialing and estimated VoIP.ms call costs
-Switch SSH connections to DeuceSSH with per-channel send queues and OpenSSL or Botan
+Use DeuceSSH with per-channel send queues and OpenSSL or Botan
 Generate Ed25519 keys for new SSH setups and keep existing RSA keys
 Prefer AES-256-GCM for SSH and accept OpenSSH and libssh key exchange aliases
-Check whether the SSH server accepts a public key before signing to avoid login delays
+Avoid SSH login delays by checking public key acceptance before signing
 Prompt for a transfer directory if the configured path is blank or unavailable
 Add an SFTP browser (Alt+S) and transfer queue (Alt+Q)
 Add a Happy Eyeballs option for IPv4 and IPv6 connections
@@ -42,7 +42,7 @@ Add IGS 2.21 and BIG 1.03 graphics support
 Add Turbo56K C64 graphics, PCM and SID streaming, and Commodore file downloads
 Add Apple IIc and IIgs ProTERM modes with MouseText and 7×8 ROM fonts
 Add DDO F/X 2.0 graphics, sound and Professional client support
-Add SkyPix graphics mode with native Amiga fonts and Kickstart 1.3 and 3.1 profiles
+Add SkyPix with native Amiga fonts and Kickstart 1.3 and 3.1 profiles
 Add Amiga 640x400 mode and SkyPix area fills
 Add Thieves' Guild graphics and sound in Atari ST modes
 Send numeric keypad digits for Shift+Arrow in Atari ST VT52 modes
@@ -85,18 +85,18 @@ Select colours up to 65519 with colon or semicolon SGR syntax
 Add a theme editor with import, cascade inspection and undo/redo
 Add an online theme catalog with caching and automatic updates
 Scale SyncTERM-drawn mouse pointers with the terminal window
-Show a pointing hand over OSC 8 links when Ctrl is held during BBS mouse capture
+Show a hand over OSC 8 links when holding Ctrl during BBS mouse capture
 Use compositor pointer shapes or the desktop Xcursor theme on Wayland
 Add per-BBS selection of which door terminals to detect
 Show screen mode, encoding and font changes when selecting graphics
 Add per-BBS initial local echo and Telnet echo negotiation
-Add Force Binary Mode for Telnet BBSs that send binary data without confirming it
+Add Force Binary Mode for Telnet BBSs that skip binary mode confirmation
 Support Telnet STATUS (RFC 859) so servers can query negotiated options
 Answer Telnet NEW-ENVIRON requests for username and terminal details (RFC 1572)
 Allow modem entries to override the global serial-port baud rate
 Allow automatic Multi-Punter downloads to be disabled per entry
 Support out-of-band data in RLogin modes
-Use portable per-BBS cache keys and rename or delete caches with their entries (#297)
+Use portable per-BBS cache keys and rename or delete caches with entries (#297)
 Rework ANSI parsing and keystroke handling
 Update syncterm -T for scrolling, attributes, modified F-keys and screen sizes
 Support bitmap colour and mouse reporting in syncterm -T terminfo entries
@@ -111,7 +111,7 @@ Add a Graphics Mode picker to the Online Menu
 Add scaling, mirroring and clipping to graphics APC draws
 Add APC audio playback and mixing (CTerm 2.2)
 Play ambient tracks in order or shuffle them on channel 16
-Let users and BBSs stop lingering door audio by channel and skip or remove ambient tracks
+Let users and BBSs stop door audio by channel and skip or remove ambient tracks
 Support UTF-8 (-iAU or -iA) and CP437 (-iAC) for ANSI output to stdout
 Add a Wren REPL (Ctrl+`) and main menu entries for the REPL and script errors
 Add Wren pixel buffers, masks, image decoding, capture and integer blitting
@@ -126,13 +126,13 @@ Remove PortAudio v1.8 support
 Remove the unused -e escape-delay option
 Stop session audio before disconnect notices and audio-device teardown
 Keep RIP graphics and buttons aligned when the text window is disabled
-Fix lost keyboard and button input and session callbacks after RIP screen resets
+Fix lost key and button input and session callbacks after RIP screen resets
 Fix RIP command recognition when text and commands span packets
 Fix SkyPix font handling and drawing order (#299)
 Fix JPEG XL transparency in CTerm image draws and buffered pastes
 Fix PPM colours when converting BT.709 samples for display
 Fix interrupted ANSI sequences around RIPv1 commands
-Match RIPterm 1.54 handling of signed base-36 fields, delimiters and command restarts
+Match RIPterm 1.54 on signed base-36 fields, delimiters and command restarts
 Use the RIPscrip 1.54 line endings for file query replies
 Accept zero-padded RIP autosense parameters and the level-0 block-mode alias
 Report unsupported -L line counts as a command-line error
