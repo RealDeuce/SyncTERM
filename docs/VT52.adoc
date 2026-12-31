@@ -167,8 +167,19 @@ by the next. Graphical `W` text and the remembered Drawto point are separate.
 
 == Outgoing keyboard bytes
 
-The VT52 key table sends arrows as `ESC A/B/C/D` for up/down/right/left,
-and F1/F2/F3 as `ESC P/Q/R`. Unmapped ordinary byte keys are sent literally.
+The arrow keys send VT52 escape sequences. Holding Shift sends the
+corresponding numeric keypad digit in either keypad mode.
+
+[cols="1,1,1",options="header"]
+|===
+|Arrow |Unshifted |With Shift
+|Up    |`ESC A` |`8`
+|Down  |`ESC B` |`2`
+|Right |`ESC C` |`6`
+|Left  |`ESC D` |`4`
+|===
+
+F1/F2/F3 send `ESC P/Q/R`. Unmapped ordinary byte keys are sent literally.
 Alternate-keypad state does not install a complete DEC keypad translation
 table. Backspace/Delete use the shared DECBKM policy: by default Backspace
 sends DEL (`7F`) and Delete sends `ESC[3~`; with DECBKM set they send BS

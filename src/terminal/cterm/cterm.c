@@ -313,13 +313,17 @@ static const struct key_mapping beeb_keys[] = {
 };
 
 static const struct key_mapping vt52_keys[] = {
-    {CTERM_KEY_DOS_F(1),  "\033P", 2},
-    {CTERM_KEY_DOS_F(2),  "\033Q", 2},
-    {CTERM_KEY_DOS_F(3),  "\033R", 2},
-    {CTERM_KEY_DOS_UP,    "\033A", 2},
-    {CTERM_KEY_DOS_LEFT,  "\033D", 2},
-    {CTERM_KEY_DOS_RIGHT, "\033C", 2},
-    {CTERM_KEY_DOS_DOWN,  "\033B", 2},
+    {CTERM_KEY_DOS_F(1),        "\033P", 2},
+    {CTERM_KEY_DOS_F(2),        "\033Q", 2},
+    {CTERM_KEY_DOS_F(3),        "\033R", 2},
+    {CTERM_KEY_DOS_UP,          "\033A", 2},
+    {CTERM_KEY_DOS_LEFT,        "\033D", 2},
+    {CTERM_KEY_DOS_RIGHT,       "\033C", 2},
+    {CTERM_KEY_DOS_DOWN,        "\033B", 2},
+    {CTERM_KEY_DOS_SHIFT_UP,    "8",     1},
+    {CTERM_KEY_DOS_SHIFT_LEFT,  "4",     1},
+    {CTERM_KEY_DOS_SHIFT_RIGHT, "6",     1},
+    {CTERM_KEY_DOS_SHIFT_DOWN,  "2",     1},
 };
 
 static const struct key_mapping ansi_keys[] = {

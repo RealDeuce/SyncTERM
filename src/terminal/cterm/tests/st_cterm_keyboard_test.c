@@ -145,6 +145,22 @@ check_mappings(void)
 				compare_key(terminal, &output, (uint16_t)byte, 0, reference);
 			}
 		}
+		if (mode == ST_CTERM_ATARI_ST_VT52) {
+			const uint16_t keys[] = {ST_CONSOLE_KEY_UP, ST_CONSOLE_KEY_DOWN,
+			    ST_CONSOLE_KEY_LEFT, ST_CONSOLE_KEY_RIGHT};
+			const uint32_t shift = ST_CONSOLE_MODIFIER_SHIFT;
+			feed(terminal, "\033=");
+			output = (struct output) {0};
+			for (size_t i = 0; i < sizeof(keys) / sizeof(keys[0]); ++i) {
+				CHECK(st_cterm_handle_key(terminal, keys[i], shift));
+				CHECK(!st_cterm_handle_key(terminal, keys[i], shift | ST_CONSOLE_MODIFIER_CONTROL));
+			}
+			CHECK(output.size == 4 && memcmp(output.bytes, "8246", 4) == 0);
+			CHECK(st_cterm_reset_terminal(terminal) == 0);
+			output = (struct output) {0};
+			CHECK(st_cterm_handle_key(terminal, ST_CONSOLE_KEY_UP, shift | ST_CONSOLE_MODIFIER_NUM_LOCK));
+			CHECK(output.size == 1 && output.bytes[0] == '8');
+		}
 		if (mode == ST_CTERM_ANSI_BBS) {
 			feed(terminal, "\x1b[=255h");
 			compare_key(terminal, &output, ST_CONSOLE_KEY_F1, ST_CONSOLE_MODIFIER_SHIFT, 0x5400);

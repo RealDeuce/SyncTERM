@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Check received Atari ST graphics against the original TOS glyphs."""
+"""Check Atari ST arrow key bytes and the original TOS graphics glyphs."""
 # Copyright (c) 2026 Stephen Hurd; SPDX-License-Identifier: BSD-2-Clause
 import argparse
 from pathlib import Path
@@ -7,7 +7,8 @@ import socket
 import sys
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "tools" / "testing"))
-from syncterm_fixture import cell_at, check_pixel_planes, fixture
+from syncterm_control import SHIFT
+from syncterm_fixture import cell_at, check_pixel_planes, fixture, receive
 
 GRAPHICS = bytes([*range(1, 7), *range(14, 27), *range(28, 32)])
 PIECES = (14, 15, 28, 29, 30, 31)
@@ -55,6 +56,12 @@ def run(executable, reports, mode, encoding, igs):
                               for bit in range(16)]
                     check_pixel_planes(frame, pixels, start=y * frame.metadata["plane_width"] + x * 8,
                                        context=(mode, encoding, igs, y))
+                # Pair each shifted digit with its unshifted VT52 escape.
+                for key in ("up", "down", "left", "right"):
+                    client.key(key, SHIFT)
+                    client.key(key)
+                actual = receive(peer, b"\x1bC")
+                assert actual == b"8\x1bA2\x1bB4\x1bD6\x1bC", (mode, encoding, igs, actual)
                 peer.shutdown(socket.SHUT_RDWR)
             client.wait_text("Directory: Name")
 
