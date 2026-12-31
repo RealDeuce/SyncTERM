@@ -18,7 +18,7 @@
 
 struct recording {
 	st_mutex_t mutex;
-	size_t     frames, events, on, off, sysex;
+	size_t     frames, events, on, off, sysex, last_off_frame;
 	uint8_t    keys[256];
 	uint8_t    program[16], note_programs[256];
 	bool       ansi, note_ansi[256];
@@ -49,6 +49,7 @@ send(void *context, const uint8_t *b, size_t size)
 	}
 	if ((b[0] & 0xf0) == 0x80 || ((b[0] & 0xf0) == 0x90 && !b[2])) {
 		++r->off;
+		r->last_off_frame = r->frames;
 		r->sounding = false;
 	}
 	if ((b[0] & 0xf0) == 0xb0 && (b[1] == 120 || b[1] == 123))
@@ -352,6 +353,89 @@ external(void)
 	st_mutex_destroy(&r.mutex);
 }
 
+struct timed_output {
+	uint64_t now, on, off;
+	size_t   waits;
+};
+
+static int
+setup_output(void *context, bool ansi)
+{
+	struct timed_output *out = context;
+	CHECK(!ansi);
+	out->now += 20000000; /* Device setup takes longer than the entire file. */
+	return 0;
+}
+
+static int
+output_time(void *context, uint64_t *ns)
+{
+	struct timed_output *out = context;
+	*ns = out->now;
+	return 0;
+}
+
+static bool
+output_wait(void *context, long ns)
+{
+	struct timed_output *out = context;
+	CHECK(ns > 0 && ns <= 2000000);
+	out->now += (uint64_t)ns;
+	if (++out->waits == 1)
+		out->now += 250000; /* Wake late, but before the first deadline. */
+	return true;
+}
+
+static int
+output_message(void *context, const uint8_t *bytes, size_t size)
+{
+	struct timed_output *out = context;
+	if (size == 3 && bytes[0] == 0x99)
+		out->on = out->now;
+	if (size == 3 && bytes[0] == 0x89)
+		out->off = out->now;
+	return 0;
+}
+
+static FILE *
+short_note_file(void)
+{
+	/* One percussion hit, 192 ticks per quarter at 116 BPM. */
+	static const uint8_t data[] = {
+	    'M', 'T', 'h', 'd', 0, 0, 0, 6, 0, 0, 0, 1, 0, 192,
+	    'M', 'T', 'r', 'k', 0, 0, 0, 19,
+	    0, 0xff, 0x51, 3, 0x07, 0xe4, 0x79,
+	    0, 0x99, 36, 100,
+	    1, 0x89, 36, 0,
+	    1, 0xff, 0x2f, 0,
+	};
+	FILE *file = tmpfile();
+	CHECK(file != NULL);
+	CHECK(fwrite(data, 1, sizeof(data), file) == sizeof(data) && fflush(file) == 0);
+	return file;
+}
+
+static void
+short_external_note(void)
+{
+	struct timed_output out = {0};
+	struct st_midi_sink sink = {.state = &out, .send = output_message, .set_ansi = setup_output,
+	    .now_ns = output_time, .wait_ns = output_wait};
+	st_audio_runtime_t *runtime;
+	audio_stream_t     *stream = NULL;
+	st_music_t         *m;
+	CHECK(st_audio_runtime_create(&runtime, 0) == 0);
+	CHECK(st_music_create_with_sink(&m, runtime, &stream, &sink) == 0);
+	FILE *file = short_note_file();
+	CHECK(st_music_queue_file(m, file) == 0);
+	CHECK(st_music_wait(m) == 0);
+	st_music_destroy(m);
+	st_audio_runtime_destroy(runtime);
+	CHECK(out.on == 20000000);
+	CHECK(out.off - out.on == 2693963);
+	CHECK(out.now - out.on == 5387927);
+}
+
 static void
 files(void)
 {
@@ -467,6 +551,13 @@ files(void)
 	pull_until_idle(m, runtime);
 	CHECK(r.on == 3 && r.note_programs[2] == 0 && !r.note_ansi[2]);
 	CHECK(!r.sounding && r.frames == AUDIO_SAMPLE_RATE + 128);
+	/* A one-tick note and its trailing rest both fit in one PCM block.
+	 * The renderer must stop for the Note Off inside that block. */
+	size_t start = r.frames;
+	CHECK(st_music_queue_file(m, short_note_file()) == 0);
+	pull_until_idle(m, runtime);
+	CHECK(r.on == 4 && r.keys[3] == 36 && r.positions[3] == start);
+	CHECK(r.off == 3 && r.last_off_frame == start + 118 && r.frames == start + 237);
 	st_music_destroy(m);
 	st_audio_runtime_destroy(runtime);
 	st_mutex_destroy(&r.mutex);
@@ -478,6 +569,7 @@ main(void)
 	internal();
 	source_gain();
 	external();
+	short_external_note();
 	files();
 	return 0;
 }

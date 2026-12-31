@@ -5,17 +5,28 @@
  #include <windows.h>
  #include <math.h>
  #include <mmsystem.h>
- #include <stdatomic.h>
  #include <stdlib.h>
  #include <string.h>
 
- #include "st_threads.h"
-
 struct win_state {
 	HMIDIOUT             output;
-	atomic_bool          done;
+	HANDLE               timer;
+	HANDLE               done;
 	struct st_midi_sink *sink;
 };
+
+ #if ST_MIDI_HIGH_RES_TIMER
+static bool
+wait_ns(void *context, long ns)
+{
+	struct win_state *w = context;
+	/* Negative due times are relative, in units of 100 ns. */
+	LARGE_INTEGER due;
+	due.QuadPart = -((ns + 99) / 100);
+	return SetWaitableTimer(w->timer, &due, 0, NULL, NULL, FALSE)
+	       && WaitForSingleObject(w->timer, INFINITE) == WAIT_OBJECT_0;
+}
+ #endif
 
 static void CALLBACK
 completed(HMIDIOUT output, UINT message, DWORD_PTR instance, DWORD_PTR one, DWORD_PTR two)
@@ -24,7 +35,7 @@ completed(HMIDIOUT output, UINT message, DWORD_PTR instance, DWORD_PTR one, DWOR
 	(void)one;
 	(void)two;
 	if (message == MOM_DONE)
-		atomic_store_explicit(&((struct win_state *)instance)->done, true, memory_order_release);
+		(void)SetEvent(((struct win_state *)instance)->done);
 }
 
 static int
@@ -49,18 +60,25 @@ send_message(void *context, const uint8_t *bytes, size_t size)
 	header.dwBufferLength = (DWORD)size;
 	if (midiOutPrepareHeader(w->output, &header, sizeof(header)) != MMSYSERR_NOERROR)
 		return IO_ERROR_IO;
-	atomic_store_explicit(&w->done, false, memory_order_release);
 	MMRESULT result    = midiOutLongMsg(w->output, &header, sizeof(header));
 	bool     cancelled = false;
 	if (result == MMSYSERR_NOERROR) {
-		while (!atomic_load_explicit(&w->done, memory_order_acquire)) {
+		/* Only one buffer is outstanding. MOM_DONE wakes us immediately,
+		 * even if it arrived synchronously inside midiOutLongMsg. */
+		for (;;) {
+			DWORD waited = WaitForSingleObject(w->done, 2);
+			if (waited == WAIT_OBJECT_0)
+				break;
+			if (waited != WAIT_TIMEOUT) {
+				(void)midiOutReset(w->output);
+				result = MMSYSERR_ERROR;
+				break;
+			}
 			if (!cancelled && w->sink->cancelled != NULL
 			    && w->sink->cancelled(w->sink->cancel_context)) {
 				cancelled = true;
 				(void)midiOutReset(w->output);
 			}
-			struct timespec pause = {0, 2000000};
-			(void)st_thread_sleep(&pause, NULL);
 		}
 	}
 	MMRESULT unprepare = midiOutUnprepareHeader(w->output, &header, sizeof(header));
@@ -90,6 +108,9 @@ close_output(void *context)
 	struct win_state *w = context;
 	(void)midiOutReset(w->output);
 	(void)midiOutClose(w->output);
+	(void)CloseHandle(w->done);
+	if (w->timer != NULL)
+		(void)CloseHandle(w->timer);
 	free(w);
 }
 
@@ -100,15 +121,27 @@ st_midi_winmm_open(struct st_midi_sink *sink)
 	if (w == NULL)
 		return IO_ERROR_OUT_OF_MEMORY;
 	w->sink = sink;
-	atomic_init(&w->done, true);
+	w->done = CreateEventW(NULL, FALSE, FALSE, NULL);
+	if (w->done == NULL) {
+		free(w);
+		return IO_ERROR_IO;
+	}
 	if (midiOutOpen(&w->output, MIDI_MAPPER, (DWORD_PTR)completed, (DWORD_PTR)w, CALLBACK_FUNCTION)
 	    != MMSYSERR_NOERROR) {
+		(void)CloseHandle(w->done);
 		free(w);
 		return IO_ERROR_NOT_FOUND;
 	}
 	sink->state = w;
 	sink->send  = send_message;
 	sink->close = close_output;
+ #if ST_MIDI_HIGH_RES_TIMER
+	/* Older Windows versions can reject the flag even with a recent SDK. */
+	w->timer = CreateWaitableTimerExW(NULL, NULL, CREATE_WAITABLE_TIMER_HIGH_RESOLUTION,
+	    TIMER_MODIFY_STATE | SYNCHRONIZE);
+	if (w->timer != NULL)
+		sink->wait_ns = wait_ns;
+ #endif
 	UINT         device;
 	MIDIOUTCAPSW caps;
 	if (midiOutGetID(w->output, &device) == MMSYSERR_NOERROR

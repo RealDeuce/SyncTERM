@@ -60,6 +60,18 @@ if(WIN32 AND NOT ST_MIDI_WINMM STREQUAL "OFF")
 	if(ST_MIDI_WINMM_WORKS)
 		set(ST_MIDI_LINK_WINMM 3)
 		list(APPEND _st_midi_deps winmm)
+		syncterm_check_c17_source([=[
+			#include <windows.h>
+			int main(void) {
+				HANDLE timer = CreateWaitableTimerExW(NULL, NULL,
+				    CREATE_WAITABLE_TIMER_HIGH_RESOLUTION, TIMER_MODIFY_STATE | SYNCHRONIZE);
+				LARGE_INTEGER due;
+				due.QuadPart = -1;
+				SetWaitableTimer(timer, &due, 0, NULL, NULL, FALSE);
+				WaitForSingleObject(timer, INFINITE);
+				return !CloseHandle(timer);
+			}
+		]=] ST_MIDI_HIGH_RES_TIMER)
 	endif()
 endif()
 if(APPLE AND NOT ST_MIDI_APPLE STREQUAL "OFF")

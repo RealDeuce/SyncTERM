@@ -13,6 +13,9 @@ struct st_midi_sink {
 	void                *state;
 	int                  (*send)(void *, const uint8_t *, size_t);
 	int                  (*render)(void *, int16_t *, size_t);
+	/* External event timing. A declined wait falls back to thread sleep. */
+	int  (*now_ns)(void *, uint64_t *);
+	bool (*wait_ns)(void *, long);
 	/* Fixed source gain is combined with channel gain by the wide mixer. */
 	float pcm_gain_db;
 	int   (*gain)(void *, float, float);

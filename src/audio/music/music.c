@@ -353,6 +353,18 @@ struct playback {
 	struct st_tracker *decoder;
 };
 
+static uint64_t
+ns_frames(uint64_t ns)
+{
+	return ns / 1000000000U * AUDIO_SAMPLE_RATE + ns % 1000000000U * AUDIO_SAMPLE_RATE / 1000000000U;
+}
+
+static int
+midi_time(struct st_midi_sink *sink, uint64_t *now)
+{
+	return sink->now_ns ? sink->now_ns(sink->state, now) : st_time_monotonic_ns(now);
+}
+
 static int
 update(struct playback *p)
 {
@@ -363,16 +375,40 @@ update(struct playback *p)
 	}
 	else {
 		uint64_t now;
-		if (st_time_monotonic_ns(&now) != 0)
+		if (midi_time(&p->music->sink, &now) != 0)
 			return IO_ERROR_IO;
-		uint64_t elapsed = now - p->start_ns;
-		clock            = elapsed / 1000000000U * AUDIO_SAMPLE_RATE
-		                   + elapsed % 1000000000U * AUDIO_SAMPLE_RATE / 1000000000U;
+		clock = ns_frames(now - p->start_ns);
 	}
 	if (clock < p->progress)
 		clock = p->progress;
 	p->progress = clock;
 	return controls(p->music, p->origin + clock);
+}
+
+/* Native MIDI messages take effect on arrival. Keep checking controls during
+ * long rests, but never request a wait past the next absolute event time. */
+static int
+wait_external(struct playback *p, uint64_t target_ns)
+{
+	struct st_midi_sink *sink = &p->music->sink;
+	for (;;) {
+		int result = update(p);
+		if (result != 0)
+			return result;
+		/* Applying a gain change can itself involve sending MIDI messages. */
+		uint64_t now;
+		if (midi_time(sink, &now) != 0)
+			return IO_ERROR_IO;
+		uint64_t elapsed = now - p->start_ns;
+		if (elapsed >= target_ns)
+			return 0;
+		uint64_t remaining = target_ns - elapsed;
+		long ns = remaining < 2000000 ? (long)remaining : 2000000;
+		if (sink->wait_ns == NULL || !sink->wait_ns(sink->state, ns)) {
+			const struct timespec delay = {0, ns};
+			(void)st_thread_sleep(&delay, NULL);
+		}
+	}
 }
 
 /* Advance to an absolute frame in the request. Classic tones use the same
@@ -385,22 +421,17 @@ advance(struct playback *p, uint64_t target, int pitch, uint64_t tone_start, con
 		return IO_ERROR_OUT_OF_RANGE;
 	target += p->base;
 	tone_start += p->base;
+	if (!p->pcm) {
+		/* ANSI note durations are expressed in frames. */
+		uint64_t seconds = target / AUDIO_SAMPLE_RATE;
+		uint64_t fraction = (target % AUDIO_SAMPLE_RATE * 1000000000U + AUDIO_SAMPLE_RATE - 1)
+		                    / AUDIO_SAMPLE_RATE;
+		return wait_external(p, seconds * 1000000000U + fraction);
+	}
 	for (;;) {
 		int result = update(p);
 		if (result != 0)
 			return result;
-		if (!p->pcm) {
-			uint64_t now;
-			if (st_time_monotonic_ns(&now) != 0)
-				return IO_ERROR_IO;
-			uint64_t elapsed = now - p->start_ns;
-			uint64_t frames  = elapsed / 1000000000U * AUDIO_SAMPLE_RATE
-			                   + elapsed % 1000000000U * AUDIO_SAMPLE_RATE / 1000000000U;
-			if (frames >= target)
-				return 0;
-			pause_worker();
-			continue;
-		}
 		if (p->rendered >= target)
 			return 0;
 		size_t pending = audio_stream_buffered_frames(*m->pcm);
@@ -445,10 +476,10 @@ advance(struct playback *p, uint64_t target, int pitch, uint64_t tone_start, con
 	}
 }
 
-static uint64_t
-ns_frames(uint64_t ns)
+static int
+advance_file(struct playback *p, uint64_t time_ns)
 {
-	return ns / 1000000000U * AUDIO_SAMPLE_RATE + ns % 1000000000U * AUDIO_SAMPLE_RATE / 1000000000U;
+	return p->pcm ? advance(p, ns_frames(time_ns), -1, 0, NULL) : wait_external(p, time_ns);
 }
 
 static int
@@ -473,10 +504,15 @@ play(struct playback *p, struct request *r)
 			return result;
 		result      = st_midi_sink_start(&m->sink);
 		m->was_file = true;
+		/* Validation, device reset and initial gain are outside file time. */
+		if (result == 0 && !p->pcm)
+			result = controls(m, p->origin + p->progress);
+		if (result == 0 && !p->pcm)
+			result = midi_time(&m->sink, &p->start_ns);
 		struct st_midi_event event;
 		int                  next = 0;
 		while (result == 0 && (next = st_midi_file_next(file, &event)) == 0) {
-			result = advance(p, ns_frames(event.time_ns), -1, 0, 0);
+			result = advance_file(p, event.time_ns);
 			if (result == 0)
 				result = st_midi_sink_send(&m->sink, event.bytes, event.size);
 		}
@@ -484,7 +520,7 @@ play(struct playback *p, struct request *r)
 			result = next;
 		if (result == 0) {
 			p->duration = ns_frames(event.time_ns);
-			result      = advance(p, p->duration, -1, 0, 0);
+			result      = advance_file(p, event.time_ns);
 		}
 		st_midi_file_close(file);
 		if (result == 0)
@@ -497,6 +533,8 @@ play(struct playback *p, struct request *r)
 		m->was_file = false;
 		if (result == 0 && m->sink.send != NULL)
 			result = st_midi_sink_ansi(&m->sink);
+		if (result == 0 && !p->pcm)
+			result = midi_time(&m->sink, &p->start_ns);
 		uint64_t at = 0;
 		for (size_t i = 0; result == 0 && i < r->count; ++i) {
 			struct st_music_note *n         = &r->notes[i];
@@ -593,7 +631,7 @@ live(st_music_t *m)
 	}
 	uint64_t sequence = m->completed;
 	st_mutex_unlock(&m->mutex);
-	if (result == 0 && st_time_monotonic_ns(&p.start_ns) != 0)
+	if (result == 0 && !pcm && midi_time(&m->sink, &p.start_ns) != 0)
 		result = IO_ERROR_IO;
 	/* Restore an ANSI-specific synthesizer mode without injecting a reset or
 	 * releasing the wire stream. Later ANSI captures need their normal reset. */
@@ -785,8 +823,6 @@ play_track(st_music_t *m)
 	if (!status && p.pcm)
 		status = pcm_locked(m);
 	st_mutex_unlock(&m->mutex);
-	if (!status)
-		status = st_time_monotonic_ns(&p.start_ns);
 	if (!status) {
 		if (item.type == ST_MUSIC_PCM)
 			status = st_audio_file_decode_blocks(file, pcm_block, &p);
@@ -892,10 +928,8 @@ worker(void *context)
 			m->gain_valid       = false;
 		}
 		st_mutex_unlock(&m->mutex);
-		if (result == 0 && st_time_monotonic_ns(&p.start_ns) == 0)
+		if (result == 0)
 			result = play(&p, r);
-		else if (result == 0)
-			result = IO_ERROR_IO;
 		st_mutex_lock(&m->mutex);
 		m->storage_bytes -= request_storage(r);
 		uint64_t sequence = r->sequence;
