@@ -268,13 +268,18 @@ class OnlineMenu {
     rows.add(["Paste", "Shift+Ins", Fn.new {
       if (!CTerm.keyboardLocked) Conn.paste()
     }, "Send clipboard text to the BBS as keyboard input."])
-    var loginHelp = "Send the saved username, password and system password in order. Skip blank fields and send Return after each value."
-    if (type == ConnType.ssh || type == ConnType.rlogin || type == ConnType.rloginReversed) {
+    var loginHelp = "Send the saved username, password and system password in order, skipping blank fields."
+    var protocolLogin = [ConnType.ssh, ConnType.rlogin, ConnType.rloginReversed].contains(type)
+    if (protocolLogin) {
       loginHelp = "Send just the system password and Return if set. The connection protocol already handled the login."
     } else if (type == ConnType.sshNoAuth) {
-      loginHelp = "Send the saved BBS username and BBS password, each followed by Return. Blank fields are skipped."
+      loginHelp = "Send the saved BBS username and BBS password, skipping blank fields."
+    } else if (type == ConnType.mbbsGhost) {
+      loginHelp = "Send the saved username, GHost program and system password, skipping blank fields."
     }
-    if (type == ConnType.mbbsGhost) loginHelp = "Send the saved username, GHost program and system password, skipping blank fields."
+    if (!protocolLogin) {
+      loginHelp = loginHelp + " SyncTERM skips a displayed username and waits for the next field after each Return. Type to cancel."
+    }
     var login = command_("Send Login", "L", loginHelp, Fn.new { Connected.sendLogin() })
     if (type == ConnType.mbbsGhost || type == ConnType.mqtt) {
       rows.add(login)

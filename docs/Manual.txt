@@ -716,8 +716,10 @@ The report does not change the negotiated settings.
 On all Telnet transports, a server that negotiates NEW-ENVIRON (RFC 1572)
 can request the entry's Username as `USER`. SyncTERM omits the name if
 it is blank or cannot be represented in the connection's character set.
-If the BBS goes straight to the password prompt, use kbd:[Alt+K] to send
-just the password. SyncTERM never sends passwords through NEW-ENVIRON.
+If the BBS displays the supplied name before the password prompt,
+kbd:[Alt+L] can skip the name. If it asks for a password without showing
+the name, use kbd:[Alt+K] to send just the password. SyncTERM never
+sends passwords through NEW-ENVIRON.
 +
 Servers can also request the terminal name (TERM or TERMINAL_TYPE),
 current text dimensions (COLUMNS and LINES), the profile's effective
@@ -925,7 +927,8 @@ The password to send on kbd:[Alt+L].
 Username::
 The user name to send.  Used by SSH, RLogin, and GHost.
 Telnet servers can request it through NEW-ENVIRON. On Telnet and other
-protocols without automatic login, kbd:[Alt+L] sends it as well.
+protocols without automatic login, kbd:[Alt+L] checks whether the BBS
+has already displayed the name before sending it.
 
 Password::
 The password to send.
@@ -1953,12 +1956,22 @@ just like kbd:[Alt+L]. For example, ATASCII sends 0x9B. If no password is
 configured, open the password generator. See <<password-manager>>.
 
 kbd:[Alt+L]::
-Send auto-login information.  For protocols that allow auto-
-login, only the system password is sent.  For all others, the
-username is sent followed by a carriage return, then the password
-followed by a CR, then the system password followed by the CR.
-If any of these are not configured for the current entry, neither
-them, nor the CR are sent for that item.
+Press at the first login field. SyncTERM sends the saved username,
+password and system password in order, skipping blank values and
+pressing Return after each one. SSH and RLogin send only the system
+password. SSH (no auth) uses the BBS username and BBS password.
++
+If the username already appears at the end of the previous line or
+immediately before the cursor, SyncTERM skips it. Between responses,
+SyncTERM waits for the BBS to display another prompt or move the cursor
+to another field, then pause. Typing or using kbd:[Alt+K] cancels the
+remaining responses. Each wait times out after ten seconds.
++
+SyncTERM uses screen changes and timing, so it can work with different
+languages and full-screen forms. An error message or menu can look like
+a new field. Only save a system password for boards that ask for it
+during login. For unusual login sequences, enter the name yourself
+and use kbd:[Alt+K] at the password prompt.
 
 kbd:[Alt+M]::
 Changes the currently supported "ANSI" Music prefix.
@@ -2093,9 +2106,9 @@ View scrollback, send an emoji on a UTF-8 connection, or paste clipboard
 text into the session.
 
 Login & Passwords::
-Send Login sends the usual login sequence. Send Password sends just the
-password. Generate Password can replace an existing password. Password
-Manager manages credentials and their storage.
+Send Login works like kbd:[Alt+L]. Send Password sends just the password.
+Generate Password can replace an existing password. Password Manager
+manages credentials and their storage.
 
 File Transfers::
 Upload or download files. Choose *Upload Directory...* or

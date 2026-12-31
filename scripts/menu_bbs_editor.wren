@@ -1039,8 +1039,8 @@ class BbsEditor {
       }
       if (telnet_(d["connType"])) {
         return "# Username\n\nTelnet servers can request this name automatically through NEW-ENVIRON. " +
-            "Leave it blank to omit it. Alt+L also sends this name. " +
-            "If the BBS asks for your password first, use Alt+K to send just the password."
+            "Leave it blank to omit it. Alt+L skips the name if the BBS already displayed it. " +
+            "If the BBS asks for a password without showing the name, use Alt+K."
       }
       return "# Username\n\nEnter the username used for auto-login. " +
           "For SSH, this must be the SSH username."

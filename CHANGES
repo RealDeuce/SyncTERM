@@ -3,6 +3,8 @@ Version 2.0
 Add UTF-8 connections and per-BBS character encoding
 Support wide characters, combining marks and colour emoji
 Keep multiple BBS connections open and switch between them with Alt+J
+Have Alt+L skip a username already displayed by the BBS and wait for
+    the next input field between login responses
 Generate and view BBS passwords, send just the password with Alt+K,
     transfer passwords individually or in bulk, remove verified local
     copies and choose or require the system password store

@@ -6,6 +6,7 @@ import contextlib
 import hashlib
 import json
 import re
+import select
 import socket
 import struct
 import subprocess
@@ -1733,13 +1734,116 @@ if (Console.entries.any {|entry| entry[1] == LogSource.runtimeError && entry[2].
         send(b"Login: ")
         client.wait_text("Login: ")
         client.command_key(38)  # L on the desktop keyboard.
-        receive(peer, b"demo\rtest\r", root / "wire.bin")
+        assert receive(peer, b"demo\r") == b"demo\r"
+        send(b"\r\nPassword: ")
+        assert receive(peer, b"test\r") == b"test\r"
         for _ in range(2):
             client.command_key(37)  # K sends just the password, including on confirmation.
             assert receive(peer, b"test\r") == b"test\r"
+        send(b"\r\nUN: ")
+        client.wait_text("UN:")
         client.command_key(38)
-        receive(peer, b"demo\rtest\r", root / "wire.bin")
+        assert receive(peer, b"demo\r") == b"demo\r"
         assert b"removed_login.wren" in client.stderr
+
+
+def login(executable, reports):
+    def quiet(peer):
+        assert not select.select([peer], [], [], 0.6)[0], "unsolicited login output"
+
+    options = "UserName=demo\nPassword=test\nSystemPassword=extra\n"
+    # The same Telnet negotiation can lead to either an empty name field
+    # or a printed alias and a password prompt before Alt+L is pressed.
+    for accepted in (True, False):
+        with connection(executable, reports, transport="Telnet", options=options) as (client, root, peer, send):
+            send(bytes.fromhex("ff fd 00 ff fb 00 ff fd 27 ff fa 27 01 00") + b"USER\xff\xf0")
+            receive(peer, b"\xff\xfa\x27\x00\x00USER\x01demo\xff\xf0")
+            send(b"\r\nLogin: ")
+            if accepted:
+                send(b"De\x1b[1;36mMo\x1b[0m\r\nPassword: ")
+                client.wait_text("Password:")
+            else:
+                client.wait_text("Login:")
+            client.command_key(38)
+            if not accepted:
+                assert receive(peer, b"demo\r") == b"demo\r"
+                quiet(peer)
+                send(b"demo")
+                quiet(peer)
+                send(b"\r\n")
+                quiet(peer)
+                send(b"Pass\x1b[1;36mword:\x1b[0m ")
+            assert receive(peer, b"test\r") == b"test\r"
+            quiet(peer)
+            send(b"\r\nSY: ")
+            assert receive(peer, b"extra\r") == b"extra\r"
+            quiet(peer)
+
+    # No prompt vocabulary. An ANSI form can simply move the cursor to
+    # another field. A repaint at the original position is not a new field.
+    with connection(executable, reports, options=options) as (client, root, peer, send):
+        send(b"\x1b[3;5HUN: \x1b[5;5H*** \x1b[3;9H")
+        client.wait_for(lambda s: "UN:" in s.text and s.application["cterm.y"] == 3)
+        client.command_key(38)
+        assert receive(peer, b"demo\r") == b"demo\r"
+        send(b"\x1b[3;5HUN: ")
+        quiet(peer)
+        send(b"\x1b[5;9H")
+        assert receive(peer, b"test\r") == b"test\r"
+        client.text("!")
+        assert receive(peer, b"!") == b"!"
+        send(b"\r\nNext field > ")
+        quiet(peer)
+
+    options_utf8 = "UserName=Étoile\nPassword=test\n"
+    with connection(executable, reports, encoding="UTF-8", options=options_utf8) as (client, root, peer, send):
+        send("Nom > Éto".encode())
+        client.wait_text("Éto")
+        client.command_key(38)
+        send(b"ile")
+        quiet(peer)
+        send(b"\r\nSecret > ")
+        assert receive(peer, b"test\r") == b"test\r"
+
+    # A longer word ending in the alias isn't an autofilled name.
+    with connection(executable, reports, options=options) as (client, root, peer, send):
+        send(b"Superdemo\r\nQui etes-vous ? ")
+        client.wait_text("Qui etes-vous")
+        client.command_key(44)
+        click_text(client, client.wait_text("Login & Passwords"), "Login & Passwords")
+        click_text(client, client.wait_text("Send Login"), "Send Login")
+        assert receive(peer, b"demo\r") == b"demo\r"
+        client.command_key(37)
+        assert receive(peer, b"test\r") == b"test\r"
+        send(b"\r\nSecret > ")
+        quiet(peer)
+
+    # A name can have just been printed, with no prompt on the new line yet.
+    with connection(executable, reports, options=options) as (client, root, peer, send):
+        send(b"UN:demo\r\n")
+        client.wait_for(lambda s: "UN:demo" in s.text and s.application["cterm.y"] == 2)
+        client.command_key(38)
+        quiet(peer)
+        send(b"> ")
+        assert receive(peer, b"test\r") == b"test\r"
+        send(b"****")
+        quiet(peer)
+        send(b"\r\n> ")
+        assert receive(peer, b"extra\r") == b"extra\r"
+
+    # A new attempt must work after a timeout. A second shortcut during
+    # the wait must not start a second sender or reset the deadline.
+    with connection(executable, reports, options=options) as (client, root, peer, send):
+        send(b"Name? ")
+        client.wait_text("Name?")
+        client.command_key(38)
+        assert receive(peer, b"demo\r") == b"demo\r"
+        client.command_key(38)
+        assert not select.select([peer], [], [], 10.5)[0]
+        send(b"\r\nAnother prompt > ")
+        quiet(peer)
+        client.command_key(38)
+        assert receive(peer, b"demo\r") == b"demo\r"
 
 
 def passwords(executable, reports):
@@ -2118,9 +2222,14 @@ if (!app.runModalSync_(Fn.new { PasswordManager.exportAll_(app, Menu.entries, St
             for _ in range(2):
                 client.command_key(37)
                 assert receive(peer, password + b"\r") == password + b"\r"
+            send(b"\r\nUser Name: ")
+            client.wait_text("User Name:")
             client.command_key(38)
-            expected = b"demo\r" + password + b"\rextra\r"
-            assert receive(peer, expected) == expected
+            assert receive(peer, b"demo\r") == b"demo\r"
+            send(b"\r\nPassword: ")
+            assert receive(peer, password + b"\r") == password + b"\r"
+            send(b"\r\nSystem password: ")
+            assert receive(peer, b"extra\r") == b"extra\r"
 
     # ATASCII Return is 0x9b. Both shortcuts must use the terminal key mapping.
     with listener() as server:
@@ -2138,8 +2247,9 @@ if (!app.runModalSync_(Fn.new { PasswordManager.exportAll_(app, Menu.entries, St
                     client.command_key(37)
                     assert receive(peer, b"\x9b") == b"PASS\x9b"
                 client.command_key(38)
-                login = b"USER\x9bPASS\x9bEXTRA\x9b"
-                assert receive(peer, login) == login
+                for prompt, expected in ((b"NAME?", b"USER"), (b"PW:", b"PASS"), (b"SY:", b"EXTRA")):
+                    peer.sendall(b"\x9b" + prompt + b" ")
+                    assert receive(peer, b"\x9b") == expected + b"\x9b"
             client.wait_text("Directory: Name")
 
     # Regenerate from the Online Menu using the saved global rules.
@@ -2677,7 +2787,7 @@ def emoji(executable, reports):
                     assert pixels <= {cell.foreground, cell.background}, "monochrome setting retained colour pixels"
 
 
-CASES = {"passwords": passwords, "telnet_echo": telnet_echo,
+CASES = {"login": login, "passwords": passwords, "telnet_echo": telnet_echo,
          "echo_cp437": lambda e, r: local_echo(e, "CP437", r),
          "echo_utf8": lambda e, r: local_echo(e, "UTF-8", r),
          "cterm_reset_cp437": lambda e, r: cterm_reset(e, "CP437", r),
