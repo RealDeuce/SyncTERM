@@ -3,40 +3,34 @@ Version 2.0
 Add UTF-8 connections and per-BBS character encoding
 Support wide characters, combining marks and colour emoji
 Keep multiple BBS connections open and switch between them with Alt+J
-Alt+L skips a username already displayed by the BBS and waits for
-    each login field. Later presses send only the system password
-Generate and view BBS passwords, send just the password with Alt+K,
-    transfer passwords individually or in bulk, remove verified local
-    copies and choose or require the system password store
+Alt+L waits for login fields and skips a username already shown by the BBS
+Send only the system password on subsequent Alt+L presses
+Generate and view BBS passwords
+Send just the BBS password with Alt+K
+Choose or require the system password store
+Transfer passwords individually or in bulk and remove verified local copies
 Add Wren scripting with per-BBS scripts loaded in the configured order
 Add a package manager to browse, install and update add-ons
-Add a DOS-style Retro dialing directory and settings screen with F1 help
-    for individual fields
-On macOS, copy settings, dialing lists and the SSH key from Preferences
-    to Application Support when the corresponding file is missing
-Warn about duplicate personal BBS names and preserve hidden entries when
-    editing, renaming or deleting the visible entry
+Add a DOS-style Retro dialing directory and settings with per-field F1 help
+On macOS, copy missing settings, BBS lists and SSH key to Application Support
+Warn on duplicate personal BBS names and preserve hidden entries during edits
 Report the line and byte position of invalid UTF-8 in dialing lists
 Press Esc to cancel pending web list downloads and use cached copies
 Add INI colour themes with preview and selection in SyncTERM Settings
-Add OpenGL scaling with adjustable RetroArch Slang presets, five bundled
-    retro display effects and optional automatic monitor bezels
+Add OpenGL scaling with adjustable RetroArch Slang presets
+Bundle five retro display effects and optional automatic monitor bezels
 Add a libretro core for running SyncTERM in RetroArch
-Autodetect Raw TCP, SSH and Telnet over TCP, TLS, WebSocket or Secure
-    WebSocket when configuring a dialing list entry. Check Telnet binary
-    mode, SSH AES128-CBC and SSH early data compatibility settings
+Autodetect Raw TCP, SSH, Telnet, TelnetS and both WebSocket modes
+Check for Telnet binary mode, SSH AES128-CBC and SSH early data
 Add Telnet over WebSocket and Secure WebSocket
 Dial phone numbers and SIP addresses with D-Modem using a SIP account
-    configured in Program Settings. Set the modem initialization command
-    and VoIP.ms route per BBS. Choose whether to hear the modem during
-    connection setup and whether to display estimated VoIP.ms call costs
+Set the D-Modem initialization command and VoIP.ms route per BBS
+Add options for modem sound during dialing and estimated VoIP.ms call costs
 Switch SSH connections to DeuceSSH with per-channel send queues and OpenSSL or Botan
-Keep using existing SyncTERM RSA keys for SSH and generate Ed25519 keys
-    for new installations
+Generate Ed25519 keys for new SSH setups and keep existing RSA keys
 Prefer AES-256-GCM for SSH and accept OpenSSH and libssh key exchange aliases
 Check whether the SSH server accepts a public key before signing to avoid login delays
-Let users choose a directory for the current connection when the upload
-    or download path is blank or unavailable
+Prompt for a transfer directory if the configured path is blank or unavailable
 Add an SFTP browser (Alt+S) and transfer queue (Alt+Q)
 Add a Happy Eyeballs option for IPv4 and IPv6 connections
 Add a DOS shell and support for running DOS door terminals
@@ -52,13 +46,13 @@ Add SkyPix graphics mode with native Amiga fonts and Kickstart 1.3 and 3.1 profi
 Add Amiga 640x400 mode and SkyPix area fills
 Add Thieves' Guild graphics and sound in Atari ST modes
 Send numeric keypad digits for Shift+Arrow in Atari ST VT52 modes
-Support USB gamepads and libretro RetroPads in menus and BBS sessions.
-    Press Start for the Online Menu when the BBS isn't using the gamepad
+Support USB gamepads and libretro RetroPads in menus and BBS sessions
+Press Start to open the Online Menu when the BBS isn't using the gamepad
 Add a 22-column VIC-20 PETSCII mode with both original character banks
 Allow a per-BBS background colour for standard Commodore PETSCII connections
-Add Kermit file transfers with batches, automatic or binary downloads,
-    UTF-8, CP437 and US-ASCII text modes, optional Force-3 CRC, and binary
-    resume that checks up to 4 KiB of overlap on download
+Add Kermit transfers with batches, auto or binary downloads and Force-3 CRC
+Support UTF-8, CP437 and US-ASCII text transfers in Kermit
+Verify up to 4 KiB of overlap when resuming binary Kermit downloads
 Add CompuServe B+ uploads and downloads with QuickB and classic B compatibility
 Add Punter C1 and Multi-Punter file transfers for VIC-20, C64 and C128 entries
 Send CGTerm-compatible letter-key bytes in C64 and C128 PETSCII sessions
@@ -70,13 +64,12 @@ Keep standard error messages off the curses and ANSI display on POSIX systems
 Add PipeWire support
 Preserve graphics and different screen widths in scrollback
 Group Online Menu (Alt+Z) commands into submenus with shortcut hints
-    and show the highlighted command first in F1 help
-Group Classic settings into cascading submenus and centre value pickers.
-    Find themes and fonts under Appearance, paths and licenses under
-    Information, and Web Lists and List Encryption under Program Settings
-    > Directory & Passwords
-Combine transfer, protocol and CTerm diagnostics in one session log (Alt+V)
-    and let users adjust each log level independently during a connection
+Show the highlighted Online Menu command first in F1 help
+Group Classic settings into cascading menus and centre value pickers
+Find themes and fonts under Appearance and paths and licenses under Information
+Find Web Lists and List Encryption in Program Settings > Directory & Passwords
+Combine transfer, protocol and CTerm logs in one session log (Alt+V)
+Adjust transfer, protocol and CTerm log levels independently while connected
 Add a searchable emoji picker (Alt+P)
 Include GNU Unifont glyphs in the default 8x16 Unicode font
 Allow custom screen sizes and square pixels per BBS
@@ -85,10 +78,10 @@ Switch to a standalone CMake build and remove the UIFC dependency
 Windows launchers now require syncterm.dll in the same directory
 Hold Alt while dragging to copy a rectangular region
 Remember the directory search across connections (Ctrl+G to find next)
-Add an RGB/HSV palette editor with a reset option and restore default
-    colours when switching to a screen mode with a different palette
-Allow BBSs to set and query palette entries through 65519 with OSC 4
-    and select the same colours with colon or semicolon SGR syntax (CTerm 2.1)
+Add an RGB/HSV palette editor with a reset option
+Restore default colours when switching to a mode with a different palette
+Set and query palette entries up to 65519 with OSC 4 (CTerm 2.1)
+Select colours up to 65519 with colon or semicolon SGR syntax
 Add a theme editor with import, cascade inspection and undo/redo
 Add an online theme catalog with caching and automatic updates
 Scale SyncTERM-drawn mouse pointers with the terminal window
@@ -99,26 +92,25 @@ Show screen mode, encoding and font changes when selecting graphics
 Add per-BBS initial local echo and Telnet echo negotiation
 Add Force Binary Mode for Telnet BBSs that send binary data without confirming it
 Support Telnet STATUS (RFC 859) so servers can query negotiated options
-Let Telnet servers request the BBS username and terminal details through
-    NEW-ENVIRON (RFC 1572)
+Answer Telnet NEW-ENVIRON requests for username and terminal details (RFC 1572)
 Allow modem entries to override the global serial-port baud rate
 Allow automatic Multi-Punter downloads to be disabled per entry
 Support out-of-band data in RLogin modes
 Use portable per-BBS cache keys and rename or delete caches with their entries (#297)
 Rework ANSI parsing and keystroke handling
-Update the syncterm -T terminfo entries for scrolling, text attributes,
-    modified function keys, screen sizes and bitmap colour and mouse support
+Update syncterm -T for scrolling, attributes, modified F-keys and screen sizes
+Support bitmap colour and mouse reporting in syncterm -T terminfo entries
 Support synchronized ANSI screen updates and text-area resizing
 Add ANSI strikethrough, overline and double underline
 Add status line selection, host writes and DECRQSS queries
 Add support for Prestel cursor-on mode
 Implement RIP_COPY_REGION (1G) with RIPv1 alignment and overlap handling
 Let BBSs select screen modes with the ScreenMode APC
-Add graphics engine queries and switching via APC and a Graphics Mode picker
-    in the Online Menu
+Add graphics engine queries and switching via APC
+Add a Graphics Mode picker to the Online Menu
 Add scaling, mirroring and clipping to graphics APC draws
-Add APC audio playback and mixing with sequential or shuffled ambient
-    playlists on channel 16 (CTerm 2.2)
+Add APC audio playback and mixing (CTerm 2.2)
+Play ambient tracks in order or shuffle them on channel 16
 Let users and BBSs stop lingering door audio by channel and skip or remove ambient tracks
 Support UTF-8 (-iAU or -iA) and CP437 (-iAC) for ANSI output to stdout
 Add a Wren REPL (Ctrl+`) and main menu entries for the REPL and script errors
