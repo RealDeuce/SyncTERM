@@ -273,12 +273,13 @@ class OnlineMenu {
     if (protocolLogin) {
       loginHelp = "Send just the system password and Return if set. The connection protocol already handled the login."
     } else if (type == ConnType.sshNoAuth) {
-      loginHelp = "Send the saved BBS username and BBS password, skipping blank fields."
+      loginHelp = "Send the saved BBS username and BBS password once per connection, skipping blank fields."
     } else if (type == ConnType.mbbsGhost) {
       loginHelp = "Send the saved username, GHost program and system password, skipping blank fields."
     }
     if (!protocolLogin) {
       loginHelp = loginHelp + " SyncTERM skips a displayed username and waits for the next field after each Return. Type to cancel."
+      if (type != ConnType.sshNoAuth) loginHelp = loginHelp + " Later uses send only the system password, if set."
     }
     var login = command_("Send Login", "L", loginHelp, Fn.new { Connected.sendLogin() })
     if (type == ConnType.mbbsGhost || type == ConnType.mqtt) {

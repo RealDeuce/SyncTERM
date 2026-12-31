@@ -937,7 +937,8 @@ GHost Program (GHost)::
 The program name to send to the remote.
 
 System Password::
-An additional password sent at the end of the kbd:[Alt+L] login sequence.
+SyncTERM sends this additional password at the end of the login
+sequence. Later presses of kbd:[Alt+L] send it by itself.
 
 Password Manager::
 Generate a password or manage credentials for this entry. Choose Password
@@ -1966,6 +1967,12 @@ immediately before the cursor, SyncTERM skips it. Between responses,
 SyncTERM waits for the BBS to display another prompt or move the cursor
 to another field, then pause. Typing or using kbd:[Alt+K] cancels the
 remaining responses. Each wait times out after ten seconds.
++
+While the login is running, additional presses are ignored. After the
+first attempt, even if cancelled or timed out, kbd:[Alt+L] sends only
+the system password and Return. If no system password is set, it sends
+nothing. The Online Menu's Send Login command shares this state.
+Reconnecting starts a fresh login.
 +
 SyncTERM uses screen changes and timing, so it can work with different
 languages and full-screen forms. An error message or menu can look like

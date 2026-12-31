@@ -1742,8 +1742,8 @@ if (Console.entries.any {|entry| entry[1] == LogSource.runtimeError && entry[2].
             assert receive(peer, b"test\r") == b"test\r"
         send(b"\r\nUN: ")
         client.wait_text("UN:")
-        client.command_key(38)
-        assert receive(peer, b"demo\r") == b"demo\r"
+        client.command_key(38)  # No system password, so no second login or Return.
+        assert not select.select([peer], [], [], 0.6)[0]
         assert b"removed_login.wren" in client.stderr
 
 
@@ -1778,6 +1778,14 @@ def login(executable, reports):
             send(b"\r\nSY: ")
             assert receive(peer, b"extra\r") == b"extra\r"
             quiet(peer)
+            send(b"\r\nAnother field > ")
+            client.wait_text("Another field")
+            client.physical_key(38, True, COMMAND, repeat=True)
+            client.physical_key(38, False, COMMAND)
+            quiet(peer)
+            for _ in range(2):
+                client.command_key(38)
+                assert receive(peer, b"\r") == b"extra\r"
 
     # No prompt vocabulary. An ANSI form can simply move the cursor to
     # another field. A repaint at the original position is not a new field.
@@ -1817,6 +1825,9 @@ def login(executable, reports):
         assert receive(peer, b"test\r") == b"test\r"
         send(b"\r\nSecret > ")
         quiet(peer)
+        # The menu and shortcut share an attempt, even after Alt+K took over.
+        client.command_key(38)
+        assert receive(peer, b"\r") == b"extra\r"
 
     # A name can have just been printed, with no prompt on the new line yet.
     with connection(executable, reports, options=options) as (client, root, peer, send):
@@ -1831,8 +1842,8 @@ def login(executable, reports):
         send(b"\r\n> ")
         assert receive(peer, b"extra\r") == b"extra\r"
 
-    # A new attempt must work after a timeout. A second shortcut during
-    # the wait must not start a second sender or reset the deadline.
+    # Ignore a second shortcut during the wait. Even a timed-out first
+    # attempt counts as the login for this connection.
     with connection(executable, reports, options=options) as (client, root, peer, send):
         send(b"Name? ")
         client.wait_text("Name?")
@@ -1843,7 +1854,7 @@ def login(executable, reports):
         send(b"\r\nAnother prompt > ")
         quiet(peer)
         client.command_key(38)
-        assert receive(peer, b"demo\r") == b"demo\r"
+        assert receive(peer, b"\r") == b"extra\r"
 
 
 def passwords(executable, reports):
@@ -2250,6 +2261,16 @@ if (!app.runModalSync_(Fn.new { PasswordManager.exportAll_(app, Menu.entries, St
                 for prompt, expected in ((b"NAME?", b"USER"), (b"PW:", b"PASS"), (b"SY:", b"EXTRA")):
                     peer.sendall(b"\x9b" + prompt + b" ")
                     assert receive(peer, b"\x9b") == expected + b"\x9b"
+                client.command_key(38)
+                assert receive(peer, b"\x9b") == b"EXTRA\x9b"
+            client.wait_text("Directory: Name")
+            # Reconnecting the same entry starts a new first login.
+            client.key("enter")
+            with server.accept()[0] as peer:
+                client.wait_for(lambda s: s.application.get("connected") == 1)
+                peer.sendall(b"NAME? ")
+                client.command_key(38)
+                assert receive(peer, b"\x9b") == b"USER\x9b"
             client.wait_text("Directory: Name")
 
     # Regenerate from the Online Menu using the saved global rules.

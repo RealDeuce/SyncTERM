@@ -852,9 +852,10 @@ The currently embedded scripts are:
 | auto / connected
 | Alt+L skips a displayed username and waits for remote output and a
   change of input field between responses. It inspects the rendered
-  terminal without matching prompt words. Alt+K cancels a pending login
-  and sends the BBS password and Enter once, opening the trusted generator
-  when empty.
+  terminal without matching prompt words. After the first attempt in a
+  connected VM, Alt+L and Send Login send only the system password if
+  configured. Alt+K cancels a pending login and sends the BBS password
+  and Enter once, opening the trusted generator when empty.
   SSH no-auth uses `syspass` for the BBS password. GHost and MQTT have
   no Alt+K password action.
 

@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: BSD-2-Clause
 
 // Alt+L sends the credentials for the active directory entry.
-import "syncterm" for Hook, Host, Screen, Key, Conn, Session, CTerm, ConnType, KeyEvent, CTermError, Text, Timer, Cleanup_
+import "syncterm" for Hook, Host, Screen, Key, Conn, Session, CTerm, ConnType, KeyEvent, PhysicalKeyEvent, CTermError, Text, Timer, Cleanup_
 
 // Server prompts have no standard wording. Inspect the rendered input
 // position so colour codes and cursor positioning work like plain text.
@@ -88,6 +88,10 @@ class Connected {
   static sendLogin() {
     if (__login != null || CTerm.keyboardLocked || CTerm.suspended || !Conn.connected) return
     var values = loginValues_(Session.current.profile)
+    if (__loginAttempted) {
+      sendComponent_(values[2])
+      return
+    }
     if (values.all {|v| v.isEmpty }) return
     var input = Hook.onWire {|byte| false }
     if (input == null) return
@@ -101,6 +105,9 @@ class Connected {
       input.remove()
       return
     }
+    // Each connection owns a fresh VM. Once an attempt starts, even
+    // cancellation or timeout must not replay the name and password.
+    __loginAttempted = true
     __login = input
     Cleanup_.run(Fn.new { login_(values, input) }, Fn.new {
       typing.remove()
@@ -163,6 +170,7 @@ Hook.onCommand_(107) {|key|
 }
 
 Hook.onCommand_(108) { |key|
+  if (key is PhysicalKeyEvent && key.repeat) return true
   Fiber.new { Connected.sendLogin() }.call()
   return true
 }
