@@ -1047,6 +1047,54 @@ def sixel_bounds(t):
     t.check("SixelEmptyCursor", ESC + b"[?80l" + ESC + b"P2q" + ST, (1, 2))
 
 
+def sixel_selection(t):
+    # The image covers six columns and touches the seventh. Rewrite five
+    # columns, including an unchanged P and an explicit space over S.
+    label = "Pé 界" if t.encoding == "UTF-8" else "Pé Z!"
+    image = ESC + b"P7;1q#0;2;100;0;0!48~@-!48~-!48~" + ST
+    red = 16 + 290  # Extended palette offset and Sixel register zero.
+    # The second drag includes untouched text, even the fully obscured D.
+    for name, mode, origin, scroll, row, last, expected in (
+        ("SixelSelection", b"h", 1, b"", 1, 5, label),
+        ("SixelSelectionScrolled", b"l", 4, ESC + b"[2S", 2, 7, label + "D?"),
+    ):
+        home = cup(1, origin)
+        frame = t.check(name, b"\x1b[?25l\x1b[?80" + mode + home + b"PASTED?" + home
+                        + image + home + label.encode(t.encoding) + scroll, (6, origin))
+        assert frame.lines[row - 1].startswith(label + "D?")
+        assert frame.palette[red] & 0xffffff == 0xff0000
+        for alternate in (False, True):
+            for x in range(1, 6):
+                cell = cell_at(frame, x - 1, row - 1)
+                pixels = set(tile(frame, x, row, alternate))
+                assert pixels == ({cell.background} if x == 3 else {cell.foreground, cell.background})
+            assert set(tile(frame, 6, row, alternate)) == {red}
+            assert tile(frame, 7, row, alternate)[0] == red
+
+        # Mouse coordinates address the displayed row, even when the
+        # underlying pixel storage has rotated after scrolling.
+        m = frame.metadata
+        cw, ch = m["cell_width"], m["cell_height"]
+        y = m["destination_y"] + ((row - 1) * ch + ch // 2) * m["destination_height"] // m["plane_height"]
+        start, end = (m["destination_x"] + (x * cw + cw // 2) * m["destination_width"] // m["plane_width"]
+                      for x in (0, last - 1))
+        t.client.clipboard("unchanged")
+        t.client.mouse(start, y, action=1, buttons=1)
+        t.client.mouse(end, y, buttons=1)
+        background = cell_at(frame, last - 1, row - 1).background
+        selected = t.client.wait_for(lambda s: cell_at(s, last - 1, row - 1).background != background)
+        assert selected.lines[row - 1].startswith(expected)
+        for x in range(last):
+            assert cell_at(selected, x, row - 1).background != cell_at(frame, x, row - 1).background
+        t.client.mouse(end, y, action=1)
+        restored = t.client.wait_for(lambda s: s.clipboard != "unchanged")
+        assert restored.clipboard == expected, restored.clipboard
+        assert restored.cells == frame.cells
+        assert restored.primary == frame.primary and restored.alternate == frame.alternate
+        assert restored.primary_foreground == frame.primary_foreground
+        assert restored.alternate_foreground == frame.alternate_foreground
+
+
 def jxl_alpha(t):
     # Lossless cjxl 0.13 (-d 0 -e 3) from a 3x1 sRGB PNG. Each pixel
     # is red, with straight alpha values 0, 128 and 255, left to right.
@@ -1101,6 +1149,7 @@ def extensions(t):
                 + ESC + b"P" + parameters + b"!z1B5B393B3948" + ST
                 + ESC + b"[0*z", (3, 3))
     sixel_bounds(t)
+    sixel_selection(t)
     jxl_alpha(t)
     # Audio execution/audibility has separate mixer tests. These assertions only
     # cover sequence consumption and return to normal terminal parsing.
