@@ -114,7 +114,7 @@ st_cterm_rip_engine_test_main(void)
 
 	CHECK(st_console_create(&console, &display, &config) == 0);
 	CHECK(cterm_rip_engine_init(&engine, console, &host) == 0);
-	CHECK(!engine.hotkeys_enabled && !engine.tab_enabled);
+	CHECK(engine.hotkeys_enabled && !engine.tab_enabled);
 	for (size_t i = 0; i < sizeof(stream) - 1; i++) {
 		size_t consumed = 0;
 

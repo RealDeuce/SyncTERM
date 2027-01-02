@@ -499,8 +499,8 @@ cterm_rip_engine_init(struct cterm_rip_engine *engine, st_console_t *console,
 	status = cterm_rip_raster_init(&engine->raster, console);
 	if (status != 0)
 		return status;
-	engine->host = *host;
-	/* Legacy init leaves both disabled; RIP_RESET_WINDOWS enables them. */
+	engine->host            = *host;
+	engine->hotkeys_enabled = true;
 	cterm_rip_parser_init(&engine->parser, true);
 	return 0;
 }

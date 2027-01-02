@@ -410,6 +410,28 @@ def click_pixel(t, frame, x, y):
 
 def interaction_cases(t):
     from syncterm_control import SHIFT
+    # Run before scene(), which sends RIP_RESET_WINDOWS and enables hotkeys.
+    # Synchronet's main.rip E button requests a reset. Mark both gaps left
+    # uncovered by the mail menu and the 43-row text grid.
+    t.case("startup-mail-hotkey")
+    menu = (b"\r\n!|1K|w0010271610|c0F|X" + point(100, 93) + b"|X" + point(100, 349)
+            + b"\r\n!|1B0000020QPI010E000F080200000000000000|1U8W5A9U5K1X00<>  E  <>E\r\n")
+    before = t.exchange(menu)
+    t.client.text("e")
+    after = t.input(b"E")
+    for phase in ("primary", "alternate"):
+        for y in (93, 349):
+            assert pixel(before, 100, y, phase) == 0xffffff
+            assert pixel(after, 100, y, phase) == 0
+    assert (after.metadata["cursor_x"], after.metadata["cursor_y"]) == (0, 0)
+
+    t.case("disabled-mail-hotkey")
+    t.exchange(b"!|$HKEYOFF$\r\n" + menu)
+    t.client.text("e")
+    disabled = t.input(b"e")
+    for phase in ("primary", "alternate"):
+        assert pixel(disabled, 100, 93, phase) == 0xffffff
+
     # Issue #2: legacy terminal replacement lost both keyboard and RIP host
     # strings. Exercise repeated resets and every RIP 1.54 font on the socket.
     for name, command in [("reset", b"\r\n!|*\r\n")] + [
