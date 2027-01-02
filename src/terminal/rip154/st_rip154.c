@@ -2071,6 +2071,17 @@ rip_send_mouse_command(st_cterm_t *terminal, const char *command)
 	return rip_send_field_command(terminal, command, NULL);
 }
 
+/* Match the wire parser's handling of rejected commands. An input
+ * failure must not poison the next redraw or the next terminal write. */
+static void
+rip_input_error(st_cterm_t *terminal, int status)
+{
+	if (status == 0)
+		return;
+	device(terminal)->engine.raster.error = 0;
+	cterm_log(terminal, ST_CTERM_LOG_WARNING, "RIP input failed (%d)", status);
+}
+
 static int
 rip_redraw_button(struct cterm_rip_engine *engine, struct cterm_rip_mouse_field *field, bool inverted)
 {
@@ -2174,17 +2185,17 @@ rip_handle_mouse(st_cterm_t *terminal, const struct st_console_event *event, uin
 
 			if ((flags & 16384) != 0 || (field->drawing.style.flags2 & 1) != 0) {
 				status = rip_select_button(engine, field);
-				cterm_render_record_error(terminal, status);
+				rip_input_error(terminal, status);
 			}
 			else if (field->invert) {
 				status = rip_redraw_button(engine, field, !field->selected);
-				cterm_render_record_error(terminal, status);
+				rip_input_error(terminal, status);
 			}
 		}
 		else if (field->invert) {
 			status = cterm_rip_raster_invert_rectangle(&engine->raster, field->x1, field->y1,
 			    field->x2, field->y2);
-			cterm_render_record_error(terminal, status);
+			rip_input_error(terminal, status);
 		}
 		return true;
 	}
@@ -2199,7 +2210,7 @@ rip_handle_mouse(st_cterm_t *terminal, const struct st_console_event *event, uin
 			engine->mouse_query.active  = true;
 			status                      = rip_send_mouse_command(terminal, engine->text_click);
 			engine->mouse_query.active  = false;
-			cterm_render_record_error(terminal, status);
+			rip_input_error(terminal, status);
 		}
 		if (graphics_query) {
 			engine->mouse_query.x       = x;
@@ -2209,27 +2220,28 @@ rip_handle_mouse(st_cterm_t *terminal, const struct st_console_event *event, uin
 			engine->mouse_query.active  = true;
 			status                      = rip_send_mouse_command(terminal, engine->graphics_click);
 			engine->mouse_query.active  = false;
-			cterm_render_record_error(terminal, status);
+			rip_input_error(terminal, status);
 		}
 		return text_query || graphics_query;
 	}
 	if (field->is_button && field->invert && (field->drawing.style.flags & 16384) == 0
 	    && (field->drawing.style.flags2 & 1) == 0) {
 		status = rip_redraw_button(engine, field, field->selected);
-		cterm_render_record_error(terminal, status);
+		rip_input_error(terminal, status);
 	}
 	else if (!field->is_button && field->invert) {
 		status =
 		    cterm_rip_raster_invert_rectangle(&engine->raster, field->x1, field->y1, field->x2, field->y2);
-		cterm_render_record_error(terminal, status);
+		rip_input_error(terminal, status);
 	}
 	bool reset_after = field->reset_after;
 
+	/* Leave the button available for retry if its dialog failed. */
 	status = rip_send_field_command(terminal, field->command, field);
-	cterm_render_record_error(terminal, status);
-	if (reset_after) {
+	rip_input_error(terminal, status);
+	if (status == 0 && reset_after) {
 		status = rip_host_command(terminal, 0, 0, '*', "");
-		cterm_render_record_error(terminal, status);
+		rip_input_error(terminal, status);
 	}
 	return true;
 }
@@ -2262,7 +2274,7 @@ st_rip154_text_key(struct st_rip154 *rip, uint32_t codepoint)
 		              : st_codepage_to_unicode(terminal->screen.codepage, (uint8_t)hotkey, false);
 		if (decoded != codepoint)
 			continue;
-		cterm_render_record_error(terminal, rip_activate_field(terminal, field));
+		rip_input_error(terminal, rip_activate_field(terminal, field));
 		return true;
 	}
 	return false;
@@ -2304,7 +2316,7 @@ device_key(void *context, const struct cterm_key *key)
 
 		cterm_rip_engine_clear_tab(engine);
 		if (key_code == '\r' || key_code == '\n') {
-			cterm_render_record_error(terminal, rip_activate_field(terminal, field));
+			rip_input_error(terminal, rip_activate_field(terminal, field));
 			return true;
 		}
 	}

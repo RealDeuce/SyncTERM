@@ -104,6 +104,9 @@ struct st_term_session {
 	struct deferred_event *deferred_head, *deferred_tail;
 	struct local_input     modal_tail;
 	int                    output_error;
+	int                    transport_error;
+	uint64_t               last_warning_ms;
+	const char            *last_warning;
 	bool                   end_requested;
 	bool                   igs_dispatch_pending;
 	bool                   did_work;
@@ -139,6 +142,21 @@ struct st_term_session {
 	uint8_t                prestel_frame[65536];
 	size_t                 prestel_frame_size;
 };
+
+void
+st_term_session_warn(st_term_session_t *session, const char *operation, int status)
+{
+	if (!status || !session || !operation || !cterm_log_enabled(session->cterm, ST_CTERM_LOG_WARNING))
+		return;
+	/* A failed capture or display can report the same error on every byte. */
+	uint64_t now = 0;
+	(void)st_time_monotonic_ms(&now);
+	if (session->last_warning == operation && now - session->last_warning_ms < 1000)
+		return;
+	session->last_warning    = operation;
+	session->last_warning_ms = now;
+	cterm_log(session->cterm, ST_CTERM_LOG_WARNING, "%s failed (%d)", operation, status);
+}
 
 static void
 retain_prompt_tail(void *context, uint64_t token, const struct st_console_event *event)
@@ -698,8 +716,18 @@ send_payload(st_term_session_t *session, const uint8_t *bytes, size_t size, bool
 {
 	while (size != 0) {
 		ssize_t sent = st_connection_send(session->config.connection, bytes, size, -1);
-		if (sent <= 0)
-			return sent < 0 ? (int)sent : IO_ERROR_NOT_CONNECTED;
+		if (sent <= 0) {
+			int error = sent < 0 ? (int)sent : IO_ERROR_NOT_CONNECTED;
+			/* Only the transport can make a send fatal. Echo, encoding and
+			 * UI callbacks can return the very same error numbers. */
+			bool stopped = error == IO_ERROR_NOT_CONNECTED
+			               && !st_connection_auxiliary_alive(session->config.connection);
+			if ((stopped || error == IO_ERROR_IO || error == IO_ERROR_CONNECTION_RESET
+			        || error == IO_ERROR_CONNECTION_ABORTED)
+			    && st_connection_is_connected(session->config.connection))
+				session->transport_error = error;
+			return error;
+		}
 		int status = keyboard ? st_term_session_echo_input(session, bytes, (size_t)sent) : 0;
 		if (status)
 			return status;
@@ -2508,27 +2536,41 @@ write_protocol(st_term_session_t *session, const uint8_t *bytes, size_t size, si
 static int
 write_terminal_chunk(st_term_session_t *session, const uint8_t *bytes, size_t size)
 {
-	char   unicode[4096 * 4];
-	size_t converted = 0;
-	size_t consumed;
-	int    status;
-
-	if ((session->config.graphics_mode != ST_GRAPHICS_RIP_1
-	        && session->config.graphics_mode != ST_GRAPHICS_RIP_3)
-	    || session->config.encoding == ST_CTERM_ENCODING_UTF8) {
-		status = write_protocol(session, bytes, size, &consumed);
+	char unicode[4096 * 4];
+	if ((session->config.graphics_mode == ST_GRAPHICS_RIP_1
+	        || session->config.graphics_mode == ST_GRAPHICS_RIP_3)
+	    && session->config.encoding != ST_CTERM_ENCODING_UTF8) {
+		size_t converted;
+		int status = st_term_rip_wire_to_utf8(unicode, sizeof(unicode), &converted, bytes, size,
+		    session->config.codepage);
+		if (status != 0)
+			return status;
+		bytes = (const uint8_t *)unicode;
+		size = converted;
+	}
+	while (size) {
+		size_t consumed = 0;
+		int status = write_protocol(session, bytes, size, &consumed);
+		if (!status && consumed == size)
+			return 0;
+		if (!status)
+			status = IO_ERROR_IO;
 		/* An accepted asynchronous command can pause after this byte.
 		 * The pump retains the following bytes and polls its owner. */
 		if (status == IO_ERROR_IN_PROGRESS && consumed == size && st_term_session_device_paused(session))
 			return 0;
-		return status == 0 && consumed != size ? IO_ERROR_IO : status;
+		if (consumed >= size || session->transport_error || st_term_session_device_paused(session))
+			return status;
+		/* A failed draw can end a batch early. Keep the unprocessed
+		 * suffix without repeating hooks or replaying earlier replies.
+		 * A rejected byte with no progress must not stall the session. */
+		st_term_session_warn(session, "Terminal input", status);
+		if (!consumed)
+			consumed = 1;
+		bytes += consumed;
+		size -= consumed;
 	}
-	status =
-	    st_term_rip_wire_to_utf8(unicode, sizeof(unicode), &converted, bytes, size, session->config.codepage);
-	if (status != 0)
-		return status;
-	status = write_protocol(session, (const uint8_t *)unicode, converted, &consumed);
-	return status == 0 && consumed != converted ? IO_ERROR_IO : status;
+	return 0;
 }
 
 static const uint8_t *
@@ -2701,7 +2743,7 @@ write_graphics(st_term_session_t *session, const uint8_t *bytes, size_t size)
 				++ascii;
 			int status = write_terminal_wire(session, bytes, ascii);
 			if (status != 0)
-				return status;
+				st_term_session_warn(session, "Terminal input", status);
 			bytes += ascii;
 			size -= ascii;
 			continue;
@@ -2716,7 +2758,7 @@ write_graphics(st_term_session_t *session, const uint8_t *bytes, size_t size)
 		        || st_cterm_input_bytes_pending(st_term_session_cterm(session)))) {
 			int status = write_terminal_wire(session, bytes, 1);
 			if (status != 0)
-				return status;
+				st_term_session_warn(session, "Terminal input", status);
 			++bytes;
 			--size;
 			continue;
@@ -2749,7 +2791,7 @@ write_graphics(st_term_session_t *session, const uint8_t *bytes, size_t size)
 		}
 		int status = write_character(session, &event, original, length);
 		if (status != 0)
-			return status;
+			st_term_session_warn(session, "Terminal input", status);
 		bytes += used;
 		size -= used;
 	}
@@ -2767,8 +2809,7 @@ write_wire_filtered(st_term_session_t *session, const uint8_t *bytes, size_t siz
 	    && (session->config.capture_active == NULL
 	        || session->config.capture_active(session->config.capture_context))) {
 		status = session->config.wire_capture(session->config.capture_context, bytes, size);
-		if (status != 0)
-			return status;
+		st_term_session_warn(session, "Wire capture", status);
 	}
 	if (st_turbo56k_binary_span(session->engines.turbo, bytes, size))
 		return st_turbo56k_feed(session->engines.turbo, bytes, size);
@@ -2782,10 +2823,10 @@ write_wire_filtered(st_term_session_t *session, const uint8_t *bytes, size_t siz
 
 		status = session->config.wire_filter(session->config.wire_filter_context, bytes[i], &consumed,
 		    replacement, sizeof(replacement), &replacement_size);
-		if (status != 0)
-			return status;
-		if (replacement_size > sizeof(replacement) || (!consumed && replacement_size != 0))
-			return IO_ERROR_INVALID_FORMAT;
+		if (status != 0 || replacement_size > sizeof(replacement) || (!consumed && replacement_size != 0)) {
+			st_term_session_warn(session, "Wire filter", status ? status : IO_ERROR_INVALID_FORMAT);
+			continue;
+		}
 		if (!consumed)
 			continue;
 		if (i > run_start) {
@@ -3131,8 +3172,11 @@ handle_event(st_term_session_t *session, const struct local_input *input, enum s
 	if (session->config.event_hook != NULL) {
 		struct st_term_event_result result;
 		int status = event_hook(session, event, &result);
-		if (status != 0)
+		if (status != 0) {
+			/* A failed hook cannot authorize forwarding local input. */
+			*finished = local_command(session->config.console, event, disposition);
 			return status;
+		}
 		if (result.consumed && event->type == ST_CONSOLE_EVENT_CONTROLLER) {
 			struct local_input filtered  = *input;
 			filtered.controller_consumed = true;
@@ -3246,6 +3290,20 @@ poll_controllers(st_term_session_t *session, enum st_term_disposition *dispositi
 	return status;
 }
 
+/* Output callbacks cannot return a status to the parser. Consume local
+ * failures here so they cannot suppress future replies. */
+static int
+check_output(st_term_session_t *session)
+{
+	if (session->transport_error)
+		return session->transport_error;
+	if (session->output_error) {
+		st_term_session_warn(session, "Terminal output", session->output_error);
+		session->output_error = 0;
+	}
+	return 0;
+}
+
 int
 st_term_session_service(st_term_session_t *session, enum st_term_disposition *disposition, bool *finished)
 {
@@ -3266,12 +3324,18 @@ st_term_session_service(st_term_session_t *session, enum st_term_disposition *di
 		*finished    = true;
 		return 0;
 	}
+	/* An earlier input event can leave an already logged drawing error.
+	 * Do not attribute it to the first byte of a new receive batch. */
+	(void)cterm_render_take_error(st_term_session_cterm(session));
+	if (check_output(session))
+		return session->transport_error;
 	/* Apply a newly installed local hook to held values before the first
 	 * remote request can inspect the inventory. */
 	if (session->controller_refresh && session->controller_hook && controller_input_owned(session)) {
 		status = poll_controllers(session, disposition, finished);
-		if (status || *finished)
-			return status;
+		st_term_session_warn(session, "Controller input", status);
+		if (*finished || check_output(session))
+			return session->transport_error;
 	}
 	run_dos_client(session);
 	/* Local event dispatch leaves the wire suffix buffered and the
@@ -3284,8 +3348,9 @@ st_term_session_service(st_term_session_t *session, enum st_term_disposition *di
 		if (session->musicomm == NULL)
 			st_term_rip3_poll(session->engines.rip3);
 		status = st_term_session_poll_display(session);
-		if (status != 0 || session->output_error != 0)
-			return status != 0 ? status : session->output_error;
+		st_term_session_warn(session, "Display update", status);
+		if (check_output(session))
+			return session->transport_error;
 		if (session->end_requested) {
 			*disposition =
 			    session->exit_requested ? ST_TERM_EXIT_APPLICATION : ST_TERM_RETURN_TO_PICKER;
@@ -3303,8 +3368,11 @@ st_term_session_service(st_term_session_t *session, enum st_term_disposition *di
 		uint64_t cap = (uint64_t)session->throttle_bps * 100;
 
 		status = st_time_monotonic_ms(&now);
-		if (status != 0)
-			return status;
+		if (status != 0) {
+			st_term_session_warn(session, "Receive pacing clock", status);
+			st_term_session_set_throttle_speed(session, 0);
+			now = 0;
+		}
 		bool idle = session->returned_position == session->returned_size
 		            && session->wire_position == session->wire_size
 		            && !st_connection_input_ready(session->config.connection);
@@ -3313,7 +3381,8 @@ st_term_session_service(st_term_session_t *session, enum st_term_disposition *di
 		if (idle || session->throttle_idle || parser_wait || cap < UINT64_C(10000))
 			cap = UINT64_C(10000);
 		session->throttle_idle = idle;
-		if (!parser_wait && session->throttle_last_ms != 0 && now >= session->throttle_last_ms) {
+		if (session->throttle_bps && !parser_wait && session->throttle_last_ms != 0
+		    && now >= session->throttle_last_ms) {
 			uint64_t elapsed = now - session->throttle_last_ms;
 			if (elapsed >= (cap + session->throttle_bps - 1) / session->throttle_bps)
 				session->throttle_credit = cap;
@@ -3350,11 +3419,13 @@ st_term_session_service(st_term_session_t *session, enum st_term_disposition *di
 			received = st_connection_receive(session->config.connection, session->wire_pending, read_size, 0);
 		else {
 			status = st_connection_service_input_controls(session->config.connection);
-			if (status)
+			if (status && status != IO_ERROR_TIMED_OUT && status != IO_ERROR_WOULD_BLOCK
+			    && status != IO_ERROR_INTERRUPTED)
 				return status;
 		}
 	}
-	if (received < 0 && received != IO_ERROR_TIMED_OUT && received != IO_ERROR_WOULD_BLOCK) {
+	if (received < 0 && received != IO_ERROR_TIMED_OUT && received != IO_ERROR_WOULD_BLOCK
+	    && received != IO_ERROR_INTERRUPTED) {
 		if (session->transfer != NULL) {
 			st_transfer_eof(session->transfer);
 			received = IO_ERROR_WOULD_BLOCK;
@@ -3407,14 +3478,12 @@ st_term_session_service(st_term_session_t *session, enum st_term_disposition *di
 				if (!replay && session->config.wire_capture != NULL) {
 					status = session->config.wire_capture(session->config.capture_context,
 					    input, count);
-					if (status != 0)
-						return status;
+					st_term_session_warn(session, "Capture", status);
 				}
 				if (session->musicomm != NULL && session->config.capture != NULL) {
 					status = session->config.capture(session->config.capture_context,
 					    (const char *)input, count, true);
-					if (status != 0)
-						return status;
+					st_term_session_warn(session, "Capture", status);
 				}
 			}
 			if (session->musicomm != NULL)
@@ -3437,8 +3506,7 @@ st_term_session_service(st_term_session_t *session, enum st_term_disposition *di
 				        || session->config.capture_active(session->config.capture_context))) {
 					status = session->config.wire_capture(session->config.capture_context,
 					    bytes + *position, 1);
-					if (status != 0)
-						return status;
+					st_term_session_warn(session, "Capture", status);
 				}
 				++*position;
 				session->did_work = true;
@@ -3523,16 +3591,16 @@ st_term_session_service(st_term_session_t *session, enum st_term_disposition *di
 		status                     = write_wire_filtered(session, bytes + *position, count);
 		session->input_dispatching = false;
 		session->wire_replaying    = false;
-		if (status != 0)
-			return status;
+		st_term_session_warn(session, "Terminal input", status);
+		if (check_output(session))
+			return session->transport_error;
 		/* The triggering TAB has reached CTerm. Only the unread suffix belongs to Punter. */
 		if (watch_punter) {
 			session->punter_tabs = bytes[*position] == 9 ? session->punter_tabs + 1 : 0;
 			if (session->punter_tabs == 16) {
 				session->punter_tabs = 0;
 				status = session->config.punter_batch_intro(session->config.wire_filter_context);
-				if (status != 0)
-					return status;
+				st_term_session_warn(session, "Punter batch detection", status);
 			}
 		}
 		if (banner)
@@ -3542,10 +3610,8 @@ st_term_session_service(st_term_session_t *session, enum st_term_disposition *di
 			status = st_term_mk_run(session, &session->config);
 			if (session->end_requested)
 				break;
-			if (status == IO_ERROR_NOT_CONNECTED && !st_connection_is_connected(session->config.connection))
-				status = 0;
-			if (status)
-				return status;
+			if (st_connection_is_connected(session->config.connection))
+				st_term_session_warn(session, "MK session", status);
 		}
 		if (start_lod) {
 			bool door_closed = false;
@@ -3581,8 +3647,7 @@ st_term_session_service(st_term_session_t *session, enum st_term_disposition *di
 		st_musicomm_idle(session->musicomm);
 		if (st_musicomm_state(session->musicomm) == ST_MUSICOMM_OFF) {
 			status = release_musicomm(session);
-			if (status != 0)
-				return status;
+			st_term_session_warn(session, "Leaving MusiComm", status);
 		}
 	}
 
@@ -3605,8 +3670,10 @@ st_term_session_service(st_term_session_t *session, enum st_term_disposition *di
 			    handle_event(session, &(struct local_input) {.event = event}, disposition, finished);
 		}
 		session->did_work = true;
-		if (status != 0 || *finished)
-			return status;
+		if (status && status != session->output_error && !session->transport_error)
+			st_term_session_warn(session, "Local input", status);
+		if (*finished || check_output(session))
+			return session->transport_error;
 		if (session->end_requested) {
 			*disposition =
 			    session->exit_requested ? ST_TERM_EXIT_APPLICATION : ST_TERM_RETURN_TO_PICKER;
@@ -3615,11 +3682,12 @@ st_term_session_service(st_term_session_t *session, enum st_term_disposition *di
 		}
 	}
 	if (status != IO_ERROR_WOULD_BLOCK)
-		return status;
+		st_term_session_warn(session, "Console event", status);
 	if (controller_subscribed(session) && controller_input_owned(session)) {
 		status = poll_controllers(session, disposition, finished);
-		if (status || *finished)
-			return status;
+		st_term_session_warn(session, "Controller input", status);
+		if (*finished || check_output(session))
+			return session->transport_error;
 	}
 	else {
 		session->controller_refresh = true;
@@ -3637,7 +3705,7 @@ st_term_session_service(st_term_session_t *session, enum st_term_disposition *di
 		*disposition = ST_TERM_RETURN_TO_PICKER;
 		*finished = !session->auxiliary_active && session->transfer == NULL && !session->transfer_reserved;
 	}
-	return session->output_error;
+	return check_output(session);
 }
 
 int
@@ -3666,8 +3734,11 @@ st_term_session_wait(st_term_session_t *session, uint32_t timeout_ms)
 			uint64_t delay  = (credit + session->throttle_bps - 1) / session->throttle_bps;
 			uint64_t now;
 			int      status = st_time_monotonic_ms(&now);
-			if (status != 0)
-				return status;
+			if (status != 0) {
+				st_term_session_warn(session, "Receive pacing clock", status);
+				st_term_session_set_throttle_speed(session, 0);
+				return 0;
+			}
 			uint64_t elapsed = now >= session->throttle_last_ms ? now - session->throttle_last_ms : 0;
 			if (elapsed >= delay)
 				return 0;
@@ -3703,7 +3774,12 @@ st_term_session_wait(st_term_session_t *session, uint32_t timeout_ms)
 		status = st_console_wait_activity(session->config.console,
 		    st_connection_activity(session->config.connection),
 		    timeout_ms == UINT32_MAX ? NULL : &deadline);
-	return status == IO_ERROR_TIMED_OUT ? 0 : status;
+	if (status && status != IO_ERROR_TIMED_OUT) {
+		st_term_session_warn(session, "Console wait", status);
+		/* Fall back to polling without spinning if the wait itself failed. */
+		(void)st_thread_sleep(&(const struct timespec) {.tv_nsec = 10000000}, NULL);
+	}
+	return 0;
 }
 
 int

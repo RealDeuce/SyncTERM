@@ -1360,6 +1360,14 @@ host_dialog(st_wren_host_t *host, const char *title, const char *question, const
 	status = drain_prompt_input(host, host->config.console, &closed, &resized, &resize);
 	if (status != 0 || closed)
 		goto finished;
+	/* Widgets position the cursor in screen coordinates. The snapshot
+	 * restores the terminal's possibly smaller text window on exit. */
+	struct st_console_rect screen = {0};
+	status = st_console_size(host->config.console, &screen.width, &screen.height);
+	if (status == 0)
+		status = st_console_set_window(host->config.console, &screen);
+	if (status != 0)
+		goto finished;
 	wrenEnsureSlots(host->vm, variable != NULL ? 10 : definition != NULL ? 8 : 7);
 	wrenSetSlotHandle(host->vm, 0, host->menu_ui_class);
 	wrenSetSlotString(host->vm, 1, title);

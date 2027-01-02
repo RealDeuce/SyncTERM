@@ -1568,7 +1568,11 @@ handles and invokes it.
 
 `ripChoice` is the C-owned RIP pick-list bridge: hotkeys are Unicode scalar
 values (zero disables one), and required lists ignore Escape and outside clicks.
-Closing the application still unwinds the dialog and restores its saved screen.
+Host dialogs use the full screen for widget coordinates and restore the
+terminal's text window and cursor on exit. If a pick-list handler fails,
+SyncTERM logs the error and discards the pending RIP response without
+resetting the button or ending the session. Closing the application still
+unwinds the dialog and restores its saved screen.
 
 The progress pane fits the wider of its title and status rows, capped to the
 standard screen margins.  The pane itself is centered, but all status rows
@@ -3397,7 +3401,9 @@ foreign call.  It may be called while executing that VM on its owner thread
 (hooks, claim handlers, and worker fibers).  `value` may be any Wren
 object — the deliverer pins it as a `WrenHandle` until delivery,
 then loads it into the fiber's resumed-value slot.  Multiple posts
-queue up; each becomes one resumption in arrival order.
+queue up; each becomes one resumption in arrival order. An uncaught error
+in a resumed fiber is logged and ends that fiber. Other queued wakes and
+the connected session continue.
 
 [options="header",cols="2,3"]
 |===

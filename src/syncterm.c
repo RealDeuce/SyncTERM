@@ -1334,20 +1334,24 @@ run_session(st_wren_host_t *host, st_console_display_t *display, st_console_t *c
 				int hook_status = st_wren_connected_shell_closed(connected);
 
 				shell_close_notified = true;
-				if (status == 0)
-					status = hook_status;
+				st_term_session_warn(session, "Shell close hook", hook_status);
 			}
-			if (status == 0)
-				status = st_wren_connected_pump(connected, 0);
-			if (status != 0 || finished)
-				break;
-			status = st_time_monotonic_ms(&now);
 			if (status != 0)
 				break;
+			st_term_session_warn(session, "Connected scripts", st_wren_connected_pump(connected, 0));
+			if (finished)
+				break;
+			int clock_status = st_time_monotonic_ms(&now);
+			if (clock_status != 0) {
+				st_term_session_warn(session, "Status clock", clock_status);
+				status = st_term_session_wait(session, 10);
+				continue;
+			}
 			if (last_status_ms == 0 || now - last_status_ms >= 100) {
 				last_status_ms = now;
 				show_status    = st_term_session_status_visible(session);
-				status         = st_wren_connected_render_status(connected, show_status);
+				st_term_session_warn(session, "Status display",
+				    st_wren_connected_render_status(connected, show_status));
 				continue;
 			}
 			uint32_t remaining = 100 - (uint32_t)(now - last_status_ms);

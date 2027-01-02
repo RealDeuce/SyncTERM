@@ -11,6 +11,7 @@
 
 #include "connection_internal.h"
 #include "console_internal.h"
+#include "cterm.h"
 #include "io_error.h"
 #include "st_term.h"
 
@@ -75,6 +76,8 @@ observe_event(void *context, const struct st_console_event *event, struct st_ter
 {
 	unsigned *calls = context;
 	++*calls;
+	if (event->type == ST_CONSOLE_EVENT_TEXT && event->data.text.codepoint == '?')
+		return IO_ERROR_IO;
 	if (event->type == ST_CONSOLE_EVENT_TEXT && *calls <= sizeof(observed_order))
 		observed_order[*calls - 1] = (char)event->data.text.codepoint;
 	result->consumed = event->type == ST_CONSOLE_EVENT_TEXT && event->data.text.codepoint == '!';
@@ -84,6 +87,29 @@ observe_event(void *context, const struct st_console_event *event, struct st_ter
 		      && result->consumed);
 	}
 	return 0;
+}
+
+static int
+fail_during_text(void *context, uint32_t scalar, bool *consumed, char *replacement, size_t capacity,
+    size_t *replacement_size)
+{
+	(void)replacement;
+	(void)capacity;
+	*consumed = false;
+	*replacement_size = 0;
+	if (scalar == 'K') {
+		++*(unsigned *)context;
+		cterm_render_record_error(st_term_session_cterm(forward_session), IO_ERROR_IO);
+	}
+	return 0;
+}
+
+static int
+fail_capture(void *context, const uint8_t *bytes, size_t size)
+{
+	(void)bytes;
+	*(size_t *)context += size;
+	return IO_ERROR_NO_SPACE;
 }
 
 static int
@@ -135,7 +161,9 @@ st_term_key_forward_test_main(void)
 	for (unsigned mode = 0; mode < 6; ++mode) {
 		bool                        utf8    = (mode & 1) == 0;
 		bool                        rip     = mode >= 2;
-		st_term_session_t          *session = NULL;
+		size_t                      captured = 0;
+		unsigned                    errors   = 0;
+		st_term_session_t          *session  = NULL;
 		const struct st_term_config config  = {
 		    .console            = console,
 		    .connection         = &connection,
@@ -149,6 +177,10 @@ st_term_key_forward_test_main(void)
 		                                    : ST_GRAPHICS_NONE,
 		    .event_hook         = observe_event,
 		    .event_hook_context = &hook_calls,
+		    .input_filter       = rip ? NULL : fail_during_text,
+		    .input_filter_context = &errors,
+		    .wire_capture       = rip ? NULL : fail_capture,
+		    .capture_context    = &captured,
 		    .rip_prompt         = render_prompt,
 		    .rip_prompt_context = &graphical_prompt,
 		};
@@ -280,6 +312,25 @@ st_term_key_forward_test_main(void)
 			      && memcmp(observed_order, "ab", 2) == 0);
 			hook_calls = 0;
 		}
+		if (!rip) {
+			/* A pending drawing error, failed capture and rejected event
+			 * must not swallow the next query, replay input or end the session. */
+			cterm_render_record_error(st_term_session_cterm(session), IO_ERROR_IO);
+			static const char query[] = "OK\033[6n";
+			memcpy(connection.input.data, query, sizeof(query) - 1);
+			connection.input.head  = 0;
+			connection.input.count = sizeof(query) - 1;
+			event = (struct st_console_event) {.type = ST_CONSOLE_EVENT_TEXT, .data.text.codepoint = '?'};
+			CHECK(st_console_post_event(console, &event) == 0);
+			event.data.text.codepoint = 'k';
+			CHECK(st_console_post_event(console, &event) == 0);
+			enum st_term_disposition disposition;
+			bool                     finished;
+			CHECK(st_term_session_service(session, &disposition, &finished) == 0 && !finished);
+			CHECK(expect_output(&connection, "\033[1;3Rk", 7) == 0);
+			CHECK(captured == sizeof(query) - 1 && hook_calls == 2 && errors == 1);
+			hook_calls = 0;
+		}
 		if (mode == 0) {
 			enum st_term_disposition disposition;
 			bool                     finished;
@@ -301,6 +352,9 @@ st_term_key_forward_test_main(void)
 		event = (struct st_console_event) {.type = ST_CONSOLE_EVENT_KEY_CODE, .data.key.code = '\r'};
 		CHECK(st_term_session_send_key(session, &event, &handled) == IO_ERROR_NOT_CONNECTED);
 		CHECK(handled && connection.output.count == 0);
+		enum st_term_disposition stopped_disposition;
+		bool stopped;
+		CHECK(st_term_session_service(session, &stopped_disposition, &stopped) == IO_ERROR_NOT_CONNECTED);
 		st_term_session_destroy(&session);
 		connection.output.stopped = false;
 		if (mode >= 4) {

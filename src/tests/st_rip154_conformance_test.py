@@ -9,7 +9,7 @@ import zlib
 
 from st_migrated_control_test import connection, click_text
 from st_terminal_conformance_test import Terminal, ESC, colour
-from syncterm_fixture import cell_at
+from syncterm_fixture import cell_at, write_script
 
 DATA = Path(__file__).with_name("rip154")
 
@@ -617,6 +617,63 @@ def host_command_cases(t):
     frame = t.input(b"OK")
     assert frame.primary == before.primary and frame.palette == before.palette
 
+    # Synchronet's S button resets the screen after selection. Also exercise
+    # the same button with the reset bit cleared to check window restoration.
+    for flags, reset in ((b"0QPI", True), (b"0QPE", False)):
+        t.case(f"popup-synchronet-main-menu-reset-{reset}")
+        before = scene(t, main_menu_button(flags))
+        click_pixel(t, before, 51, 153)
+        popup = t.client.wait_text("Make a choice")
+        click_text(t.client, popup, "Group [G]")
+        frame = t.input(b"sg")
+        if reset:
+            assert (frame.metadata["cursor_x"], frame.metadata["cursor_y"]) == (0, 0)
+            t.check("popup-reset-text-window", b"G", (2, 1), [(1, 1, "G")], reset=False)
+        else:
+            assert frame.primary == before.primary and frame.alternate == before.alternate
+            assert frame.cells == before.cells and frame.palette == before.palette
+            assert (frame.metadata["cursor_x"], frame.metadata["cursor_y"]) == (8, 36)
+            t.check("popup-resume-text-window", b"G", (10, 37), [(1, 37, "Select: G")], reset=False)
+
+
+def main_menu_button(flags):
+    # Reduced from Synchronet's main.rip. Only rows 37-43 accept terminal text.
+    return (b"!|w0010271610|1B000002" + flags + b"010E000F080900000000000000\r\n"
+            b"!|1U0Y441W4E2B00<>  S  <>((Make a choice::ss@_S_ub-board,"
+            b"sg@_G_roup,sa@_A_ll,^M@_Q_uit))\r\n\x1b[HSelect: ")
+
+
+def failed_popup_case(args):
+    def prepare(root):
+        write_script(root, "menu_host_ui", """
+import "syncterm" for Screen
+class MenuHostUI {
+  static status(title, lines) {}
+  static statusClear() {}
+  static ripChoice(title, message, options, hotkeys, required) {
+    if (__retry) return 1
+    __retry = true
+    Screen.window.clear()
+    Fiber.abort("test RIP choice failure")
+  }
+}
+""", "menu")
+
+    with connection(args.executable, args.reports, encoding=args.encoding, prepare=prepare,
+                    options="ScreenMode=80x43\nRIP=RIPv1\n") as (client, root, peer, send):
+        t = Terminal(client, root, peer, send)
+        t.case("popup-runtime-error-retry")
+        # Neither the partial response nor the reset should escape a failed action.
+        before = scene(t, main_menu_button(b"0QPI").replace(b"((", b"prefix((*"))
+        click_pixel(t, before, 51, 153)
+        client.wait_for(lambda f: b"runtime test RIP choice failure" in client.stderr)
+        frame = t.exchange()
+        assert frame.primary == before.primary and frame.alternate == before.alternate
+        assert frame.cells == before.cells and frame.palette == before.palette
+        assert (frame.metadata["cursor_x"], frame.metadata["cursor_y"]) == (8, 36)
+        click_pixel(t, frame, 51, 153)
+        t.input(b"prefixsg")
+
 
 def font_mode_cases(args):
     pixel_width, pixel_height = 1280, 800
@@ -663,6 +720,8 @@ def live_cases(args):
         print(f"Passed {len(t.completed)} live {args.group} cases", flush=True)
     if args.group == "wire":
         font_mode_cases(args)
+    else:
+        failed_popup_case(args)
 
 
 def main():

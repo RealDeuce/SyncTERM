@@ -1746,6 +1746,43 @@ if (Console.entries.any {|entry| entry[1] == LogSource.runtimeError && entry[2].
         assert not select.select([peer], [], [], 0.6)[0]
         assert b"removed_login.wren" in client.stderr
 
+    def failing_view(root):
+        write_script(root, "scrollback_view", '''
+class ScrollbackView {
+  static run() { Fiber.abort("test scrollback failure") }
+}
+''', "connected")
+
+    # Both calls run outside Hook.dispatch_. An abort must leave the next
+    # queued wake, the connected VM and ordinary terminal input usable.
+    script = '''
+import "syncterm" for Conn, Hook, Key, Wake
+Hook.onKey(Key.f10) {|event|
+  var worker = Fiber.new {
+    Fiber.yield()
+    Fiber.abort("test wake failure")
+  }
+  worker.call()
+  Wake.post(worker, null)
+  Wake.post(Fiber.new { Conn.sendText("awake") }, null)
+  return true
+}
+Hook.onKey(Key.f11) {|event|
+  Conn.scrollback()
+  return true
+}
+'''
+    with connection(executable, reports, script=script, prepare=failing_view) as (client, root, peer, send):
+        client.key("f10")
+        receive(peer, b"awake")
+        client.wait_for(lambda f: b"runtime test wake failure" in client.stderr)
+        client.key("f11")
+        client.wait_for(lambda f: b"runtime test scrollback failure" in client.stderr)
+        client.text("ok")
+        receive(peer, b"ok")
+        send(b"still connected")
+        client.wait_text("still connected")
+
 
 def login(executable, reports):
     def quiet(peer):
