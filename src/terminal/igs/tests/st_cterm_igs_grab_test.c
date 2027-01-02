@@ -86,10 +86,13 @@ literal(void)
 	CHECK(st_console_get_pixels(&seed_rates, f.console, &source, false) == 0);
 	CHECK(st_pixel_buffer_ensure_fast_blink(seed_rates) == 0);
 	seed_rates->fast_blink[0] = 0xac;
+	seed_rates->primary_foreground[0] = 0x90;
+	seed_rates->alternate_foreground[0] = 0x20;
 	CHECK(st_console_restore_pixel_region(f.console, seed_rates, source.x, source.y) == 0);
 	st_pixel_buffer_destroy(seed_rates);
 	CHECK(st_console_get_pixels(&seed_rates, f.console, &destination, false) == 0);
 	seed_rates->fast_blink[0] = 0x69;
+	seed_rates->primary_foreground[0] = 0xff;
 	CHECK(st_console_restore_pixel_region(f.console, seed_rates, destination.x, destination.y) == 0);
 	st_pixel_buffer_destroy(seed_rates);
 	feed(&f, "G#G 0,6,0,0,15,0,32,0:");
@@ -98,6 +101,11 @@ literal(void)
 	for (unsigned x = 0; x < 16; ++x)
 		CHECK(b->primary[x] == 773 && b->alternate[x] == 778);
 	CHECK(b->fast_blink && b->fast_blink[0] == 0x28);
+	CHECK(!b->primary_foreground[0] && !b->alternate_foreground[0]);
+	st_pixel_buffer_destroy(b);
+	feed(&f, "G#G 0,3,0,0,15,0,32,0:");
+	CHECK(st_console_get_pixels(&b, f.console, &destination, false) == 0);
+	CHECK(b->primary_foreground[0] == 0x90 && b->alternate_foreground[0] == 0x20);
 	st_pixel_buffer_destroy(b);
 	destroy(&f);
 }

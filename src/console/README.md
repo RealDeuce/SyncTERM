@@ -275,8 +275,11 @@ cell grid.  Explicit `pixel_width` and `pixel_height` may make it larger, for
 video modes whose raster includes scanlines or columns outside the text image;
 both must be supplied and neither may be smaller than the text image.  Text
 scrolling leaves that non-text margin stationary.  The primary and alternate
-planes are
-the two blink-state rasters.  Rasterization preserves indexed and direct cell
+planes are the two blink-state rasters. Each tracks visible text separately in
+a packed foreground mask. Glyph strokes, colour glyph pixels with nonzero alpha
+and text decorations count as foreground. Concealed text and the hidden phase of
+blinking text leave the mask clear. Coverage does not affect colour comparisons,
+checksums or presentation. Rasterization preserves indexed and direct cell
 colours in those native planes. The presenter converts the selected frame to
 packed RGB before scaling or host upload. A change to a displayed palette
 entry invalidates the full frame while preserving the text raster. Ordinary

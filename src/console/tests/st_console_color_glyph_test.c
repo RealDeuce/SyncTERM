@@ -162,6 +162,7 @@ check_pixels(bool rll)
 	CHECK(p->primary[0] == ST_CONSOLE_COLOR_RGB_VALUE(255, 0, 0));
 	CHECK(p->primary[1] == ST_CONSOLE_COLOR_RGB_VALUE(128, 0, 127));
 	CHECK(p->primary[2] == 42 && p->alternate[1] == p->primary[1]);
+	CHECK(p->primary_foreground[0] == 0xc0 && p->alternate_foreground[0] == 0xc0);
 	st_pixel_buffer_destroy(p);
 	blue = 0xffffff;
 	CHECK(st_console_set_palette(console, 42, &blue, 1) == 0);
@@ -174,11 +175,13 @@ check_pixels(bool rll)
 	CHECK(p->primary[0] == ST_CONSOLE_COLOR_RGB_VALUE(255, 0, 0));
 	CHECK(p->primary[1] == ST_CONSOLE_COLOR_RGB_VALUE(128, 127, 0));
 	CHECK(p->primary[2] == cell.foreground && p->alternate[0] == cell.foreground);
+	CHECK(p->primary_foreground[0] == 0xc0 && p->alternate_foreground[0] == 0);
 	st_pixel_buffer_destroy(p);
 	cell.flags = ST_CONSOLE_CELL_CONCEAL;
 	CHECK(st_console_write_cells(console, &rect, &cell, 1) == 0);
 	p = pixels(console);
 	CHECK(p->primary[0] == 42);
+	CHECK(p->primary_foreground[0] == 0 && p->alternate_foreground[0] == 0);
 	st_pixel_buffer_destroy(p);
 	cell.flags = ST_CONSOLE_CELL_UNDERLINE;
 	CHECK(st_console_write_cells(console, &rect, &cell, 1) == 0);

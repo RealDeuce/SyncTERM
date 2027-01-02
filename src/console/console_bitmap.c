@@ -261,6 +261,10 @@ retain_raster(struct st_console_bitmap_presenter *p, const st_console_t *console
 			    indicator->primary + offset, count, x, y, &changed);
 			row_changed |= retain_span(p, palette, p->source->alternate + row + x,
 			    indicator->alternate + offset, count, x, y, &changed);
+			st_pixel_copy_bits(p->source->primary_foreground, row + x, indicator->primary_foreground,
+			    offset, count);
+			st_pixel_copy_bits(p->source->alternate_foreground, row + x, indicator->alternate_foreground,
+			    offset, count);
 			if (rates)
 				rates_changed |= st_pixel_copy_bits(rates, row + x, indicator->fast_blink, offset, count);
 			x += count;
@@ -279,6 +283,11 @@ retain_raster(struct st_console_bitmap_presenter *p, const st_console_t *console
 				primary       = pixels->primary + offset;
 				alternate     = pixels->alternate ? pixels->alternate + offset : primary;
 			}
+			/* Coverage follows the retained raster even when the colours are unchanged. */
+			st_pixel_copy_bits(p->source->primary_foreground, row + x,
+			    primary ? pixels->primary_foreground : NULL, offset, count);
+			st_pixel_copy_bits(p->source->alternate_foreground, row + x,
+			    alternate ? pixels->alternate_foreground : NULL, offset, count);
 			if (rates)
 				rates_changed |= st_pixel_copy_bits(rates, row + x, fast, offset, count);
 			row_changed |=

@@ -2496,6 +2496,8 @@ reconfigure(st_console_t *console, const struct st_console_config *config, bool 
 		view->pixels->primary = pixels->primary;
 		view->pixels->alternate = pixels->alternate;
 		view->pixels->fast_blink = pixels->fast_blink;
+		view->pixels->primary_foreground = pixels->primary_foreground;
+		view->pixels->alternate_foreground = pixels->alternate_foreground;
 	}
 	st_pixel_buffer_destroy(console->pixels);
 	console->cells         = cells;

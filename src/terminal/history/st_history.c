@@ -156,6 +156,7 @@ st_history_resize_pixels(struct st_pixel_buffer **result, const struct st_pixel_
 			size_t from       = sy + (size_t)((uint64_t)x * old_width / cell_width);
 			size_t to         = (size_t)y * copy->width + x;
 			copy->primary[to] = source->primary[from];
+			st_pixel_copy_foreground(copy, to, source, from);
 			if (copy->fast_blink != NULL)
 				st_pixel_set_bit(copy->fast_blink, to, st_pixel_bit(source->fast_blink, from));
 			if (copy->alternate != NULL)

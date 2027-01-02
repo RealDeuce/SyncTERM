@@ -81,6 +81,7 @@ st_igs_image_import(struct st_igs_image *image, size_t offset, const uint8_t *by
 		unsigned plane  = (unsigned)((native / 2) % image->planes);
 		uint32_t mask   = UINT32_C(1) << plane;
 		for (unsigned bit = 0; bit < 8; ++bit) {
+			st_pixel_set_foreground(image->pixels, first + bit, false, false);
 			uint32_t *pixel = &image->pixels->primary[first + bit];
 			*pixel          = (*pixel & ~mask) | (((bytes[i] >> (7 - bit)) & 1u) << plane);
 			if (image->pixels->alternate != NULL) {
@@ -134,6 +135,11 @@ st_igs_image_clone_layout(struct st_igs_image **result, const struct st_igs_imag
 		status = st_pixel_buffer_ensure_fast_blink(next->pixels);
 	else if (image->pixels->alternate)
 		status = st_pixel_buffer_ensure_alternate(next->pixels);
+	if (status == 0 && planes == image->planes) {
+		st_pixel_buffer_copy_span(next->pixels, 0, image->pixels, 0, next->pixels->width);
+		*result = next;
+		return 0;
+	}
 	uint8_t *native = malloc(ST_IGS_IMAGE_BYTES);
 	if (native == NULL)
 		status = IO_ERROR_OUT_OF_MEMORY;
@@ -157,9 +163,7 @@ st_igs_image_clone_layout(struct st_igs_image **result, const struct st_igs_imag
 		st_igs_image_destroy(next);
 		return status;
 	}
-	if (next->pixels->fast_blink && planes == image->planes)
-		st_pixel_copy_bits(next->pixels->fast_blink, 0, image->pixels->fast_blink, 0, next->pixels->width);
-	else if (next->pixels->fast_blink) {
+	if (next->pixels->fast_blink) {
 		/* Words keep their native addresses as the number of planes per group changes. */
 		for (size_t at = 0; at < next->pixels->width; ++at) {
 			bool slow = false, fast = false;

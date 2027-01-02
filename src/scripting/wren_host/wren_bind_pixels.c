@@ -498,8 +498,10 @@ fn_pixel_buffer_subscript_set(WrenVM *vm)
 	size_t                  index;
 	uint32_t                colour;
 
-	if (pixels != NULL && buffer_index(vm, pixels, 1, &index) && slot_colour(vm, 2, &colour))
+	if (pixels != NULL && buffer_index(vm, pixels, 1, &index) && slot_colour(vm, 2, &colour)) {
 		pixels->primary[index] = colour;
+		st_pixel_set_bit(pixels->primary_foreground, index, false);
+	}
 }
 
 static void
@@ -519,8 +521,10 @@ fn_pixel_buffer_set_pixel(WrenVM *vm)
 	size_t                  index;
 	uint32_t                colour;
 
-	if (pixels != NULL && buffer_position(vm, pixels, 1, 2, &index) && slot_colour(vm, 3, &colour))
+	if (pixels != NULL && buffer_position(vm, pixels, 1, 2, &index) && slot_colour(vm, 3, &colour)) {
 		pixels->primary[index] = colour;
+		st_pixel_set_bit(pixels->primary_foreground, index, false);
+	}
 }
 
 static void
@@ -529,9 +533,11 @@ fn_pixel_buffer_fill(WrenVM *vm)
 	struct st_pixel_buffer *pixels = pixel_buffer(vm);
 	uint32_t                colour;
 
-	if (pixels != NULL && slot_colour(vm, 1, &colour))
+	if (pixels != NULL && slot_colour(vm, 1, &colour)) {
+		st_pixel_fill_bits(pixels->primary_foreground, 0, buffer_count(pixels), false);
 		for (size_t i = 0; i < buffer_count(pixels); ++i)
 			pixels->primary[i] = colour;
+	}
 }
 
 static void
@@ -646,8 +652,10 @@ fn_pixel_buffer_set_alternate(WrenVM *vm)
 	uint32_t                colour;
 
 	if (pixels != NULL && buffer_position(vm, pixels, 1, 2, &index) && slot_colour(vm, 3, &colour)
-	    && ensure_alternate(vm, pixels))
+	    && ensure_alternate(vm, pixels)) {
 		pixels->alternate[index] = colour;
+		st_pixel_set_bit(pixels->alternate_foreground, index, false);
+	}
 }
 
 static void
@@ -656,9 +664,11 @@ fn_pixel_buffer_fill_alternate(WrenVM *vm)
 	struct st_pixel_buffer *pixels = pixel_buffer(vm);
 	uint32_t                colour;
 
-	if (pixels != NULL && slot_colour(vm, 1, &colour) && ensure_alternate(vm, pixels))
+	if (pixels != NULL && slot_colour(vm, 1, &colour) && ensure_alternate(vm, pixels)) {
+		st_pixel_fill_bits(pixels->alternate_foreground, 0, buffer_count(pixels), false);
 		for (size_t i = 0; i < buffer_count(pixels); ++i)
 			pixels->alternate[i] = colour;
+	}
 }
 
 static void
@@ -790,8 +800,10 @@ fn_pixel_buffer_set_alternate_rgb24(WrenVM *vm)
 		return;
 	count = buffer_count(pixels);
 	if (rgb24_data(vm, 1, count, &bytes, "setAlternateRgb24: byte length must be width * height * 3")
-	    && ensure_alternate(vm, pixels))
+	    && ensure_alternate(vm, pixels)) {
+		st_pixel_fill_bits(pixels->alternate_foreground, 0, count, false);
 		import_rgb24(pixels->alternate, bytes, count);
+	}
 }
 
 static int

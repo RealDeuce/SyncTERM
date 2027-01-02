@@ -67,6 +67,21 @@ st_pixel_copy_bits(uint8_t *dst, size_t to, const uint8_t *src, size_t from, siz
 	return changed;
 }
 
+/* Keep the mask in the same allocation so it shares the plane's lifetime.
+ * storage_count has already checked the colour array size. */
+static uint32_t *
+allocate_plane(size_t count, uint8_t **foreground)
+{
+	size_t bytes = count * sizeof(uint32_t);
+	size_t mask = packed_bytes(count);
+	if (bytes > SIZE_MAX - mask)
+		return NULL;
+	uint32_t *plane = calloc(1, count ? bytes + mask : sizeof(*plane));
+	if (plane)
+		*foreground = (uint8_t *)plane + bytes;
+	return plane;
+}
+
 int
 st_pixel_buffer_create(struct st_pixel_buffer **result, uint32_t width, uint32_t height, bool alternate)
 {
@@ -78,13 +93,13 @@ st_pixel_buffer_create(struct st_pixel_buffer **result, uint32_t width, uint32_t
 	buffer = calloc(1, sizeof(*buffer));
 	if (buffer == NULL)
 		return IO_ERROR_OUT_OF_MEMORY;
-	buffer->primary = calloc(count != 0 ? count : 1, sizeof(buffer->primary[0]));
+	buffer->primary = allocate_plane(count, &buffer->primary_foreground);
 	if (buffer->primary == NULL) {
 		free(buffer);
 		return IO_ERROR_OUT_OF_MEMORY;
 	}
 	if (alternate) {
-		buffer->alternate = calloc(count != 0 ? count : 1, sizeof(buffer->alternate[0]));
+		buffer->alternate = allocate_plane(count, &buffer->alternate_foreground);
 		if (buffer->alternate == NULL) {
 			free(buffer->primary);
 			free(buffer);
@@ -142,8 +157,13 @@ st_pixel_buffer_clone(struct st_pixel_buffer **result, const struct st_pixel_buf
 	if (status != 0)
 		return status;
 	memcpy(copy->primary, source->primary, count * sizeof(copy->primary[0]));
-	if (source->alternate != NULL)
+	if (source->primary_foreground)
+		memcpy(copy->primary_foreground, source->primary_foreground, packed_bytes(count));
+	if (source->alternate != NULL) {
 		memcpy(copy->alternate, source->alternate, count * sizeof(copy->alternate[0]));
+		if (source->alternate_foreground)
+			memcpy(copy->alternate_foreground, source->alternate_foreground, packed_bytes(count));
+	}
 	if (source->fast_blink != NULL) {
 		status = st_pixel_buffer_ensure_fast_blink(copy);
 		if (status != 0) {
@@ -167,10 +187,12 @@ st_pixel_buffer_ensure_alternate(struct st_pixel_buffer *buffer)
 		return IO_ERROR_INVALID_ARGUMENT;
 	if (buffer->alternate != NULL)
 		return 0;
-	alternate = malloc((count != 0 ? count : 1) * sizeof(alternate[0]));
+	alternate = allocate_plane(count, &buffer->alternate_foreground);
 	if (alternate == NULL)
 		return IO_ERROR_OUT_OF_MEMORY;
 	memcpy(alternate, buffer->primary, count * sizeof(alternate[0]));
+	if (buffer->primary_foreground)
+		memcpy(buffer->alternate_foreground, buffer->primary_foreground, packed_bytes(count));
 	buffer->alternate = alternate;
 	return 0;
 }
@@ -184,6 +206,11 @@ st_pixel_buffer_copy_span(const struct st_pixel_buffer *destination, size_t to,
 		const uint32_t *alternate = source->alternate ? source->alternate : source->primary;
 		memmove(destination->alternate + to, alternate + from, count * sizeof(*alternate));
 	}
+	if (destination->primary_foreground)
+		st_pixel_copy_bits(destination->primary_foreground, to, source->primary_foreground, from, count);
+	if (destination->alternate_foreground)
+		st_pixel_copy_bits(destination->alternate_foreground, to,
+		    source->alternate ? source->alternate_foreground : source->primary_foreground, from, count);
 	if (destination->fast_blink)
 		st_pixel_copy_bits(destination->fast_blink, to, source->fast_blink, from, count);
 }
@@ -216,6 +243,7 @@ st_pixel_buffer_remove_alternate(struct st_pixel_buffer *buffer)
 	buffer->fast_blink = NULL;
 	free(buffer->alternate);
 	buffer->alternate = NULL;
+	buffer->alternate_foreground = NULL;
 }
 
 void
@@ -299,6 +327,10 @@ st_pixel_buffer_fill(struct st_pixel_buffer *buffer, uint32_t primary, uint32_t 
 	if (buffer == NULL || buffer->primary == NULL
 	    || !storage_count(buffer->width, buffer->height, sizeof(uint32_t), &count))
 		return IO_ERROR_INVALID_ARGUMENT;
+	if (buffer->primary_foreground)
+		memset(buffer->primary_foreground, 0, packed_bytes(count));
+	if (buffer->alternate_foreground)
+		memset(buffer->alternate_foreground, 0, packed_bytes(count));
 	if (buffer->fast_blink != NULL)
 		memset(buffer->fast_blink, 0, packed_bytes(count));
 	for (size_t i = 0; i < count; ++i)
@@ -409,6 +441,7 @@ st_pixel_buffer_blit(struct st_pixel_buffer *destination, const struct st_pixel_
 			                       + blit->source_x + source_relative_x;
 			destination_position = (size_t)y * destination->width + (size_t)x;
 			destination->primary[destination_position] = input->primary[source_position];
+			st_pixel_copy_foreground(destination, destination_position, input, source_position);
 			if (destination->fast_blink != NULL)
 				st_pixel_set_bit(destination->fast_blink, destination_position,
 				    st_pixel_bit(input->fast_blink, source_position));

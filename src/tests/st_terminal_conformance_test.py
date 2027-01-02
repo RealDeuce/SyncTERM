@@ -777,6 +777,27 @@ def attributes(t):
             assert actual == (fg, bg), (column, y, actual, (fg, bg))
             assert set(tile(frame, column, y)) == {cell.foreground, cell.background}, (column, y)
 
+    # Scroll equal-colour text with visible ink, blinking ink and a linked space.
+    frame = t.check("pixel-foreground", b"\x1b[?33l\x1b[2;1HA\x1b[30;40mA\x1b[5mA"
+                    b"\x1b[25m\x1b]8;;https://example.com\x1b\\ \x1b]8;;\x1b\\\x1b[1S", (5, 2))
+    m = frame.metadata
+    w, h = m["cell_width"], m["cell_height"]
+    ink = tuple(pixel == cell_at(frame, 0, 0).foreground for pixel in tile(frame))
+    assert any(ink) and not all(ink)
+    for x in (2, 3, 4):
+        assert set(tile(frame, x)) == set(tile(frame, x, alternate=True)) == {cell_at(frame, x-1, 0).background}
+    for row in range(h):
+        for col in range(w):
+            stroke = ink[row * w + col]
+            dot = row == h - 1 and col % 4 == 0
+            for x, expected in enumerate((stroke, stroke, stroke, dot)):
+                at = row * m["plane_width"] + x * w + col
+                bit = 0x80 >> (at % 8)
+                assert bool(frame.primary_foreground[at // 8] & bit) == expected
+                assert bool(frame.alternate_foreground[at // 8] & bit) == (expected and x != 2)
+                below = at + h * m["plane_width"]
+                assert not (frame.primary_foreground[below // 8] | frame.alternate_foreground[below // 8]) & bit
+
     frame = t.check("SGRNoBlink", ESC + b"[5;25mX")
     assert not cell_at(frame, 0, 0).flags & 2
     assert tile(frame) == tile(frame, alternate=True)
@@ -990,7 +1011,7 @@ def queries(t):
     # CTerm's documented checksum uses modern cells, not the DEC glyph sum.
     # Compute the CRC independently over the capture's serialized cell ABI.
     t.case("DECRQCRA")
-    for text in (b"X", b"\x1b[2;91;104mX"):
+    for text in (b"X", b"\x1b[2;91;104mX", b"\x1b[?33l\x1b[5;30;40mX"):
         frame = t.exchange(text, reset=True)
         c = cell_at(frame, 0, 0)
         raw = struct.pack("=IIIIHHHBB", c.glyph, c.foreground, c.background, c.flags,

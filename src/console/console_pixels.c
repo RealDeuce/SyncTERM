@@ -201,6 +201,26 @@ prepare_fast_cell(st_console_t *console, const struct st_console_cell *cell, str
 	return true;
 }
 
+static inline void
+render_glyph_row(struct st_pixel_buffer *pixels, size_t at, uint32_t width, uint8_t bits,
+    uint32_t foreground, uint32_t background, bool blink)
+{
+	/* Most eight-pixel glyph rows already have exactly the packed mask layout. */
+	if (width == 8 && at % 8 == 0) {
+		pixels->primary_foreground[at / 8] = bits;
+		pixels->alternate_foreground[at / 8] = blink ? 0 : bits;
+	}
+	else {
+		st_pixel_copy_bits(pixels->primary_foreground, at, &bits, 0, width);
+		st_pixel_copy_bits(pixels->alternate_foreground, at, blink ? NULL : &bits, 0, width);
+	}
+	for (uint32_t px = 0; px < width; ++px) {
+		bool set = (bits & (UINT8_C(0x80) >> px)) != 0;
+		pixels->primary[at + px] = set ? foreground : background;
+		pixels->alternate[at + px] = set && !blink ? foreground : background;
+	}
+}
+
 static size_t
 render_fast_cells(st_console_t *console, uint32_t x, uint32_t y, size_t count, struct font_cache *font_cache)
 {
@@ -245,14 +265,8 @@ render_fast_cells(st_console_t *console, uint32_t x, uint32_t y, size_t count, s
 				bits |= bits >> 1;
 			if (!state->hidden && last && state->hyperlink)
 				bits |= UINT8_C(0x88);
-			for (uint32_t px = 0; px < 8; ++px) {
-				bool set = (bits & (UINT8_C(0x80) >> px)) != 0;
-
-				console->pixels->primary[pixel] = set ? state->foreground : state->background;
-				console->pixels->alternate[pixel] =
-				    set && !blink ? state->foreground : state->background;
-				++pixel;
-			}
+			render_glyph_row(console->pixels, pixel, 8, bits, state->foreground, state->background, blink);
+			pixel += 8;
 		}
 	}
 	return prepared;
@@ -291,12 +305,24 @@ render_pixel_position(const st_console_t *console, const struct st_pixel_buffer 
 	                                 : (size_t)y * pixels->width + x;
 }
 
-static void
-draw_rule(struct st_pixel_buffer *pixels, size_t pixel, uint32_t width, uint32_t foreground, uint32_t alternate)
+static inline void
+draw_text_pixel(struct st_pixel_buffer *pixels, size_t at, uint32_t value, uint32_t background,
+    bool ink, bool blink)
 {
+	pixels->primary[at] = value;
+	pixels->alternate[at] = blink ? background : value;
+	st_pixel_set_foreground(pixels, at, ink, ink && !blink);
+}
+
+static void
+draw_rule(struct st_pixel_buffer *pixels, size_t pixel, uint32_t width, uint32_t foreground, uint32_t background,
+    bool blink)
+{
+	st_pixel_fill_bits(pixels->primary_foreground, pixel, width, true);
+	st_pixel_fill_bits(pixels->alternate_foreground, pixel, width, !blink);
 	for (uint32_t px = 0; px < width; ++px) {
 		pixels->primary[pixel + px] = foreground;
-		pixels->alternate[pixel + px] = alternate;
+		pixels->alternate[pixel + px] = blink ? background : foreground;
 	}
 }
 
@@ -336,8 +362,8 @@ render_underline(st_console_t *console, struct st_pixel_buffer *pixels, const st
 		else if (py + 1 != cell_height)
 			continue; /* Fonts without an underscore keep the single bottom rule. */
 		size_t pixel = render_pixel_position(console, pixels, x * cell_width, y * cell_height + py);
-		draw_rule(pixels, pixel, draw_width, foreground,
-		    (cell->flags & ST_CONSOLE_CELL_BLINK) ? background : foreground);
+		draw_rule(pixels, pixel, draw_width, foreground, background,
+		    (cell->flags & ST_CONSOLE_CELL_BLINK) != 0);
 	}
 }
 
@@ -378,6 +404,7 @@ render_color_rll(st_console_t *console, struct st_pixel_buffer *pixels, uint32_t
 		for (uint32_t px = 0; px < draw_width; ++px) {
 			bool     gap   = expanded && px == font->width && !repeat_last;
 			uint32_t value = background;
+			bool     ink   = false;
 
 			if (expanded)
 				font_x = glyph_x + (px < font->width ? px : font->width - 1);
@@ -390,14 +417,17 @@ render_color_rll(st_console_t *console, struct st_pixel_buffer *pixels, uint32_t
 				uint32_t       offset_x = right ? color_x - split : color_x;
 				const uint8_t *argb =
 				    st_console_color_rll_seek(&cursors[right], (size_t)font_y * span + offset_x);
-				if (argb != NULL)
+				if (argb != NULL && argb[0] != 0) {
+					ink = true;
 					value = composite_rgb(console, argb + 1, argb[0], background);
+				}
 			}
-			if (py + 1 == cell_height && source->hyperlink != 0 && (px & 3U) == 0)
+			if (py + 1 == cell_height && source->hyperlink != 0 && (px & 3U) == 0) {
+				ink = true;
 				value = foreground;
-			pixels->primary[pixel + px] = value;
-			pixels->alternate[pixel + px] =
-			    (source->flags & ST_CONSOLE_CELL_BLINK) == 0 ? value : background;
+			}
+			draw_text_pixel(pixels, pixel + px, value, background, ink,
+			    (source->flags & ST_CONSOLE_CELL_BLINK) != 0);
 			if (!expanded) {
 				font_x += x_step;
 				x_accumulator += x_remainder;
@@ -476,6 +506,8 @@ render_cell_pixels(st_console_t *console, struct st_pixel_buffer *pixels, const 
 			size_t pixel =
 			    render_pixel_position(console, pixels, x * cell_width, y * cell_height + py);
 
+			st_pixel_fill_bits(pixels->primary_foreground, pixel, draw_width, false);
+			st_pixel_fill_bits(pixels->alternate_foreground, pixel, draw_width, false);
 			for (uint32_t px = 0; px < draw_width; ++px) {
 				pixels->primary[pixel + px]   = background;
 				pixels->alternate[pixel + px] = background;
@@ -491,9 +523,8 @@ render_cell_pixels(st_console_t *console, struct st_pixel_buffer *pixels, const 
 			for (uint32_t px = 0; px < draw_width; ++px) {
 				bool set = py + 1 == cell_height && source->hyperlink != 0 && (px & 3U) == 0;
 
-				pixels->primary[pixel + px] = set ? foreground : background;
-				pixels->alternate[pixel + px] =
-				    set && (source->flags & ST_CONSOLE_CELL_BLINK) == 0 ? foreground : background;
+				draw_text_pixel(pixels, pixel + px, set ? foreground : background, background,
+				    set, (source->flags & ST_CONSOLE_CELL_BLINK) != 0);
 			}
 		}
 		goto decorate;
@@ -512,12 +543,7 @@ render_cell_pixels(st_console_t *console, struct st_pixel_buffer *pixels, const 
 				bits |= bits >> 1;
 			if (py + 1 == cell_height && source->hyperlink != 0)
 				bits |= UINT8_C(0x88);
-			for (uint32_t px = 0; px < draw_width; ++px) {
-				bool set = (bits & (UINT8_C(0x80) >> px)) != 0;
-
-				pixels->primary[pixel + px]   = set ? foreground : background;
-				pixels->alternate[pixel + px] = set && !blink ? foreground : background;
-			}
+			render_glyph_row(pixels, pixel, draw_width, bits, foreground, background, blink);
 		}
 		goto decorate;
 	}
@@ -590,13 +616,9 @@ render_cell_pixels(st_console_t *console, struct st_pixel_buffer *pixels, const 
 					set = row_bit(font_row, font_x - 1);
 				if (separated && (mosaic_row_gap || px < gap_x || (px >= half_width && px < half_width + gap_x)))
 					set = false;
-				if (source->hyperlink != 0 && py + 1 == cell_height && (px & 3U) == 0)
-					set = true;
 				uint32_t value = set ? foreground : background;
 				if (color != NULL) {
-					bool decoration =
-					    py + 1 == cell_height && source->hyperlink != 0 && (px & 3U) == 0;
-
+					set = false;
 					value = background;
 					if (!expansion_gap && font_y < font->height) {
 						uint32_t color_x = color->width == 0
@@ -606,14 +628,16 @@ render_cell_pixels(st_console_t *console, struct st_pixel_buffer *pixels, const 
 						const uint8_t *rgba = color->rgba
 						                      + (size_t)font_y * color->row_stride
 						                      + (size_t)color_x * 4;
+						set = rgba[3] != 0;
 						value = composite_rgb(console, rgba, rgba[3], background);
 					}
-					if (decoration)
-						value = foreground;
 				}
-				pixels->primary[pixel + px] = value;
-				pixels->alternate[pixel + px] =
-				    (source->flags & ST_CONSOLE_CELL_BLINK) == 0 ? value : background;
+				if (source->hyperlink != 0 && py + 1 == cell_height && (px & 3U) == 0) {
+					set = true;
+					value = foreground;
+				}
+				draw_text_pixel(pixels, pixel + px, value, background, set,
+				    (source->flags & ST_CONSOLE_CELL_BLINK) != 0);
 				if (!expanded) {
 					font_x += x_step;
 					x_accumulator += x_remainder;
@@ -635,8 +659,8 @@ render_cell_pixels(st_console_t *console, struct st_pixel_buffer *pixels, const 
 decorate:
 	if ((source->flags & ST_CONSOLE_CELL_OVERLINE) != 0 && row_scale != ROW_SCALE_BOTTOM) {
 		size_t at = render_pixel_position(console, pixels, x * cell_width, y * cell_height);
-		draw_rule(pixels, at, draw_width, foreground,
-		    (source->flags & ST_CONSOLE_CELL_BLINK) ? background : foreground);
+		draw_rule(pixels, at, draw_width, foreground, background,
+		    (source->flags & ST_CONSOLE_CELL_BLINK) != 0);
 	}
 	if ((source->flags & ST_CONSOLE_CELL_STRIKETHROUGH) != 0
 	    && !(row_scale == ROW_SCALE_TOP && (source->flags & ST_CONSOLE_CELL_DOUBLE_HEIGHT))) {
@@ -644,8 +668,8 @@ decorate:
 		uint32_t row = row_scale == ROW_SCALE_BOTTOM ? 0 : cell_height / 2;
 		if (row < draw_height) {
 			size_t at = render_pixel_position(console, pixels, x * cell_width, y * cell_height + row);
-			draw_rule(pixels, at, draw_width, foreground,
-			    (source->flags & ST_CONSOLE_CELL_BLINK) ? background : foreground);
+			draw_rule(pixels, at, draw_width, foreground, background,
+			    (source->flags & ST_CONSOLE_CELL_BLINK) != 0);
 		}
 	}
 	if ((source->flags & ST_CONSOLE_CELL_DOUBLE_UNDERLINE) != 0) {
@@ -654,8 +678,8 @@ decorate:
 			if (row < draw_height) {
 				size_t at =
 				    render_pixel_position(console, pixels, x * cell_width, y * cell_height + row);
-				draw_rule(pixels, at, draw_width, foreground,
-				    (source->flags & ST_CONSOLE_CELL_BLINK) ? background : foreground);
+				draw_rule(pixels, at, draw_width, foreground, background,
+				    (source->flags & ST_CONSOLE_CELL_BLINK) != 0);
 			}
 		}
 	}
@@ -1667,6 +1691,7 @@ blit_raster_locked(st_console_t *console, const struct st_pixel_buffer *source, 
 				continue;
 			}
 			size_t to = st_console_pixel_position_locked(console, (uint32_t)x, (uint32_t)y);
+			st_pixel_copy_foreground(console->pixels, to, source, from);
 			if (opacity < 255) {
 				blend_image_pixel(console, to, source->primary[from], opacity);
 				continue;

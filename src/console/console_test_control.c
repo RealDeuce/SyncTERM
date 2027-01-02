@@ -235,6 +235,12 @@ encode_capture(struct test_bytes *b, const struct st_console_test_capture *c)
 	size_t pixels = (size_t)c->planes->width * c->planes->height;
 	words(b, 4, c->planes->primary, pixels);
 	words(b, 5, c->planes->alternate, pixels);
+	start = section(b, 11);
+	bytes(b, c->planes->primary_foreground, pixels / 8 + (pixels % 8 != 0));
+	end_section(b, start);
+	start = section(b, 12);
+	bytes(b, c->planes->alternate_foreground, pixels / 8 + (pixels % 8 != 0));
+	end_section(b, start);
 	if (c->planes->fast_blink) {
 		start = section(b, 10);
 		bytes(b, c->planes->fast_blink, pixels / 8 + (pixels % 8 != 0));

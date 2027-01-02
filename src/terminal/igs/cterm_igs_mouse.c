@@ -96,9 +96,8 @@ draw_pointer(void *context, const struct st_pixel_buffer *screen, struct st_cons
 			return status;
 	}
 	for (unsigned row = 0; row < saved->height; ++row) {
-		if (saved->fast_blink)
-			st_pixel_copy_bits(saved->fast_blink, (size_t)row * saved->width, screen->fast_blink,
-			    (size_t)(top + row) * screen->width + left, saved->width);
+		st_pixel_buffer_copy_span(saved, (size_t)row * saved->width, screen,
+		    (size_t)(top + row) * screen->width + left, saved->width);
 		unsigned y = (unsigned)(p->top - draw->top) + row;
 		for (unsigned col = 0; col < saved->width; ++col) {
 			unsigned x     = (unsigned)(p->left - draw->left) + col;
@@ -106,15 +105,17 @@ draw_pointer(void *context, const struct st_pixel_buffer *screen, struct st_cons
 			unsigned clear = mouse_forms[draw->form].mask[y] & bit ? draw->plane_mask : 0;
 			unsigned set   = mouse_forms[draw->form].data[y] & bit ? draw->plane_mask : 0;
 			size_t   at    = (size_t)(top + row) * screen->width + left + col;
-			size_t   under = (size_t)row * saved->width + col;
+			if (!clear && !set)
+				continue;
 			for (unsigned phase = 0; phase < 2; ++phase) {
 				uint32_t *pixels     = phase ? screen->alternate : screen->primary;
-				uint32_t *background = phase ? saved->alternate : saved->primary;
 				uint32_t  old        = pixels[at];
-				background[under]    = old;
-				if (old >= CTERM_IGS_PALETTE_FIRST && old < CTERM_IGS_PALETTE_FIRST + 16)
+				if (old >= CTERM_IGS_PALETTE_FIRST && old < CTERM_IGS_PALETTE_FIRST + 16) {
 					pixels[at] = CTERM_IGS_PALETTE_FIRST
 					             + (((old - CTERM_IGS_PALETTE_FIRST) & ~clear) | set);
+					st_pixel_set_bit(phase ? screen->alternate_foreground : screen->primary_foreground,
+					    at, false);
+				}
 			}
 		}
 	}

@@ -303,6 +303,8 @@ modify(void *context, const struct st_pixel_buffer *destination, struct st_conso
 			    destination->alternate != NULL && (!palette_only || destination->alternate[to] == old);
 			if (!primary && !alternate)
 				continue;
+			if (!palette_only)
+				st_pixel_set_foreground(destination, to, false, false);
 			if (!palette_only && destination->fast_blink)
 				st_pixel_set_bit(destination->fast_blink, to, false);
 			if (primary)
@@ -1290,6 +1292,7 @@ screen_capture(void *context, struct st_pixel_buffer *pixels)
 		st_pixel_copy_bits(pixels->fast_blink, 0, native->fast_blink, 0, count);
 	if (status == 0)
 		for (size_t i = 0; i < count; i++) {
+			st_pixel_copy_foreground(pixels, i, native, i);
 			uint32_t expected  = rip->previous->primary[i];
 			uint32_t alternate = native->alternate == NULL ? native->primary[i] : native->alternate[i];
 			if (native->primary[i] != expected)
@@ -1349,6 +1352,7 @@ screen_read(void *context, const struct st_rip3_rect *area, struct st_pixel_buff
 		 * ink over it. Reuse the existing paint bits, with no new damage map. */
 				if (rip->damage[absolute] != 0)
 					continue;
+				st_pixel_copy_foreground(pixels, at, native, at);
 				if (pixels->fast_blink)
 					st_pixel_set_bit(pixels->fast_blink, at, st_pixel_bit(native->fast_blink, at));
 				uint32_t expected = rip->previous->primary[absolute];
@@ -1459,6 +1463,7 @@ screen_restore(void *context, const struct st_pixel_buffer *pixels, const struct
 	for (uint32_t y = 0; y < height; y++)
 		for (uint32_t x = 0; x < width; x++) {
 			size_t from = (size_t)y * pixels->width + x, to = (size_t)y * width + x;
+			st_pixel_copy_foreground(native, to, pixels, from);
 			if (native->fast_blink)
 				st_pixel_set_bit(native->fast_blink, to, st_pixel_bit(pixels->fast_blink, from));
 			native->primary[to] =

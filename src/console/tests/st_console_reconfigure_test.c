@@ -177,6 +177,8 @@ main(void)
 	CHECK(st_console_replace_page(console, &original, &installed) == 0 && installed);
 	CHECK(first->pixels->primary == console->pixels->primary);
 	CHECK(second->pixels->alternate == console->pixels->alternate);
+	CHECK(first->pixels->primary_foreground == console->pixels->primary_foreground);
+	CHECK(second->pixels->alternate_foreground == console->pixels->alternate_foreground);
 	CHECK(second->pixels->fast_blink && second->pixels->fast_blink == console->pixels->fast_blink);
 	st_console_destroy(first);
 	CHECK(st_console_reconfigure(console, &original) == IO_ERROR_BUSY);

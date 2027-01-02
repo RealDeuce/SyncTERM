@@ -49,9 +49,12 @@ def check_page(frame, revealed, expected_cursor):
     y = 22 * height
     for x, visible_off in ((16, False), (23, True)):
         cell = cell_at(frame, x, 22)
-        for plane, visible in ((frame.primary, True), (frame.alternate, visible_off)):
-            assert any(plane[(y + dy) * stride + x * width + dx] == cell.foreground
-                       for dy in range(height) for dx in range(width)) == visible
+        for plane, coverage, visible in ((frame.primary, frame.primary_foreground, True),
+                                         (frame.alternate, frame.alternate_foreground, visible_off)):
+            offsets = [(y + dy) * stride + x * width + dx for dy in range(height) for dx in range(width)]
+            assert any(plane[i] == cell.foreground for i in offsets) == visible
+            for i in offsets:
+                assert bool(coverage[i // 8] & (0x80 >> (i % 8))) == (plane[i] == cell.foreground)
 
 
 def check_flash_timing(client):

@@ -180,7 +180,7 @@ boolean_pixel(int logic, unsigned source, unsigned destination, unsigned mask)
  * This is a small source cache, not a planar image or whole-source snapshot. */
 struct pen {
 	uint32_t primary, alternate;
-	bool fast;
+	bool fast, primary_foreground, alternate_foreground;
 };
 
 struct source_cache {
@@ -202,7 +202,10 @@ source_group(struct source_cache *cache, const struct bank *source, size_t key)
 	for (unsigned i = 0; i < 16; ++i) {
 		size_t at = key + i;
 		cache->pixels[slot][i] = (struct pen) {source->pixels->primary[at] - source->base,
-		    alternate[at] - source->base, st_pixel_bit(source->pixels->fast_blink, at)};
+		    alternate[at] - source->base, st_pixel_bit(source->pixels->fast_blink, at),
+		    st_pixel_bit(source->pixels->primary_foreground, at),
+		    st_pixel_bit(source->pixels->alternate ? source->pixels->alternate_foreground
+		                                           : source->pixels->primary_foreground, at)};
 	}
 	return cache->pixels[slot];
 }
@@ -284,6 +287,11 @@ transfer_pixels(void *context, const struct st_pixel_buffer *screen, struct st_c
 					}
 					destination.pixels->alternate[at] =
 					    destination.base + boolean_pixel(logic, s.alternate & mask, off, mask);
+				}
+				if (logic != 10) {
+					bool copy = logic == 3 || logic == 12;
+					st_pixel_set_foreground(destination.pixels, at, copy && s.primary_foreground,
+					    copy && s.alternate_foreground);
 				}
 				destination.pixels->primary[at] =
 				    destination.base + boolean_pixel(logic, s.primary & mask, d, mask);

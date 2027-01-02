@@ -8,6 +8,17 @@
 #include "st_big_console.h"
 
 static int
+bind_backing(struct st_big_video *video, const struct st_pixel_buffer *pixels)
+{
+	int status = st_big_video_bind(video, pixels->primary, pixels->alternate, ST_BIG_VIDEO_PENS, pixels->fast_blink);
+	if (status == 0) {
+		video->primary_foreground = pixels->primary_foreground;
+		video->alternate_foreground = pixels->alternate_foreground;
+	}
+	return status;
+}
+
+static int
 ensure_backing(struct cterm_big *big)
 {
 	if (big->video_backing != NULL)
@@ -18,7 +29,7 @@ ensure_backing(struct cterm_big *big)
 		return status;
 	for (size_t i = 0; i < ST_BIG_VIDEO_PENS; ++i)
 		p->primary[i] = p->alternate[i] = CTERM_BIG_PALETTE_FIRST;
-	status = st_big_video_bind(&big->video, p->primary, p->alternate, ST_BIG_VIDEO_PENS, p->fast_blink);
+	status = bind_backing(&big->video, p);
 	if (status != 0)
 		st_pixel_buffer_destroy(p);
 	else
@@ -47,8 +58,7 @@ cterm_big_video_reset(struct cterm_big *big)
 		return;
 	}
 	(void)st_pixel_buffer_fill(big->video_backing, CTERM_BIG_PALETTE_FIRST, CTERM_BIG_PALETTE_FIRST);
-	(void)st_big_video_bind(&big->video, big->video_backing->primary, big->video_backing->alternate,
-	    ST_BIG_VIDEO_PENS, big->video_backing->fast_blink);
+	(void)bind_backing(&big->video, big->video_backing);
 }
 
 struct st_big_video_view
@@ -57,7 +67,8 @@ cterm_big_video_view(const struct cterm_big *big, const struct st_pixel_buffer *
 	const struct st_big_mode *mode = st_big_mode((unsigned)big->state.bgi.mode + 1);
 	uint32_t reserved = big->terminal->status_display_type >= 1 && mode != NULL ? mode->cell_height : 0;
 	size_t   count    = p->height >= reserved ? (size_t)p->width * (p->height - reserved) : 0;
-	return (struct st_big_video_view) {p->primary, p->alternate, count, big->video_start, p->fast_blink};
+	return (struct st_big_video_view) {p->primary, p->alternate, count, big->video_start,
+	    p->fast_blink, p->primary_foreground, p->alternate_foreground};
 }
 
 int

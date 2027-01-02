@@ -20,6 +20,15 @@ created by this library are nonempty, contiguous, row-major allocations.
 primary plane.  The matching removal and buffer-destruction functions keep
 allocation and deallocation on the same component boundary.
 
+Each owned colour plane includes a separate packed foreground mask, MSB first
+and contiguous across rows. A set bit means a visible glyph or text decoration
+covers the pixel in that phase, even when the ink matches the background.
+Borrowed colour-only planes supply zero coverage. Copies and blits carry the
+selected pixels' coverage, including when primary supplies both planes.
+Graphics writes clear the affected bits. Colour-only transformations such as
+palette resolution or inversion leave coverage in place. Callers that write
+directly to the arrays must update coverage along with the affected colours.
+
 A buffer with an alternate plane can also carry a packed blink-rate mask,
 one bit per pixel, MSB first and contiguous across rows. A set bit selects
 fast blink. A missing mask selects slow blink throughout. Removing the

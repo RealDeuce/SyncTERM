@@ -1005,6 +1005,8 @@ test_pixels_and_font_rendering(void)
 	CHECK(pixels->primary[0] == red && pixels->alternate[0] == black);
 	CHECK(pixels->primary[7] == black);
 	CHECK(pixels->primary[15] == red && pixels->alternate[15] == black);
+	CHECK(pixels->primary_foreground[0] == 0x80 && pixels->primary_foreground[1] == 1);
+	CHECK(pixels->alternate_foreground[0] == 0 && pixels->alternate_foreground[1] == 0);
 	st_pixel_buffer_destroy(pixels);
 	pixels          = NULL;
 	cell.foreground = 42;
@@ -1022,8 +1024,12 @@ test_pixels_and_font_rendering(void)
 	struct st_pixel_buffer *restored_pixels = NULL;
 	CHECK(st_console_get_pixels(&pixels, console, &mixed, false) == 0);
 	CHECK(pixels->fast_blink && pixels->fast_blink[0] == 0xe0 && pixels->fast_blink[1] == 0x70);
+	CHECK(pixels->primary_foreground[0] == 0x10 && pixels->primary_foreground[1] == 0x10);
+	CHECK(pixels->alternate_foreground[0] == 0x10 && pixels->alternate_foreground[1] == 0);
 	CHECK(st_console_restore_pixel_region(console, pixels, 3, 2) == 0);
 	CHECK(st_console_get_pixels(&restored_pixels, console, &restored_area, false) == 0);
+	CHECK(restored_pixels->primary_foreground[0] == 2 && restored_pixels->primary_foreground[2] == 4);
+	CHECK(restored_pixels->alternate_foreground[0] == 2 && restored_pixels->alternate_foreground[2] == 0);
 	for (unsigned row = 0; row < 2; ++row) {
 		CHECK(restored_pixels->fast_blink[2 * row] == 0x1c && restored_pixels->fast_blink[2 * row + 1] == 0);
 		for (unsigned x = 0; x < 9; ++x) {
@@ -1032,6 +1038,20 @@ test_pixels_and_font_rendering(void)
 		}
 	}
 	st_pixel_buffer_destroy(restored_pixels);
+	st_pixel_buffer_destroy(pixels);
+
+	/* Writing the same colour through a mask must erase just the covered stroke. */
+	uint32_t colours[4] = {42, 42, 42, 42};
+	const struct st_pixel_buffer graphic = {.primary = colours, .width = 2, .height = 2};
+	uint8_t bits = 0x40;
+	const struct st_pixel_mask mask = {&bits, 2, 2};
+	const struct st_pixel_blit blit = {.destination_x = 5, .destination_y = 2, .width = 2,
+	    .height = 2, .scale_x = 1, .scale_y = 1};
+	CHECK(st_console_blit_pixels(console, &graphic, &mask, &blit) == 0);
+	CHECK(st_console_get_pixels(&pixels, console, &restored_area, false) == 0);
+	CHECK(pixels->primary[6] == 42 && pixels->alternate[6] == 42);
+	CHECK(pixels->primary_foreground[0] == 0 && pixels->alternate_foreground[0] == 0);
+	CHECK(pixels->primary_foreground[2] == 4);
 	st_pixel_buffer_destroy(pixels);
 	pixels = NULL;
 	CHECK(st_console_set_pixel(console, 2, 0, overlay) == 0);
@@ -1059,6 +1079,7 @@ test_pixels_and_font_rendering(void)
 	CHECK(st_console_snapshot_restore(console, snapshot, NULL) == 0);
 	CHECK(st_console_get_pixels(&pixels, console, &pixel_rect, false) == 0);
 	CHECK(pixels->primary[2] == overlay);
+	CHECK(pixels->primary_foreground[0] == 0x80 && pixels->alternate_foreground[0] == 0);
 	st_pixel_buffer_destroy(pixels);
 	pixels = NULL;
 	CHECK(st_console_get_pixels(&pixels, console, &pixel_rect, true) == 0);
@@ -1143,6 +1164,9 @@ test_fast_font_attributes(void)
 	CHECK(pixels->primary[40 + 16] == red && pixels->primary[40 + 17] == green
 	      && pixels->primary[40 + 20] == red && pixels->primary[40 + 23] == red);
 	CHECK(pixels->primary[24] == green && pixels->primary[25] == red);
+	const uint8_t ink[] = {0xc0, 0x80, 0x80, 0x80, 0, 1, 0xff, 0x89, 1, 0};
+	CHECK(memcmp(pixels->primary_foreground, ink, sizeof(ink)) == 0);
+	CHECK(memcmp(pixels->alternate_foreground, ink, sizeof(ink)) == 0);
 	for (size_t y = 0; y < 2; ++y)
 		for (size_t x = 32; x < 40; ++x)
 			CHECK(pixels->primary[y * 40 + x] == green);
@@ -1175,6 +1199,8 @@ test_underline_strike(void)
 		for (unsigned x = 0; x < 9; ++x) {
 			bool ink = y == 2 || y == 3 || y == 6 || y == 7 || (y == 9 && x % 4 == 0);
 			CHECK(pixels->primary[y * 9 + x] == (ink ? 5u : 1u));
+			CHECK(st_pixel_bit(pixels->primary_foreground, y * 9 + x) == ink);
+			CHECK(!st_pixel_bit(pixels->alternate_foreground, y * 9 + x));
 			CHECK(pixels->alternate[y * 9 + x] == 1);
 		}
 	}
@@ -1336,6 +1362,7 @@ test_raster_margin_and_scroll(void)
 	blit_pixels->alternate[0] = overlay;
 	CHECK(st_pixel_buffer_ensure_fast_blink(blit_pixels) == 0);
 	st_pixel_set_bit(blit_pixels->fast_blink, 0, true);
+	st_pixel_set_foreground(blit_pixels, 0, true, false);
 	CHECK(st_console_blit_pixels(console, blit_pixels, NULL, &blit) == 0);
 	st_pixel_buffer_destroy(blit_pixels);
 	CHECK(st_console_snapshot_create(&snapshot, console) == 0);
@@ -1354,6 +1381,7 @@ test_raster_margin_and_scroll(void)
 	CHECK(st_console_get_pixels(&pixels, console, &(struct st_console_rect){0, 0, 7, 6}, false) == 0);
 	CHECK(pixels->primary[1] == blit_colour && pixels->alternate[1] == overlay);
 	CHECK(pixels->fast_blink && st_pixel_bit(pixels->fast_blink, 1));
+	CHECK(st_pixel_bit(pixels->primary_foreground, 1) && !st_pixel_bit(pixels->alternate_foreground, 1));
 	CHECK(pixels->primary[2 * 7 + 6] == right_margin && pixels->primary[4 * 7] == bottom_margin);
 	st_pixel_buffer_destroy(pixels);
 	st_console_destroy(console);
@@ -1509,6 +1537,16 @@ test_saa5050_double_height_raster(void)
 	CHECK(pixels->primary[8] == foreground);
 	CHECK(pixels->primary[16 + 7] == foreground);
 	CHECK(pixels->primary[24 + 7] == foreground);
+	const uint8_t ink[] = {0x80, 0x80, 1, 1};
+	CHECK(memcmp(pixels->primary_foreground, ink, sizeof(ink)) == 0);
+	CHECK(memcmp(pixels->alternate_foreground, ink, sizeof(ink)) == 0);
+	st_pixel_buffer_destroy(pixels);
+	cells[0].flags |= ST_CONSOLE_CELL_CONCEAL;
+	CHECK(st_console_write_cells(console, &cells_rect, cells, 1) == 0);
+	CHECK(st_console_get_pixels(&pixels, console, &pixels_rect, false) == 0);
+	for (unsigned y = 0; y < 4; ++y)
+		CHECK(!pixels->primary_foreground[y] && !pixels->alternate_foreground[y]);
+	cells[0].flags &= ~ST_CONSOLE_CELL_CONCEAL;
 	st_pixel_buffer_destroy(pixels);
 	cells[0].flags |= ST_CONSOLE_CELL_STRIKETHROUGH;
 	CHECK(st_console_write_cells(console, &cells_rect, cells, 1) == 0);

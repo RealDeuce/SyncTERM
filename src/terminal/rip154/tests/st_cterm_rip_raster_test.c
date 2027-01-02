@@ -708,6 +708,8 @@ test_in_place_pixels(void)
 	CHECK(cterm_rip_raster_command(&rip, 0, 0, 'a', "0400", &handled) == 0 && handled);
 	CHECK(st_pixel_buffer_create(&rip.clipboard, 256, 1, false) == 0);
 	CHECK(st_pixel_buffer_create(&row, 256, 1, true) == 0);
+	st_pixel_set_foreground(rip.clipboard, 0, true, false);
+	st_pixel_set_foreground(row, 0, true, false);
 	const struct st_pixel_blit row_blit =
 	    {.width = 256, .height = 1, .destination_x = 10, .destination_y = 50, .scale_x = 1, .scale_y = 1};
 	for (unsigned mode = 1; mode <= 4; ++mode)
@@ -732,6 +734,8 @@ test_in_place_pixels(void)
 			CHECK(cterm_rip_raster_command(&rip, 1, 0, 'P', arguments, &handled) == 0 && handled);
 			CHECK(rip.drawing_pixels == NULL && rip.drawing_damage == NULL);
 			CHECK(st_console_get_pixels(&image, console, &full, false) == 0);
+			CHECK(st_pixel_bit(image->primary_foreground, 50 * 648 + 10) == (mode == 4));
+			CHECK(st_pixel_bit(image->alternate_foreground, 50 * 648 + 10) == (mode == 4));
 			for (unsigned y = 0; y < 360; ++y)
 				for (unsigned x = 0; x < 648; ++x) {
 					uint32_t expected[2] = {base->primary[y * 648 + x],
@@ -762,6 +766,7 @@ test_in_place_pixels(void)
 	 * single-plane publication synchronizes the entire viewport, including
 	 * its untouched border. Separate phases outside the viewport survive. */
 	CHECK(st_pixel_buffer_fill(base, primary, alternate) == 0);
+	st_pixel_fill_bits(base->primary_foreground, 0, 648 * 360, true);
 	for (unsigned y = 7; y <= 12; ++y)
 		for (unsigned x = 9; x <= 15; ++x)
 			base->primary[y * 648 + x] = x == 9 || x == 15 || y == 7 || y == 12 ? 22 : 16;
@@ -779,6 +784,8 @@ test_in_place_pixels(void)
 			uint32_t expected = painted ? 17 : base->primary[y * 648 + x];
 			CHECK(image->primary[y * 648 + x] == expected);
 			CHECK(image->alternate[y * 648 + x] == (inside ? expected : alternate));
+			CHECK(st_pixel_bit(image->primary_foreground, y * 648 + x) == !painted);
+			CHECK(st_pixel_bit(image->alternate_foreground, y * 648 + x) == (inside && !painted));
 		}
 	st_pixel_buffer_destroy(image);
 	st_pixel_buffer_destroy(base);

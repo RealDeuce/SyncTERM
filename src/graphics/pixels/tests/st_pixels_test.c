@@ -92,6 +92,8 @@ main(void)
 	}
 	CHECK(st_pixel_buffer_ensure_fast_blink(source) == 0);
 	source->fast_blink[0] = 0x10;
+	source->primary_foreground[0] = 0x90;
+	source->alternate_foreground[0] = 0x80;
 	CHECK(st_pixel_buffer_fill(destination, 9, 19) == 0);
 	CHECK(st_pixel_mask_set(mask, 0, 0, true) == 0);
 	CHECK(st_pixel_mask_set(mask, 1, 1, true) == 0);
@@ -106,6 +108,9 @@ main(void)
 	CHECK(destination->primary[position(destination, 0, 3)] == 4);
 	CHECK(destination->alternate[position(destination, 0, 3)] == 14);
 	CHECK(destination->fast_blink && destination->fast_blink[1] == 0x08);
+	/* Source (0,0) covers columns 1 and 2 on both rows 1 and 2. */
+	CHECK(destination->primary_foreground[0] == 0x06 && destination->alternate_foreground[0] == 0x06);
+	CHECK(destination->primary_foreground[1] == 0x68 && destination->alternate_foreground[1] == 0x60);
 	CHECK(destination->primary[position(destination, 1, 3)] == 9);
 
 	CHECK(st_pixel_buffer_clone(&copy, source) == 0);
@@ -126,10 +131,17 @@ main(void)
 	CHECK(st_pixel_buffer_blit(copy, copy, NULL, &blit) == 0);
 	CHECK(copy->primary[0] == 4 && copy->primary[3] == 1);
 	CHECK(copy->fast_blink != source->fast_blink && copy->fast_blink[0] == 0x80);
+	CHECK(copy->primary_foreground[0] == 0x90 && copy->alternate_foreground[0] == 0x10);
+	CHECK(source->alternate_foreground[0] == 0x80);
 	st_pixel_buffer_remove_alternate(copy);
 	CHECK(copy->alternate == NULL && copy->fast_blink == NULL);
 	CHECK(st_pixel_buffer_ensure_alternate(copy) == 0);
 	CHECK(copy->alternate[0] == copy->primary[0]);
+	CHECK(copy->alternate_foreground[0] == 0x90);
+	st_pixel_buffer_set_solid(copy, 0, copy->primary[0]);
+	CHECK(copy->primary_foreground[0] == 0x10 && copy->alternate_foreground[0] == 0x10);
+	CHECK(st_pixel_buffer_fill(copy, 1, 1) == 0);
+	CHECK(copy->primary_foreground[0] == 0 && copy->alternate_foreground[0] == 0);
 	blit.width = 3;
 	CHECK(st_pixel_buffer_blit(destination, source, NULL, &blit) == IO_ERROR_OUT_OF_RANGE);
 

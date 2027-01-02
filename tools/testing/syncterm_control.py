@@ -111,6 +111,8 @@ class Snapshot:
         self._cell_data, self._cells = bytes(sections[2]), None
         self.palette, self.primary, self.alternate, self.rgb = (words(sections[i]) for i in (3, 4, 5, 6))
         self.fast_blink = sections.get(10)
+        self.primary_foreground = sections.get(11)
+        self.alternate_foreground = sections.get(12)
         glyphs = Reader(sections[7])
         self.glyphs = {}
         for _ in range(glyphs.u32()):
@@ -124,7 +126,8 @@ class Snapshot:
         if (len(self._cell_data) != m["columns"] * m["rows"] * struct.calcsize("<IIIIHHHBB") or len(self.palette) != 65536
                 or len(self.primary) != m["plane_width"] * m["plane_height"]
                 or len(self.alternate) != len(self.primary)
-                or (self.fast_blink is not None and len(self.fast_blink) != (len(self.primary) + 7) // 8)
+                or any(bits is not None and len(bits) != (len(self.primary) + 7) // 8
+                       for bits in (self.fast_blink, self.primary_foreground, self.alternate_foreground))
                 or len(self.rgb) != m["output_width"] * m["output_height"]):
             raise ProtocolError("Snapshot dimensions disagree with its buffers")
 

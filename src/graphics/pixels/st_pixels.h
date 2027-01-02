@@ -20,6 +20,10 @@ struct st_pixel_buffer {
 	uint32_t  height;
 	/* Optional packed rate mask, MSB first, contiguous across rows. NULL means slow. */
 	uint8_t  *fast_blink;
+	/* Packed visible text coverage in each plane, independent of colour.
+	 * Owned planes include their mask. Borrowed colour-only planes may omit it. */
+	uint8_t  *primary_foreground;
+	uint8_t  *alternate_foreground;
 };
 
 /* Packed masks use physical pixel offsets, including for borrowed raster views. */
@@ -48,8 +52,25 @@ st_pixel_combined_fast(bool source_blinks, bool source_fast, bool dest_blinks, b
 }
 
 static inline void
+st_pixel_set_foreground(const struct st_pixel_buffer *pixels, size_t at, bool primary, bool alternate)
+{
+	if (pixels->primary_foreground)
+		st_pixel_set_bit(pixels->primary_foreground, at, primary);
+	if (pixels->alternate_foreground)
+		st_pixel_set_bit(pixels->alternate_foreground, at, alternate);
+}
+
+static inline void
+st_pixel_copy_foreground(const struct st_pixel_buffer *dst, size_t to, const struct st_pixel_buffer *src, size_t from)
+{
+	bool primary = st_pixel_bit(src->primary_foreground, from);
+	st_pixel_set_foreground(dst, to, primary, src->alternate ? st_pixel_bit(src->alternate_foreground, from) : primary);
+}
+
+static inline void
 st_pixel_buffer_set_solid(const struct st_pixel_buffer *pixels, size_t at, uint32_t colour)
 {
+	st_pixel_set_foreground(pixels, at, false, false);
 	pixels->primary[at] = colour;
 	if (pixels->alternate)
 		pixels->alternate[at] = colour;

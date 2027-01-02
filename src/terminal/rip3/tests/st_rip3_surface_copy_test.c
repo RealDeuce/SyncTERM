@@ -339,13 +339,18 @@ blink_transfers(void)
 	dst->alternate[4] = 4;
 	/* Opposing clocks in both orders, two fast clocks, then each
 	 * blinking operand in isolation. */
+	src->primary_foreground[0] = 0x80;
+	src->alternate_foreground[0] = 0x40;
+	dst->primary_foreground[0] = 0xf8;
 	src->fast_blink[0] = 0xa8;
 	dst->fast_blink[0] = 0x70;
 	CHECK(st_rip3_surface_copy_snapshots(dst, &row, src, &row, ST_RIP3_TRANSFER_XOR, NULL) == 0);
 	CHECK(dst->fast_blink[0] == 0x38);
+	CHECK(dst->primary_foreground[0] == 0 && dst->alternate_foreground[0] == 0);
 	CHECK(dst->primary[0] == 5 && dst->alternate[0] == 10);
 	CHECK(st_rip3_surface_copy_snapshots(dst, &row, src, &row, ST_RIP3_TRANSFER_COPY, NULL) == 0);
 	CHECK(dst->fast_blink[0] == 0xa8);
+	CHECK(dst->primary_foreground[0] == 0x80 && dst->alternate_foreground[0] == 0x40);
 	st_pixel_buffer_destroy(src);
 	st_pixel_buffer_destroy(dst);
 	return 0;

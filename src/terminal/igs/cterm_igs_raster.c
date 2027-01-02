@@ -145,9 +145,12 @@ plot(struct raster *raster, struct point p, bool pattern)
 				phases[phase][offset] = CTERM_IGS_PALETTE_FIRST
 				                        + ((old - CTERM_IGS_PALETTE_FIRST) ^ raster->plane_mask);
 		}
-		else
+		else {
 			phases[phase][offset] =
 			    CTERM_IGS_PALETTE_FIRST + (raster->mode == 1 && !pattern ? 0 : raster->foreground);
+			st_pixel_set_bit(phase ? raster->pixels->alternate_foreground : raster->pixels->primary_foreground,
+			    offset, false);
+		}
 	}
 }
 

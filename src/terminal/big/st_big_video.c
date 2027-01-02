@@ -23,7 +23,7 @@ st_big_video_bind(struct st_big_video *v, uint32_t *primary, uint32_t *alternate
 		return IO_ERROR_INVALID_ARGUMENT;
 	if (count > ST_BIG_VIDEO_PENS)
 		return IO_ERROR_OUT_OF_RANGE;
-	*v = (struct st_big_video) {primary, alternate, count, fast_blink};
+	*v = (struct st_big_video) {primary, alternate, count, fast_blink, NULL, NULL};
 	return 0;
 }
 
@@ -95,6 +95,12 @@ st_big_video_write(struct st_big_video *v, const struct st_big_video_view *view,
 	a[at]       = primary;
 	b[at]       = alternate;
 	uint8_t *rates = visible == SIZE_MAX ? v->fast_blink : view->fast_blink;
+	uint8_t *fg = visible == SIZE_MAX ? v->primary_foreground : view->primary_foreground;
+	uint8_t *other = visible == SIZE_MAX ? v->alternate_foreground : view->alternate_foreground;
+	if (fg)
+		st_pixel_set_bit(fg, at, false);
+	if (other)
+		st_pixel_set_bit(other, at, false);
 	if (primary == alternate && rates)
 		st_pixel_set_bit(rates, at, false);
 	if (displayed != NULL)
@@ -117,12 +123,20 @@ transfer(const struct st_big_video *v, const struct st_big_video_view *view, siz
 		if (save) {
 			v->primary[index]   = view->primary[i];
 			v->alternate[index] = view->alternate[i];
+			if (v->primary_foreground)
+				st_pixel_set_bit(v->primary_foreground, index, st_pixel_bit(view->primary_foreground, i));
+			if (v->alternate_foreground)
+				st_pixel_set_bit(v->alternate_foreground, index, st_pixel_bit(view->alternate_foreground, i));
 			if (v->fast_blink)
 				st_pixel_set_bit(v->fast_blink, index, st_pixel_bit(view->fast_blink, i));
 		}
 		else {
 			view->primary[i]   = v->primary[index];
 			view->alternate[i] = v->alternate[index];
+			if (view->primary_foreground)
+				st_pixel_set_bit(view->primary_foreground, i, st_pixel_bit(v->primary_foreground, index));
+			if (view->alternate_foreground)
+				st_pixel_set_bit(view->alternate_foreground, i, st_pixel_bit(v->alternate_foreground, index));
 			if (view->fast_blink)
 				st_pixel_set_bit(view->fast_blink, i, st_pixel_bit(v->fast_blink, index));
 		}

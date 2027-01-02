@@ -124,6 +124,10 @@ captured_phases(void)
 	image->pixels->alternate[0] = 8;
 	CHECK(st_pixel_buffer_ensure_fast_blink(image->pixels) == 0);
 	st_pixel_set_bit(image->pixels->fast_blink, 0, true);
+	st_pixel_set_foreground(image->pixels, 0, true, false);
+	CHECK(st_igs_image_clone_layout(&copy, image, 4) == 0);
+	CHECK(copy->pixels->primary_foreground[0] == 0x80 && !copy->pixels->alternate_foreground[0]);
+	st_igs_image_destroy(copy);
 	CHECK(st_igs_image_clone_layout(&copy, image, 1) == 0);
 	/* A four-plane pixel at bit15 goes to bit15 of its own native word. */
 	CHECK(copy->pixels->primary[0] == 1 && copy->pixels->alternate[0] == 0);

@@ -1328,6 +1328,10 @@ paste_pixels(void *context)
 					    pixels->primary[to] != pixels->alternate[to], st_pixel_bit(pixels->fast_blink, to));
 				st_pixel_set_bit(pixels->fast_blink, to, fast);
 			}
+			if (draw->mode == 4)
+				st_pixel_copy_foreground(pixels, to, draw->source, from);
+			else
+				st_pixel_set_foreground(pixels, to, false, false);
 			pixels->primary[to]   = combine_pixels(rip, source, pixels->primary[to], draw->mode);
 			pixels->alternate[to] = combine_pixels(rip, other, pixels->alternate[to], draw->mode);
 		}
@@ -2362,6 +2366,8 @@ flood_process_seed(struct flood_state *state, struct flood_seed seed)
 		pattern_x = (pattern_x - 1) & 7;
 	}
 	left_edge = x + 1;
+	size_t start = (size_t)(rip->viewport.sy + seed.y) * state->stride + rip->viewport.sx + left_edge;
+	st_pixel_fill_bits(rip->drawing_pixels->primary_foreground, start, right_edge - left_edge + 1, false);
 	if (seed.direction != 0) {
 		if (seed.direction > 0)
 			push_up = false;
@@ -2437,8 +2443,10 @@ flood_fill(struct cterm_rip_raster *rip, int x, int y, int border)
 	 * phases throughout the viewport, including pixels outside the fill.
 	 * Synchronize the live planes without a captured framebuffer round trip. */
 	for (uint32_t row = 0; row < pixels.height; row++) {
+		size_t at = offset + (size_t)row * state->stride;
 		if (raster->fast_blink)
-			st_pixel_fill_bits(raster->fast_blink, offset + (size_t)row * state->stride, pixels.width, false);
+			st_pixel_fill_bits(raster->fast_blink, at, pixels.width, false);
+		st_pixel_copy_bits(raster->alternate_foreground, at, raster->primary_foreground, at, pixels.width);
 		memcpy(pixels.alternate + (size_t)row * state->stride,
 		    pixels.primary + (size_t)row * state->stride, (size_t)pixels.width * sizeof(*pixels.primary));
 	}

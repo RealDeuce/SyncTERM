@@ -195,6 +195,8 @@ blank(void *context, const struct st_pixel_buffer *pixels, struct st_console_rec
 	size_t size = (size_t)pixels->width * pixels->height * sizeof(*pixels->primary);
 	memset(pixels->primary, 0, size);
 	memset(pixels->alternate, 0, size);
+	st_pixel_fill_bits(pixels->primary_foreground, 0, size / sizeof(*pixels->primary), false);
+	st_pixel_fill_bits(pixels->alternate_foreground, 0, size / sizeof(*pixels->alternate), false);
 	if (pixels->fast_blink)
 		st_pixel_fill_bits(pixels->fast_blink, 0, size / sizeof(*pixels->primary), false);
 	*changed = (struct st_console_rect) {0, 0, pixels->width, pixels->height};
@@ -487,22 +489,28 @@ scroll_visible(void *context, const struct st_pixel_buffer *pixels, struct st_co
 {
 	const struct scroll *s = context;
 	if (pixels->width == WIDTH && pixels->height == HEIGHT) {
-		if (pixels->fast_blink && s->area.height && s->area.width) {
+		if (s->area.height && s->area.width) {
 			/* Snapshot just the packed rectangle before overlapping or circular moves. */
 			size_t width = s->area.width, height = s->area.height;
 			uint8_t *saved = calloc((width * height + 7) / 8, 1);
 			if (!saved)
 				return IO_ERROR_OUT_OF_MEMORY;
-			for (size_t y = 0; y < height; ++y)
-				st_pixel_copy_bits(saved, y * width, pixels->fast_blink,
-				    (s->area.y + y) * pixels->width + s->area.x, width);
-			for (size_t y = 0; y < height; ++y) {
-				int64_t from = (int64_t)y - s->jump;
-				if (s->circular)
-					from = (from % (int64_t)height + (int64_t)height) % (int64_t)height;
-				bool valid = from >= 0 && (uint64_t)from < height;
-				st_pixel_copy_bits(pixels->fast_blink, (s->area.y + y) * pixels->width + s->area.x,
-				    valid ? saved : NULL, valid ? (size_t)from * width : 0, width);
+			uint8_t *planes[] = {pixels->primary_foreground, pixels->alternate_foreground, pixels->fast_blink};
+			for (size_t i = 0; i < 3; ++i) {
+				uint8_t *bits = planes[i];
+				if (!bits)
+					continue;
+				for (size_t y = 0; y < height; ++y)
+					st_pixel_copy_bits(saved, y * width, bits,
+					    (s->area.y + y) * pixels->width + s->area.x, width);
+				for (size_t y = 0; y < height; ++y) {
+					int64_t from = (int64_t)y - s->jump;
+					if (s->circular)
+						from = (from % (int64_t)height + (int64_t)height) % (int64_t)height;
+					bool valid = from >= 0 && (uint64_t)from < height;
+					st_pixel_copy_bits(bits, (s->area.y + y) * pixels->width + s->area.x,
+					    valid ? saved : NULL, valid ? (size_t)from * width : 0, width);
+				}
 			}
 			free(saved);
 		}

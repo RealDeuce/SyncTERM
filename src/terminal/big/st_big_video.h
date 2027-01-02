@@ -14,6 +14,7 @@ struct st_big_video {
 	uint32_t *primary, *alternate;
 	size_t    count;
 	uint8_t  *fast_blink;
+	uint8_t  *primary_foreground, *alternate_foreground;
 };
 
 struct st_big_video_view {
@@ -21,6 +22,7 @@ struct st_big_video_view {
 	size_t    count;
 	uint16_t  start; /* BIOS display-start byte address, separate from CPU ES. */
 	uint8_t  *fast_blink;
+	uint8_t  *primary_foreground, *alternate_foreground;
 };
 
 struct st_big_video_pixel {

@@ -48,7 +48,7 @@ init(struct fixture *f)
 		f->blink[i]     = UINT32_C(0x20000000) + (uint32_t)i;
 	}
 	CHECK(st_big_video_bind(&f->video, f->primary, f->alternate, ST_BIG_VIDEO_PENS, NULL) == 0);
-	f->view = (struct st_big_video_view) {f->shown, f->blink, 0, 0, NULL};
+	f->view = (struct st_big_video_view) {f->shown, f->blink, 0, 0, NULL, NULL, NULL};
 }
 
 static void
@@ -277,10 +277,15 @@ prefixes_and_guards(void)
 	struct st_big_video v;
 	uint8_t backing_rates[2] = {0x55, 0x0f}, visible_rates = 0xa5;
 	CHECK(st_big_video_bind(&v, a, b, 12, backing_rates) == 0);
-	struct st_big_video_view view  = {shown, blink, 8, 1, &visible_rates};
+	uint8_t primary[2] = {0}, alternate[2] = {0}, ink = 0x80, other = 0x40;
+	v.primary_foreground = primary;
+	v.alternate_foreground = alternate;
+	struct st_big_video_view view  = {shown, blink, 8, 1, &visible_rates, &ink, &other};
 	size_t                   count = 99;
 	CHECK(st_big_video_save(&v, &view, &count) == IO_ERROR_OUT_OF_RANGE && count == 4);
 	CHECK(backing_rates[0] == 0x55 && backing_rates[1] == 0xaf);
+	CHECK(primary[1] == 0x80 && alternate[1] == 0x40);
+	ink = other = 0;
 	visible_rates = 0x0c;
 	for (unsigned i = 0; i < 16; ++i)
 		CHECK(a[i] == (i >= 8 && i < 12 ? 50 + i - 8 : 10 + i)
@@ -293,6 +298,7 @@ prefixes_and_guards(void)
 	for (unsigned i = 0; i < 16; ++i)
 		CHECK(shown[i] == (i < 4 ? 50 + i : 90 + i) && blink[i] == (i < 4 ? 70 + i : 110 + i));
 	CHECK(visible_rates == 0xac);
+	CHECK(ink == 0x80 && other == 0x40);
 	CHECK(view.start == 1 && view.count == 8);
 	struct st_big_video       saved = v;
 	struct st_big_video_pixel pixel = {1, 2, 3};

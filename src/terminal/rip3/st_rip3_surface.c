@@ -443,6 +443,7 @@ st_rip3_surface_fill_screen(struct st_rip3_surface *surface, const struct st_rip
 				if (visible_other != previous)
 					alternate = native_literal(visible_other, drawing->native_palette);
 			}
+			st_pixel_set_foreground(native, target, false, false);
 			if (native->fast_blink && (mode == ST_RIP3_COPY || surface->damage[at]))
 				st_pixel_set_bit(native->fast_blink, target, false);
 			primary             = write_pixel(primary, color, mode, palette);
@@ -633,6 +634,13 @@ copy_projected(struct st_rip3_surface *destination,
 			                      ? saved[(size_t)(sy - src.y0) * saved_width + (size_t)(sx - src.x0)]
 			                      : source->pixels[(size_t)sy * source->width + (size_t)sx];
 			size_t offset = (size_t)y * destination->width + (uint32_t)x;
+			if (destination_pixels) {
+				if (mode == ST_RIP3_TRANSFER_COPY || mode == ST_RIP3_TRANSFER_INVERT)
+					st_pixel_copy_foreground(destination_pixels, offset, source_pixels,
+					    (size_t)sy * source->width + (size_t)sx);
+				else
+					st_pixel_set_foreground(destination_pixels, offset, false, false);
+			}
 			if (destination_pixels && destination_pixels->fast_blink) {
 				size_t at = (size_t)sy * source->width + (size_t)sx;
 				bool fast = st_pixel_bit(source_pixels->fast_blink, at);
